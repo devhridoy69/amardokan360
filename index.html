@@ -93,7 +93,7 @@ input[readonly].in{background:#f4f8f7}
 .withplus{display:flex;gap:8px}.withplus .in{flex:1;min-width:0}
 .meta{font-size:12.5px;color:var(--mut);margin-top:5px;display:flex;gap:16px;flex-wrap:wrap}
 .helper{font-size:12.5px;color:var(--mut);margin-top:5px}
-/* tables */
+/*bles */
 .tblwrap{overflow-x:auto;border-radius:4px}
 table.tbl{border-collapse:collapse;width:100%;min-width:560px;background:#fff}
 table.tbl th,table.tbl td{border:1px solid #3c4a4b;padding:8px 10px;text-align:left;vertical-align:middle}
@@ -209,7 +209,7 @@ td input.cell.wide{min-width:150px}
 .pos .rcpt-shop{font-size:25px;font-weight:800;line-height:1.15}
 .pos .rcpt-phone{font-size:16px;font-weight:700;letter-spacing:.5px}
 .pos .rcpt-branch{font-size:12.5px}
-.pos table{width:100%;border-collapse:collapse}
+.postable{width:100%;border-collapse:collapse}
 .pos td,.pos th{border:1.5px solid #222;padding:5px 6px;text-align:left;vertical-align:top}
 .pos .rcpt-meta td{font-size:13.5px}
 .pos .rcpt-items th{text-align:center;font-size:13px;background:#fff}
@@ -518,9 +518,9 @@ aside.side .side-meta{display:flex!important}
 body aside.side:not(.open) .side-meta .side-admin{display:inline!important}
 body aside.side:not(.open) .side-meta .dayspill{display:inline-flex!important}
 aside.side .sitem.expanded .submenu{display:block!important}
-.grid2r .tblwrap table.tbl{min-width:0}
-.ms-matrix table.tbl{min-width:720px}
-.ms-matrix table.tbl th,.ms-matrix table.tbl td{padding:9px 10px}
+.grid2r .tblwrapble.tbl{min-width:0}
+.ms-matrixble.tbl{min-width:720px}
+.ms-matrixble.tbl th,.ms-matrixble.tbl td{padding:9px 10px}
 .ms-matrix .stockpill{white-space:normal}
 @media(max-width:1180px){
  body aside.side:not(.open) .sitem>button .slabel,body aside.side:not(.open) .sitem>button .chev,body aside.side:not(.open) .side-meta{display:none!important}
@@ -546,8 +546,8 @@ aside.side .sitem.expanded .submenu{display:block!important}
  .calcbtn{width:48px;height:48px}
 }
 @media(max-width:560px){
- table.tbl{min-width:0}
- .ms-matrix table.tbl{min-width:560px}
+ble.tbl{min-width:0}
+ .ms-matrixble.tbl{min-width:560px}
  .tblwrap svg{min-width:0!important}
 }
 .modal .no-print,.modal .card-tools,.modal .toolbar,.modal .pager,.modal .filters{display:none!important}
@@ -638,11 +638,11 @@ html[data-theme="dark"] .btn.gray{background:#17363d;color:#d7eae7;border-color:
 html[data-theme="dark"] .iconbtn,html[data-theme="dark"] .act{background:#14333b;border-color:var(--line);color:#7fd8e3}
 html[data-theme="dark"] .iconbtn:hover,html[data-theme="dark"] .act:hover{background:var(--mint)}
 html[data-theme="dark"] .act.del{color:#ff9a8a}html[data-theme="dark"] .act.del:hover{background:#3d2226}
-html[data-theme="dark"] table.tbl{background:#10262d}
-html[data-theme="dark"] table.tbl th,html[data-theme="dark"] table.tbl td{border-color:#2b5561}
-html[data-theme="dark"] table.tbl th{background:#17363d;color:#a8e6ec}
-html[data-theme="dark"] table.tbl tfoot td{background:#14333b;color:#eaf6f4}
-html[data-theme="dark"] table.tbl tr.redrow td{background:#3d2226;color:#ffb3a7}
+html[data-theme="dark"]ble.tbl{background:#10262d}
+html[data-theme="dark"]ble.tbl th,html[data-theme="dark"]ble.tbl td{border-color:#2b5561}
+html[data-theme="dark"]ble.tbl th{background:#17363d;color:#a8e6ec}
+html[data-theme="dark"]ble.tbl tfoot td{background:#14333b;color:#eaf6f4}
+html[data-theme="dark"]ble.tbl tr.redrow td{background:#3d2226;color:#ffb3a7}
 html[data-theme="dark"] .exportrow button{background:#17363d;border-color:var(--line);color:#d7eae7}
 html[data-theme="dark"] .exportrow button:hover{background:#1d454f}
 html[data-theme="dark"] .pager button{background:#14333b;border-color:var(--line);color:#7fd8e3}
@@ -716,9 +716,9 @@ html[data-theme="dark"] .card-tools button{color:#6f9296}
 html[data-theme="dark"] .videobox{background:linear-gradient(135deg,#0b3d42,#0e5c3a)}
 @media print{
  html[data-theme="dark"] body{background:#fff;color:#173a3c}
- html[data-theme="dark"] .card,html[data-theme="dark"] table.tbl{background:#fff;border-color:#c9d6d5}
- html[data-theme="dark"] table.tbl th{background:#eef6f5;color:#0d4a50}
- html[data-theme="dark"] table.tbl th,html[data-theme="dark"] table.tbl td{border-color:#3c4a4b}
+ html[data-theme="dark"] .card,html[data-theme="dark"]ble.tbl{background:#fff;border-color:#c9d6d5}
+ html[data-theme="dark"]ble.tbl th{background:#eef6f5;color:#0d4a50}
+ html[data-theme="dark"]ble.tbl th,html[data-theme="dark"]ble.tbl td{border-color:#3c4a4b}
  html[data-theme="dark"] h1.pagetitle,html[data-theme="dark"] h2.sec,html[data-theme="dark"] label.fl{color:#173a3c}
 }
 
@@ -738,27 +738,27 @@ nav.topnav{min-width:0}
 }
 .side-meta{flex-wrap:wrap;row-gap:6px}
 .side-admin{font-size:13.5px;overflow-wrap:anywhere}
-.logwrap table.tbl,.userwrap table.tbl{min-width:0;width:100%}
+.logwrapble.tbl,.userwrapble.tbl{min-width:0;width:100%}
 .logwrap td,.userwrap td{overflow-wrap:break-word}
 .logwrap td:nth-child(2){white-space:nowrap;font-weight:700}
 .logwrap .chip,.logwrap .actionpill,.userwrap .chip{white-space:normal}
 @media(max-width:860px){
- .logwrap table.tbl th,.logwrap table.tbl td,.userwrap table.tbl th,.userwrap table.tbl td{padding:7px 6px;font-size:12.5px}
+ .logwrapble.tbl th,.logwrapble.tbl td,.userwrapble.tbl th,.userwrapble.tbl td{padding:7px 6px;font-size:12.5px}
 }
 
 
 @media(max-width:860px){
- .logwrap table.tbl{table-layout:fixed;width:100%}
- .logwrap table.tbl th:nth-child(1){width:17%}.logwrap table.tbl th:nth-child(2){width:13%}
- .logwrap table.tbl th:nth-child(3){width:14%}.logwrap table.tbl th:nth-child(4){width:14%}
- .logwrap table.tbl th:nth-child(5){width:14%}.logwrap table.tbl th:nth-child(6){width:28%}
- .logwrap table.tbl td{word-break:break-word}
+ .logwrapble.tbl{table-layout:fixed;width:100%}
+ .logwrapble.tbl th:nth-child(1){width:17%}.logwrapble.tbl th:nth-child(2){width:13%}
+ .logwrapble.tbl th:nth-child(3){width:14%}.logwrapble.tbl th:nth-child(4){width:14%}
+ .logwrapble.tbl th:nth-child(5){width:14%}.logwrapble.tbl th:nth-child(6){width:28%}
+ .logwrapble.tbl td{word-break:break-word}
 }
 
 
 .modhead{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
 .modhead .sp{flex:1}
-.userwrap table.tbl td:first-child{white-space:nowrap}
+.userwrapble.tbl td:first-child{white-space:nowrap}
 
 
 /* ===== granular permission matrix ===== */
@@ -1015,7 +1015,7 @@ var MODULES=[
  {key:"staff",label:"Staff",icon:"brief",home:"stafflist",pages:"New Staff, Staff List, Payment, Salary, Attendance"},
  {key:"sms",label:"SMS",icon:"msg",home:"smsclient",pages:"SMS All Client, SMS All Supplier, SMS All Staff"},
  {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, User, Income / Expense Head, Payments Method, Tutorial"},
- {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — kon user ki change korlo, search by User ID"}];
+ {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what, search by User ID"}];
 var ROUTE_MODULE={home:"dashboard",
  collection:"accounts",expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",returnloan:"accounts",receiveloan:"accounts",loanreport:"accounts",
  newinvoice:"invoice",invoicelist:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",testreport:"invoice",groupwisesales:"invoice",
@@ -1077,11 +1077,11 @@ migrateDemoState();
 function can(route,action,user){var u=user||currentUser();if(!u)return false;if(u.role==="Admin")return true;
  var p=(u.permissions||{})[route];return !!p&&p.indexOf(action)>=0}
 function canAny(route,actions){return actions.some(function(a){return can(route,a)})}
-function denyPerm(route,action){toast("Permission nai: "+pageLabel(route)+" — "+actionLabel(route,action)+" access Admin theke nin");return false}
+function denyPerm(route,action){toast("Permission required: "+pageLabel(route)+" — "+actionLabel(route,action)+" access — ask Admin to grant it");return false}
 function permCount(u){if(u.role==="Admin")return Object.keys(allPerms()).reduce(function(a,r){return a+allPerms()[r].length},0);
  return Object.keys(u.permissions||{}).reduce(function(a,r){return a+(u.permissions[r]||[]).length},0)}
 function permModuleCount(u){return modulesFromPerms(u.role==="Admin"?allPerms():u.permissions).length}
-function permDetailText(perms,role){if(role==="Admin")return "All Access (shob module, shob page, shob action)";
+function permDetailText(perms,role){if(role==="Admin")return "All Access (all modules, pages and actions)";
  var parts=[];MODULES.forEach(function(m){(PERM_PAGES[m.key]||[]).forEach(function(p){
   var acts=(perms||{})[p[0]];if(acts&&acts.length)parts.push(m.label+" > "+p[1]+" ["+acts.map(function(a){return actionLabel(p[0],a)}).join(", ")+"]")})});
  return parts.length?parts.join("; "):"No access"}
@@ -1146,7 +1146,7 @@ function renderShell(){
  var cu=currentUser();
  var branchEl=document.getElementById("branchSwitch");
  if(branchEl){var aShop=activeShopId();
-  branchEl.innerHTML='<label class="branchswitch" title="Branch select korun">'+ic("store")+'<span>Branch</span><select aria-label="Branch select" onchange="App.setBranch(this.value)"'+(cu.role==="Admin"?"":" disabled")+'>'+
+  branchEl.innerHTML='<label class="branchswitch" title="Select a branch">'+ic("store")+'<span>Branch</span><select aria-label="Branch select" onchange="App.setBranch(this.value)"'+(cu.role==="Admin"?"":" disabled")+'>'+
    (cu.role==="Admin"?'<option value="all"'+(aShop==="all"?" selected":"")+'>All Branches</option>':"")+
    S.shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(aShop===sh.id?" selected":"")+'>'+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</option>'}).join("")+'</select></label>'}
  var activeUsers=S.users.filter(function(u){return u.status==="Active"});
@@ -1269,7 +1269,7 @@ function renderCrud(route){
  var c=CRUD[route],u=ui(route),baseRows=BRANCH_STORES.indexOf(c.store)>=0?scopedRows(S[c.store]):S[c.store].slice(),rows=applyFilters(route,baseRows,c.filters);
  var editRow=u.editId?S[c.store].filter(function(r){return r.id===u.editId})[0]:null;
  var canForm=editRow?can(route,"edit"):can(route,"create");
- var form=!canForm?'<div class="empty">'+ic("lock")+' '+(editRow?"Edit":"Create / Add")+' permission nai — shudhu list dekhte parben. Admin ke bolun '+esc(pageLabel(route))+' er '+(editRow?"Edit":"Create")+' access dite.</div>'
+ var form=!canForm?'<div class="empty">'+ic("lock")+' '+(editRow?"Edit":"Create / Add")+' permission required — you can only view the list. Ask Admin for '+esc(pageLabel(route))+' '+(editRow?"Edit":"Create")+' access.</div>'
   :'<form onsubmit="return App.submitCrud(event,\''+route+'\')">'+(c.formTitle?'<h2 class="sec">'+esc(c.formTitle)+(editRow?" (Editing)":"")+'</h2>':"")+
   crudFields(route,c,editRow).map(function(f){return fieldHtml(f,editRow?editRow[f.k]:undefined)}).join("")+
   '<button type="submit" class="btn wide">'+esc(editRow?"Update":(c.submit||"Save"))+'</button>'+
@@ -1279,7 +1279,7 @@ function renderCrud(route){
  regTable(route,c.cols.map(function(x){return x.label}),raw);
  var list=(c.listTitle?'<h2 class="sec">'+esc(c.listTitle)+'</h2>':"")+filterHtml(route,c.filters)+paginateBtns(route,u)+
   '<div class="toolbar no-print">'+(c.export?exportRow(route):"")+'<div class="sp"></div><input class="in" style="max-width:230px" placeholder="Search..." value="'+esc(u.q)+'" oninput="App.setQ(\''+route+'\',this.value)"></div>'+
-  tableHtml(c.cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:c.cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}),c.footer?c.footer(rows):null)+
+ tableHtml(c.cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:c.cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}),c.footer?c.footer(rows):null)+
   pagerHtml(route,rows.length,u);
  if(c.layout==="stack")return card(c.title,c.icon,form)+card(c.listTitle||"List","clip",list.replace(/<h2 class="sec">[^<]*<\/h2>/,""));
  return card(c.title,c.icon,'<div class="grid2"><div>'+form+'</div><div>'+list+'</div></div>');
@@ -1293,7 +1293,7 @@ function renderSimple(route){
   :'<div class="row" style="align-items:center;margin-bottom:12px"><h1 class="pagetitle" style="margin:0">'+ic(c.icon||"tag")+esc(c.title)+'</h1><button type="button" class="plusbtn" style="border-radius:50%" aria-label="Add" onclick="App.simpleAdd(\''+route+'\')">'+ic("plus")+'</button><span style="color:var(--dark)">'+ic("clip")+'</span><div style="flex:1"></div><input class="in" style="max-width:240px" placeholder="Search..." value="'+esc(u.q)+'" oninput="App.setQ(\''+route+'\',this.value)"></div>';
  if(!can(route,"create"))head=head.replace(/<button[^>]*onclick="App\.simpleAdd\([^>]*>[\s\S]*?<\/button>/,"");
  var body=head+(c.dark?'<div class="toolbar"><label>Show <select class="in" style="width:80px;display:inline-block" onchange="App.setPer(\''+route+'\',this.value)"><option'+(u.per===10?" selected":"")+'>10</option><option'+(u.per===25?" selected":"")+'>25</option><option'+(u.per===50?" selected":"")+'>50</option></select> entries</label><div class="sp"></div><input class="in" style="max-width:220px" placeholder="Search..." value="'+esc(u.q)+'" oninput="App.setQ(\''+route+'\',this.value)"></div>'+exportRow(route):"")+
-  tableHtml(c.cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:c.cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}))+
+ tableHtml(c.cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:c.cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}))+
   (c.dark?'<div class="toolbar"><span class="showing">Showing '+(rows.length?1:0)+' to '+shown.length+' of '+rows.length+' entries</span><div class="sp"></div>'+exportRow(route)+'</div>':"")+
   pagerHtml(route,rows.length,u);
  return c.dark?card("",null,body):card("",null,body);
@@ -1308,7 +1308,7 @@ function renderReport(route){
   (c.paginate?paginateBtns(route,u):"")+
   (c.biz===false?"":bizHead(c.reportTitle||c.title))+
   (c.export===false?"":'<div class="toolbar no-print">'+exportRow(route)+'<div class="sp"></div></div>')+
-  tableHtml(cols,shown,data.footer)+
+ tableHtml(cols,shown,data.footer)+
   (c.paginate?pagerHtml(route,rows.length,u):"");
  return card(c.title,c.icon||"chart",body);
 }
@@ -1389,17 +1389,17 @@ function renderHome(){
   '<div class="statgrid">'+cards.map(function(c){return '<div class="stat '+c[2]+'"><div class="lb">'+c[0]+ic("chart")+'</div><div class="vl">'+c[1]+'</div>'+(c[3]&&can("smsclient","view")?'<button type="button" class="ft" style="border:0;color:#fff;cursor:pointer" onclick="App.go(\'smsclient\')">'+c[3]+'</button>':"")+'</div>'}).join("")+'</div>'+
   (u.tab==="Stock Warning"?'<h2 class="sec">Stock Warning</h2>'+tableHtml(["SL","Product Name","Group Name","Stock","Alert Quantity"],warn.map(function(p,i){return{cells:[i+1,esc(p.name),esc(p.group),visibleStockQty(p),p.alert]}})):"");
  var lower='<div class="grid2r"><div><h2 class="sec">Top 10 Customers This Month</h2>'+
-  tableHtml(["#","Name","Amount"],topCust.map(function(c,i){return{cells:[i+1,esc(c.name),money(c.amt)]}}))+'</div>'+
+ tableHtml(["#","Name","Amount"],topCust.map(function(c,i){return{cells:[i+1,esc(c.name),money(c.amt)]}}))+'</div>'+
   '<div><h2 class="sec">Top 10 Selling Product Graph</h2><div class="tblwrap"><svg viewBox="0 0 600 235" style="width:100%;min-width:420px" role="img" aria-label="Top selling products bar chart">'+grid+bars+'</svg></div></div></div>'+
   '<h2 class="sec" style="margin-top:20px">Daily Closing Report</h2>'+
-  tableHtml(["Label","Amount"],[
+ tableHtml(["Label","Amount"],[
    {cells:["Gross Sales",money(sum(invT,"totalBill"))]},{cells:["Total Receive",money(sum(invT,"payment"))]},
    {cells:["Total Due",money(sum(invT,"due"))]},{cells:["Total Expense",money(sum(scopedRows(S.expenses).filter(function(r){return r.date===t}),"amount"))]},
    {cells:["Due Collection",money(dueReceive)]}]);
  var branchSummary="";
  if(currentUser().role==="Admin"){
   branchSummary=card("Branch Summary — "+shopName(activeShopId()),"store",
-   '<p class="helper" style="margin-top:0">Owner Admin ek ID diye shob branch dekhte parbe. Branch select korle dashboard, POS, invoice, stock ar report oi branch onujayi hobe; All Branches dile shob eksathe.</p>'+
+   '<p class="helper" style="margin-top:0">The Owner Admin can view all branches with one ID. Selecting a branch scopes the dashboard, POS, invoices, stock and reports to that branch; All Branches shows everything together.</p>'+
    '<div class="branchgrid">'+visibleShops().map(function(sh){
     var inv=branchRows(S.invoices,sh.id),invToday=inv.filter(function(r){return r.date===t});
     var exp=branchRows(S.expenses,sh.id).filter(function(r){return r.date===t});
@@ -1422,7 +1422,7 @@ function recentLogsHtml(){
  var rows=scopedRows(S.logs).slice(0,8);
  var body='<div class="recent-head"><h2 class="sec">'+ic("history")+' Recent Activity — Logs</h2><div style="flex:1"></div>'+
   '<a class="btn sm" href="#/activitylogs">'+ic("history")+' View All Logs</a></div>'+
-  '<p class="helper" style="margin:-4px 0 12px">Kon user ki change korlo — latest activity. Full history te User ID diye search kore ekjon user er shob activity dekha jabe.</p>'+
+  '<p class="helper" style="margin:-4px 0 12px">Latest activity — who changed what. Search by User ID to see the full history of one user.</p>'+
   '<div class="logwrap">'+tableHtml(["Date & Time","User ID","User Name","Branch","Module","Action","Details"],rows.map(logRowCells))+"</div>";
  return card("","history",body);
 }
@@ -1746,9 +1746,9 @@ function renderInvForm(kind){
   '<button type="button" class="btn gray sm" onclick="App.defaultAccountModal()">'+ic("gear")+' Default Account</button></div>'+
   '<div class="branchbar" style="margin-top:14px">'+ic("store")+'<b>'+(sale?"POS Branch":"Purchase Branch")+':</b>'+
   (currentUser().role==="Admin"
-   ?'<select id="inv-shop" aria-label="Invoice branch" onchange="App.draftBranchChange(this.value)">'+S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===d.shopId}).map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===d.shopId?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select><span>Admin jekono branch-e sale/purchase korte parbe</span>'
-   :'<b>'+esc(shopName(d.shopId))+'</b><span>Apnar user ei branch-e locked</span>')+
-  '<span class="sp"></span><span>Stock, discount ar invoice ei branch-ei hobe</span></div>';
+   ?'<select id="inv-shop" aria-label="Invoice branch" onchange="App.draftBranchChange(this.value)">'+S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===d.shopId}).map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===d.shopId?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select><span>Admin can sell or purchase in any branch</span>'
+   :'<b>'+esc(shopName(d.shopId))+'</b><span>Apnar user ei branch</span>')+
+  '<span class="sp"></span><span>Stock, discount and invoice apply to this branch</span></div>';
  var top='<div class="row" style="margin-top:16px"><div class="grow" style="flex:2"><label class="fl">'+(sale?"Customer":"Supplier")+'</label>'+
   '<div class="withplus"><select class="in" id="inv-party" onchange="App.partyChange(\''+kind+'\',this.value)">'+opts(parties,d.party)+'</select>'+
   '<button type="button" class="plusbtn" aria-label="Add" onclick="'+(sale?"App.addCustomerModal()":"App.addSupplierModal()")+'">'+ic("plus")+'</button></div>'+
@@ -1757,12 +1757,12 @@ function renderInvForm(kind){
   '<div class="grow"><label class="fl">'+(sale?"ID":"Invoice ID")+'</label><input class="in" readonly value="'+(d.editId?"Editing":"Auto")+'"></div>'+
   '<div class="grow"><label class="fl">Date</label><input class="in" readonly value="'+fmtDate(today())+'"></div></div>';
  var scan='<div class="scanstrip"><div><label class="fl">POS Barcode Scanner</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}">'+
-  '<div class="helper">USB scanner ready — scan korlei product add hobe. Demo code: <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1006\')">1006 Pran Chips</button> <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1001\')">1001 T-Shirt</button></div></div>'+
+  '<div class="helper">USB scanner ready — scanning adds the product. Demo code: <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1006\')">1006 Pran Chips</button> <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1001\')">1001 T-Shirt</button></div></div>'+
   '<div><label class="fl">Product Name / Code — Manual Search</label><div class="ddwrap"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" '+
   'oninput="App.posSearch(\''+kind+'\',this.value)" onfocus="App.posSearch(\''+kind+'\',this.value,true)" '+
   'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
   '<div class="ddlist" id="ddlist-pos" hidden></div></div>'+
-  '<div class="helper">Type korlei product list dropdown ashbe — click korlei cart-e add. '+esc(shopName(d.shopId))+' branch-er stock ar discount price auto bosbe.</div></div>'+
+  '<div class="helper">Type to search — click a product in the dropdown to add it to the cart. '+esc(shopName(d.shopId))+' branch stock and discount price apply automatically.</div></div>'+
   '<button type="button" class="btn green" onclick="App.scanAdd(\''+kind+'\')">'+ic("camera")+' Camera Scan</button></div>';
  var cols=sale?["#","Product","Description","Price","Qty","Total",""]:["#","Product","Description","Purchase Price","Sales Price","Qty","Total",""];
  var rows=d.items.length?d.items.map(function(it,i){
@@ -1771,10 +1771,10 @@ function renderInvForm(kind){
    '<td><input class="cell wide" value="'+esc(it.desc||"")+'" onchange="App.itemField('+i+',\'desc\',this.value)" aria-label="Description"></td>'+
    '<td><input class="cell" type="number" value="'+it.price+'" onchange="App.itemField('+i+',\'price\',this.value)" aria-label="Price"></td>'+
    (sale?"":'<td><input class="cell" type="number" value="'+(it.sell||0)+'" onchange="App.itemField('+i+',\'sell\',this.value)" aria-label="Sales Price"></td>')+
-   '<td><span class="qtyctl"><button type="button" aria-label="Quantity koman" onclick="App.itemQty('+i+',-1)">−</button><input class="cell" type="number" value="'+it.qty+'" min="1" onchange="App.itemField('+i+',\'qty\',this.value)" aria-label="Qty"><button type="button" aria-label="Quantity baran" onclick="App.itemQty('+i+',1)">+</button></span></td>'+
+   '<td><span class="qtyctl"><button type="button" aria-label="Decrease quantity" onclick="App.itemQty('+i+',-1)">−</button><input class="cell" type="number" value="'+it.qty+'" min="1" onchange="App.itemField('+i+',\'qty\',this.value)" aria-label="Qty"><button type="button" aria-label="Increase quantity" onclick="App.itemQty('+i+',1)">+</button></span></td>'+
    '<td id="line-'+i+'"><b>'+money(it.price*it.qty)+'</b></td>'+
    '<td><button type="button" class="act del" aria-label="Remove item" onclick="App.removeItem('+i+')">'+ic("trash")+'</button></td></tr>'}).join("")
-  :'<tr><td>1</td><td colspan="'+(cols.length-2)+'" class="empty">POS scanner diye barcode dhorun, camera scan korun, othoba product search kore Enter chapin — item ekhane add hobe</td><td></td></tr>';
+  :'<tr><td>1</td><td colspan="'+(cols.length-2)+'" class="empty">Scan a barcode, use camera scan, or search for a product and press Enter — items will appear here</td><td></td></tr>';
  var items='<div class="tblwrap"><table class="tbl"><thead><tr>'+cols.map(function(c){return "<th>"+c+"</th>"}).join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
  var left='<div class="field"><label class="fl">'+(sale?"Payment Account":"Payment Account")+'</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">'+(sale?"Income Category":"Expense Category")+'</label><div class="withplus"><select class="in" id="inv-category">'+opts(sale?S.incomeCats:S.expenseCats,d.category)+'</select><button type="button" class="plusbtn" aria-label="Add Category" onclick="'+(sale?"App.addIncomeCatModal()":"App.addExpenseCatModal()")+'">'+ic("plus")+'</button></div></div>'+
@@ -1799,7 +1799,7 @@ function renderInvForm(kind){
   '<button type="button" class="btn" onclick="App.saveInvoice(\''+kind+'\',\'save\')">'+(sale?"Save Sale":"Save")+'</button>'+
   (can(listRoute,"print")?'<button type="button" class="btn green" onclick="App.saveInvoice(\''+kind+'\',\'print\')">'+(sale?"Save + POS Print":"Save and Print")+'</button>':"")+
   '<button type="button" class="btn" onclick="App.saveInvoice(\''+kind+'\',\'draft\')">Save as Draft</button>'
-  :'<span class="helper" style="margin:0">'+ic("lock")+' '+(d.editId?"Edit":"Create")+' permission nai — save kora jabe na.</span>')+
+  :'<span class="helper" style="margin:0">'+ic("lock")+' '+(d.editId?"Edit":"Create")+' permission required — saving is disabled.</span>')+
   '<div class="totalbar"><span>Total</span><b id="sum-totalbar">৳ 0.00</b></div></div>';
  return '<section class="card"><div class="card-tools"><button type="button" aria-label="Collapse" onclick="App.cardMin(this)">'+ic("minus")+'</button><button type="button" aria-label="Close" onclick="App.cardClose(this)">'+ic("x")+'</button></div><div class="card-body">'+
   head+top+scan+items+'<div class="invgrid"><div>'+left+'</div><div>'+summary+'</div></div>'+bar+'</div></section>';
@@ -1816,19 +1816,19 @@ function renderBarcode(route,mode){
   '<div class="field" style="max-width:520px"><label class="fl">Product</label><select class="in" id="bc-product">'+opts(S.products)+'</select></div>'+
   '<div class="field" style="max-width:220px"><label class="fl">Quantity</label><input class="in" id="bc-qty" type="number" value="12"></div>';
  var labels=(u.labels||[]).map(function(l){return labelHtml(l,u.showCo,true)}).join("");
- return card(title,"tag",form+(can(route,"create")?'<button type="button" class="btn" onclick="App.createBarcode(\''+route+'\',\''+mode+'\')">'+ic("print")+' create</button>':'<div class="empty">'+ic("lock")+' Create / Generate permission nai.</div>')+
+ return card(title,"tag",form+(can(route,"create")?'<button type="button" class="btn" onclick="App.createBarcode(\''+route+'\',\''+mode+'\')">'+ic("print")+' create</button>':'<div class="empty">'+ic("lock")+' Create permission required.</div>')+
   (labels?'<div class="labels">'+labels+'</div>'+(can(route,"print")?'<div class="toolbar no-print"><button type="button" class="btn sm" onclick="App.printLabels()">'+ic("print")+' Print Labels</button></div>':""):""));
 }
 function renderBarcodeCustom(){
  var u=ui("barcodecustom");
- if(!S.products.length)return card("Product barcode_custom","tag",'<div class="empty">Age product add korun — <a href="#/newproduct">New Product</a></div>');
+ if(!S.products.length)return card("Product barcode_custom","tag",'<div class="empty">Add a product first — <a href="#/newproduct">New Product</a></div>');
  var left='<div class="field"><label class="fl">Select Product</label><input class="in" id="lc-product" list="prodlist2" placeholder="Search and select product" value="'+esc(u.lcProduct||"Demo T-Shirt")+'" oninput="App.labelPreview()"><datalist id="prodlist2">'+S.products.map(function(p){return '<option value="'+esc(p.name)+'">'}).join("")+'</datalist></div>'+
   '<div class="field"><label class="fl">Quantity (labels)</label><input class="in" id="lc-qty" type="number" value="1" min="1" max="100"><div class="helper">Number of labels to print (1–100)</div></div>'+
   '<div class="field"><label class="fl">Label Size</label><select class="in" id="lc-size" onchange="App.labelPreview()"><option>38mm×18mm Standard</option><option>50×25 Medium</option><option>58×40 Large</option></select></div>'+
   '<label style="display:flex;gap:9px;align-items:center;min-height:42px"><input type="checkbox" id="lc-price" checked style="width:18px;height:18px" onchange="App.labelPreview()"> Show Price</label>'+
   '<label style="display:flex;gap:9px;align-items:center;min-height:42px"><input type="checkbox" id="lc-company" checked style="width:18px;height:18px" onchange="App.labelPreview()"> Show Company Name</label>'+
-  (can("barcodecustom","create")?'<button type="button" class="btn blue wide" onclick="App.generateLabels()">Generate Barcode</button>':'<div class="empty">'+ic("lock")+' Create / Generate permission nai.</div>')+
-  '<p class="helper">Tip: label size onujayi thermal printer e print korun. Generate korle niche shob label dekhabe.</p>';
+  (can("barcodecustom","create")?'<button type="button" class="btn blue wide" onclick="App.generateLabels()">Generate Barcode</button>':'<div class="empty">'+ic("lock")+' Create permission required.</div>')+
+  '<p class="helper">Tip: print on a thermal printer matching the label size. Generated labels appear below.</p>';
  var p=S.products[0];
  var right='<h2 class="sec">Live Preview</h2><div class="previewbox"><div id="lc-preview">'+labelHtml({name:p.name,code:p.code,price:bestPrice(p,operatingShopId())},true,true)+'</div></div>';
  var labels=(u.labels||[]).map(function(l){return labelHtml(l,u.showCo,u.showPrice)}).join("");
@@ -1842,14 +1842,14 @@ function renderNewStaff(){
  {k:"join",label:"Joining Date",type:"date",req:1,ph:"Select Joining Date"},{k:"mobile",label:"Mobile Number",req:1,ph:"Enter Mobile Number"},
  {k:"email",label:"Email",type:"email",req:1,ph:"Enter Email"},{k:"address",label:"Address",req:1,ph:"Enter Address"},
  {k:"salary",label:"Basic Salary",type:"number",req:1,ph:"Enter Basic Salary"},{k:"status",label:"Status",type:"select",options:["Active","Inactive"],def:"Active"}];
- if(!can("newstaff","create"))return card("New Staff","brief",'<div class="empty">'+ic("lock")+' Create / Add permission nai — Admin ke bolun New Staff er Create access dite.</div>');
+ if(!can("newstaff","create"))return card("New Staff","brief",'<div class="empty">'+ic("lock")+' Create permission required — ask Admin for New Staff Create access.</div>');
  return card("New Staff","brief",'<form onsubmit="return App.addStaff(event)"><div class="grid2r">'+f.map(function(x){return fieldHtml(x)}).join("")+'</div><button type="submit" class="btn wide">Add Staff</button></form>');
 }
 function renderStaffList(){
  var u=ui("stafflist");var rows=applyFilters("stafflist",scopedRows(S.staff),null);
  regTable("stafflist",["#","Employee Name","Employee ID","Branch","Department","Designation","Joining Date","Mobile","Email"],rows.map(function(r,i){return[i+1,r.name,r.empId,shopName(r.shopId),r.dept,r.desig,r.join,r.mobile,r.email]}));
  return card("Staff List","brief",'<div class="toolbar"><div class="sp"></div><input class="in" style="max-width:240px" placeholder="Search..." value="'+esc(u.q)+'" oninput="App.setQ(\'stafflist\',this.value)"></div>'+
-  tableHtml(["#","Employee Name","Employee ID","Branch","Department","Designation","Joining Date","Mobile","Email","Action"],
+ tableHtml(["#","Employee Name","Employee ID","Branch","Department","Designation","Joining Date","Mobile","Email","Action"],
    pageSlice("stafflist",rows).map(function(r,i){return{cells:[i+1,esc(r.name),esc(r.empId),'<span class="chip">'+esc(shopName(r.shopId))+'</span>',esc(r.dept),esc(r.desig),fmtDate(r.join),esc(r.mobile),esc(r.email),
    '<select class="in" style="width:120px" aria-label="Action" onchange="App.staffAction(this,\''+r.id+'\')"><option value="">Action</option><option value="view">View</option>'+(can("staffpayment","create")?'<option value="payment">Payment</option>':"")+(can("stafflist","delete")?'<option value="delete">Delete</option>':"")+'</select>']}}))+
   pagerHtml("stafflist",rows.length,u));
@@ -1859,16 +1859,16 @@ function monthYearFields(prefix){var d=new Date();var mn=d.toLocaleString("en",{
  '<div class="field"><label class="fl">Year</label><select class="in" id="'+prefix+'-year">'+opts(["2024","2025","2026","2027"],String(d.getFullYear()))+'</select></div></div>'}
 function renderStaffSalary(){
  return card("Staff Salary","brief",monthYearFields("sal")+
-  tableHtml(["Staff","Salary"],scopedRows(S.staff).map(function(s){return{cells:["<b>"+esc(s.name)+"</b><div class=\"meta\">"+esc(s.mobile)+"</div>",
+ tableHtml(["Staff","Salary"],scopedRows(S.staff).map(function(s){return{cells:["<b>"+esc(s.name)+"</b><div class=\"meta\">"+esc(s.mobile)+"</div>",
    '<input class="cell" type="number" id="sal-'+s.id+'" placeholder="Salary e.g. 10000" value="'+s.salary+'">']}}))+
-  (canAny("staffsalary",["create","edit"])?'<button type="button" class="btn wide" style="margin-top:16px" onclick="App.addSalary()">Add Salary</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission nai.</div>'));
+  (canAny("staffsalary",["create","edit"])?'<button type="button" class="btn wide" style="margin-top:16px" onclick="App.addSalary()">Add Salary</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required.</div>'));
 }
 function renderStaffAttendance(){
  var d=new Date();var disp=String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear();
  return card("Staff Attendance","cal",'<div class="field" style="max-width:260px"><label class="fl">Date</label><input class="in" readonly value="'+disp+'"></div>'+
-  tableHtml(["#","Employee Name","Employee ID","Mobile","Attendance"],scopedRows(S.staff).map(function(s,i){return{cells:[i+1,esc(s.name),esc(s.empId),esc(s.mobile),
+ tableHtml(["#","Employee Name","Employee ID","Mobile","Attendance"],scopedRows(S.staff).map(function(s,i){return{cells:[i+1,esc(s.name),esc(s.empId),esc(s.mobile),
    '<select class="in" id="att-'+s.id+'" style="width:160px">'+opts(["Present","Absent","Late","Leave"],"Present")+'</select>']}}))+
-  (canAny("staffattendance",["create","edit"])?'<button type="button" class="btn wide" style="margin-top:16px" onclick="App.addAttendance()">Add</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission nai.</div>'));
+  (canAny("staffattendance",["create","edit"])?'<button type="button" class="btn wide" style="margin-top:16px" onclick="App.addAttendance()">Add</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required.</div>'));
 }
 function renderAttendanceMonthly(){
  var u=ui("staffattendancemonthly");var d=new Date();
@@ -1901,7 +1901,7 @@ function renderSms(route){
   conf.list.map(function(x){return '<label><input type="checkbox" class="sms-to" value="'+esc(x.name)+'"> '+esc(x.name)+" ("+esc(x.mobile||"—")+")"+(route==="smsclient"?' <span class="meta">Due '+money(x.opening||0)+"</span>":"")+"</label>"}).join("")+'</div></div>'+
   '<div class="field"><label class="fl">Write</label><textarea class="in" id="sms-text" placeholder="Write your SMS..." oninput="App.smsCount()"></textarea>'+
   '<div class="helper">'+esc(conf.helper)+' (1 SMS = 160 Characters) &nbsp;·&nbsp; <span id="sms-count">0 characters · 1 SMS</span></div></div>'+
-  (can(route,"create")?'<button type="button" class="btn wide" onclick="App.sendSms()">'+ic("msg")+' Send</button>':'<div class="empty">'+ic("lock")+' Send permission nai — Admin ke bolun SMS Send access dite.</div>')+'</div>';
+  (can(route,"create")?'<button type="button" class="btn wide" onclick="App.sendSms()">'+ic("msg")+' Send</button>':'<div class="empty">'+ic("lock")+' Send permission required — ask Admin for SMS Send access.</div>')+'</div>';
  return card(conf.title,"msg",body);
 }
 function renderBusiness(){
@@ -1917,24 +1917,24 @@ function renderBusiness(){
   fieldHtml({k:"invNote",label:"Invoice Note",type:"textarea"},b.invNote)+
   '<div class="grid2r"><div class="field"><label class="fl">Logo</label><div class="row" style="align-items:center"><span class="logo-preview-box">'+logoHtml("logo-preview")+'</span><input class="in grow" type="file" accept="image/*"></div></div>'+
   fieldHtml({k:"favicon",label:"Fav Icon",type:"file"})+'</div>'+
-  (can("businessinfo","edit")?'<button type="submit" class="btn wide">Save</button>':'<div class="empty">'+ic("lock")+' Edit / Save permission nai — shudhu dekhte parben.</div>')+'</form>';
+  (can("businessinfo","edit")?'<button type="submit" class="btn wide">Save</button>':'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</form>';
  return card("Business Information","gear",body);
 }
 function renderBranches(){
  var t=today();
  var head='<div class="toolbar">'+(can("branches","create")?'<button type="button" class="btn sm" onclick="App.branchModal()">'+ic("plus")+' Add Branch / Shop</button>':"")+
-  '<span class="helper">Ek malik er multiple branch ekhan theke manage korun. Admin All Branches ba jekono branch select kore A to Z dekhte o kaj korte parbe. Manager/Staff shudhu nijer branch-e locked thakbe.</span></div>';
+  '<span class="helper">Manage all branches of one owner here. Admin can select All Branches or any branch and view and operate everything. Manager/Staff stay locked to their own branch.</span></div>';
  var cards='<div class="branchgrid">'+visibleShops().map(function(sh){
   var inv=branchRows(S.invoices,sh.id),invToday=inv.filter(function(r){return r.date===t});
   var stock=S.products.reduce(function(a,p){return a+branchStockQty(p,sh.id)},0);
   var stockVal=S.products.reduce(function(a,p){return a+branchStockQty(p,sh.id)*p.buy},0);
   var users=S.users.filter(function(x){return x.role!=="Admin"&&x.shopId===sh.id});
   return '<div class="branchcard"><h3>'+ic("store")+' '+esc(sh.name)+' <span class="statuspill '+(sh.status==="Inactive"?"off":"on")+'">'+esc(sh.status||"Active")+'</span></h3>'+
-   '<div class="meta">'+esc(sh.address||"Address nai")+(sh.mobile?" · "+esc(sh.mobile):"")+'</div>'+
+   '<div class="meta">'+esc(sh.address||"No address")+(sh.mobile?" · "+esc(sh.mobile):"")+'</div>'+
    '<div class="branchstats"><div><small>Today Sales</small><b>৳ '+money(sum(invToday,"totalBill"))+'</b></div><div><small>Total Invoice</small><b>'+num(inv.length)+'</b></div>'+
    '<div><small>Stock Qty</small><b>'+num(stock)+'</b></div><div><small>Stock Value</small><b>৳ '+money(stockVal)+'</b></div>'+
    '<div><small>Branch Users</small><b>'+num(users.length)+'</b></div><div><small>Total Due</small><b>৳ '+money(sum(inv,"due"))+'</b></div></div>'+
-   (users.length?'<div class="meta" style="margin-bottom:10px">Users: '+users.map(function(u){return esc(u.name)+" ("+esc(u.userId)+", "+esc(u.role)+")"}).join(", ")+'</div>':'<div class="meta" style="margin-bottom:10px">Ei branch-e ekhono user nai — Settings &gt; User theke branch select kore user banan.</div>')+
+   (users.length?'<div class="meta" style="margin-bottom:10px">Users: '+users.map(function(u){return esc(u.name)+" ("+esc(u.userId)+", "+esc(u.role)+")"}).join(", ")+'</div>':'<div class="meta" style="margin-bottom:10px">No users in this branch yet — create one from Settings &gt; User and select this branch.</div>')+
    '<div class="toolbar" style="margin:0">'+
    (currentUser().role==="Admin"?'<button type="button" class="btn sm" onclick="App.openBranch(\''+sh.id+'\',\'home\')">View Branch</button><button type="button" class="btn sm green" onclick="App.openBranch(\''+sh.id+'\',\'newinvoice\')">'+ic("camera")+' POS Sale</button>':"")+
    (can("branches","edit")?'<button type="button" class="btn sm gray" onclick="App.branchModal(\''+sh.id+'\')">'+ic("edit")+' Edit</button>':"")+
@@ -1945,7 +1945,7 @@ function renderBranches(){
 function renderUsers(){
  var u=ui("users");var visibleUsers=activeShopId()==="all"?S.users.slice():S.users.filter(function(x){return x.role==="Admin"||x.shopId===activeShopId()});var rows=applyFilters("users",visibleUsers,null);
  var head='<div class="toolbar">'+(can("users","create")?'<button type="button" class="btn sm" onclick="App.userModal()">'+ic("plus")+' Add User</button>':"")+
-  '<span class="helper">Notun user baniye prottek module, prottek page, prottek kaj (View / Create / Edit / Delete / Print) alada alada select kore permission din.</span>'+
+  '<span class="helper">Create a user and set permissions per module, page and action (View / Create / Edit / Delete / Print).</span>'+
   '<div class="sp"></div><input class="in" style="max-width:240px" placeholder="Search..." value="'+esc(u.q)+'" oninput="App.setQ(\'users\',this.value)"></div>';
  var body=head+'<div class="userwrap">'+tableHtml(["User ID","Name","Role","Shop / Branch","Permission Access","Status","Action"],rows.map(function(r){
   var mods=r.role==="Admin"?'<span class="chip">All Access</span>':modulesFromPerms(r.permissions).map(function(k){return '<span class="chip">'+esc(moduleLabel(k))+"</span>"}).join("")||'<span class="chip">No access</span>';
@@ -1983,7 +1983,7 @@ function renderLogs(){
   '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(fs)+'" onchange="App.setLogFilter(\'start\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(fe)+'" onchange="App.setLogFilter(\'end\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearLogFilters()">Clear</button></div></div>';
- var body='<p class="helper" style="margin-top:0">Monitoring / history — kon user kokhon ki change korlo. User ID search dile oi user er shob activity dekhabe. Mot '+rows.length+' ta entry paoa geche.</p>'+
+ var body='<p class="helper" style="margin-top:0">Monitoring / history — who changed what and when. Search by User ID to see that user activity. Total '+rows.length+' entries found.</p>'+
   filters+'<div class="toolbar no-print">'+exportRow("activitylogs")+'</div>'+
   '<div class="logwrap">'+tableHtml(["Date & Time","User ID","User Name","Branch","Module","Action","Details"],pageSlice("activitylogs",rows).map(logRowCells))+"</div>"+
   pagerHtml("activitylogs",rows.length,u);
@@ -1993,16 +1993,16 @@ function renderAccessDenied(route){
  var mod=moduleLabel(routeModule(route));
  return '<section class="card denied"><div class="lockwrap">'+ic("lock")+'</div>'+
   '<h1 class="pagetitle">Access Denied</h1>'+
-  '<p><b>'+esc(mod)+' &gt; '+esc(pageLabel(route))+'</b> page er View permission apnar user (<b>'+esc(currentUser().userId)+'</b>) er nai.</p>'+
-  '<p class="helper">Admin ke bolun Settings &gt; User theke ei page er permission diye dite, othoba uporer Switch User menu theke onno user select korun.</p>'+
-  '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/'+firstPermittedRoute()+'">Amar permitted page e jan</a>'+
+  '<p><b>'+esc(mod)+' &gt; '+esc(pageLabel(route))+'</b> page View permission apnar user (<b>'+esc(currentUser().userId)+'</b>).</p>'+
+  '<p class="helper">Ask Admin to grant this page permission from Settings &gt; User, or select another user from the Switch User menu above.</p>'+
+  '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/'+firstPermittedRoute()+'">Go to my permitted page</a>'+
   '<a class="btn gray" href="#/logout">Logout / Login</a></div></section>';
 }
 function renderPayments(){
  var providers=[["bKash Merchant","Merchant"],["bKash Bangla QR","Merchant"],["Rocket","Personal"],["Nagad","Merchant"],
   ["BANK ASIA LTD","Current"],["Dutch Bangla Bank","Current"],["Brac Bank","Current"],["Islami Bank Bangladesh Limited","Current"]];
- var body='<div class="row" style="align-items:start"><p class="grow" style="margin:0">Subscription fee pay korte niche jekono account e payment korun, tarpor support e contact korun. (Demo page — shob account value placeholder.)</p>'+
-  '<button type="button" class="btn green" onclick="App.toast(\'Payment confirm korte support e contact korun (frontend only)\')">Pay ৳0 BDT</button></div>'+
+ var body='<div class="row" style="align-items:start"><p class="grow" style="margin:0">Pay the subscription fee to any account below, then contact support. (Demo page — account values are placeholders.)</p>'+
+  '<button type="button" class="btn green" onclick="App.toast(\'Contact support to confirm payment (frontend only)\')">Pay ৳0 BDT</button></div>'+
   '<div class="paygrid" style="margin-top:18px">'+providers.map(function(p){
    var bank=p[0].indexOf("Bank")>=0||p[0].indexOf("BANK")>=0;
    return '<div class="paycard"><div class="qrbox">QR<br>Demo</div><div><h3>'+esc(p[0])+'</h3>'+
@@ -2013,21 +2013,21 @@ function renderPayments(){
 }
 function renderTutorial(){
  var secs=["Software a login & Setup","AmarDokan360 All Feature","How to Make Invoice"];
- return card("Support Tutorial","play",secs.map(function(s){return '<h2 class="sec" style="margin-top:18px">'+esc(s)+'</h2><div class="videobox"><div style="text-align:center"><button type="button" class="play" style="border:0;cursor:pointer" aria-label="Play tutorial" onclick="App.toast(\'Tutorial video frontend demo te embed kora nai — support theke video link nin\')">'+ic("play")+'</button><p style="margin:12px 0 0">Tutorial video</p></div></div>'}).join(""));
+ return card("Support Tutorial","play",secs.map(function(s){return '<h2 class="sec" style="margin-top:18px">'+esc(s)+'</h2><div class="videobox"><div style="text-align:center"><button type="button" class="play" style="border:0;cursor:pointer" aria-label="Play tutorial" onclick="App.toast(\'Tutorial video is not embedded in the frontend demo — ask support for the video link\')">'+ic("play")+'</button><p style="margin:12px 0 0">Tutorial video</p></div></div>'}).join(""));
 }
 function renderDownload(kind){
  var dl=kind==="download";
  return card(dl?"Software download":"Upload Software",dl?"download":"upload",
-  '<p>'+(dl?"Software er latest version download korun.":"Software file upload kore update korun.")+' (Frontend only demo)</p>'+
+  '<p>'+(dl?"Download the latest software version.":"Upload a software file to update.")+' (Frontend only demo)</p>'+
   (dl?'<button type="button" class="btn" onclick="App.downloadSoftware()">'+ic("download")+' Download Software</button>'
-     :(can("uploadsoftware","create")?'<div class="field" style="max-width:460px"><label class="fl">Software File</label><input class="in" type="file" id="upload-file"></div><button type="button" class="btn" onclick="App.uploadSoftware()">'+ic("upload")+' Upload Software</button>':'<div class="empty">'+ic("lock")+' Upload permission nai.</div>')));
+     :(can("uploadsoftware","create")?'<div class="field" style="max-width:460px"><label class="fl">Software File</label><input class="in" type="file" id="upload-file"></div><button type="button" class="btn" onclick="App.uploadSoftware()">'+ic("upload")+' Upload Software</button>':'<div class="empty">'+ic("lock")+' Upload permission required.</div>')));
 }
 function renderLogout(){
  return '<div class="loginwrap"><section class="card logincard"><div class="login-logo">'+logoHtml("logo-login")+'</div><h1 class="pagetitle" style="justify-content:center;margin-right:0">AmarDokan360</h1>'+
- '<p class="helper">Logout hoye gechen. Abar login korun.</p>'+
+ '<p class="helper">You have been logged out. Please log in again.</p>'+
  '<form onsubmit="return App.login(event)"><div class="field" style="text-align:left"><label class="fl">User ID</label><input class="in" name="username" required placeholder="User ID" value="admin" autocomplete="username"></div>'+
  '<div class="field" style="text-align:left"><label class="fl">Password</label><input class="in" name="password" type="password" required placeholder="Password" autocomplete="current-password"></div>'+
- '<p class="helper" style="text-align:left">Demo User ID: <b>admin</b> (Owner — All Branches), <b>manager001</b> (Shop A), <b>user001</b> (Shop B, limited access). Password demo te jekono dilei hobe.</p>'+
+ '<p class="helper" style="text-align:left">Demo User ID: <b>admin</b> (Owner — All Branches), <b>manager001</b> (Shop A), <b>user001</b> (Shop B, limited access). Any password works in the demo.</p>'+
  '<button type="submit" class="btn wide">'+ic("lock")+' Login</button></form></section></div>';
 }
 function renderStockWarning(){
@@ -2039,7 +2039,7 @@ function renderStockWarning(){
   (can("stockwarning","print")?'<button type="button" class="iconbtn" title="Print" onclick="App.printPage()">'+ic("print")+'</button>'+
   '<button type="button" class="iconbtn" title="Download Excel" onclick="App.downloadCsv(\'stockwarning\')">'+ic("download")+'</button>':"")+
   '<div class="sp"></div><input class="in" style="max-width:230px" placeholder="Search..." value="'+esc(u.q)+'" oninput="App.setQ(\'stockwarning\',this.value)"></div>'+
-  tableHtml(["SL","Product Name","Group Name","Unit","Purchase Quantity","Sale Quantity","Return Quantity","Stock","Alert Quantity"],
+ tableHtml(["SL","Product Name","Group Name","Unit","Purchase Quantity","Sale Quantity","Return Quantity","Stock","Alert Quantity"],
    rows.map(function(p,i){return{cells:[i+1,esc(p.name),esc(p.group),esc(p.unit),p.purchaseQty||0,p.saleQty||0,p.returnQty||0,p.qty,p.alert]}})));
 }
 function renderSupplierStatement(){
@@ -2054,14 +2054,14 @@ function renderSupplierStatement(){
   rows.map(function(r,i){return[i+1,r.date,r.id,r.type,r.desc,r.debit,r.credit,r.balance]}));
  return card("Supplier Statement","truck",filterHtml("supplierstatement",filters)+bizHead("Supplier Statement")+
   '<div class="toolbar no-print">'+exportRow("supplierstatement")+'</div>'+
-  tableHtml(["SL","Date","Transaction ID","Type","Description","Debit","Credit","Balance"],
+ tableHtml(["SL","Date","Transaction ID","Type","Description","Debit","Credit","Balance"],
    rows.map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.id),esc(r.type),esc(r.desc),money(r.debit),money(r.credit),money(r.balance)]}}),
    ["","","","","Total",money(sum(rows,"debit")),money(sum(rows,"credit")),money(rows.length?rows[rows.length-1].balance:0)]));
 }
 function renderCustomerList(){
  var u=ui("customerlist");var rows=applyFilters("customerlist",S.customers.slice(),null);
  return card("Customer List","users",'<div class="toolbar">'+(can("newcustomer","create")?'<a class="btn sm" href="#/newcustomer">'+ic("plus")+' New Customer</a>':"")+'<div class="sp"></div><input class="in" style="max-width:230px" placeholder="Search..." value="'+esc(u.q)+'" oninput="App.setQ(\'customerlist\',this.value)"></div>'+
-  tableHtml(["SL","Name","Group","Mobile","Address","Previous Due","Action"],
+ tableHtml(["SL","Name","Group","Mobile","Address","Previous Due","Action"],
    pageSlice("customerlist",rows).map(function(r,i){return{cells:[i+1,esc(r.name),esc(r.group||""),esc(r.mobile||""),esc(r.address||""),money(r.opening),
    '<div class="acts"><button type="button" class="act" title="VIEW" onclick="App.viewRow(\'customers\',\''+r.id+'\')">'+ic("eye")+'</button>'+(can("newcustomer","edit")?'<a class="act" title="Edit" href="#/newcustomer" onclick="App.editRow(\'newcustomer\',\''+r.id+'\')">'+ic("edit")+'</a>':"")+'</div>']}}))+
   pagerHtml("customerlist",rows.length,u));
@@ -2077,7 +2077,7 @@ function shopSelectHtml(cfg){
  var sel=cfg.items.filter(function(i){return i.checked}).length;
  return '<div class="shopselect" id="'+cfg.id+'"><div class="shopselect-head">'+
   '<span class="ss-ic">'+ic("store")+'</span><div><h3>'+esc(cfg.title)+'</h3><p>'+esc(cfg.subtitle||"")+'</p></div><span class="sp"></span>'+
-  '<span class="selcount" id="'+cfg.id+'-count">'+sel+' / '+cfg.items.length+' dokan selected</span>'+
+  '<span class="selcount" id="'+cfg.id+'-count">'+sel+' / '+cfg.items.length+' shops selected</span>'+
   (cfg.allBtn?'<span class="selbtns"><button type="button" onclick="'+cfg.allBtn+'">All Shops</button><button type="button" class="clear" onclick="'+cfg.clearBtn+'">Clear</button></span>':"")+
   '</div><div class="shopchips">'+cfg.items.map(function(i){var sh=i.shop;
    return '<div class="shopchip"><label class="shopchip-main">'+
@@ -2101,8 +2101,8 @@ function shopMultiFieldHtml(f){
     '<input class="in" type="number" min="0" step="any" name="shopQty_'+esc(sh.id)+'" value="'+(entry?num(entry.qty):"")+'" placeholder="Stock Quantity">'};
  });
  return '<div class="field">'+shopSelectHtml({id:"np-shops",
-   title:prod?"Kon Kon Dokane Product Ta Thakbe?":"Kon Kon Dokane Product Add Hobe?",
-   subtitle:admin?"Ekta dokan, koyekta dokan, othoba All Shops — joto gula chan select korun":"Apni "+shopName(userShopId())+" branch-e locked",
+   title:prod?"Shops for This Product":"Select Shops for This Product",
+   subtitle:admin?"Select one shop, multiple shops, or All Shops":"You are locked to the "+shopName(userShopId())+" branch",
    items:items,
    allBtn:admin?"App.shopSelectAll('np-shops',true)":null,
    clearBtn:admin?"App.shopSelectAll('np-shops',false)":null})+
@@ -2127,7 +2127,7 @@ function msMessagesHtml(messages){
   return '<li><span class="msg-ic '+icls+'">'+ic(icon)+'</span><span>'+esc(m.text)+'</span></li>'}).join("")+'</ul></div>';
 }
 function addShopHtml(kind){
- if(currentUser().role!=="Admin")return '<div class="helper" style="margin-bottom:12px">Apni <b>'+esc(shopName(userShopId()))+'</b> branch-e locked — shudhu ei branch-er stock/discount change korte parben. Notun branch shudhu Admin add korte parbe.</div>';
+ if(currentUser().role!=="Admin")return '<div class="helper" style="margin-bottom:12px">You are locked to the <b>'+esc(shopName(userShopId()))+'</b> branch — you can only change stock/discount for this branch. Only Admin can add a new branch.</div>';
  if(!canAny(kind==="stock"?"multishopstock":"multishopdiscount",["create","edit"]))return "";
  return '<form class="addshop" onsubmit="return App.addShop(event,\''+kind+'\')"><div class="field"><label class="fl">Add Shop</label>'+
  '<input class="in" id="addshop-'+kind+'" placeholder="New shop name, e.g. Shop C"></div>'+
@@ -2146,7 +2146,7 @@ function productPickerHtml(kind,st,p){
  'oninput="App.msSearch(\''+kind+'\',this.value)" onfocus="App.msSearch(\''+kind+'\',this.value,true)" '+
  'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.msProduct(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
  '<div class="ddlist" id="ddlist-'+kind+'" hidden></div></div>'+
- '<div class="helper">Search dile niche product list dropdown ashbe — click korlei select hobe. Example: Pran Chips (৳10), Shop A ar Shop B duita tei stock ache.</div></div>'+
+ '<div class="helper">Type to search — a product dropdown will appear. Click to select. Example: Pran Chips (৳10), in stock at both Shop A and Shop B.</div></div>'+
  '<div class="product-summary"><div class="pname">'+esc(p.name)+'</div>'+
  '<div class="pricebig">৳'+money(p.sell)+(bp<(+p.sell||0)?' <small>discounted price ৳'+money(bp)+'</small>':"")+'</div>'+
  '<div class="meta"><span>Code: '+esc(p.code||"—")+'</span><span>Total stock: '+num(p.qty)+' '+esc(p.unit||"")+'</span></div>'+
@@ -2164,14 +2164,14 @@ function stockMatrixHtml(route){
   return{cells:cells}});
  regTable(route,cols,S.products.map(function(p){return[p.name,p.sell].concat(visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?e.qty:"Not available"})).concat([visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?sh.name+": "+discountText(p,e):""}).join("; ")])}));
  return '<h2 class="sec">Shop-wise Stock Matrix</h2><div class="ms-matrix">'+tableHtml(cols,rows)+'</div>'+
- '<p class="matrix-note">Stock ba discount save korlei ei table live update hobe. Existing Stock page-eo shop-wise column ache.</p>';
+ '<p class="matrix-note">This table updates live after saving stock or discount. The Stock page also has shop-wise columns.</p>';
 }
 function renderMultiStock(){
  var st=msState("stock"),p=msProduct(st);
- if(!p)return card("Multi Shop Stock Update","store",'<div class="empty">Age product add korun — <a href="#/newproduct">New Product</a></div>');
- var intro='<div class="ms-intro"><div><h2>Multi Shop Stock Update</h2><p>Ekta product select kore prottek dokaner ghore alada quantity din — jemon Shop A te 10, Shop B te 20 — tarpor ek Save-ei shob selected dokane stock add hoye jabe.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
- var shops=shopSelectHtml({id:"ms-stock-shops",title:"Kon Kon Dokane Stock Add Hobe?",
-  subtitle:"Dokan select kore prottek dokaner ghore quantity din — ek Save-ei shob selected dokane stock add hobe",
+ if(!p)return card("Multi Shop Stock Update","store",'<div class="empty">Add a product first — <a href="#/newproduct">New Product</a></div>');
+ var intro='<div class="ms-intro"><div><h2>Multi Shop Stock Update</h2><p>Select a product and enter a quantity for each shop — e.g. 10 for Shop A, 20 for Shop B — then one save adds stock to all selected shops.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
+ var shops=shopSelectHtml({id:"ms-stock-shops",title:"Select Shops for Stock Update",
+  subtitle:"Select shops and enter a quantity for each — one save updates all selected shops",
   allBtn:currentUser().role==="Admin"?"App.msSelectAll('stock',true)":null,
   clearBtn:currentUser().role==="Admin"?"App.msSelectAll('stock',false)":null,
   items:visibleShops().map(function(sh){
@@ -2181,35 +2181,35 @@ function renderMultiStock(){
     statusHtml:shopStatusHtml(p,sh),
     extraHtml:'<label class="fl">Add Quantity — '+esc(sh.name)+'</label>'+
      '<input class="in" id="ms-qty-'+sh.id+'" type="number" min="0" step="any" value="'+esc(qty)+'" placeholder="e.g. '+(sh.id==="shop-b"?"20":"10")+'" oninput="App.msQty(\''+sh.id+'\',this.value)">'+
-     '<div class="helper" id="ms-preview-'+sh.id+'" data-current="'+cur+'">'+(e?"Current stock: "+num(cur):"Ei dokane product ta ekhono nai — quantity dile notun entry toiri hobe.")+(qty&&+qty>0?" · New stock hobe: "+num(cur+(+qty)):"")+'</div>'};
+     '<div class="helper" id="ms-preview-'+sh.id+'" data-current="'+cur+'">'+(e?"Current stock: "+num(cur):"This product is not in this shop yet — enter a quantity to create an entry.")+(qty&&+qty>0?" · New stock: "+num(cur+(+qty)):"")+'</div>'};
   })});
  var body=addShopHtml("stock")+msMessagesHtml(st.messages)+productPickerHtml("stock",st,p)+shops+
- (canAny("multishopstock",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiStock()">'+ic("check")+' Save Stock Update</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission nai — stock update save kora jabe na.</div>');
+ (canAny("multishopstock",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiStock()">'+ic("check")+' Save Stock Update</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required — stock update cannot be saved.</div>');
  return intro+card("Multi Shop Stock Update","store",body)+card("","box",stockMatrixHtml("multishopstock"));
 }
 function renderMultiDiscount(){
  var st=msState("discount"),p=msProduct(st);
- if(!p)return card("Multi Shop Discount","percent",'<div class="empty">Age product add korun — <a href="#/newproduct">New Product</a></div>');
- var intro='<div class="ms-intro"><div><h2>Multi Shop Discount</h2><p>Product select kore discount din, dokan gula select korun — ek Save-ei shob selected dokane discount boshe jabe. Kono dokane product na thakle ba stock out thakle alada message dekhabe.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
+ if(!p)return card("Multi Shop Discount","percent",'<div class="empty">Add a product first — <a href="#/newproduct">New Product</a></div>');
+ var intro='<div class="ms-intro"><div><h2>Multi Shop Discount</h2><p>Select a product, enter a discount and choose the shops — one save applies the discount to all selected shops. Shops without the product or out of stock show a separate message.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
  var controls='<h2 class="sec" style="margin-top:20px">Discount</h2><div class="discount-controls">'+
  '<div class="field" style="margin:0"><label class="fl">Discount Amount</label><input class="in" id="ms-discount-amount" type="number" min="0" step="any" value="'+esc(st.amount)+'" placeholder="e.g. 2" oninput="App.msDiscountInput()"></div>'+
  '<div class="field" style="margin:0"><label class="fl">Unit</label><select class="in" id="ms-discount-unit" onchange="App.msDiscountInput()"><option value="৳"'+(st.unit==="৳"?" selected":"")+'>৳ Taka</option><option value="%"'+(st.unit==="%"?" selected":"")+'>% Percent</option></select></div></div>'+
- '<div class="helper">Example: Pran Chips ৳10, discount ৳2 dile price hobe ৳8.00.</div>';
- var shops=shopSelectHtml({id:"ms-discount-shops",title:"Kon Kon Dokane Discount Hobe?",
-  subtitle:"J j dokane same discount dite chan select korun — ek Save-ei shob selected dokane same discount boshe jabe",
+ '<div class="helper">Example: Pran Chips ৳10 with ৳2 discount becomes ৳8.00.</div>';
+ var shops=shopSelectHtml({id:"ms-discount-shops",title:"Select Shops for Discount",
+  subtitle:"Select the shops for this discount — one save applies the same discount to all selected shops",
   allBtn:currentUser().role==="Admin"?"App.msSelectAll('discount',true)":null,
   clearBtn:currentUser().role==="Admin"?"App.msSelectAll('discount',false)":null,
   items:visibleShops().map(function(sh){
    var e=shopEntry(p,sh.id);
    var preview=!e?esc(p.name)+" isn't available in "+esc(sh.name):+e.qty<=0?"Please add stock — "+esc(p.name)+" is stock out in "+esc(sh.name):
-    "New price hobe: ৳"+money(Math.max(0,(+p.sell||0)-(st.unit==="%"?(+p.sell||0)*(+st.amount||0)/100:(+st.amount||0))));
+    "New price: ৳"+money(Math.max(0,(+p.sell||0)-(st.unit==="%"?(+p.sell||0)*(+st.amount||0)/100:(+st.amount||0))));
    return{shop:sh,checked:!!st.selected[sh.id],
     attrs:'id="ms-discount-check-'+sh.id+'" onchange="App.msToggle(\'discount\',\''+sh.id+'\',this.checked);App.shopSelectCount(\'ms-discount-shops\')" aria-label="Select '+esc(sh.name)+'"',
     statusHtml:shopStatusHtml(p,sh)+'<span class="stockpill disc">Current: '+(e?esc(discountText(p,e)):"—")+'</span>',
     extraHtml:'<p class="helper disc-preview" style="margin:0" data-shop-id="'+sh.id+'" data-shop-name="'+esc(sh.name)+'" data-status="'+(!e?"none":+e.qty<=0?"out":"ok")+'" data-price="'+(+p.sell||0)+'" data-product="'+esc(p.name)+'">'+preview+'</p>'};
   })});
  var body=addShopHtml("discount")+msMessagesHtml(st.messages)+productPickerHtml("discount",st,p)+controls+shops+
- (canAny("multishopdiscount",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiDiscount()">'+ic("percent")+' Save Discount</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission nai — discount save kora jabe na.</div>');
+ (canAny("multishopdiscount",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiDiscount()">'+ic("percent")+' Save Discount</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required — discount cannot be saved.</div>');
  return intro+card("Multi Shop Discount","percent",body)+card("","box",stockMatrixHtml("multishopdiscount"));
 }
 var PAGES={
@@ -2290,18 +2290,18 @@ function handleScannedCode(code){
   if(inp)inp.value=code;
   var existing=S.products.filter(function(x){return String(x.code)===code})[0];
   stopScanner();closeModal();
-  toast(existing?("Ei code-e product already ache: "+existing.name+" — notun product hole code change korun"):("QR/Barcode code boshe geche: "+code+" — ekhon naam, price, stock diye Save korun"));
+  toast(existing?("A product with this code already exists: "+existing.name+" — change the code for a new product"):("QR/Barcode code filled: "+code+" — now enter name, price and stock, then Save"));
   if(inp)inp.focus();
   return}
  var ok=App.addItem(SCANNER.kind,code,{fromScanner:true});
- scannerStatus(ok?("Scanned: "+code+" — product add hoyeche. Aro scan korte paren."):("Scanned: "+code+" — product paoa jayni / stock nai. Check korun."));
+ scannerStatus(ok?("Scanned: "+code+" — product added. You can scan more."):("Scanned: "+code+" — product not found or out of stock. Please check."));
  if(!ok&&!S.products.some(function(p){return String(p.code)===code})){stopScanner()}
 }
 function loadZXing(){return new Promise(function(resolve,reject){
  if(window.ZXingBrowser)return resolve(window.ZXingBrowser);
  var sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/index.min.js";
  sc.onload=function(){window.ZXingBrowser?resolve(window.ZXingBrowser):reject(new Error("ZXing load hoyni"))};
- sc.onerror=function(){reject(new Error("Scanner library load hoyni"))};document.head.appendChild(sc)})}
+ sc.onerror=function(){reject(new Error("Scanner library failed to load"))};document.head.appendChild(sc)})}
 /* ================= App ================= */
 var App={
  toast:toast,
@@ -2312,7 +2312,7 @@ var App={
   else{els.forEach(function(el,j){if(j!==i)el.classList.remove("open")});els[i].classList.toggle("open")}},
  sideToggle:function(i){document.getElementById("sitem"+i).classList.toggle("expanded")},
  cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none"},
- cardClose:function(btn){btn.closest(".card").style.display="none";toast("Card closed — page reload korle abar ashbe")},
+ cardClose:function(btn){btn.closest(".card").style.display="none";toast("Card closed — reload the page to show it again")},
  setTab:function(t){ui("home").tab=t;render(false)},
  setPage:function(r,p){ui(r).page=p;render(false)},
  goPage:function(r){var s=document.getElementById("pgSel-"+r);if(s)ui(r).page=+s.value;render(false)},
@@ -2359,10 +2359,10 @@ var App={
   if(route==="newproduct"){
    if(currentUser().role!=="Admin")vals.shopIds=[userShopId()];
    vals.shopIds=(vals.shopIds||[]).filter(function(id){return shopById(id)});
-   if(!vals.shopIds.length){toast("Age ontoto ekta dokan select korun — product ta kon dokane add hobe");return false}
+   if(!vals.shopIds.length){toast("Select at least one shop for this product");return false}
    if(u.editId){var _row=S.products.filter(function(r){return r.id===u.editId})[0];
     var _blocked=_row?S.shops.filter(function(sh){var en=shopEntry(_row,sh.id);return en&&+en.qty>0&&vals.shopIds.indexOf(sh.id)<0}):[];
-    if(_blocked.length){toast(_blocked.map(function(sh){return sh.name}).join(", ")+" dokane stock ache — stock sesh na kore oi dokan theke product sorano jabe na");return false}}}
+    if(_blocked.length){toast(_blocked.map(function(sh){return sh.name}).join(", ")+" has stock — the product cannot be removed from a shop with stock");return false}}}
   if(u.editId){var row=S[c.store].filter(function(r){return r.id===u.editId})[0];var old=Object.assign({},row);
    Object.assign(row,vals);if(c.onSave)c.onSave(row,false,old);delete row._shopNames;u.editId=null;
    logActivity(routeModule(route),"Update",c.title+" updated: "+recName(row)+(row.amount!=null?" — ৳"+money(row.amount):""));toast("Updated successfully")}
@@ -2372,13 +2372,13 @@ var App={
   render(false);return false},
  editRow:function(route,id){if(!can(route,"edit"))return denyPerm(route,"edit");ui(route).editId=id;if(currentRoute()!==route){location.hash="#/"+route}else{render(false);window.scrollTo(0,0)}},
  cancelEdit:function(route){ui(route).editId=null;render(false)},
- delRow:function(route,id){if(!can(route,"delete"))return denyPerm(route,"delete");var c=CRUD[route];confirmModal("Ei record ta delete korte chan?",function(){
+ delRow:function(route,id){if(!can(route,"delete"))return denyPerm(route,"delete");var c=CRUD[route];confirmModal("Ei record — delete?",function(){
    var row=S[c.store].filter(function(r){return r.id===id})[0];if(row&&c.onDelete)c.onDelete(row);
    S[c.store]=S[c.store].filter(function(r){return r.id!==id});
    logActivity(routeModule(route),"Delete",c.title+" deleted: "+recName(row));toast("Deleted");render(false)})},
  simpleAdd:function(route){if(!can(route,"create"))return denyPerm(route,"create");var c=SIMPLE[route];simpleModal(c.store,c.modalTitle,c.fields)},
  simpleEdit:function(route,id){if(!can(route,"edit"))return denyPerm(route,"edit");var c=SIMPLE[route];simpleModal(c.store,c.modalTitle,c.fields,id)},
- simpleDel:function(route,id){if(!can(route,"delete"))return denyPerm(route,"delete");var c=SIMPLE[route];confirmModal("Ei item ta delete korte chan?",function(){
+ simpleDel:function(route,id){if(!can(route,"delete"))return denyPerm(route,"delete");var c=SIMPLE[route];confirmModal("Ei item — delete?",function(){
    var row=S[c.store].filter(function(r){return r.id===id})[0];
    S[c.store]=S[c.store].filter(function(r){return r.id!==id});
    logActivity(routeModule(route),"Delete",c.title+" deleted: "+recName(row));toast("Deleted");render(false)})},
@@ -2393,11 +2393,11 @@ var App={
  copyRow:function(store,id){if(!can(currentRoute(),"print"))return denyPerm(currentRoute(),"print");var r=S[store].filter(function(x){return x.id===id})[0];if(r)copyText(Object.values(r).join(" | "),"Copied")},
  /* export */
  printPage:function(){if(!can(currentRoute(),"print"))return denyPerm(currentRoute(),"print");printHtml(document.getElementById("content").innerHTML)},
- downloadCsv:function(route){if(!can(route,"print"))return denyPerm(route,"print");var t=LAST_TABLE[route];if(!t){toast("Download korar moto data nai");return}
+ downloadCsv:function(route){if(!can(route,"print"))return denyPerm(route,"print");var t=LAST_TABLE[route];if(!t){toast("No data to download");return}
   var csv=[t.cols].concat(t.raw).map(function(r){return r.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download=route+".csv";a.click();
-  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);toast("Excel (CSV) download hoyeche")},
- copyTable:function(route){if(!can(route,"print"))return denyPerm(route,"print");var t=LAST_TABLE[route];if(!t){toast("Copy korar moto data nai");return}
+  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);toast("Excel (CSV) downloaded")},
+ copyTable:function(route){if(!can(route,"print"))return denyPerm(route,"print");var t=LAST_TABLE[route];if(!t){toast("No data to copy");return}
   copyText([t.cols].concat(t.raw).map(function(r){return r.join("\t")}).join("\n"),"Table copied")},
  /* invoice form */
  partyChange:function(kind,v){DRAFT.party=v;syncDraft();render(false)},
@@ -2405,16 +2405,16 @@ var App={
   SCANNER.kind=kind;SCANNER.mode="pos";SCANNER.lastCode="";SCANNER.lastAt=0;
   openModal("Camera Barcode Scan — "+shopName(DRAFT?DRAFT.shopId:operatingShopId()),
    '<div class="scanbox"><video id="scan-video" playsinline muted></video><div class="scanframe"></div><div class="scanline"></div></div>'+
-   '<div class="scanstatus" id="scan-status">Camera chalu hocche… barcode ta frame-er bhitore dhorun.</div>'+
-   '<p class="helper" style="text-align:center">Scan hole beep hobe, product auto add hobe. Ekadhik product porpor scan korte paren. Camera permission lagbe; HTTPS / localhost-e camera kaj kore.</p>'+
+   '<div class="scanstatus" id="scan-status">Starting camera… hold the barcode inside the frame.</div>'+
+   '<p class="helper" style="text-align:center">A beep confirms each scan and the product is added automatically. You can scan multiple products in a row. Camera permission is required; camera works on HTTPS / localhost.</p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close Scanner</button></div>',true);
   App.startScanner(kind)},
  scanProductCode:function(){
   SCANNER.mode="code";SCANNER.kind="sale";SCANNER.lastCode="";SCANNER.lastAt=0;
   openModal("QR / Barcode Scan — Product Code",
    '<div class="scanbox"><video id="scan-video" playsinline muted></video><div class="scanframe"></div><div class="scanline"></div></div>'+
-   '<div class="scanstatus" id="scan-status">Camera chalu hocche… product-er QR / barcode ta frame-er bhitore dhorun.</div>'+
-   '<p class="helper" style="text-align:center">Scan hole code-ta Product Code ghore auto boshe jabe. Tarpor naam, price ar dokan onujayi stock diye Save korun. Camera permission lagbe; HTTPS / localhost-e camera kaj kore.</p>'+
+   '<div class="scanstatus" id="scan-status">Starting camera… hold the product QR / barcode inside the frame.</div>'+
+   '<p class="helper" style="text-align:center">The scanned code fills the Product Code field automatically. Then enter name, price and shop stock, and Save. Camera permission is required; camera works on HTTPS / localhost.</p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close Scanner</button></div>',true);
   App.startScanner("sale")},
  posSearch:function(kind,q,showAll){var list=document.getElementById("ddlist-pos");if(!list)return;
@@ -2427,26 +2427,26 @@ var App={
    return '<button type="button" class="dditem" onclick="App.posPick(\''+kind+'\',\''+esc(x.code)+'\')">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+(disc>0?" · discount shoho":"")+'</small></span>'+
     '<span class="dd-right"><span class="dd-price">৳'+money(kind==="purchase"?x.buy:bp)+'</span><br>'+
-    '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Ei dokane nai")+'</span></span></button>'}).join("")
-   :'<div class="dd-empty">Product paoa jayni — QR/barcode scan korun othoba notun product add korun</div>';
+    '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")
+   :'<div class="dd-empty">Product not found — scan a QR/barcode or add a new product</div>';
   list.hidden=false},
  posPick:function(kind,code){App.msCloseDropdown();App.addItem(kind,code)},
  posSellProduct:function(id){
   if(!can("newinvoice","create"))return denyPerm("newinvoice","create");
   var p=S.products.filter(function(x){return x.id===id})[0];if(!p)return;
   var withStock=visibleShops().filter(function(sh){return branchStockQty(p,sh.id)>0});
-  if(!withStock.length){toast(p.name+" — kono dokanei stock nai. Age Multi Shop Stock Update theke stock add korun");return}
+  if(!withStock.length){toast(p.name+" — no stock in any shop. Add stock from Multi Shop Stock Update first");return}
   var chosen=withStock.filter(function(sh){return sh.id===operatingShopId()})[0]||withStock[0];
   if(currentUser().role==="Admin")S.activeShopId=chosen.id;
   DRAFT=newDraft("sale");DRAFT.shopId=chosen.id;
   App.addItem("sale",String(p.code));
   location.hash="#/newinvoice";render(false);
-  toast(p.name+" POS cart-e add hoyeche — "+chosen.name+" theke sale hobe. Payment diye Save + POS Print korun")},
+  toast(p.name+" added to POS cart — "+chosen.name+" branch. Enter payment and Save + POS Print")},
  startScanner:async function(kind){
   SCANNER.active=true;
   var video=document.getElementById("scan-video");if(!video)return;
   try{
-   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("Ei browser-e camera access nai");
+   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("Camera access is not available in this browser");
    if("BarcodeDetector" in window){
     var formats=["ean_13","ean_8","upc_a","upc_e","code_128","code_39","code_93","codabar","itf","qr_code"];
     try{var supported=await BarcodeDetector.getSupportedFormats();formats=formats.filter(function(f){return supported.indexOf(f)>=0})}catch(e){}
@@ -2454,26 +2454,26 @@ var App={
     SCANNER.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
     if(!SCANNER.active){stopScanner();return}
     video.srcObject=SCANNER.stream;await video.play();
-    scannerStatus("Camera ready — barcode frame-er bhitore dhorun.");
+    scannerStatus("Camera ready — hold the barcode inside the frame.");
     var loop=async function(){
      if(!SCANNER.active)return;
      try{var codes=await detector.detect(video);if(codes&&codes.length)handleScannedCode(codes[0].rawValue)}catch(e){}
      if(SCANNER.active)SCANNER.raf=requestAnimationFrame(loop)};
     loop();return;
    }
-   scannerStatus("Scanner library load hocche…");
+   scannerStatus("Loading scanner library…");
    var ZX=await loadZXing();if(!SCANNER.active)return;
    var reader=new ZX.BrowserMultiFormatReader();
    SCANNER.controls=await reader.decodeFromVideoDevice(undefined,video,function(result){
      if(result)handleScannedCode(result.getText())});
-   scannerStatus("Camera ready — barcode frame-er bhitore dhorun.");
+   scannerStatus("Camera ready — hold the barcode inside the frame.");
   }catch(err){
    stopScanner();
-   scannerStatus("Camera scan chalu kora jayni: "+(err&&err.message?err.message:err)+" — USB POS scanner use korun, othoba barcode code likhe Enter chapin. Camera-r jonno HTTPS link-e khulun ar permission din.");
+   scannerStatus("Camera scan could not start: "+(err&&err.message?err.message:err)+" — use a USB POS scanner, or type the barcode and press Enter. For camera scan, open the HTTPS link and allow permission.");
   }},
  quickProductModal:function(code,kind){
-  if(!can("newproduct","create")){toast("Barcode "+code+" er product nai — Admin ke product add korte bolun");return}
-  openModal("Notun Product — Barcode "+code,
+  if(!can("newproduct","create")){toast("Barcode "+code+" product not found — ask Admin to add the product");return}
+  openModal("New Product — Barcode "+code,
    '<form onsubmit="return App.saveQuickProduct(event,\''+esc(code)+'\',\''+kind+'\')"><div class="grid2r">'+
    fieldHtml({k:"name",label:"Product Name",req:1,ph:"Product name"})+
    fieldHtml({k:"code",label:"Barcode / Product Code",req:1},code)+
@@ -2481,17 +2481,17 @@ var App={
    fieldHtml({k:"sell",label:"Sales Price",type:"number",req:1,def:0})+
    fieldHtml({k:"qty",label:"Stock Qty — "+shopName(DRAFT.shopId),type:"number",req:1,def:10})+
    fieldHtml({k:"group",label:"Product Group",type:"select",options:function(){return S.prodGroups}})+
-   '</div><p class="helper">Save korlei product catalog-e add hobe, '+esc(shopName(DRAFT.shopId))+' branch-e stock bosbe, ar POS cart-e auto add hobe.</p>'+
+   '</div><p class="helper">Saving adds the product to the catalog, '+esc(shopName(DRAFT.shopId))+' branch stock will be set, and it will be added to the POS cart.</p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button><button type="submit" class="btn">Save + Add to POS</button></div></form>')},
  saveQuickProduct:function(e,code,kind){e.preventDefault();
   var fd=new FormData(e.target),name=String(fd.get("name")||"").trim(),newCode=String(fd.get("code")||code).trim();
-  if(!name||!newCode){toast("Product name ar barcode din");return false}
-  if(S.products.some(function(p){return String(p.code)===newCode})){toast("Ei barcode already ache");return false}
+  if(!name||!newCode){toast("Enter product name and barcode");return false}
+  if(S.products.some(function(p){return String(p.code)===newCode})){toast("This barcode already exists");return false}
   var qty=Math.max(0,parseFloat(fd.get("qty"))||0);
   var p={id:uid("p"),name:name,code:newCode,group:fd.get("group")||"",supplier:"",unit:"Pcs",alert:5,qty:qty,purchaseQty:qty,saleQty:0,damageQty:0,returnQty:0,
    buy:parseFloat(fd.get("buy"))||0,sell:parseFloat(fd.get("sell"))||0,desc:"",variant:"",shops:{}};
   p.shops[DRAFT.shopId]={qty:qty,discount:0,discountUnit:"৳"};S.products.push(p);
-  logActivity("product","Create","POS scan theke notun product: "+name+" ("+newCode+") — "+shopName(DRAFT.shopId)+" stock "+qty);
+  logActivity("product","Create","New product from POS scan: "+name+" ("+newCode+") — "+shopName(DRAFT.shopId)+" stock "+qty);
   closeModal();App.addItem(kind,newCode);return false},
  draftBranchChange:function(id){syncDraft();
   if(currentUser().role!=="Admin"||!shopById(id))return;
@@ -2500,7 +2500,7 @@ var App={
    var p=S.products.filter(function(x){return x.name===it.name})[0];if(!p)return;
    var e=shopEntry(p,id);it.price=discountedPrice(p,e);it.code=p.code;
    it.desc=(p.desc||"")+(discountAmount(p,e)>0?" (Discounted price)":"")});
-  toast("POS branch: "+shopName(id)+" — stock/discount price update hoyeche");render(false)},
+  toast("POS branch: "+shopName(id)+" — stock and discount prices updated");render(false)},
  addItem:function(kind,q,opts){q=String(q||"").trim();if(!q)return false;
   if(!DRAFT||DRAFT.kind!==kind)DRAFT=newDraft(kind);
   var p=S.products.filter(function(x){return String(x.code)===q})[0]||
@@ -2508,20 +2508,20 @@ var App={
         S.products.filter(function(x){return x.name.toLowerCase().indexOf(q.toLowerCase())>=0})[0];
   if(!p){
    if(/^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(q)&&q.indexOf(" ")<0){App.quickProductModal(q,kind)}
-   else toast("Product paoa jayni: "+q);
+   else toast("Product not found: "+q);
    return false}
   var shopId=DRAFT.shopId,entry=shopEntry(p,shopId),stock=entry?+entry.qty||0:0;
   var ex=DRAFT.items.filter(function(i){return i.name===p.name})[0];
   var inCart=ex?+ex.qty||0:0;
   if(kind==="sale"&&stock<=inCart){
-   toast(stock<=0?(p.name+" — "+shopName(shopId)+" branch-e stock nai / product nai"):("Stock sesh: "+p.name+" — "+shopName(shopId)+" te ache "+stock+" ta"));
+   toast(stock<=0?(p.name+" — "+shopName(shopId)+" branch has no stock for this product"):("Out of stock: "+p.name+" — "+shopName(shopId)+" has "+stock+""));
    return false}
   var salePrice=discountedPrice(p,entry),disc=discountAmount(p,entry);
   if(ex)ex.qty++;
   else DRAFT.items.push({name:p.name,code:p.code,desc:(p.desc||"")+(kind!=="purchase"&&disc>0?" (Discounted price)":""),
    price:kind==="purchase"?p.buy:salePrice,sell:p.sell,buy:p.buy,qty:1});
   syncDraft();render(false);
-  toast("Add hoyeche: "+p.name+" — ৳"+money(kind==="purchase"?p.buy:salePrice)+(kind!=="purchase"&&disc>0?" (discount shoho)":"")+" · "+shopName(shopId));
+  toast("Added: "+p.name+" — ৳"+money(kind==="purchase"?p.buy:salePrice)+(kind!=="purchase"&&disc>0?" (with discount)":"")+" · "+shopName(shopId));
   if(!(opts&&opts.fromScanner)){var inp=document.getElementById("inv-barcode");if(inp){inp.value="";inp.focus()}}
   return true},
  itemQty:function(i,delta){var it=DRAFT.items[i];if(!it)return;
@@ -2532,7 +2532,7 @@ var App={
    var qty=Math.max(1,parseFloat(v)||1);
    if(DRAFT.kind==="sale"){var p=S.products.filter(function(x){return x.name===DRAFT.items[i].name})[0];
     var stock=p?branchStockQty(p,DRAFT.shopId):0;
-    if(qty>stock){toast("Stock ache "+stock+" ta — er beshi sale kora jabe na ("+shopName(DRAFT.shopId)+")");qty=Math.max(1,stock)}}
+    if(qty>stock){toast("Stock available: "+stock+" — cannot sell more than stock ("+shopName(DRAFT.shopId)+")");qty=Math.max(1,stock)}}
    DRAFT.items[i].qty=qty}
   else DRAFT.items[i][k]=parseFloat(v)||0;
   var cell=document.getElementById("line-"+i);if(cell)cell.innerHTML="<b>"+money(DRAFT.items[i].price*DRAFT.items[i].qty)+"</b>";App.recalc()},
@@ -2547,18 +2547,18 @@ var App={
   if(d.editId){if(!can(_fr,"edit")&&!can(_lr,"edit"))return denyPerm(_lr,"edit")}
   else if(!can(_fr,"create"))return denyPerm(_fr,"create");
   if(mode==="print"&&!can(_lr,"print"))return denyPerm(_lr,"print");
-  if(mode==="draft"){logActivity(kind==="purchase"?"purchase":"invoice","Draft",(kind==="purchase"?"Purchase":"Invoice")+" draft save kora hoyeche — "+d.party+", "+d.items.length+" item");toast("Draft save hoyeche — ei page ei thakbe");return}
-  if(!d.items.length){toast("Age product add korun");return}
-  if(!shopById(d.shopId)){toast("Branch select korun");return}
-  if(currentUser().role!=="Admin"&&d.shopId!==userShopId()){toast("Apni shudhu "+shopName(userShopId())+" branch-e kaj korte parben");return}
+  if(mode==="draft"){logActivity(kind==="purchase"?"purchase":"invoice","Draft",(kind==="purchase"?"Purchase":"Invoice")+" draft saved — "+d.party+", "+d.items.length+" item");toast("Draft saved");return}
+  if(!d.items.length){toast("Add a product first");return}
+  if(!shopById(d.shopId)){toast("Select a branch");return}
+  if(currentUser().role!=="Admin"&&d.shopId!==userShopId()){toast("You can only work in the "+shopName(userShopId())+" branch");return}
   if(kind==="sale"){
    var oldRec=d.editId?S.invoices.filter(function(r){return r.id===d.editId})[0]:null;
    for(var _i=0;_i<d.items.length;_i++){var _it=d.items[_i],_p=S.products.filter(function(x){return x.name===_it.name})[0];
     if(!_p)continue;
     var _avail=branchStockQty(_p,d.shopId);
     if(oldRec&&oldRec.shopId===d.shopId){var _old=oldRec.items.filter(function(x){return x.name===_it.name})[0];if(_old)_avail+=+_old.qty||0}
-    if((+_it.qty||0)>_avail){toast("Stock kom: "+_it.name+" — "+shopName(d.shopId)+" te ache "+_avail+" ta");return}}}
-  if(kind==="purchase"&&!d.challan){toast("Challan Number din");var c=document.getElementById("inv-challan");if(c)c.focus();return}
+    if((+_it.qty||0)>_avail){toast("Low stock: "+_it.name+" — "+shopName(d.shopId)+" has "+_avail+"");return}}}
+  if(kind==="purchase"&&!d.challan){toast("Enter the challan number");var c=document.getElementById("inv-challan");if(c)c.focus();return}
   var t=calcDraft();var store=kind==="purchase"?"purchases":"invoices";
   var parties=kind==="purchase"?S.suppliers:S.customers;
   var party=parties.filter(function(x){return x.name===d.party})[0]||{};
@@ -2584,8 +2584,8 @@ var App={
   var savedId=rec.id;var wasEdit=!!d.editId;DRAFT=newDraft(kind);
   logActivity(kind==="purchase"?"purchase":"invoice",wasEdit?"Update":"Save",
    (kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+(wasEdit?" updated":" saved")+" — "+shopName(rec.shopId)+", "+rec.customer+", Total Bill ৳"+money(rec.totalBill)+", Payment ৳"+money(rec.payment)+", Due ৳"+money(rec.due));
-  if(kind==="sale"||mode==="print")logActivity(kind==="purchase"?"purchase":"invoice","Print",(kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+" print preview khola hoyeche");
-  toast((kind==="purchase"?"Purchase":"Invoice")+" save hoyeche: "+rec.no+" — "+shopName(rec.shopId));
+  if(kind==="sale"||mode==="print")logActivity(kind==="purchase"?"purchase":"invoice","Print",(kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+" print preview opened");
+  toast((kind==="purchase"?"Purchase":"Invoice")+" saved: "+rec.no+" — "+shopName(rec.shopId));
   if(kind==="sale"){
    render(false);
    if(can("invoicelist","print")||can("newinvoice","print")){
@@ -2605,7 +2605,7 @@ var App={
    (pos?'<button type="button" class="btn gray" onclick="App.invView(\''+store+'\',\''+id+'\',false)">A4 Invoice</button>':"")+
    '<button type="button" class="btn gray" onclick="App.closeModal()">'+(pos?"New Sale":"Close")+'</button>'+
    '<button type="button" class="btn green" onclick="App.printModal()">'+ic("print")+' Print</button></div>',!pos);
-  if(print){toast("Receipt ready — print option ashche")}},
+  if(print){toast("Receipt ready — opening print")}},
  printModal:function(){if(!can(currentRoute(),"print")&&!can("invoicelist","print")&&!can("purchaseinvoicelist","print"))return denyPerm(currentRoute(),"print");var b=document.getElementById("modalBody");if(b)printHtml(b.innerHTML.replace(/<div class="modalfoot[\s\S]*$/,""),true)},
  payDetails:function(store,id){var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   openModal("Payment Details — "+r.no,tableHtml(["Date","Account","Amount","Total Bill","Due"],
@@ -2618,7 +2618,7 @@ var App={
  doPay:function(e,store,id){e.preventDefault();if(!can(currentRoute(),"edit"))return denyPerm(currentRoute(),"edit"),false;var fd=new FormData(e.target);var amt=parseFloat(fd.get("amount"))||0;
   var r=S[store].filter(function(x){return x.id===id})[0];r.payment+=amt;r.due=Math.max(0,r.totalBill-r.payment);
   adjAccount(fd.get("account"),store==="purchases"?-amt:amt);
-  logActivity(store==="purchases"?"purchase":"invoice","Payment","Payment ৳"+money(amt)+" neoa hoyeche — "+r.no+" ("+fd.get("account")+")");
+  logActivity(store==="purchases"?"purchase":"invoice","Payment","Payment ৳"+money(amt)+" received — "+r.no+" ("+fd.get("account")+")");
   closeModal();toast("Payment neoa hoyeche: ৳ "+money(amt));render(false);return false},
  invEdit:function(store,id){var _fr=store==="purchases"?"purchase":"newinvoice";if(!can(currentRoute(),"edit")&&!can(_fr,"edit"))return denyPerm(currentRoute(),"edit");var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   var kind=store==="purchases"?"purchase":"sale";DRAFT=newDraft(kind);
@@ -2626,18 +2626,18 @@ var App={
   DRAFT.discount=r.discount;DRAFT.transport=r.transport;DRAFT.transUnit="৳";DRAFT.vat=r.vat;DRAFT.vatUnit="৳";
   DRAFT.payment=r.payment;DRAFT.account=r.account||"Cash";DRAFT.note=r.note||"";DRAFT.challan=r.challan||"";
   location.hash="#/"+(kind==="purchase"?"purchase":"newinvoice")},
- invReturn:function(id){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");confirmModal("Invoice ta Return List e pathate chan?",function(){
+ invReturn:function(id){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");confirmModal("Invoice Return List e pathate chan?",function(){
    var i=S.invoices.findIndex(function(r){return r.id===id});if(i<0)return;
    var r=S.invoices.splice(i,1)[0];S.returns.unshift(r);
    r.items.forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(p){adjustBranchStock(p,it.qty,r.shopId);p.returnQty=(p.returnQty||0)+it.qty}});
-   logActivity("invoice","Return","Invoice "+r.no+" return kora hoyeche — "+shopName(r.shopId)+", "+r.customer+", ৳"+money(r.totalBill));
+   logActivity("invoice","Return","Invoice "+r.no+" returned — "+shopName(r.shopId)+", "+r.customer+", ৳"+money(r.totalBill));
    toast("Return List e geche");render(false)})},
- invDelete:function(store,id){if(!can(currentRoute(),"delete"))return denyPerm(currentRoute(),"delete");confirmModal(store==="recycle"?"Permanently delete korte chan?":"Invoice ta Recycle Bin e pathate chan?",function(){
+ invDelete:function(store,id){if(!can(currentRoute(),"delete"))return denyPerm(currentRoute(),"delete");confirmModal(store==="recycle"?"Permanently — delete?":"Invoice Recycle Bin e pathate chan?",function(){
    var i=S[store].findIndex(function(r){return r.id===id});if(i<0)return;
    var r=S[store].splice(i,1)[0];if(store==="invoices")S.recycle.unshift(r);
-   logActivity(store==="purchases"?"purchase":"invoice","Delete",(store==="purchases"?"Purchase ":"Invoice ")+r.no+(store==="recycle"?" permanently deleted":store==="invoices"?" Recycle Bin e pathano hoyeche":" deleted"));
+   logActivity(store==="purchases"?"purchase":"invoice","Delete",(store==="purchases"?"Purchase ":"Invoice ")+r.no+(store==="recycle"?" permanently deleted":store==="invoices"?" moved to Recycle Bin":" deleted"));
    toast("Deleted");render(false)})},
- delStaffPayment:function(id){if(!can("staffpaymentlist","delete"))return denyPerm("staffpaymentlist","delete");confirmModal("Payment ta delete korte chan?",function(){
+ delStaffPayment:function(id){if(!can("staffpaymentlist","delete"))return denyPerm("staffpaymentlist","delete");confirmModal("Payment — delete?",function(){
    var row=S.staffPayments.filter(function(r){return r.id===id})[0];
    S.staffPayments=S.staffPayments.filter(function(r){return r.id!==id});
    logActivity("staff","Delete","Staff payment deleted: "+recName(row)+(row?" — ৳"+money(row.amount):""));
@@ -2649,14 +2649,14 @@ var App={
    for(var i=0;i<qty;i++)labels.push({name:"Manual Barcode",code:code,price:null});u.showCo=false}
   else if(mode==="chalan"){var q=val("bc-chalan").trim();
    var inv=scopedRows(S.invoices).filter(function(r){return r.no.toLowerCase()===q.toLowerCase()})[0]||scopedRows(S.purchases).filter(function(r){return (r.challan||"").toLowerCase()===q.toLowerCase()||r.no.toLowerCase()===q.toLowerCase()})[0];
-   if(!inv){toast("Chalan/Invoice paoa jayni (try INV-1001)");return}
+   if(!inv){toast("Challan/Invoice not found (try INV-1001)");return}
    inv.items.forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];
     for(var i=0;i<it.qty;i++)labels.push({name:it.name,code:p?p.code:inv.no,price:it.price})});u.showCo=true}
-  else{var name=val("bc-product");var p=S.products.filter(function(x){return x.name===name})[0];if(!p){toast("Product select korun");return}
+  else{var name=val("bc-product");var p=S.products.filter(function(x){return x.name===name})[0];if(!p){toast("Select a product");return}
    var qty2=Math.min(100,parseInt(val("bc-qty"))||12);
    for(var j=0;j<qty2;j++)labels.push({name:p.name,code:p.code,price:bestPrice(p,operatingShopId())});
    var co=document.getElementById("bc-company");u.showCo=co?co.checked:false}
-  u.labels=labels;logActivity("product","Barcode","Barcode label toiri hoyeche: "+labels.length+" ta ("+(labels[0]?labels[0].name:"")+")");render(false);toast(labels.length+" label toiri hoyeche")},
+  u.labels=labels;logActivity("product","Barcode","Barcode labels created: "+labels.length+" ("+(labels[0]?labels[0].name:"")+")");render(false);toast(labels.length+" labels created")},
  labelPreview:function(){var name=val("lc-product");ui("barcodecustom").lcProduct=name;
   var p=S.products.filter(function(x){return x.name.toLowerCase()===name.toLowerCase()})[0]||S.products[0];
   var showP=document.getElementById("lc-price").checked,showC=document.getElementById("lc-company").checked;
@@ -2664,12 +2664,12 @@ var App={
   document.getElementById("lc-preview").innerHTML='<div style="width:'+w+'px;max-width:100%">'+labelHtml({name:p.name,code:p.code,price:bestPrice(p,operatingShopId())},showC,showP)+"</div>"},
  generateLabels:function(){if(!can("barcodecustom","create"))return denyPerm("barcodecustom","create");var u=ui("barcodecustom");var name=val("lc-product");
   var p=S.products.filter(function(x){return x.name.toLowerCase()===name.toLowerCase()})[0];
-  if(!p){toast("Product select korun");return}
+  if(!p){toast("Select a product");return}
   var qty=Math.max(1,Math.min(100,parseInt(val("lc-qty"))||1));
   u.showCo=document.getElementById("lc-company").checked;u.showPrice=document.getElementById("lc-price").checked;u.lcProduct=name;
   u.labels=Array.from({length:qty},function(){return{name:p.name,code:p.code,price:bestPrice(p,operatingShopId())}});
-  logActivity("product","Barcode","Custom barcode label generate hoyeche: "+p.name+" × "+qty);
-  render(false);toast(qty+" label generate hoyeche")},
+  logActivity("product","Barcode","Custom barcode labels generated: "+p.name+" × "+qty);
+  render(false);toast(qty+" labels generated")},
  printLabels:function(){if(!can(currentRoute(),"print"))return denyPerm(currentRoute(),"print");var el=document.querySelector(".labels");if(el)printHtml('<div class="labels">'+el.innerHTML+"</div>")},
  /* staff */
  addStaff:function(e){e.preventDefault();if(!can("newstaff","create"))return denyPerm("newstaff","create"),false;var fields=[{k:"shopId"},{k:"name"},{k:"empId"},{k:"dept"},{k:"desig"},{k:"join"},{k:"mobile"},{k:"email"},{k:"address"},{k:"salary",type:"number"},{k:"status"}];
@@ -2679,36 +2679,36 @@ var App={
  staffAction:function(sel,id){var v=sel.value;sel.value="";if(!v)return;
   if(v==="view")App.viewRow("staff",id);
   else if(v==="payment"){if(!can("staffpayment","create"))return denyPerm("staffpayment","create");location.hash="#/staffpayment"}
-  else if(v==="delete"){if(!can("stafflist","delete"))return denyPerm("stafflist","delete");confirmModal("Staff delete korte chan?",function(){var row=S.staff.filter(function(r){return r.id===id})[0];
+  else if(v==="delete"){if(!can("stafflist","delete"))return denyPerm("stafflist","delete");confirmModal("Staff — delete?",function(){var row=S.staff.filter(function(r){return r.id===id})[0];
    S.staff=S.staff.filter(function(r){return r.id!==id});
    logActivity("staff","Delete","Staff deleted: "+recName(row));toast("Deleted");render(false)})}},
- addSalary:function(){if(!canAny("staffsalary",["create","edit"]))return denyPerm("staffsalary","create");if(!S.staff.length){toast("Age staff add korun");return}var month=val("sal-month"),year=val("sal-year"),n=0;
+ addSalary:function(){if(!canAny("staffsalary",["create","edit"]))return denyPerm("staffsalary","create");if(!S.staff.length){toast("Add staff first");return}var month=val("sal-month"),year=val("sal-year"),n=0;
   scopedRows(S.staff).forEach(function(s){var amt=parseFloat(val("sal-"+s.id))||0;if(!amt)return;
    var ex=S.salaries.filter(function(r){return r.staff===s.name&&r.month===month&&r.year===year})[0];
    if(ex)ex.salary=amt;else S.salaries.push({id:uid("sal"),staff:s.name,month:month,year:year,salary:amt});n++});
-  logActivity("staff","Save",n+" staff er salary save hoyeche — "+month+" "+year);
-  toast(n+" staff er salary save hoyeche");location.hash="#/staffsalaryreport"},
- addAttendance:function(){if(!canAny("staffattendance",["create","edit"]))return denyPerm("staffattendance","create");if(!S.staff.length){toast("Age staff add korun");return}var n=0;
+  logActivity("staff","Save",n+" staff salary save hoyeche — "+month+" "+year);
+  toast(n+" staff salary save hoyeche");location.hash="#/staffsalaryreport"},
+ addAttendance:function(){if(!canAny("staffattendance",["create","edit"]))return denyPerm("staffattendance","create");if(!S.staff.length){toast("Add staff first");return}var n=0;
   scopedRows(S.staff).forEach(function(s){var st=val("att-"+s.id);
    var ex=S.attendance.filter(function(r){return r.staff===s.name&&r.date===today()})[0];
    if(ex)ex.status=st;else S.attendance.push({id:uid("at"),staff:s.name,date:today(),status:st});n++});
-  logActivity("staff","Save",n+" staff er attendance save hoyeche — "+fmtDate(today()));
-  toast(n+" staff er attendance save hoyeche");location.hash="#/staffattendancereport"},
+  logActivity("staff","Save",n+" staff attendance save hoyeche — "+fmtDate(today()));
+  toast(n+" staff attendance save hoyeche");location.hash="#/staffattendancereport"},
  /* sms */
  smsAll:function(cb){document.querySelectorAll(".sms-to").forEach(function(x){x.checked=cb.checked})},
  smsCount:function(){var t=document.getElementById("sms-text").value;
   document.getElementById("sms-count").textContent=t.length+" characters · "+Math.max(1,Math.ceil(t.length/160))+" SMS"},
  sendSms:function(){if(!can(currentRoute(),"create"))return denyPerm(currentRoute(),"create");var to=document.querySelectorAll(".sms-to:checked").length;
   var text=document.getElementById("sms-text").value.trim();
-  if(!to){toast("Age recipient select korun");return}
-  if(!text){toast("SMS likhun");return}
+  if(!to){toast("Select a recipient first");return}
+  if(!text){toast("Write an SMS");return}
   var names=Array.prototype.map.call(document.querySelectorAll(".sms-to:checked"),function(x){return x.value}).join(", ");
-  logActivity("sms","SMS","SMS pathano hoyeche "+to+" jon ke: "+names+" (frontend demo)");
-  toast(to+" jon ke SMS pathano hoyeche (frontend only)")},
+  logActivity("sms","SMS","SMS sent to "+to+" recipients: "+names+" (frontend demo)");
+  toast(to+" recipients (frontend only)")},
  /* shop multi-select + product dropdown */
  shopSelectCount:function(id){var box=document.getElementById(id);if(!box)return;
   var boxes=box.querySelectorAll('input[type=checkbox]'),sel=box.querySelectorAll('input[type=checkbox]:checked');
-  var pill=document.getElementById(id+"-count");if(pill)pill.textContent=sel.length+" / "+boxes.length+" dokan selected"},
+  var pill=document.getElementById(id+"-count");if(pill)pill.textContent=sel.length+" / "+boxes.length+" shops selected"},
  shopSelectAll:function(id,on){var box=document.getElementById(id);if(!box)return;
   box.querySelectorAll('input[type=checkbox]').forEach(function(cb){if(!cb.disabled){cb.checked=!!on;cb.dispatchEvent(new Event("change"))}});
   App.shopSelectCount(id)},
@@ -2726,7 +2726,7 @@ var App={
    return '<button type="button" class="dditem'+(cur&&x.id===cur.id?" active":"")+'" onclick="App.msPick(\''+kind+'\',\''+x.id+'\')">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopText)+'</small></span>'+
     '<span class="dd-right"><span class="dd-price">৳'+money(x.sell)+'</span><br><span class="stockpill '+(+x.qty>0?"ok":"out")+'">Stock: '+num(x.qty)+'</span></span></button>'}).join("")
-   :'<div class="dd-empty">Product paoa jayni — onno name/code diye search korun</div>';
+   :'<div class="dd-empty">Product not found — search by another name or code</div>';
   list.hidden=false},
  msPick:function(kind,id){var st=msState(kind);st.productId=id;st.messages=[];if(kind==="stock")st.qty={};render(false)},
  msCloseDropdown:function(){document.querySelectorAll(".ddlist").forEach(function(el){el.hidden=true})},
@@ -2734,54 +2734,54 @@ var App={
  msProduct:function(kind,q){var st=msState(kind);q=String(q||"").trim();
   var p=S.products.filter(function(x){return x.name.toLowerCase()===q.toLowerCase()||String(x.code)===q})[0]||
         S.products.filter(function(x){return x.name.toLowerCase().indexOf(q.toLowerCase())>=0})[0];
-  if(!p){st.messages=[{type:"error",text:"Product paoa jayni: "+q+" — list theke select korun."}];render(false);return}
+  if(!p){st.messages=[{type:"error",text:"Product not found: "+q+" — select from the list."}];render(false);return}
   st.productId=p.id;st.messages=[];if(kind==="stock")st.qty={};render(false)},
  msToggle:function(kind,shopId,checked){msState(kind).selected[shopId]=!!checked},
  msQty:function(shopId,v){var st=msState("stock");st.qty[shopId]=v;
   var el=document.getElementById("ms-preview-"+shopId);if(!el)return;
   var cur=parseFloat(el.getAttribute("data-current"))||0,qty=parseFloat(v)||0;
-  el.textContent="Current stock: "+num(cur)+(qty>0?" · New stock hobe: "+num(cur+qty):"")},
+  el.textContent="Current stock: "+num(cur)+(qty>0?" · New stock: "+num(cur+qty):"")},
  msDiscountInput:function(){var st=msState("discount");
   st.amount=parseFloat(val("ms-discount-amount"))||0;st.unit=val("ms-discount-unit")||"৳";
   document.querySelectorAll(".disc-preview").forEach(function(el){
    var status=el.getAttribute("data-status"),shop=el.getAttribute("data-shop-name"),prod=el.getAttribute("data-product"),price=parseFloat(el.getAttribute("data-price"))||0;
    if(status==="none")el.textContent=prod+" isn't available in "+shop;
    else if(status==="out")el.textContent="Please add stock — "+prod+" is stock out in "+shop;
-   else{var off=st.unit==="%"?price*st.amount/100:st.amount;el.textContent="New price hobe: ৳"+money(Math.max(0,price-off))}})},
+   else{var off=st.unit==="%"?price*st.amount/100:st.amount;el.textContent="New price: ৳"+money(Math.max(0,price-off))}})},
  addShop:function(e,kind){e.preventDefault();var _r=kind==="stock"?"multishopstock":"multishopdiscount";if(!canAny(_r,["create","edit"]))return denyPerm(_r,"create"),false;var st=msState(kind);
   var input=document.getElementById("addshop-"+kind),name=input?input.value.trim():"";
-  if(!name){st.messages=[{type:"warning",text:"Shop er naam din — jemon Shop C."}];render(false);return false}
+  if(!name){st.messages=[{type:"warning",text:"Enter a shop name — e.g. Shop C."}];render(false);return false}
   if(S.shops.some(function(sh){return sh.name.toLowerCase()===name.toLowerCase()})){
-   st.messages=[{type:"warning",text:name+" naam e shop already ache."}];render(false);return false}
+   st.messages=[{type:"warning",text:name+" already exists."}];render(false);return false}
   var id="shop-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+Math.random().toString(36).slice(2,6);
   S.shops.push({id:id,name:name,address:"",mobile:"",status:"Active"});
   MS.stock.selected[id]=true;MS.discount.selected[id]=true;
-  st.messages=[{type:"success",text:name+" add hoyeche. Ekhon stock update / discount e ei shop-o select korte parben."}];
+  st.messages=[{type:"success",text:name+" added. It can now be selected for stock updates and discounts."}];
   logActivity("product","Create","New shop added: "+name);
   render(false);return false},
  saveMultiStock:function(){if(!canAny("multishopstock",["create","edit"]))return denyPerm("multishopstock","create");var st=msState("stock"),p=msProduct(st);
   var selected=visibleShops().filter(function(sh){var cb=document.getElementById("ms-stock-check-"+sh.id);return cb?cb.checked:st.selected[sh.id]});
-  if(!selected.length){st.messages=[{type:"warning",text:"Age ontoto ekta shop select korun."}];render(false);return}
+  if(!selected.length){st.messages=[{type:"warning",text:"Select at least one shop."}];render(false);return}
   var entries=selected.map(function(sh){var raw=val("ms-qty-"+sh.id);st.qty[sh.id]=raw;return{shop:sh,qty:parseFloat(raw)}});
   var invalid=entries.filter(function(x){return !(x.qty>0)});
-  if(invalid.length){st.messages=[{type:"warning",text:"Quantity din: "+invalid.map(function(x){return x.shop.name}).join(", ")+" — selected prottek dokaner ghore 0 er beshi quantity lagbe (jemon Shop A 10, Shop B 20)."}];render(false);return}
+  if(invalid.length){st.messages=[{type:"warning",text:"Enter quantity for: "+invalid.map(function(x){return x.shop.name}).join(", ")+" — each selected shop needs a quantity above 0 (e.g. Shop A 10, Shop B 20)."}];render(false);return}
   ensureShops(p);
   st.messages=entries.map(function(x){
    var isNew=!p.shops[x.shop.id];
    if(isNew)p.shops[x.shop.id]={qty:0,discount:0,discountUnit:"৳"};
    p.shops[x.shop.id].qty=(+p.shops[x.shop.id].qty||0)+x.qty;
    p.purchaseQty=(p.purchaseQty||0)+x.qty;
-   return{type:"success",text:"Stock updated in "+x.shop.name+" — "+p.name+": +"+num(x.qty)+", new stock "+num(p.shops[x.shop.id].qty)+(isNew?" (ei dokane notun entry toiri hoyeche)":"")}});
+   return{type:"success",text:"Stock updated in "+x.shop.name+" — "+p.name+": +"+num(x.qty)+", new stock "+num(p.shops[x.shop.id].qty)+(isNew?" (new entry created in this shop)":"")}});
   syncProductQty(p);st.qty={};
   logActivity("product","Stock Update",p.name+" stock updated: "+entries.map(function(x){return "+"+num(x.qty)+" in "+x.shop.name}).join(", "));
   render(false);toast("Multi shop stock update save hoyeche")},
  saveMultiDiscount:function(){if(!canAny("multishopdiscount",["create","edit"]))return denyPerm("multishopdiscount","create");var st=msState("discount"),p=msProduct(st);
   st.amount=parseFloat(val("ms-discount-amount"))||0;st.unit=val("ms-discount-unit")||"৳";
   var selected=visibleShops().filter(function(sh){var cb=document.getElementById("ms-discount-check-"+sh.id);return cb?cb.checked:st.selected[sh.id]});
-  if(!selected.length){st.messages=[{type:"warning",text:"Age ontoto ekta shop select korun."}];render(false);return}
-  if(!(st.amount>0)){st.messages=[{type:"warning",text:"Discount amount din — jemon Pran Chips e ৳2."}];render(false);return}
-  if(st.unit==="%"&&st.amount>100){st.messages=[{type:"warning",text:"Percent discount 100% er beshi hote parbe na."}];render(false);return}
-  if(st.unit==="৳"&&st.amount>(+p.sell||0)){st.messages=[{type:"warning",text:"Discount product price (৳"+money(p.sell)+") er beshi hote parbe na."}];render(false);return}
+  if(!selected.length){st.messages=[{type:"warning",text:"Select at least one shop."}];render(false);return}
+  if(!(st.amount>0)){st.messages=[{type:"warning",text:"Enter a discount amount — e.g. ৳2 on Pran Chips."}];render(false);return}
+  if(st.unit==="%"&&st.amount>100){st.messages=[{type:"warning",text:"Percent discount cannot exceed 100%."}];render(false);return}
+  if(st.unit==="৳"&&st.amount>(+p.sell||0)){st.messages=[{type:"warning",text:"Discount cannot exceed the product price (৳"+money(p.sell)+")."}];render(false);return}
   ensureShops(p);
   st.messages=selected.map(function(sh){
    var e=p.shops[sh.id];
@@ -2795,13 +2795,13 @@ var App={
   if(st.messages.some(function(m){return m.type==="success"}))toast("Multi shop discount save hoyeche")},
  /* branch control */
  setBranch:function(id){
-  if(currentUser().role!=="Admin"){toast("Apni "+shopName(userShopId())+" branch-e locked");render(false);return}
+  if(currentUser().role!=="Admin"){toast("You are locked to the "+shopName(userShopId())+" branch");render(false);return}
   if(id!=="all"&&!shopById(id))return;
   S.activeShopId=id;DRAFT=null;
   logActivity("settings","Update","Admin branch view change: "+shopName(id));
-  toast("Ekhon dekhchen: "+shopName(id));render(false)},
+  toast("Now viewing: "+shopName(id));render(false)},
  openBranch:function(id,route){
-  if(currentUser().role!=="Admin"){toast("Branch switch shudhu Admin korte parbe");return}
+  if(currentUser().role!=="Admin"){toast("Only Admin can switch branches");return}
   if(!shopById(id))return;
   S.activeShopId=id;DRAFT=null;
   logActivity("settings","Update","Admin opened branch: "+shopName(id));
@@ -2815,31 +2815,31 @@ var App={
    fieldHtml({k:"mobile",label:"Branch Mobile",ph:"01XXX-XXXXXX"},r?r.mobile:"")+
    fieldHtml({k:"address",label:"Branch Address",ph:"Branch address"},r?r.address:"")+
    fieldHtml({k:"status",label:"Status",type:"select",options:["Active","Inactive"],def:"Active"},r?r.status:"Active")+
-   '</div><p class="helper">Notun branch add hole Multi Shop Stock / Discount theke product stock ar discount oi branch-e bosano jabe. User create korar somoy ei branch select kora jabe.</p>'+
+   '</div><p class="helper">After adding a branch, set product stock and discounts for it from Multi Shop Stock / Discount. The branch can also be selected when creating users.</p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="submit" class="btn">'+(r?"Update Branch":"Add Branch")+'</button></div></form>')},
  saveBranch:function(e,id){e.preventDefault();
   if(id?!can("branches","edit"):!can("branches","create"))return denyPerm("branches",id?"edit":"create"),false;
   var fd=new FormData(e.target),name=String(fd.get("name")||"").trim();
-  if(!name){toast("Branch er naam din");return false}
-  if(S.shops.some(function(sh){return sh.id!==id&&sh.name.toLowerCase()===name.toLowerCase()})){toast("Ei naam e branch already ache");return false}
+  if(!name){toast("Enter a branch name");return false}
+  if(S.shops.some(function(sh){return sh.id!==id&&sh.name.toLowerCase()===name.toLowerCase()})){toast("A branch with this name already exists");return false}
   var vals={name:name,mobile:String(fd.get("mobile")||"").trim(),address:String(fd.get("address")||"").trim(),status:fd.get("status")||"Active"};
-  if(id){var r=shopById(id);Object.assign(r,vals);logActivity("settings","Update","Branch updated: "+name+" ("+vals.status+")");toast("Branch update hoyeche: "+name)}
+  if(id){var r=shopById(id);Object.assign(r,vals);logActivity("settings","Update","Branch updated: "+name+" ("+vals.status+")");toast("Branch updated: "+name)}
   else{var nid="shop-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+Math.random().toString(36).slice(2,6);
    S.shops.push(Object.assign({id:nid},vals));MS.stock.selected[nid]=true;MS.discount.selected[nid]=true;
-   logActivity("settings","Create","New branch added: "+name);toast("Branch add hoyeche: "+name)}
+   logActivity("settings","Create","New branch added: "+name);toast("Branch added: "+name)}
   closeModal();render(false);return false},
  delBranch:function(id){if(!can("branches","delete"))return denyPerm("branches","delete");
   var r=shopById(id);if(!r)return;
-  if(S.shops.length<=1){toast("Shesh branch delete kora jabe na");return}
+  if(S.shops.length<=1){toast("The last branch cannot be deleted");return}
   var users=S.users.filter(function(u){return u.shopId===id}).length;
   var data=["invoices","purchases","collections","expenses"].reduce(function(a,k){return a+branchRows(S[k],id).length},0);
-  if(users||data){toast("Ei branch-e "+users+" user ar "+data+" record ache — delete na kore Inactive korun");return}
-  confirmModal("Branch "+r.name+" delete korte chan?",function(){
+  if(users||data){toast("This branch has "+users+" users and "+data+" records — set it Inactive instead of deleting");return}
+  confirmModal("Branch "+r.name+" — delete?",function(){
    S.shops=S.shops.filter(function(sh){return sh.id!==id});
    S.products.forEach(function(p){if(p.shops)delete p.shops[id];syncProductQty(p)});
    if(S.activeShopId===id)S.activeShopId="all";
-   logActivity("settings","Delete","Branch deleted: "+r.name);toast("Branch delete hoyeche");render(false)})},
- resetDemo:function(){confirmModal("Demo data reset kore prothom obosthay ferot jaben? Ei browser-e save kora demo change muche jabe.",function(){
+   logActivity("settings","Delete","Branch deleted: "+r.name);toast("Branch deleted");render(false)})},
+ resetDemo:function(){confirmModal("Reset demo data to the original state? Demo changes saved in this browser will be erased.",function(){
    try{localStorage.removeItem(DEMO_KEY)}catch(e){}
    location.hash="#/home";location.reload()})},
  /* theme / switch user / user access / logs */
@@ -2847,11 +2847,11 @@ var App={
  userMenuToggle:function(e){e.stopPropagation();document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
   document.getElementById("userSwitch").classList.toggle("open")},
  switchUser:function(id){var target=S.users.filter(function(u){return u.id===id})[0];if(!target)return;
-  if(target.status!=="Active"){toast("Ei user inactive — switch kora jabe na");return}
+  if(target.status!=="Active"){toast("This user is inactive — cannot switch");return}
   var prev=currentUser();S.currentUserId=target.id;S.activeShopId=target.role==="Admin"?"all":userShopId(target);DRAFT=null;
   logActivity("settings","Switch User","Switched user: "+prev.name+" ("+prev.userId+") → "+target.name+" ("+target.userId+") — Branch: "+userBranchLabel(target),target);
   document.getElementById("userSwitch").classList.remove("open");
-  toast("Ekhon acting as: "+target.name+" ("+target.userId+") — "+userBranchLabel(target));
+  toast("Now acting as: "+target.name+" ("+target.userId+") — "+userBranchLabel(target));
   if(!canAccessRoute(currentRoute()))location.hash="#/"+firstPermittedRoute();render(false)},
  setPer:function(r,v){ui(r).per=parseInt(v)||10;ui(r).page=1;render(false)},
  setLogFilter:function(k,v){ui("activitylogs").f[k]=v;ui("activitylogs").page=1;render(false)},
@@ -2867,29 +2867,29 @@ var App={
     var allOn=acts.every(function(a){return mine.indexOf(a)>=0});
     var search=(m.label+" "+pg[1]+" "+acts.map(function(a){return actionLabel(route,a)}).join(" ")).toLowerCase();
     return '<div class="perm-page" data-search="'+esc(search)+'">'+
-     '<label class="perm-page-name"><input type="checkbox" class="perm-page-check" data-route="'+route+'" aria-label="'+esc(pg[1])+' shob permission"'+(allOn?" checked":"")+' onchange="App.permPageToggle(this)">'+esc(pg[1])+'</label>'+
+     '<label class="perm-page-name"><input type="checkbox" class="perm-page-check" data-route="'+route+'" aria-label="'+esc(pg[1])+' all permissions"'+(allOn?" checked":"")+' onchange="App.permPageToggle(this)">'+esc(pg[1])+'</label>'+
      '<div class="perm-actions">'+acts.map(function(a){
        return '<label class="perm-act-lab"><input type="checkbox" class="perm-act" data-route="'+route+'" data-action="'+a+'" aria-label="'+esc(pg[1])+" "+esc(actionLabel(route,a))+'"'+(mine.indexOf(a)>=0?" checked":"")+' onchange="App.permChanged()">'+esc(actionLabel(route,a))+'</label>'}).join("")+'</div></div>'}).join("");
    return '<section class="perm-mod" data-mod="'+m.key+'"><div class="perm-mod-head">'+
-    '<label><input type="checkbox" class="perm-mod-check" data-mod="'+m.key+'" aria-label="'+esc(m.label)+' module er shob permission" onchange="App.permModuleToggle(this)"><span class="mic">'+ic(m.icon)+'</span>'+esc(m.label)+'</label>'+
+    '<label><input type="checkbox" class="perm-mod-check" data-mod="'+m.key+'" aria-label="'+esc(m.label)+' module all permissions" onchange="App.permModuleToggle(this)"><span class="mic">'+ic(m.icon)+'</span>'+esc(m.label)+'</label>'+
     '<span class="perm-mod-count" data-mod-count="'+m.key+'"></span>'+
     '<button type="button" class="perm-collapse" aria-label="'+esc(m.label)+' expand/collapse" onclick="App.permCollapse(this)">'+ic("chev")+'</button></div>'+
     '<div class="perm-pages">'+pages+'</div></section>'}).join("");
   var body='<form onsubmit="return App.saveUser(event,\''+(id||"")+'\')"><div class="grid2r">'+
-   '<div class="field"><label class="fl">User ID*</label><input class="in" id="uf-userid" aria-label="User ID" required placeholder="User ID" value="'+esc(r?r.userId:"")+'"'+(r?" readonly":"")+'><div class="helper">Unique ID — Logs e ei ID diyei search hobe.'+(r?" (ID change kora jay na)":"")+'</div></div>'+
+   '<div class="field"><label class="fl">User ID*</label><input class="in" id="uf-userid" aria-label="User ID" required placeholder="User ID" value="'+esc(r?r.userId:"")+'"'+(r?" readonly":"")+'><div class="helper">Unique ID — used to search Activity Logs.'+(r?" (ID cannot be changed)":"")+'</div></div>'+
    '<div class="field"><label class="fl">Full Name*</label><input class="in" id="uf-name" aria-label="Full Name" required placeholder="Full name" value="'+esc(r?r.name:"")+'"></div>'+
    '<div class="field"><label class="fl">Mobile / Email</label><input class="in" id="uf-contact" aria-label="Mobile or Email" placeholder="Mobile or email" value="'+esc(r?r.contact||"":"")+'"></div>'+
    '<div class="field"><label class="fl">Role*</label><select class="in" id="uf-role" aria-label="Role" onchange="App.userRoleChange(this.value)">'+
-    ["Admin","Manager","Staff"].map(function(x){return '<option'+((r?r.role:"Staff")===x?" selected":"")+">"+x+"</option>"}).join("")+'</select><div class="helper">Role shudhu preset sajay — final permission niche checkbox onujayi hobe. Admin hole shob auto.</div></div>'+
+    ["Admin","Manager","Staff"].map(function(x){return '<option'+((r?r.role:"Staff")===x?" selected":"")+">"+x+"</option>"}).join("")+'</select><div class="helper">Role only applies a preset — final permissions follow the checkboxes below. Admin gets everything automatically.</div></div>'+
    '<div class="field"><label class="fl">Shop / Branch*</label><select class="in" id="uf-shop" aria-label="Shop or Branch" required>'+
     '<option value="all"'+((r?r.role:"Staff")==="Admin"?" selected":"")+'>All Branches (Owner Admin)</option>'+
     S.shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(r&&r.shopId===sh.id?" selected":"")+'>'+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</option>'}).join("")+
-    '</select><div class="helper" id="uf-shop-help">Manager/Staff je branch select korben, shudhu oi branch-er data dekhbe o kaj korbe. Admin hole All Branches.</div></div>'+
-   '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"Notun password (blank = ager tai thakbe)":"Password din")+'" autocomplete="new-password"><div class="helper">Frontend demo — password kothao dekhano / save kora hoy na.</div></div>'+
+    '</select><div class="helper" id="uf-shop-help">Manager/Staff can only see and work in their selected branch. Admin has All Branches access.</div></div>'+
+   '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"New password (blank = keep current)":"Password din")+'" autocomplete="new-password"><div class="helper">Frontend demo — password kothao dekhano / save kora hoy na.</div></div>'+
    '<div class="field"><label class="fl">Status</label><select class="in" id="uf-status" aria-label="Status">'+
     ["Active","Inactive"].map(function(x){return '<option'+(r&&r.status===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div></div>'+
-   '<div class="modhead"><h2 class="sec" style="margin:0">'+ic("shield")+' Permission Access — Individually Select Korun*</h2></div>'+
-   '<p class="helper">Module &gt; Page &gt; Kaj — jeta jeta diben shudhu shetai ei user korte parbe. Module checkbox = puro module, page checkbox = oi page er shob kaj, naile prottek action alada kore tick din. View na dile page tai dekhbe na.</p>'+
+   '<div class="modhead"><h2 class="sec" style="margin:0">'+ic("shield")+' Permission Access — Select Individually*</h2></div>'+
+   '<p class="helper">Module &gt; Page &gt; Action — the user can only do what you allow. Module checkbox = whole module, page checkbox = all actions on that page, or tick each action separately. Without View, the page is hidden.</p>'+
    '<div class="perm-tools">'+
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'all\')">All Access</button>'+
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'view\')">View Only</button>'+
@@ -2944,7 +2944,7 @@ var App={
    var acts=perms[cb.getAttribute("data-route")]||[];
    cb.checked=acts.indexOf(cb.getAttribute("data-action"))>=0});
   App.permChanged();
-  toast(name==="clear"?"Shob permission clear hoyeche":"Preset bosano hoyeche: "+name+" — ekhon individually change korte parben")},
+  toast(name==="clear"?"All permissions cleared":"Preset bosano hoyeche: "+name+" — you can now change them individually")},
  userRoleChange:function(role){
   var sel=document.getElementById("uf-shop");
   if(sel){if(role==="Admin"){sel.value="all";sel.disabled=true}else{sel.disabled=false;if(sel.value==="all")sel.value=operatingShopId()}}
@@ -2960,21 +2960,21 @@ var App={
    permissions[route].push(cb.getAttribute("data-action"))});
   if(role==="Admin")permissions=allPerms();
   if(!userId){toast("User ID din");return false}
-  if(!/^[A-Za-z0-9_.-]+$/.test(userId)){toast("User ID te shudhu letter, number, _ . - use korun");return false}
+  if(!/^[A-Za-z0-9_.-]+$/.test(userId)){toast("User ID can only contain letters, numbers, _ . -");return false}
   if(!name){toast("Full Name din");return false}
-  if(role!=="Admin"&&!shopById(shopId)){toast("User kon Shop / Branch-er under-e hobe select korun");return false}
-  if(S.users.some(function(u){return u.userId.toLowerCase()===userId.toLowerCase()&&u.id!==id})){toast("Ei User ID already ache — onno ID din");return false}
+  if(role!=="Admin"&&!shopById(shopId)){toast("Select which shop / branch this user belongs to");return false}
+  if(S.users.some(function(u){return u.userId.toLowerCase()===userId.toLowerCase()&&u.id!==id})){toast("This User ID already exists — choose another");return false}
   if(!id&&password.length<4){toast("Password kompokkhe 4 character din");return false}
-  if(id&&password&&password.length<4){toast("Notun password kompokkhe 4 character din");return false}
+  if(id&&password&&password.length<4){toast("New password must be at least 4 characters");return false}
   var viewCount=Object.keys(permissions).filter(function(r){return permissions[r].indexOf("view")>=0}).length;
-  if(!viewCount){toast("Kompokkhe ekta page er View permission din");return false}
+  if(!viewCount){toast("Kompokkhe ekta page View permission din");return false}
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
   if(r&&r.id===S.currentUserId){
-   if(status!=="Active"){toast("Nijer account inactive korte parben na");return false}
+   if(status!=="Active"){toast("You cannot deactivate your own account");return false}
    if(role!=="Admin"&&!(permissions.users&&permissions.users.indexOf("view")>=0&&permissions.users.indexOf("edit")>=0)){
-    toast("Nijer User & Permission Access (View + Edit) bondho korte parben na");return false}}
+    toast("You cannot remove your own User & Permission Access (View + Edit)");return false}}
   if(r&&r.role==="Admin"&&role!=="Admin"&&S.users.filter(function(u){return u.role==="Admin"&&u.status==="Active"}).length<=1){
-   toast("Shesh Admin er role change kora jabe na");return false}
+   toast("The last Admin role cannot be changed");return false}
   var modules=modulesFromPerms(permissions);
   var detail=permDetailText(permissions,role);
   var count=Object.keys(permissions).reduce(function(a,k){return a+permissions[k].length},0);
@@ -2989,35 +2989,35 @@ var App={
    toast("User create hoyeche: "+userId+" — "+shopName(shopId))}
   closeModal();render(false);return false},
  delUser:function(id){if(!can("users","delete"))return denyPerm("users","delete");var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
-  if(r.id===S.currentUserId){toast("Nijer account delete korte parben na — age onno user e switch korun");return}
-  if(r.role==="Admin"&&S.users.filter(function(u){return u.role==="Admin"}).length<=1){toast("Shesh Admin delete kora jabe na");return}
-  confirmModal("User "+r.userId+" ("+r.name+") delete korte chan?",function(){
+  if(r.id===S.currentUserId){toast("You cannot delete your own account — switch to another user first");return}
+  if(r.role==="Admin"&&S.users.filter(function(u){return u.role==="Admin"}).length<=1){toast("The last Admin cannot be deleted");return}
+  confirmModal("User "+r.userId+" ("+r.name+") — delete?",function(){
    S.users=S.users.filter(function(u){return u.id!==id});
    logActivity("settings","Delete","User deleted: "+r.name+" ("+r.userId+")");
    toast("User delete hoyeche");render(false)})},
- downloadSoftware:function(){var text="AmarDokan360\nFrontend demo download.\nReal software file ekhane thakbe — demo te ei readme tai download hocche.\n";
+ downloadSoftware:function(){var text="AmarDokan360\nFrontend demo download.\nThe real software file will be here — in the demo this readme downloads instead.\n";
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"}));a.download="AmarDokan360-readme.txt";a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
-  logActivity("settings","Settings","Software download kora hoyeche (demo readme)");
-  toast("Download hoyeche (demo readme)")},
+  logActivity("settings","Settings","Software downloaded (demo readme)");
+  toast("Downloaded (demo readme)")},
  uploadSoftware:function(){if(!can("uploadsoftware","create"))return denyPerm("uploadsoftware","create");var f=document.getElementById("upload-file");
-  if(!f||!f.files||!f.files.length){toast("Age software file select korun");return}
-  logActivity("settings","Settings","Software file upload kora hoyeche: "+f.files[0].name+" (frontend demo)");
+  if(!f||!f.files||!f.files.length){toast("Select a software file first");return}
+  logActivity("settings","Settings","Software file uploaded: "+f.files[0].name+" (frontend demo)");
   toast("Upload complete (frontend demo): "+f.files[0].name)},
  sendSupport:function(){var m=document.getElementById("support-msg");
-  if(!m||!m.value.trim()){toast("Age message likhun");if(m)m.focus();return}
-  logActivity("dashboard","Save","Support message pathano hoyeche");
-  closeModal();toast("Message pathano hoyeche (frontend only)")},
+  if(!m||!m.value.trim()){toast("Write a message first");if(m)m.focus();return}
+  logActivity("dashboard","Save","Support message sent");
+  closeModal();toast("Message sent (frontend only)")},
  /* settings */
  saveBusiness:function(e){e.preventDefault();if(!can("businessinfo","edit"))return denyPerm("businessinfo","edit"),false;var fd=new FormData(e.target);
   ["name","subtitle","email","mobile","address","currency","sender","stockWarn","backDate","access","posTheme","invTextShow","invText","invNote"].forEach(function(k){S.business[k]=fd.get(k)});
   logActivity("settings","Settings","Business Information updated: "+S.business.name);
-  toast("Business Information save hoyeche");render(false);return false},
+  toast("Business Information saved");render(false);return false},
  login:function(e){e.preventDefault();var fd=new FormData(e.target);
   var q=String(fd.get("username")||"").trim().toLowerCase();
   var u=S.users.filter(function(x){return x.userId.toLowerCase()===q||x.name.toLowerCase()===q})[0];
-  if(!u){toast("User paoa jayni — demo User ID: admin / manager001 / user001");return false}
-  if(u.status!=="Active"){toast("Ei user inactive — Admin er sathe contact korun");return false}
+  if(!u){toast("User not found — demo User IDs: admin / manager001 / user001");return false}
+  if(u.status!=="Active"){toast("This user is inactive — contact Admin");return false}
   S.currentUserId=u.id;S.activeShopId=u.role==="Admin"?"all":userShopId(u);DRAFT=null;
   logActivity("settings","Login",u.name+" ("+u.userId+") logged in — Branch: "+userBranchLabel(u),u);
   toast("Welcome back, "+u.name);
@@ -3049,7 +3049,7 @@ function syncDraftLight(){if(!document.getElementById("inv-discount"))return;
 function invoiceHtml(r){var sh=shopById(r.shopId)||{};
  return bizHead("Invoice — "+shopName(r.shopId))+'<div class="row"><div class="grow"><b>Branch:</b> '+esc(shopName(r.shopId))+(sh.address?'<br>'+esc(sh.address):"")+(sh.mobile?'<br>'+esc(sh.mobile):"")+'<br><b>Customer:</b> '+esc(r.customer)+'<br><b>Contact:</b> '+esc(r.contact||"—")+'</div>'+
  '<div class="grow" style="text-align:right"><b>Invoice No:</b> '+esc(r.no)+'<br><b>Date:</b> '+fmtDate(r.date)+'</div></div>'+
- tableHtml(["#","Product","Description","Price","Qty","Total"],r.items.map(function(i,x){return{cells:[x+1,esc(i.name),esc(i.desc||""),money(i.price),i.qty,money(i.price*i.qty)]}}))+
+bleHtml(["#","Product","Description","Price","Qty","Total"],r.items.map(function(i,x){return{cells:[x+1,esc(i.name),esc(i.desc||""),money(i.price),i.qty,money(i.price*i.qty)]}}))+
  '<div style="max-width:340px;margin-left:auto;margin-top:14px">'+
  [["Line Total",r.lineTotal],["Discount",r.discount],["Transport",r.transport],["Vat",r.vat],["Total Bill",r.totalBill],["Payment",r.payment],["Due",r.due]]
  .map(function(x){return '<div class="sumrow"><span class="k">'+x[0]+'</span><span class="v">'+money(x[1])+"</span></div>"}).join("")+"</div>"+
@@ -3093,20 +3093,20 @@ function posHtml(r){var sh=shopById(r.shopId)||{};
   '<div class="row"><span>Receive</span><span>'+tk(r.receive)+'</span></div>'+
   '<div class="row"><span>Change</span><span>'+tk(r.change)+'</span></div>'+
   '</div><div class="rcpt-thanks">'+esc(S.business.invNote||"Thank you for shopping with us.")+'</div></div>'}
-function printHtml(html,auto){logActivity(routeModule(currentRoute()),"Print",(auto?"Direct print":"Print preview")+" khola hoyeche — "+currentRoute()+" page");
+function printHtml(html,auto){logActivity(routeModule(currentRoute()),"Print",(auto?"Direct print":"Print preview")+" opened — "+currentRoute()+" page");
  var pa=document.getElementById("printArea");pa.innerHTML=html;document.body.classList.add("printing");
  if(auto){
   setTimeout(function(){window.print()},150);
   return;
  }
- openModal("Print Preview",'<div class="print-note">Print korte browser / device er Print option use korun — preview te ja ache tai print hobe.</div>'+html+
+ openModal("Print Preview",'<div class="print-note">Use the browser / device Print option — the preview is exactly what will print.</div>'+html+
  '<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>',true)}
 window.addEventListener("afterprint",function(){document.body.classList.remove("printing")});
 function copyText(text,msg){
  function done(){toast(msg)}
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){fallback()})}else fallback();
  function fallback(){var ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();
-  try{document.execCommand("copy");done()}catch(e){toast("Copy hoyni")}ta.remove()}}
+  try{document.execCommand("copy");done()}catch(e){toast("Copy failed")}ta.remove()}}
 /* ================= calculator ================= */
 var CALC={expr:""};
 function renderCalc(){
@@ -3163,7 +3163,7 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
 document.getElementById("scrim").addEventListener("click",function(){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")});
 document.getElementById("calcBtn").addEventListener("click",function(){renderCalc();document.getElementById("calc").classList.toggle("open")});
 document.getElementById("weAre").addEventListener("click",function(){
- openModal("We Are Here",'<p>Support lagle message korun — amra achi.</p><div class="field"><label class="fl">Message</label><textarea class="in" id="support-msg" placeholder="Message"></textarea></div><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="button" class="btn" onclick="App.sendSupport()">Send</button></div>')});
+ openModal("We Are Here",'<p>Need support? Send us a message.</p><div class="field"><label class="fl">Message</label><textarea class="in" id="support-msg" placeholder="Message"></textarea></div><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="button" class="btn" onclick="App.sendSupport()">Send</button></div>')});
 document.getElementById("overlay").addEventListener("click",function(e){if(e.target===this)closeModal()});
 document.addEventListener("click",function(e){if(!e.target.closest(".tnav"))document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
  if(!e.target.closest(".userswitch")){var us=document.getElementById("userSwitch");if(us)us.classList.remove("open")}});

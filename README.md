@@ -30,3 +30,9 @@ Camera scanning requires a secure context (HTTPS or localhost) and camera permis
 Demo changes are saved in the browser's local storage on that device, so they survive reload. Use **Reset Demo Data** from the user menu to restore the original demo data.
 
 Frontend demo only — backend and database are required for permanent, multi-device production data.
+
+## Frontend status
+
+All 76 routes across Dashboard, Accounts, Invoice, CRM, Product, Purchase, Staff, SMS, Settings and Logs were audited as Admin, Manager and Staff: page rendering, button actions, form submissions, row edit/delete actions, POS sale/purchase stock movement, returns, branch/user locking, reports, barcode labels, calculator, login/logout and print flow. UI messages are in standard English, the UI defaults to light (white) mode, and a POS sale opens the thermal receipt with the print dialog automatically.
+
+Known frontend-demo limits (to be completed with the backend): passwords are not verified, SMS sending, software download/upload, tutorial videos and subscription payment are demo placeholders, and data is stored per-browser in local storage instead of a shared database.

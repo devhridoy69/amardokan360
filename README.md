@@ -6,12 +6,16 @@ Single-file frontend (`index.html`): Dashboard, POS Invoice, Accounts, CRM, Prod
 
 ## Demo flow
 
+Real-life flow to show a client: **New Product** → scan the product QR/barcode with the camera button (or type the code manually) → name, price, select shop(s), stock quantity → **Save** → product list **POS Sale** button (or Invoice → New Invoice) → scan / type / pick from the dropdown → payment → **Save + POS Print**. Stock deducts from that branch and the invoice appears in the invoice list and dashboard.
+
 - **Owner Admin:** `admin` — one ID for **All Branches**, or select any single branch from the header. Dashboard, POS, invoice, stock, accounts, users, reports and logs follow the selected branch.
 - **Manager:** `manager001` — locked to **Shop A**.
 - **Staff:** `user001` — locked to **Shop B** with limited permissions.
 - Password is not checked in this frontend demo.
 - **Branches:** Settings → Shop / Branch — add/edit branches, view branch sales, stock, due and users, open a branch or start a POS sale for that branch.
 - **Users:** Settings → User — when creating a Manager/Staff user, select which shop/branch they belong to. They can only see and work in that branch. Admin always has All Branches access.
+- **New Product:** select one shop, several shops, or **All Shops** in the shop picker, with a separate stock quantity per selected shop.
+- **Multi Shop Discount:** search a product (dropdown list appears), select the shops, enter one discount — the same discount is applied to all selected shops in one save. Multi Shop Stock Update uses the same shop picker.
 - **POS scanner:** Invoice → New Invoice. A USB barcode scanner adds the product as soon as it scans; scanning again increases quantity. **Camera Scan** opens the device camera for continuous barcode scanning. Branch stock and branch discount price are applied automatically, and overselling beyond branch stock is blocked.
 - Demo barcodes: `1006` Pran Chips (৳10, branch discount ৳2 → ৳8), `1001` Demo T-Shirt, `1005` Demo Cap.
 - Unknown barcode: Admin/Manager can quick-add the product with branch stock, and it is added straight to the POS cart.

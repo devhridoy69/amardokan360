@@ -382,6 +382,47 @@ table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
 .msgpanel.mixed{background:#f2faf6;border-color:#cfe6d8;color:#24464d}
 .msg-ic{flex:0 0 auto;margin-top:1px}.msg-ic.ok{color:var(--green)}.msg-ic.warn{color:var(--amber)}.msg-ic.err{color:var(--red)}
 .matrix-note{color:var(--mut);margin-top:10px}
+/* beautiful multi-shop select */
+.shopselect{border:1.5px solid var(--line);border-radius:20px;padding:16px;background:linear-gradient(180deg,var(--mint2),#fff);margin:6px 0 16px}
+.shopselect-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.shopselect-head .ss-ic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--deep),var(--green));box-shadow:0 8px 18px rgba(20,120,90,.28);flex:0 0 auto}
+.shopselect-head h3{margin:0;font-size:16.5px;color:#174b55}
+.shopselect-head p{margin:1px 0 0;color:var(--mut);font-size:13px}
+.shopselect-head .sp{flex:1}
+.selcount{background:var(--deep);color:#fff;border-radius:999px;padding:6px 13px;font-weight:700;font-size:13px;white-space:nowrap}
+.selbtns{display:flex;gap:8px}
+.selbtns button{border:1.5px solid var(--green);background:#fff;color:#14713c;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer;font:inherit;font-size:13px;transition:all .15s}
+.selbtns button:hover{background:var(--green);color:#fff}
+.selbtns button.clear{border-color:var(--line);color:var(--mut)}
+.selbtns button.clear:hover{background:#f3f6f5;color:#33454b}
+.shopchips{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:12px}
+.shopchip{border:2px solid var(--line);border-radius:18px;background:#fff;padding:14px;transition:border-color .18s,box-shadow .18s,background .18s,transform .18s;opacity:.72}
+.shopchip:has(input[type=checkbox]:checked){border-color:var(--green);background:linear-gradient(180deg,#fff,#ecf9f0);box-shadow:0 12px 26px rgba(45,168,92,.18);opacity:1;transform:translateY(-1px)}
+.shopchip-main{display:flex;align-items:center;gap:11px;cursor:pointer}
+.shopchip-main input[type=checkbox]{position:absolute;opacity:0;width:1px;height:1px}
+.shopchip .shop-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--mint);color:var(--deep);flex:0 0 auto;transition:all .18s}
+.shopchip:has(input[type=checkbox]:checked) .shop-ic{background:linear-gradient(135deg,var(--deep),var(--green));color:#fff}
+.shopchip .shop-meta{min-width:0;flex:1}
+.shopchip .shop-meta b{display:block;font-size:16px;color:#174b55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shopchip .shop-meta small{display:block;color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shop-check{width:27px;height:27px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:transparent;flex:0 0 auto;transition:all .18s;background:#fff}
+.shopchip:has(input[type=checkbox]:checked) .shop-check{background:var(--green);border-color:var(--green);color:#fff}
+.shopchip:has(input[type=checkbox]:focus-visible){outline:3px solid rgba(45,168,92,.4);outline-offset:2px}
+.shopchip .shop-extra{margin-top:12px}
+.shopchip:not(:has(input[type=checkbox]:checked)) .shop-extra{opacity:.45;pointer-events:none}
+.shopchip .shop-statusrow{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* product search dropdown */
+.ddwrap{position:relative}
+.ddlist{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;background:#fff;border:1.5px solid var(--line);border-radius:16px;box-shadow:0 22px 44px rgba(15,60,55,.22);max-height:340px;overflow:auto;padding:6px}
+.dditem{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:transparent;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;transition:background .12s}
+.dditem:hover,.dditem.active{background:var(--mint)}
+.dditem .dd-ic{width:38px;height:38px;border-radius:11px;background:var(--mint);color:var(--deep);display:grid;place-items:center;flex:0 0 auto}
+.dditem .dd-main{flex:1;min-width:0}
+.dditem .dd-main b{display:block;color:#174b55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dditem .dd-main small{display:block;color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dditem .dd-right{text-align:right;flex:0 0 auto}
+.dditem .dd-price{font-weight:800;color:var(--deep)}
+.dd-empty{padding:16px;text-align:center;color:var(--mut)}
 .oldprice{text-decoration:line-through;color:var(--mut);font-size:12.5px}
 .newprice{font-weight:700;color:#14713c}
 @media(max-width:1180px){
@@ -622,6 +663,16 @@ html[data-theme="dark"] .stockpill.ok{background:#143d2a;color:#8fe6b0}
 html[data-theme="dark"] .stockpill.out{background:#3d3013;color:#ffd97a}
 html[data-theme="dark"] .stockpill.none{background:#3d2226;color:#ffb3a7}
 html[data-theme="dark"] .stockpill.disc{background:#17363d;color:#a8e6ec}
+html[data-theme="dark"] .shopselect{background:linear-gradient(180deg,#122b31,#0f2429)}
+html[data-theme="dark"] .shopselect-head h3{color:#eaf6f4}
+html[data-theme="dark"] .shopchip{background:#122b31}
+html[data-theme="dark"] .shopchip:has(input[type=checkbox]:checked){background:linear-gradient(180deg,#14333b,#123528)}
+html[data-theme="dark"] .shopchip .shop-meta b{color:#eaf6f4}
+html[data-theme="dark"] .shop-check{background:#0f2429}
+html[data-theme="dark"] .selbtns button{background:#122b31}
+html[data-theme="dark"] .ddlist{background:#122b31}
+html[data-theme="dark"] .dditem .dd-main b{color:#eaf6f4}
+html[data-theme="dark"] .dditem:hover{background:#17363d}
 html[data-theme="dark"] .msgpanel li{background:rgba(255,255,255,.07)}
 html[data-theme="dark"] .msgpanel.success{background:#123528;border-color:#1f5c40;color:#b9f4d2}
 html[data-theme="dark"] .msgpanel.warning{background:#38300f;border-color:#6b5a1e;color:#ffe1a1}
@@ -1113,6 +1164,9 @@ function fieldHtml(f,val){
  var inner="";
  if(f.type==="branch"){var shops=currentUser().role==="Admin"?S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===v}):visibleShops();
   inner='<select class="in" name="'+f.k+'"'+req+(currentUser().role==="Admin"?"":" disabled")+'>'+shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===v?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select>'+(currentUser().role==="Admin"?"":'<input type="hidden" name="'+f.k+'" value="'+esc(v)+'">')}
+ else if(f.type==="shopmulti"){return shopMultiFieldHtml(f)}
+ else if(f.type==="code"){inner='<div class="withplus"><input class="in" name="'+f.k+'" value="'+esc(v)+'" placeholder="QR / barcode scan korun othoba manually type korun" autocomplete="off">'+
+  '<button type="button" class="plusbtn" title="QR / Barcode Scan" aria-label="QR / Barcode Scan" onclick="App.scanProductCode()">'+ic("camera")+'</button></div>'}
  else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" name="'+f.k+'"'+req+'>'+opts(list,v,f.ph)+'</select>'}
  else if(f.type==="textarea"){inner='<textarea class="in" name="'+f.k+'" placeholder="'+esc(f.ph||"")+'"'+req+'>'+esc(v)+'</textarea>'}
  else if(f.type==="file"){inner='<input class="in" type="file" name="'+f.k+'">'}
@@ -1181,7 +1235,11 @@ var BRANCH_STORES=["collections","expenses","transfers","loansReceive","loansRet
 function crudFields(route,c,editRow){
  var fields=c.fields.slice();
  if(BRANCH_STORES.indexOf(c.store)>=0)fields=[{k:"shopId",label:"Shop / Branch",type:"branch",req:1,def:editRow?editRow.shopId:operatingShopId()}].concat(fields);
- if(route==="newproduct")fields=[{k:"shopId",label:"Stock Kon Branch-e Add Hobe",type:"branch",req:1,def:operatingShopId()}].concat(fields);
+ if(route==="newproduct"){fields=fields.map(function(f){
+   if(f.k==="qty")return Object.assign({},f,{label:"Quantity (prottek dokane default)"});
+   if(f.k==="code")return Object.assign({},f,{label:"Product Code / QR / Barcode",type:"code",helper:"Camera button-e QR/barcode scan korle code auto bosbe. Chaile manually type-o korte parben."});
+   return f});
+  fields.splice(2,0,{k:"shopIds",type:"shopmulti",product:editRow||null})}
  return fields}
 function renderCrud(route){
  var c=CRUD[route],u=ui(route),baseRows=BRANCH_STORES.indexOf(c.store)>=0?scopedRows(S[c.store]):S[c.store].slice(),rows=applyFilters(route,baseRows,c.filters);
@@ -1418,8 +1476,30 @@ CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add 
   amtCol("Purchase Price","buy"),
   {label:"Sales Price",get:function(r){var bp=bestPrice(r);return bp<(+r.sell||0)?'<span class="oldprice">৳'+money(r.sell)+'</span><br><span class="newprice">৳'+money(bp)+'</span>':money(r.sell)},raw:function(r){return bestPrice(r)}},
   {label:"Discount",get:function(r){var parts=visibleShops().map(function(sh){var e=shopEntry(r,sh.id);return e&&discountAmount(r,e)>0?'<span class="stockpill disc">'+esc(sh.name)+": "+esc(discountText(r,e))+"</span>":null}).filter(Boolean);return parts.length?parts.join("<br>"):"—"},raw:function(r){return visibleShops().map(function(sh){var e=shopEntry(r,sh.id);return e?sh.name+": "+discountText(r,e):""}).join("; ")}},
-  {label:"Action",get:function(r){return actBtns("newproduct",r.id,'<button type="button" class="act" title="VIEW" onclick="App.viewRow(\'products\',\''+r.id+'\')">'+ic("eye")+'</button>')},raw:function(){return""}}],
- onSave:function(r,isNew,old){if(isNew){r.purchaseQty=+r.qty||0;r.saleQty=0;r.damageQty=0;r.returnQty=0;r.shops={};var targetShop=shopById(r.shopId)?r.shopId:operatingShopId();r.shops[targetShop]={qty:+r.qty||0,discount:0,discountUnit:"৳"};if(!r.code||S.products.some(function(x){return x!==r&&x.code===r.code})){var mx=1000;S.products.forEach(function(x){var n=parseInt(x.code)||0;if(n>mx)mx=n});r.code=String(mx+1)}}else{ensureShops(r);var delta=(+r.qty||0)-(+old.qty||0);if(delta)adjustBranchStock(r,delta,shopById(r.shopId)?r.shopId:operatingShopId());else syncProductQty(r)}}};
+  {label:"Action",get:function(r){return actBtns("newproduct",r.id,'<button type="button" class="act" title="POS SALE" aria-label="POS Sale" onclick="App.posSellProduct(\''+r.id+'\')">'+ic("cart")+'</button><button type="button" class="act" title="VIEW" onclick="App.viewRow(\'products\',\''+r.id+'\')">'+ic("eye")+'</button>')},raw:function(){return""}}],
+ onSave:function(r,isNew,old){
+  var selected=(r.shopIds&&r.shopIds.length?r.shopIds:[operatingShopId()]).filter(function(id){return shopById(id)});
+  var qtys=r.shopQtys||{};delete r.shopIds;delete r.shopQtys;
+  r._shopNames=selected.map(function(id){return shopName(id)}).join(", ");
+  r.shopId=selected[0];
+  if(isNew){
+   r.saleQty=0;r.damageQty=0;r.returnQty=0;r.shops={};var total=0;
+   selected.forEach(function(id){var q=qtys[id]!=null?qtys[id]:(+r.qty||0);r.shops[id]={qty:q,discount:0,discountUnit:"৳"};total+=q});
+   r.qty=total;r.purchaseQty=total;
+   if(!r.code||S.products.some(function(x){return x!==r&&x.code===r.code})){var mx=1000;S.products.forEach(function(x){var n=parseInt(x.code)||0;if(n>mx)mx=n});r.code=String(mx+1)}
+  }else{
+   ensureShops(r);
+   S.shops.forEach(function(sh){
+    var entry=r.shops[sh.id];
+    if(selected.indexOf(sh.id)>=0){
+     var newQty=qtys[sh.id]!=null?qtys[sh.id]:(entry?+entry.qty||0:0);
+     if(!entry)r.shops[sh.id]={qty:newQty,discount:0,discountUnit:"৳"};
+     else{if(newQty>(+entry.qty||0))r.purchaseQty=(r.purchaseQty||0)+(newQty-(+entry.qty||0));entry.qty=newQty}
+    }else if(entry&&(+entry.qty||0)<=0)delete r.shops[sh.id];
+   });
+   syncProductQty(r);
+  }
+ }};
 CRUD.productdamage={store:"damages",title:"Damage Add",icon:"box",formTitle:"Damage Add",listTitle:"Damage List",submit:"Add Damage",export:true,
  fields:[{k:"product",label:"Product",type:"select",ph:"Select Product",options:prodOpts},{k:"date",label:"Date",type:"date",req:1,def:today()},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"desc",label:"Description"}],
  filters:[{k:"product",label:"Product",type:"select",ph:"Select Product",options:prodOpts}].concat(dateFilters()),
@@ -1654,9 +1734,11 @@ function renderInvForm(kind){
   '<div class="grow"><label class="fl">Date</label><input class="in" readonly value="'+fmtDate(today())+'"></div></div>';
  var scan='<div class="scanstrip"><div><label class="fl">POS Barcode Scanner</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scanner diye barcode dhorun / code likhe Enter" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}">'+
   '<div class="helper">USB scanner ready — scan korlei product add hobe. Demo code: <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1006\')">1006 Pran Chips</button> <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1001\')">1001 T-Shirt</button></div></div>'+
-  '<div><label class="fl">Product Name / Code</label><input class="in" id="inv-prod" list="prodlist" autocomplete="off" placeholder="Search product name / code" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}">'+
-  '<datalist id="prodlist">'+S.products.map(function(p){var bp=bestPrice(p,d.shopId),st=branchStockQty(p,d.shopId);return '<option value="'+esc(p.name)+'">'+esc(p.code)+" · ৳"+bp+(bp<(+p.sell||0)?" (discounted, was ৳"+p.sell+")":"")+" · "+esc(shopName(d.shopId))+" stock "+st+"</option>"}).join("")+'</datalist>'+
-  '<div class="helper">'+esc(shopName(d.shopId))+' branch-er stock ar discount price auto bosbe.</div></div>'+
+  '<div><label class="fl">Product Name / Code — Manual Search</label><div class="ddwrap"><input class="in" id="inv-prod" autocomplete="off" placeholder="Product name / code type korun" '+
+  'oninput="App.posSearch(\''+kind+'\',this.value)" onfocus="App.posSearch(\''+kind+'\',this.value,true)" '+
+  'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
+  '<div class="ddlist" id="ddlist-pos" hidden></div></div>'+
+  '<div class="helper">Type korlei product list dropdown ashbe — click korlei cart-e add. '+esc(shopName(d.shopId))+' branch-er stock ar discount price auto bosbe.</div></div>'+
   '<button type="button" class="btn green" onclick="App.scanAdd(\''+kind+'\')">'+ic("camera")+' Camera Scan</button></div>';
  var cols=sale?["#","Product","Description","Price","Qty","Total",""]:["#","Product","Description","Purchase Price","Sales Price","Qty","Total",""];
  var rows=d.items.length?d.items.map(function(it,i){
@@ -1966,6 +2048,42 @@ function renderEditList(){
   rows.map(function(r,i){return{cells:[i+1,esc(r.no),esc(r.when),esc(r.by),r.times]}}))+
   (rows.length?"":'<div class="empty">No update found.</div>'));
 }
+/* ================= shop multi-select + product dropdown ================= */
+function shopSelectHtml(cfg){
+ var sel=cfg.items.filter(function(i){return i.checked}).length;
+ return '<div class="shopselect" id="'+cfg.id+'"><div class="shopselect-head">'+
+  '<span class="ss-ic">'+ic("store")+'</span><div><h3>'+esc(cfg.title)+'</h3><p>'+esc(cfg.subtitle||"")+'</p></div><span class="sp"></span>'+
+  '<span class="selcount" id="'+cfg.id+'-count">'+sel+' / '+cfg.items.length+' dokan selected</span>'+
+  (cfg.allBtn?'<span class="selbtns"><button type="button" onclick="'+cfg.allBtn+'">All Shops</button><button type="button" class="clear" onclick="'+cfg.clearBtn+'">Clear</button></span>':"")+
+  '</div><div class="shopchips">'+cfg.items.map(function(i){var sh=i.shop;
+   return '<div class="shopchip"><label class="shopchip-main">'+
+   '<input type="checkbox" '+i.attrs+(i.checked?" checked":"")+(i.disabled?" disabled":"")+'>'+
+   '<span class="shop-ic">'+ic("store")+'</span>'+
+   '<span class="shop-meta"><b>'+esc(sh.name)+'</b><small>'+esc(sh.address||sh.mobile||"Branch")+'</small></span>'+
+   '<span class="shop-check">'+ic("check")+'</span></label>'+
+   (i.statusHtml?'<div class="shop-statusrow">'+i.statusHtml+'</div>':"")+
+   (i.extraHtml?'<div class="shop-extra">'+i.extraHtml+'</div>':"")+'</div>'}).join("")+'</div></div>';
+}
+function shopMultiFieldHtml(f){
+ var admin=currentUser().role==="Admin",prod=f.product||null;
+ var shops=admin?S.shops.filter(function(sh){return sh.status!=="Inactive"||(prod&&shopEntry(prod,sh.id))}):visibleShops();
+ var items=shops.map(function(sh){
+  var entry=prod?shopEntry(prod,sh.id):null;
+  var checked=prod?!!entry:(admin?sh.id===operatingShopId():true);
+  return{shop:sh,checked:checked,disabled:!admin,
+   attrs:'name="shopIds" value="'+esc(sh.id)+'" onchange="App.shopSelectCount(\'np-shops\')" aria-label="Select '+esc(sh.name)+'"',
+   statusHtml:prod?shopStatusHtml(prod,sh):'<span class="stockpill '+(sh.status==="Inactive"?"out":"ok")+'">'+esc(sh.status||"Active")+'</span>',
+   extraHtml:'<label class="fl">Stock Quantity — '+esc(sh.name)+'</label>'+
+    '<input class="in" type="number" min="0" step="any" name="shopQty_'+esc(sh.id)+'" value="'+(entry?num(entry.qty):"")+'" placeholder="'+(prod?"Stock qty":"Khali rakhle Quantity tai jabe")+'">'};
+ });
+ return '<div class="field">'+shopSelectHtml({id:"np-shops",
+   title:prod?"Kon Kon Dokane Product Ta Thakbe?":"Kon Kon Dokane Product Add Hobe?",
+   subtitle:admin?"Ekta dokan, koyekta dokan, othoba All Shops — joto gula chan select korun":"Apni "+shopName(userShopId())+" branch-e locked",
+   items:items,
+   allBtn:admin?"App.shopSelectAll('np-shops',true)":null,
+   clearBtn:admin?"App.shopSelectAll('np-shops',false)":null})+
+  '<div class="helper">Prottek selected dokaner ghore alada stock quantity dite parben. Quantity khali rakhle uporer Quantity tai oi dokane jabe.</div></div>';
+}
 /* ================= multi-shop pages ================= */
 var MS={
  stock:{productId:"p6",selected:{},qty:{},messages:[]},
@@ -1999,10 +2117,12 @@ function shopStatusHtml(p,sh){
 }
 function productPickerHtml(kind,st,p){
  var bp=bestPrice(p);
- return '<div class="ms-product"><div class="field" style="margin:0"><label class="fl">Select / Search Product</label>'+
- '<input class="in" id="ms-product-'+kind+'" list="ms-products-'+kind+'" value="'+esc(p.name)+'" placeholder="Product name / code likhun" onchange="App.msProduct(\''+kind+'\',this.value)">'+
- '<datalist id="ms-products-'+kind+'">'+S.products.map(function(x){return '<option value="'+esc(x.name)+'">'+esc(x.code)+' · ৳'+x.sell+'</option>'}).join("")+'</datalist>'+
- '<div class="helper">Example: Pran Chips (৳10) — Shop A ar Shop B, duita tei stock ache. Warning test: Demo Jeans Pant (Shop B te nai), Demo Formal Shirt (Shop B te stock out).</div></div>'+
+ return '<div class="ms-product"><div class="field" style="margin:0"><label class="fl">Product Search / Select</label>'+
+ '<div class="ddwrap"><input class="in" id="ms-product-'+kind+'" autocomplete="off" value="'+esc(p.name)+'" placeholder="Product name / code likhe search korun" '+
+ 'oninput="App.msSearch(\''+kind+'\',this.value)" onfocus="App.msSearch(\''+kind+'\',this.value,true)" '+
+ 'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.msProduct(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
+ '<div class="ddlist" id="ddlist-'+kind+'" hidden></div></div>'+
+ '<div class="helper">Search dile niche product list dropdown ashbe — click korlei select hobe. Example: Pran Chips (৳10), Shop A ar Shop B duita tei stock ache.</div></div>'+
  '<div class="product-summary"><div class="pname">'+esc(p.name)+'</div>'+
  '<div class="pricebig">৳'+money(p.sell)+(bp<(+p.sell||0)?' <small>discounted price ৳'+money(bp)+'</small>':"")+'</div>'+
  '<div class="meta"><span>Code: '+esc(p.code||"—")+'</span><span>Total stock: '+num(p.qty)+' '+esc(p.unit||"")+'</span></div>'+
@@ -2026,12 +2146,19 @@ function renderMultiStock(){
  var st=msState("stock"),p=msProduct(st);
  if(!p)return card("Multi Shop Stock Update","store",'<div class="empty">Age product add korun — <a href="#/newproduct">New Product</a></div>');
  var intro='<div class="ms-intro"><div><h2>Multi Shop Stock Update</h2><p>Ekta product select kore prottek dokaner ghore alada quantity din — jemon Shop A te 10, Shop B te 20 — tarpor ek Save-ei shob selected dokane stock add hoye jabe.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
- var shops='<div class="shop-grid">'+visibleShops().map(function(sh){
-  var e=shopEntry(p,sh.id),cur=e?+e.qty||0:0,qty=st.qty[sh.id]||"";
-  return '<div class="shop-card"><div class="shop-card-head"><input type="checkbox" id="ms-stock-check-'+sh.id+'" '+(st.selected[sh.id]?"checked":"")+' onchange="App.msToggle(\'stock\',\''+sh.id+'\',this.checked)" aria-label="Select '+esc(sh.name)+'"><b>'+esc(sh.name)+'</b><span class="shop-status">'+shopStatusHtml(p,sh)+'</span></div>'+
-  '<div class="field" style="margin:0"><label class="fl">Add Quantity — '+esc(sh.name)+'</label>'+
-  '<input class="in" id="ms-qty-'+sh.id+'" type="number" min="0" step="any" value="'+esc(qty)+'" placeholder="e.g. '+(sh.id==="shop-b"?"20":"10")+'" oninput="App.msQty(\''+sh.id+'\',this.value)"></div>'+
-  '<div class="helper" id="ms-preview-'+sh.id+'" data-current="'+cur+'">'+(e?"Current stock: "+num(cur):"Ei dokane product ta ekhono nai — quantity dile notun entry toiri hobe.")+(qty&&+qty>0?" · New stock hobe: "+num(cur+(+qty)):"")+'</div></div>'}).join("")+'</div>';
+ var shops=shopSelectHtml({id:"ms-stock-shops",title:"Kon Kon Dokane Stock Add Hobe?",
+  subtitle:"Dokan select kore prottek dokaner ghore quantity din — ek Save-ei shob selected dokane stock add hobe",
+  allBtn:currentUser().role==="Admin"?"App.msSelectAll('stock',true)":null,
+  clearBtn:currentUser().role==="Admin"?"App.msSelectAll('stock',false)":null,
+  items:visibleShops().map(function(sh){
+   var e=shopEntry(p,sh.id),cur=e?+e.qty||0:0,qty=st.qty[sh.id]||"";
+   return{shop:sh,checked:!!st.selected[sh.id],
+    attrs:'id="ms-stock-check-'+sh.id+'" onchange="App.msToggle(\'stock\',\''+sh.id+'\',this.checked);App.shopSelectCount(\'ms-stock-shops\')" aria-label="Select '+esc(sh.name)+'"',
+    statusHtml:shopStatusHtml(p,sh),
+    extraHtml:'<label class="fl">Add Quantity — '+esc(sh.name)+'</label>'+
+     '<input class="in" id="ms-qty-'+sh.id+'" type="number" min="0" step="any" value="'+esc(qty)+'" placeholder="e.g. '+(sh.id==="shop-b"?"20":"10")+'" oninput="App.msQty(\''+sh.id+'\',this.value)">'+
+     '<div class="helper" id="ms-preview-'+sh.id+'" data-current="'+cur+'">'+(e?"Current stock: "+num(cur):"Ei dokane product ta ekhono nai — quantity dile notun entry toiri hobe.")+(qty&&+qty>0?" · New stock hobe: "+num(cur+(+qty)):"")+'</div>'};
+  })});
  var body=addShopHtml("stock")+msMessagesHtml(st.messages)+productPickerHtml("stock",st,p)+shops+
  (canAny("multishopstock",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiStock()">'+ic("check")+' Save Stock Update</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission nai — stock update save kora jabe na.</div>');
  return intro+card("Multi Shop Stock Update","store",body)+card("","box",stockMatrixHtml("multishopstock"));
@@ -2044,13 +2171,19 @@ function renderMultiDiscount(){
  '<div class="field" style="margin:0"><label class="fl">Discount Amount</label><input class="in" id="ms-discount-amount" type="number" min="0" step="any" value="'+esc(st.amount)+'" placeholder="e.g. 2" oninput="App.msDiscountInput()"></div>'+
  '<div class="field" style="margin:0"><label class="fl">Unit</label><select class="in" id="ms-discount-unit" onchange="App.msDiscountInput()"><option value="৳"'+(st.unit==="৳"?" selected":"")+'>৳ Taka</option><option value="%"'+(st.unit==="%"?" selected":"")+'>% Percent</option></select></div></div>'+
  '<div class="helper">Example: Pran Chips ৳10, discount ৳2 dile price hobe ৳8.00.</div>';
- var shops='<div class="shop-grid">'+visibleShops().map(function(sh){
-  var e=shopEntry(p,sh.id);
-  var preview=!e?esc(p.name)+" isn't available in "+esc(sh.name):+e.qty<=0?"Please add stock — "+esc(p.name)+" is stock out in "+esc(sh.name):
-   "New price hobe: ৳"+money(Math.max(0,(+p.sell||0)-(st.unit==="%"?(+p.sell||0)*(+st.amount||0)/100:(+st.amount||0))));
-  return '<div class="shop-card"><div class="shop-card-head"><input type="checkbox" id="ms-discount-check-'+sh.id+'" '+(st.selected[sh.id]?"checked":"")+' onchange="App.msToggle(\'discount\',\''+sh.id+'\',this.checked)" aria-label="Select '+esc(sh.name)+'"><b>'+esc(sh.name)+'</b><span class="shop-status">'+shopStatusHtml(p,sh)+'</span></div>'+
-  '<div class="meta"><span>Current discount: '+(e?esc(discountText(p,e)):"—")+'</span></div>'+
-  '<p class="helper disc-preview" data-shop-id="'+sh.id+'" data-shop-name="'+esc(sh.name)+'" data-status="'+(!e?"none":+e.qty<=0?"out":"ok")+'" data-price="'+(+p.sell||0)+'" data-product="'+esc(p.name)+'">'+preview+'</p></div>'}).join("")+'</div>';
+ var shops=shopSelectHtml({id:"ms-discount-shops",title:"Kon Kon Dokane Discount Hobe?",
+  subtitle:"J j dokane same discount dite chan select korun — ek Save-ei shob selected dokane same discount boshe jabe",
+  allBtn:currentUser().role==="Admin"?"App.msSelectAll('discount',true)":null,
+  clearBtn:currentUser().role==="Admin"?"App.msSelectAll('discount',false)":null,
+  items:visibleShops().map(function(sh){
+   var e=shopEntry(p,sh.id);
+   var preview=!e?esc(p.name)+" isn't available in "+esc(sh.name):+e.qty<=0?"Please add stock — "+esc(p.name)+" is stock out in "+esc(sh.name):
+    "New price hobe: ৳"+money(Math.max(0,(+p.sell||0)-(st.unit==="%"?(+p.sell||0)*(+st.amount||0)/100:(+st.amount||0))));
+   return{shop:sh,checked:!!st.selected[sh.id],
+    attrs:'id="ms-discount-check-'+sh.id+'" onchange="App.msToggle(\'discount\',\''+sh.id+'\',this.checked);App.shopSelectCount(\'ms-discount-shops\')" aria-label="Select '+esc(sh.name)+'"',
+    statusHtml:shopStatusHtml(p,sh)+'<span class="stockpill disc">Current: '+(e?esc(discountText(p,e)):"—")+'</span>',
+    extraHtml:'<p class="helper disc-preview" style="margin:0" data-shop-id="'+sh.id+'" data-shop-name="'+esc(sh.name)+'" data-status="'+(!e?"none":+e.qty<=0?"out":"ok")+'" data-price="'+(+p.sell||0)+'" data-product="'+esc(p.name)+'">'+preview+'</p>'};
+  })});
  var body=addShopHtml("discount")+msMessagesHtml(st.messages)+productPickerHtml("discount",st,p)+controls+shops+
  (canAny("multishopdiscount",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiDiscount()">'+ic("percent")+' Save Discount</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission nai — discount save kora jabe na.</div>');
  return intro+card("Multi Shop Discount","percent",body)+card("","box",stockMatrixHtml("multishopdiscount"));
@@ -2105,7 +2238,10 @@ function openModal(title,body,wide){
 function closeModal(){if(typeof stopScanner==="function")stopScanner();document.getElementById("overlay").classList.remove("open");document.body.classList.remove("printing");MODAL_CFG=null}
 function confirmModal(msg,fn){CONFIRM_FN=fn;openModal("Confirm",'<p>'+esc(msg)+'</p><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button><button type="button" class="btn red" onclick="App.doConfirm()">Yes, Delete</button></div>')}
 function formValues(form,fields){var fd=new FormData(form),o={};
- fields.forEach(function(f){var v=fd.get(f.k);if(f.type==="number")v=parseFloat(v)||0;o[f.k]=v==null?"":v});return o}
+ fields.forEach(function(f){
+  if(f.type==="shopmulti"){o.shopIds=fd.getAll("shopIds");o.shopQtys={};
+   S.shops.forEach(function(sh){var q=fd.get("shopQty_"+sh.id);if(q!=null&&String(q).trim()!=="")o.shopQtys[sh.id]=parseFloat(q)||0});return}
+  var v=fd.get(f.k);if(f.type==="number")v=parseFloat(v)||0;o[f.k]=v==null?"":v});return o}
 function simpleModal(store,title,fields,editId){
  MODAL_CFG={store:store,fields:fields,editId:editId||null,title:title};
  var row=editId?S[store].filter(function(r){return r.id===editId})[0]:null;
@@ -2113,7 +2249,7 @@ function simpleModal(store,title,fields,editId){
   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="submit" class="btn blue">'+(editId?"Update":"Add")+'</button></div></form>');
 }
 /* ================= POS camera scanner ================= */
-var SCANNER={stream:null,controls:null,raf:0,kind:"sale",lastCode:"",lastAt:0,active:false};
+var SCANNER={stream:null,controls:null,raf:0,kind:"sale",mode:"pos",lastCode:"",lastAt:0,active:false};
 function scanBeep(){try{var C=window.AudioContext||window.webkitAudioContext;if(C){var ctx=scanBeep.ctx||(scanBeep.ctx=new C());var o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=1180;g.gain.value=.08;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.09)}}catch(e){}
  if(navigator.vibrate)navigator.vibrate(60)}
 function stopScanner(){SCANNER.active=false;
@@ -2125,6 +2261,14 @@ function handleScannedCode(code){
  code=String(code||"").trim();if(!code)return;
  var now=Date.now();if(code===SCANNER.lastCode&&now-SCANNER.lastAt<1800)return;
  SCANNER.lastCode=code;SCANNER.lastAt=now;scanBeep();
+ if(SCANNER.mode==="code"){
+  var inp=document.querySelector('input[name="code"]');
+  if(inp)inp.value=code;
+  var existing=S.products.filter(function(x){return String(x.code)===code})[0];
+  stopScanner();closeModal();
+  toast(existing?("Ei code-e product already ache: "+existing.name+" — notun product hole code change korun"):("QR/Barcode code boshe geche: "+code+" — ekhon naam, price, stock diye Save korun"));
+  if(inp)inp.focus();
+  return}
  var ok=App.addItem(SCANNER.kind,code,{fromScanner:true});
  scannerStatus(ok?("Scanned: "+code+" — product add hoyeche. Aro scan korte paren."):("Scanned: "+code+" — product paoa jayni / stock nai. Check korun."));
  if(!ok&&!S.products.some(function(p){return String(p.code)===code})){stopScanner()}
@@ -2188,11 +2332,19 @@ var App={
   if(!can(route,u.editId?"edit":"create"))return denyPerm(route,u.editId?"edit":"create"),false;
   var vals=formValues(e.target,crudFields(route,c,u.editId?S[c.store].filter(function(r){return r.id===u.editId})[0]:null));
   if(vals.shopId&&currentUser().role!=="Admin")vals.shopId=userShopId();
+  if(route==="newproduct"){
+   if(currentUser().role!=="Admin")vals.shopIds=[userShopId()];
+   vals.shopIds=(vals.shopIds||[]).filter(function(id){return shopById(id)});
+   if(!vals.shopIds.length){toast("Age ontoto ekta dokan select korun — product ta kon dokane add hobe");return false}
+   if(u.editId){var _row=S.products.filter(function(r){return r.id===u.editId})[0];
+    var _blocked=_row?S.shops.filter(function(sh){var en=shopEntry(_row,sh.id);return en&&+en.qty>0&&vals.shopIds.indexOf(sh.id)<0}):[];
+    if(_blocked.length){toast(_blocked.map(function(sh){return sh.name}).join(", ")+" dokane stock ache — stock sesh na kore oi dokan theke product sorano jabe na");return false}}}
   if(u.editId){var row=S[c.store].filter(function(r){return r.id===u.editId})[0];var old=Object.assign({},row);
-   Object.assign(row,vals);if(c.onSave)c.onSave(row,false,old);u.editId=null;
+   Object.assign(row,vals);if(c.onSave)c.onSave(row,false,old);delete row._shopNames;u.editId=null;
    logActivity(routeModule(route),"Update",c.title+" updated: "+recName(row)+(row.amount!=null?" — ৳"+money(row.amount):""));toast("Updated successfully")}
   else{vals.id=uid("r");S[c.store].push(vals);if(c.onSave)c.onSave(vals,true,null);
-   logActivity(routeModule(route),"Create",c.title+" added: "+recName(vals)+(vals.amount!=null?" — ৳"+money(vals.amount):""));toast("Saved successfully")}
+   logActivity(routeModule(route),"Create",c.title+" added: "+recName(vals)+(vals.amount!=null?" — ৳"+money(vals.amount):"")+(route==="newproduct"?" — "+vals._shopNames:""));
+   toast(route==="newproduct"?"Product add hoyeche: "+vals._shopNames:"Saved successfully");delete vals._shopNames}
   render(false);return false},
  editRow:function(route,id){if(!can(route,"edit"))return denyPerm(route,"edit");ui(route).editId=id;if(currentRoute()!==route){location.hash="#/"+route}else{render(false);window.scrollTo(0,0)}},
  cancelEdit:function(route){ui(route).editId=null;render(false)},
@@ -2226,13 +2378,46 @@ var App={
  /* invoice form */
  partyChange:function(kind,v){DRAFT.party=v;syncDraft();render(false)},
  scanAdd:function(kind){
-  SCANNER.kind=kind;SCANNER.lastCode="";SCANNER.lastAt=0;
+  SCANNER.kind=kind;SCANNER.mode="pos";SCANNER.lastCode="";SCANNER.lastAt=0;
   openModal("Camera Barcode Scan — "+shopName(DRAFT?DRAFT.shopId:operatingShopId()),
    '<div class="scanbox"><video id="scan-video" playsinline muted></video><div class="scanframe"></div><div class="scanline"></div></div>'+
    '<div class="scanstatus" id="scan-status">Camera chalu hocche… barcode ta frame-er bhitore dhorun.</div>'+
    '<p class="helper" style="text-align:center">Scan hole beep hobe, product auto add hobe. Ekadhik product porpor scan korte paren. Camera permission lagbe; HTTPS / localhost-e camera kaj kore.</p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close Scanner</button></div>',true);
   App.startScanner(kind)},
+ scanProductCode:function(){
+  SCANNER.mode="code";SCANNER.kind="sale";SCANNER.lastCode="";SCANNER.lastAt=0;
+  openModal("QR / Barcode Scan — Product Code",
+   '<div class="scanbox"><video id="scan-video" playsinline muted></video><div class="scanframe"></div><div class="scanline"></div></div>'+
+   '<div class="scanstatus" id="scan-status">Camera chalu hocche… product-er QR / barcode ta frame-er bhitore dhorun.</div>'+
+   '<p class="helper" style="text-align:center">Scan hole code-ta Product Code ghore auto boshe jabe. Tarpor naam, price ar dokan onujayi stock diye Save korun. Camera permission lagbe; HTTPS / localhost-e camera kaj kore.</p>'+
+   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close Scanner</button></div>',true);
+  App.startScanner("sale")},
+ posSearch:function(kind,q,showAll){var list=document.getElementById("ddlist-pos");if(!list)return;
+  q=String(q||"").trim().toLowerCase();
+  var shopId=DRAFT?DRAFT.shopId:operatingShopId();
+  var rows=S.products.filter(function(x){
+   return showAll&&!q?true:(!q||x.name.toLowerCase().indexOf(q)>=0||String(x.code).toLowerCase().indexOf(q)>=0)}).slice(0,8);
+  list.innerHTML=rows.length?rows.map(function(x){
+   var e=shopEntry(x,shopId),st=e?+e.qty||0:0,bp=bestPrice(x,shopId),disc=discountAmount(x,e);
+   return '<button type="button" class="dditem" onclick="App.posPick(\''+kind+'\',\''+esc(x.code)+'\')">'+
+    '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+(disc>0?" · discount shoho":"")+'</small></span>'+
+    '<span class="dd-right"><span class="dd-price">৳'+money(kind==="purchase"?x.buy:bp)+'</span><br>'+
+    '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Ei dokane nai")+'</span></span></button>'}).join("")
+   :'<div class="dd-empty">Product paoa jayni — QR/barcode scan korun othoba notun product add korun</div>';
+  list.hidden=false},
+ posPick:function(kind,code){App.msCloseDropdown();App.addItem(kind,code)},
+ posSellProduct:function(id){
+  if(!can("newinvoice","create"))return denyPerm("newinvoice","create");
+  var p=S.products.filter(function(x){return x.id===id})[0];if(!p)return;
+  var withStock=visibleShops().filter(function(sh){return branchStockQty(p,sh.id)>0});
+  if(!withStock.length){toast(p.name+" — kono dokanei stock nai. Age Multi Shop Stock Update theke stock add korun");return}
+  var chosen=withStock.filter(function(sh){return sh.id===operatingShopId()})[0]||withStock[0];
+  if(currentUser().role==="Admin")S.activeShopId=chosen.id;
+  DRAFT=newDraft("sale");DRAFT.shopId=chosen.id;
+  App.addItem("sale",String(p.code));
+  location.hash="#/newinvoice";render(false);
+  toast(p.name+" POS cart-e add hoyeche — "+chosen.name+" theke sale hobe. Payment diye Save + POS Print korun")},
  startScanner:async function(kind){
   SCANNER.active=true;
   var video=document.getElementById("scan-video");if(!video)return;
@@ -2480,6 +2665,31 @@ var App={
   var names=Array.prototype.map.call(document.querySelectorAll(".sms-to:checked"),function(x){return x.value}).join(", ");
   logActivity("sms","SMS","SMS pathano hoyeche "+to+" jon ke: "+names+" (frontend demo)");
   toast(to+" jon ke SMS pathano hoyeche (frontend only)")},
+ /* shop multi-select + product dropdown */
+ shopSelectCount:function(id){var box=document.getElementById(id);if(!box)return;
+  var boxes=box.querySelectorAll('input[type=checkbox]'),sel=box.querySelectorAll('input[type=checkbox]:checked');
+  var pill=document.getElementById(id+"-count");if(pill)pill.textContent=sel.length+" / "+boxes.length+" dokan selected"},
+ shopSelectAll:function(id,on){var box=document.getElementById(id);if(!box)return;
+  box.querySelectorAll('input[type=checkbox]').forEach(function(cb){if(!cb.disabled){cb.checked=!!on;cb.dispatchEvent(new Event("change"))}});
+  App.shopSelectCount(id)},
+ msSelectAll:function(kind,on){var st=msState(kind);
+  visibleShops().forEach(function(sh){st.selected[sh.id]=!!on;
+   var cb=document.getElementById("ms-"+kind+"-check-"+sh.id);if(cb)cb.checked=!!on});
+  App.shopSelectCount("ms-"+kind+"-shops")},
+ msSearch:function(kind,q,showAll){var list=document.getElementById("ddlist-"+kind);if(!list)return;
+  q=String(q||"").trim().toLowerCase();var st=msState(kind),cur=msProduct(st);
+  var rows=S.products.filter(function(x){
+   if(showAll&&cur&&q===cur.name.toLowerCase())return true;
+   return !q||x.name.toLowerCase().indexOf(q)>=0||String(x.code).toLowerCase().indexOf(q)>=0}).slice(0,8);
+  list.innerHTML=rows.length?rows.map(function(x){
+   var shopText=visibleShops().map(function(sh){var e=shopEntry(x,sh.id);return sh.name+": "+(e?num(e.qty):"—")}).join(" · ");
+   return '<button type="button" class="dditem'+(cur&&x.id===cur.id?" active":"")+'" onclick="App.msPick(\''+kind+'\',\''+x.id+'\')">'+
+    '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopText)+'</small></span>'+
+    '<span class="dd-right"><span class="dd-price">৳'+money(x.sell)+'</span><br><span class="stockpill '+(+x.qty>0?"ok":"out")+'">Stock: '+num(x.qty)+'</span></span></button>'}).join("")
+   :'<div class="dd-empty">Product paoa jayni — onno name/code diye search korun</div>';
+  list.hidden=false},
+ msPick:function(kind,id){var st=msState(kind);st.productId=id;st.messages=[];if(kind==="stock")st.qty={};render(false)},
+ msCloseDropdown:function(){document.querySelectorAll(".ddlist").forEach(function(el){el.hidden=true})},
  /* multi-shop */
  msProduct:function(kind,q){var st=msState(kind);q=String(q||"").trim();
   var p=S.products.filter(function(x){return x.name.toLowerCase()===q.toLowerCase()||String(x.code)===q})[0]||
@@ -2913,6 +3123,7 @@ document.addEventListener("click",function(e){if(!e.target.closest(".tnav"))docu
   if(e.key==="Enter"){if(buf.length>=3){e.preventDefault();App.addItem(route==="purchase"?"purchase":"sale",buf)}buf="";return}
   if(e.key&&e.key.length===1)buf+=e.key;
  })})();
+document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest(".ddwrap"))App.msCloseDropdown()});
 window.addEventListener("hashchange",function(){stopScanner();render(true)});
 render(true);
 

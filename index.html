@@ -304,6 +304,13 @@ aside.side:hover,aside.side.open{width:264px}
 .submenu a:hover,.submenu a.cur{background:#dff3e8;color:var(--deep);font-weight:700}
 #scrim{display:none;position:fixed;inset:0;background:rgba(8,45,52,.46);z-index:65;backdrop-filter:blur(2px)}
 body.side-open #scrim{display:block}
+@media(min-width:861px){
+ body.side-open #scrim{display:none!important}
+ header.top,main{transition:left .25s ease,padding-left .25s ease}
+ body.side-collapsed aside.side{transform:translateX(-110%)}
+ body.side-collapsed header.top{left:0}
+ body.side-collapsed main{padding-left:24px}
+}
 main{padding:94px 24px 104px 288px;max-width:1780px}
 #content>*{animation:pageIn .34s ease both}
 #content>*:nth-child(2){animation-delay:.05s}
@@ -3141,7 +3148,9 @@ function render(scroll){
  persistDemo();
 }
 window.App=App;
-document.getElementById("hamb").addEventListener("click",function(){var sb=document.getElementById("sidebar");sb.classList.toggle("open");document.body.classList.toggle("side-open",sb.classList.contains("open"))});
+document.getElementById("hamb").addEventListener("click",function(){var sb=document.getElementById("sidebar");
+ if(window.innerWidth<=860){sb.classList.toggle("open");document.body.classList.toggle("side-open",sb.classList.contains("open"))}
+ else{sb.classList.remove("open");document.body.classList.remove("side-open");document.body.classList.toggle("side-collapsed")}});
 document.getElementById("scrim").addEventListener("click",function(){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")});
 document.getElementById("calcBtn").addEventListener("click",function(){renderCalc();document.getElementById("calc").classList.toggle("open")});
 document.getElementById("weAre").addEventListener("click",function(){

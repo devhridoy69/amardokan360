@@ -204,8 +204,24 @@ td input.cell.wide{min-width:150px}
 .calgrid div{border:1px solid var(--line);border-radius:8px;min-height:64px;padding:7px;font-size:12.5px}
 .calgrid .hd{min-height:auto;background:#eef6f5;font-weight:800;text-align:center}
 .calgrid .p{background:#e6f6ee}.calgrid .a{background:#fdecec}
-.pos{width:min(320px,100%);margin:0 auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
-.pos table{width:100%;border-collapse:collapse}.pos td,.pos th{padding:4px 2px;border-bottom:1px dashed #999;text-align:left}
+.pos{width:min(340px,100%);margin:0 auto;background:#fff;color:#111;font-family:Georgia,"Times New Roman",serif;font-size:14px;line-height:1.35;padding:6px}
+.pos .rcpt-head{border:1.5px solid #222;border-bottom:0;text-align:center;padding:10px 8px 8px}
+.pos .rcpt-shop{font-size:25px;font-weight:800;line-height:1.15}
+.pos .rcpt-phone{font-size:16px;font-weight:700;letter-spacing:.5px}
+.pos .rcpt-branch{font-size:12.5px}
+.pos table{width:100%;border-collapse:collapse}
+.pos td,.pos th{border:1.5px solid #222;padding:5px 6px;text-align:left;vertical-align:top}
+.pos .rcpt-meta td{font-size:13.5px}
+.pos .rcpt-items th{text-align:center;font-size:13px;background:#fff}
+.pos .rcpt-items td{text-align:center}
+.pos .rcpt-items td:first-child{text-align:left}
+.pos .rcpt-group{display:block;font-size:12px}
+.pos .rcpt-total td{font-weight:800;text-align:center}
+.pos .rcpt-total td:first-child{text-align:center}
+.pos .rcpt-sum{border:1.5px solid #222;border-top:0;padding:12px 14px}
+.pos .rcpt-sum .row{display:flex;justify-content:space-between;gap:16px;padding:5px 0;font-size:16px;font-weight:700}
+.pos .rcpt-thanks{text-align:center;padding:10px 4px 2px;font-size:13px}
+@media print{.pos{width:80mm;max-width:80mm;padding:0}}
 .loginwrap{min-height:calc(100vh - 170px);display:grid;place-items:center}
 .logincard{width:min(420px,100%);text-align:center}
 .logincard .alogo{width:74px;height:74px;flex-basis:74px;font-size:40px;margin:0 auto 12px}
@@ -879,7 +895,7 @@ var EXP_CATS=["Ad Cost","Advertisement","Business Expense","Courier Expense","De
 var S={
  shops:[{id:"shop-a",name:"Shop A",address:"Demo Market, Dhaka",mobile:"01XXX-400001",status:"Active"},{id:"shop-b",name:"Shop B",address:"Demo Road, Gazipur",mobile:"01XXX-400002",status:"Active"}],
  activeShopId:"all",
- business:{name:"AmarDokan360",subtitle:"",email:"demo@example.com",mobile:"01XXX-XXXXXX",address:"Demo Address, Bangladesh",currency:"৳",sender:"",stockWarn:0,backDate:"All",access:"Admin",posTheme:"Old",invTextShow:"Show Hide",invText:"",invNote:"Thank you for shopping with us."},
+ business:{name:"লোকমান সুপার শপ",subtitle:"",email:"demo@example.com",mobile:"01740717154",address:"",currency:"৳",sender:"",stockWarn:0,backDate:"All",access:"Admin",posTheme:"Old",invTextShow:"Show Hide",invText:"",invNote:"Thank you for shopping with us."},
  accounts:[{id:"a1",name:"Cash",number:"",balance:25000,desc:""},{id:"a2",name:"Bkash",number:"01XXX-XXXXXX",balance:8200,desc:""},{id:"a3",name:"Nagad",number:"01XXX-XXXXXX",balance:5400,desc:""},{id:"a4",name:"Rocket",number:"01XXX-XXXXXX",balance:2100,desc:""},{id:"a5",name:"Bank",number:"XXXX-XXXX",balance:60000,desc:""}],
  customers:[{id:"c0",name:"Walk-in Customer",group:"General",type:"Retail",email:"",mobile:"",address:"",idcard:"",opening:0,point:0},
   {id:"c1",name:"Demo Customer 1",group:"General",type:"Retail",email:"customer1@example.com",mobile:"01XXX-000001",address:"Demo Road, Dhaka",idcard:"",opening:500,point:12},
@@ -976,6 +992,7 @@ function migrateDemoState(){
   (S[k]||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops[0].id})});
  (S.products||[]).forEach(function(p){ensureShops(p);syncProductQty(p)});
  if(S.activeShopId!=="all"&&!shopById(S.activeShopId))S.activeShopId="all";
+ if(S.business&&S.business.name==="AmarDokan360"&&S.business.mobile==="01XXX-XXXXXX"){S.business.name="লোকমান সুপার শপ";S.business.mobile="01740717154";S.business.address=""}
 }
 function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw)return;var saved=JSON.parse(raw);
  if(saved&&Array.isArray(saved.shops)&&Array.isArray(saved.users)&&Array.isArray(saved.products))S=saved}catch(e){}}
@@ -2547,7 +2564,10 @@ var App={
    var log=S.editLog.filter(function(x){return x.no===rec.no})[0];
    if(log){log.times++;log.when=fmtDate(today())+" "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}else S.editLog.push({no:rec.no,when:fmtDate(today()),by:currentUser().name,times:1});
   }else{rec={id:uid("inv"),shopId:d.shopId,no:nextDocNo(kind,store),date:today(),group:party.group||"General",user:currentUser().name,userId:currentUser().userId};S[store].unshift(rec)}
-  Object.assign(rec,{shopId:d.shopId,customer:d.party,supplier:d.party,contact:party.mobile||"",items:JSON.parse(JSON.stringify(d.items)),
+  Object.assign(rec,{shopId:d.shopId,customer:d.party,supplier:d.party,contact:party.mobile||"",address:party.address||"",
+   time:new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase(),
+   receive:parseFloat(val("inv-receive"))||0,change:Math.max(0,(parseFloat(val("inv-receive"))||0)-t.bill),
+   items:JSON.parse(JSON.stringify(d.items)),
    prevDue:party.opening||0,discount:t.disc,transport:t.trans,vat:t.vat,lineTotal:t.line,totalBill:t.bill,
    payment:t.payment,due:t.due,account:d.account,note:d.note,challan:d.challan});
   d.items.forEach(function(i){var p=S.products.filter(function(x){return x.name===i.name})[0];if(!p)return;
@@ -2557,14 +2577,23 @@ var App={
   var savedId=rec.id;var wasEdit=!!d.editId;DRAFT=newDraft(kind);
   logActivity(kind==="purchase"?"purchase":"invoice",wasEdit?"Update":"Save",
    (kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+(wasEdit?" updated":" saved")+" — "+shopName(rec.shopId)+", "+rec.customer+", Total Bill ৳"+money(rec.totalBill)+", Payment ৳"+money(rec.payment)+", Due ৳"+money(rec.due));
-  if(mode==="print")logActivity(kind==="purchase"?"purchase":"invoice","Print",(kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+" print preview khola hoyeche");
+  if(kind==="sale"||mode==="print")logActivity(kind==="purchase"?"purchase":"invoice","Print",(kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+" print preview khola hoyeche");
   toast((kind==="purchase"?"Purchase":"Invoice")+" save hoyeche: "+rec.no+" — "+shopName(rec.shopId));
-  location.hash="#/"+(kind==="purchase"?"purchaseinvoicelist":"invoicelist");
-  if(mode==="print")setTimeout(function(){App.invView(store,savedId,false,true)},80)},
+  if(kind==="sale"){
+   render(false);
+   if(can("invoicelist","print")||can("newinvoice","print"))App.invView(store,savedId,true,true);
+  }else if(mode==="print"){
+   render(false);App.invView(store,savedId,false,true);
+  }else{
+   location.hash="#/purchaseinvoicelist";
+  }},
  /* invoice list actions */
  invView:function(store,id,pos,print){if((pos||print)&&!can(currentRoute(),"print")&&!can(store==="purchases"?"purchaseinvoicelist":"invoicelist","print"))return denyPerm(currentRoute(),"print");var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   var html=pos?posHtml(r):invoiceHtml(r);
-  openModal(pos?"POS INVOICE":"INVOICE — "+r.no,html+'<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="button" class="btn" onclick="App.printModal()">'+ic("print")+' Print</button></div>',!pos);
+  openModal(pos?"POS INVOICE — "+r.no:"INVOICE — "+r.no,html+'<div class="modalfoot no-print">'+
+   (pos?'<button type="button" class="btn gray" onclick="App.invView(\''+store+'\',\''+id+'\',false)">A4 Invoice</button>':"")+
+   '<button type="button" class="btn gray" onclick="App.closeModal()">'+(pos?"New Sale":"Close")+'</button>'+
+   '<button type="button" class="btn green" onclick="App.printModal()">'+ic("print")+' Print</button></div>',!pos);
   if(print){toast("Print preview ready — Print button chapin")}},
  printModal:function(){if(!can(currentRoute(),"print")&&!can("invoicelist","print")&&!can("purchaseinvoicelist","print"))return denyPerm(currentRoute(),"print");var b=document.getElementById("modalBody");if(b)printHtml(b.innerHTML.replace(/<div class="modalfoot[\s\S]*$/,""))},
  payDetails:function(store,id){var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
@@ -3015,13 +3044,44 @@ function invoiceHtml(r){var sh=shopById(r.shopId)||{};
  .map(function(x){return '<div class="sumrow"><span class="k">'+x[0]+'</span><span class="v">'+money(x[1])+"</span></div>"}).join("")+"</div>"+
  (S.business.invNote?'<p class="helper">'+esc(S.business.invNote)+"</p>":"")}
 function posHtml(r){var sh=shopById(r.shopId)||{};
- return '<div class="pos"><div style="text-align:center"><b style="font-size:17px">'+esc(S.business.name)+'</b><br><b>'+esc(shopName(r.shopId))+'</b><br>'+esc(sh.address||S.business.address)+'<br>'+esc(sh.mobile||S.business.mobile)+
- '<br>Invoice: '+esc(r.no)+' · '+fmtDate(r.date)+'<br>Customer: '+esc(r.customer)+'</div><table><tr><th>Item</th><th>Qty</th><th style="text-align:right">Total</th></tr>'+
- r.items.map(function(i){return '<tr><td>'+esc(i.name)+'<br>'+money(i.price)+'</td><td>'+i.qty+'</td><td style="text-align:right">'+money(i.price*i.qty)+'</td></tr>'}).join("")+
- '</table><div class="sumrow"><span class="k">Total Bill</span><span class="v">'+money(r.totalBill)+'</span></div>'+
- '<div class="sumrow"><span class="k">Payment</span><span class="v">'+money(r.payment)+'</span></div>'+
- '<div class="sumrow"><span class="k">Due</span><span class="v">'+money(r.due)+'</span></div>'+
- '<p style="text-align:center">'+esc(S.business.invNote||"Thank you")+'</p></div>'}
+ var cust=S.customers.filter(function(c){return c.name===r.customer})[0]||{};
+ var totalQty=0,gross=0,discTotal=0,net=0;
+ var rows=(r.items||[]).map(function(i){
+  var prod=S.products.filter(function(x){return x.name===i.name})[0]||{};
+  var rate=+i.sell||+prod.sell||+i.price||0,price=+i.price||0,qty=+i.qty||0;
+  var dis=Math.max(0,rate-price);
+  totalQty+=qty;gross+=rate*qty;discTotal+=dis*qty;net+=price*qty;
+  return '<tr><td>'+esc(i.name)+(prod.group&&prod.group!=="General"?'<span class="rcpt-group">Group: '+esc(prod.group)+'</span>':"")+'</td>'+
+   '<td>'+num(rate)+'</td><td>'+num(qty)+'</td><td>'+num(rate*qty)+'</td><td>'+num(dis)+'</td><td>'+num(dis*qty)+'</td><td>'+num(price*qty)+'</td></tr>'}).join("");
+ var invPoint=Math.floor((+r.totalBill||0)/100);
+ var totalPoint=(+cust.point||0)+invPoint;
+ var dateParts=String(r.date||today()).split("-");
+ var dateText=dateParts.length===3?dateParts[2]+". "+dateParts[1]+". "+dateParts[0]:fmtDate(r.date);
+ function tk(v){return num(Math.round(+v||0))+" Tk"}
+ return '<div class="pos">'+
+  '<div class="rcpt-head"><div class="rcpt-shop">'+esc(S.business.name)+'</div>'+
+  '<div class="rcpt-phone">'+esc(S.business.mobile||sh.mobile||"")+'</div>'+
+  (sh.name?'<div class="rcpt-branch">'+esc(sh.name)+(sh.address?" · "+esc(sh.address):"")+'</div>':"")+'</div>'+
+  '<table class="rcpt-meta">'+
+  '<tr><td>By '+esc(r.user||currentUser().name)+'</td><td>Invoice ID: #'+esc(String(r.no||"").replace(/[^0-9]/g,"")||r.no)+'</td></tr>'+
+  '<tr><td>Name: '+esc(r.customer||"")+'<br>Mobile: '+esc(r.contact||cust.mobile||"")+'</td>'+
+  '<td>Time : '+esc(r.time||new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase())+'</td></tr>'+
+  '<tr><td>Address: '+esc(r.address||cust.address||"")+'</td><td>Date : '+esc(dateText)+'</td></tr>'+
+  '<tr><td>Invoice Point: '+invPoint+'</td><td>Total Point : '+totalPoint+'</td></tr></table>'+
+  '<table class="rcpt-items"><tr><th>Name</th><th>Rate</th><th>Pcs</th><th>Total</th><th>Dis</th><th>Total</th><th>Price</th></tr>'+
+  rows+
+  '<tr class="rcpt-total"><td>Total</td><td></td><td>'+num(totalQty)+'</td><td>'+num(gross)+'</td><td></td><td>'+num(discTotal)+'</td><td>'+num(net)+'</td></tr></table>'+
+  '<div class="rcpt-sum">'+
+  '<div class="row"><span>Subtotal</span><span>'+tk(net)+'</span></div>'+
+  '<div class="row"><span>Discount</span><span>'+tk(r.discount)+'</span></div>'+
+  ((+r.vat||0)>0?'<div class="row"><span>Vat</span><span>'+tk(r.vat)+'</span></div>':"")+
+  ((+r.transport||0)>0?'<div class="row"><span>Transport</span><span>'+tk(r.transport)+'</span></div>':"")+
+  '<div class="row"><span>Total Bill</span><span>'+tk(r.totalBill)+'</span></div>'+
+  '<div class="row"><span>Payment</span><span>'+tk(r.payment)+'</span></div>'+
+  ((+r.due||0)>0?'<div class="row"><span>Due</span><span>'+tk(r.due)+'</span></div>':"")+
+  '<div class="row"><span>Receive</span><span>'+tk(r.receive)+'</span></div>'+
+  '<div class="row"><span>Change</span><span>'+tk(r.change)+'</span></div>'+
+  '</div><div class="rcpt-thanks">'+esc(S.business.invNote||"Thank you for shopping with us.")+'</div></div>'}
 function printHtml(html){logActivity(routeModule(currentRoute()),"Print","Print preview khola hoyeche — "+currentRoute()+" page");
  var pa=document.getElementById("printArea");pa.innerHTML=html;document.body.classList.add("printing");
  openModal("Print Preview",'<div class="print-note">Print korte browser / device er Print option use korun — preview te ja ache tai print hobe.</div>'+html+

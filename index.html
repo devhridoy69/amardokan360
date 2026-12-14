@@ -832,6 +832,43 @@ html[data-theme="dark"] .branchcard h3{color:#eaf6f4}
 .meta{overflow-wrap:anywhere}
 main{padding-bottom:150px}
 @media(max-width:860px){main{padding-bottom:190px}.acts{flex-wrap:wrap}}
+/* compact fit for smaller / scaled client PCs (1366px, Windows 125-150% scaling) */
+@media(max-width:1500px){
+ header.top{left:78px;padding:8px 12px;height:64px;gap:8px}
+ aside.side,aside.side:hover{width:78px}
+ aside.side.open{width:284px;z-index:80}
+ aside.side:not(.open) .brand-logo,aside.side:not(.open) .side-meta,aside.side:not(.open) .slabel,aside.side:not(.open) .chev,aside.side:not(.open) .submenu{display:none!important}
+ aside.side:not(.open) .logo-mark{display:grid;margin:0 auto}
+ aside.side.open .side-logo{background:#fff;box-shadow:0 14px 30px rgba(4,45,52,.20);padding:13px 16px 15px}
+ aside.side.open .logo-mark{display:none}
+ aside.side:not(.open) .sitem>button{justify-content:center;padding:12px 6px}
+ .side-head{padding:14px 10px 8px}.side-logo{background:transparent;box-shadow:none;padding:0}
+ .side-menu{margin:8px 8px 14px}
+ main{padding:84px 18px 120px 102px}
+ body.side-collapsed main{padding-left:18px}
+ nav.topnav .tnav>button{padding:7px 8px;font-size:13px;gap:4px}
+ .branchswitch span{display:none}
+ .branchswitch{padding-left:9px}
+ .branchswitch select{max-width:138px}
+ .brandpill{padding-right:12px}
+}
+@media(max-width:1500px),(max-height:900px){
+ .card{padding:16px 18px;margin-bottom:14px}
+ h1.pagetitle{font-size:20px;margin-bottom:12px}
+ .field{margin-bottom:9px}
+ input.in,select.in,textarea.in{min-height:38px;padding:7px 10px}
+ label.fl{margin-bottom:4px}
+ .scanstrip{padding:10px 12px;margin:4px 0 10px;gap:10px}
+ .invgrid{grid-template-columns:minmax(300px,360px) 1fr;gap:16px;margin-top:10px}
+ .sumrow{padding:3px 0}
+ .sumrow input.in,.sumrow select.in{min-height:34px}
+ .stickybar{bottom:8px;padding:10px;margin-top:12px}
+ table.tbl th,table.tbl td{padding:7px 9px}
+ .branchbar{padding:8px 12px}
+}
+@media(max-width:1180px){
+ .invgrid{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -1755,7 +1792,7 @@ function renderInvForm(kind){
   '<div class="branchbar" style="margin-top:14px">'+ic("store")+'<b>'+(sale?"POS Branch":"Purchase Branch")+':</b>'+
   (currentUser().role==="Admin"
    ?'<select id="inv-shop" aria-label="Invoice branch" onchange="App.draftBranchChange(this.value)">'+S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===d.shopId}).map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===d.shopId?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select><span>Admin can sell or purchase in any branch</span>'
-   :'<b>'+esc(shopName(d.shopId))+'</b><span>Apnar user ei branch</span>')+
+   :'<b>'+esc(shopName(d.shopId))+'</b><span>Your branch</span>')+
   '<span class="sp"></span><span>Stock, discount and invoice apply to this branch</span></div>';
  var top='<div class="row" style="margin-top:16px"><div class="grow" style="flex:2"><label class="fl">'+(sale?"Customer":"Supplier")+'</label>'+
   '<div class="withplus"><select class="in" id="inv-party" onchange="App.partyChange(\''+kind+'\',this.value)">'+opts(parties,d.party)+'</select>'+

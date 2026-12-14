@@ -1058,7 +1058,7 @@ function presetPerms(name){
  if(name==="manager"){var m=allPerms();
   Object.keys(m).forEach(function(r){m[r]=m[r].filter(function(a){return a!=="delete"})});
   ["users","incomehead","expensehead","expensesubhead","uploadsoftware"].forEach(function(r){delete m[r]});
-  m.businessinfo=["view"];return m}
+  m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],collection:["view","create"],newinvoice:["view","create"],invoicelist:["view","print"],
   newcustomer:["view","create"],customerdue:["view"],newproduct:["view"],stock:["view"],
@@ -1204,7 +1204,7 @@ function tableHtml(cols,rows,footer){
   rows.map(function(r){return '<tr'+(r.cls?' class="'+r.cls+'"':"")+'>'+r.cells.map(function(c){return "<td>"+c+"</td>"}).join("")+"</tr>"}).join("")+'</tbody>'+
   (footer?'<tfoot><tr>'+footer.map(function(c){return "<td>"+c+"</td>"}).join("")+"</tr></tfoot>":"")+'</table></div>';
 }
-function exportRow(route){if(!can(route,"print"))return "";return '<div class="exportrow no-print"><button type="button" onclick="App.printPage()">Print</button><button type="button" onclick="App.downloadCsv(\''+route+'\')">Download Excel</button><button type="button" onclick="App.downloadCsv(\''+route+'\')">download_excel_Html5</button><button type="button" onclick="App.copyTable(\''+route+'\')">Copy</button><button type="button" onclick="App.printPage()">Print Column Hide</button></div>'}
+function exportRow(route){if(!can(route,"print"))return "";return '<div class="exportrow no-print"><button type="button" onclick="App.printPage()">Print</button><button type="button" onclick="App.downloadCsv(\''+route+'\')">Download Excel</button><button type="button" onclick="App.copyTable(\''+route+'\')">Copy</button></div>'}
 function bizHead(title){var b=S.business;var now=new Date();
  return '<div class="bizhead"><div class="biz-logo">'+logoHtml("logo-report")+'</div><div><h3>'+esc(b.name)+'</h3><p>'+esc(b.address)+'</p><p>'+esc(b.email)+' &nbsp;|&nbsp; '+esc(b.mobile)+'</p></div></div>'+
  '<div class="reptitle">'+esc(title)+'</div><div class="repdate">Date: '+fmtDate(today())+' &nbsp; Time: '+now.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})+'</div>'}
@@ -1335,14 +1335,15 @@ function renderInvList(route,kind){
   var b='<button type="button" class="act" title="VIEW" aria-label="View" onclick="App.invView(\''+store+'\',\''+r.id+'\',false)">'+ic("eye")+'</button>';
   if(can(route,"print"))b+='<button type="button" class="act" title="INVOICE" aria-label="Invoice print" onclick="App.invView(\''+store+'\',\''+r.id+'\',false,true)">'+ic("print")+'</button>'+
    '<button type="button" class="act" title="POS INVOICE" aria-label="POS invoice" onclick="App.invView(\''+store+'\',\''+r.id+'\',true)">'+ic("receipt")+'</button>';
-  if(kind==="return")return '<div class="acts">'+b+(canEditInv?'<button type="button" class="act" title="EDIT" aria-label="Edit" onclick="App.invEdit(\''+store+'\',\''+r.id+'\')">'+ic("edit")+'</button>':"")+'</div>';
+  if(kind==="return")return '<div class="acts">'+b+'</div>';
+  if(kind==="recycle"&&can(route,"edit"))b+='<button type="button" class="act" title="RESTORE" aria-label="Restore" onclick="App.invRestore(\''+r.id+'\')">'+ic("undo")+'</button>';
   if(kind!=="recycle"&&canEditInv)b+='<button type="button" class="act" title="EDIT" aria-label="Edit" onclick="App.invEdit(\''+store+'\',\''+r.id+'\')">'+ic("edit")+'</button>';
   if(kind==="sale"&&(can("returnlist","create")||can(route,"edit")))b+='<button type="button" class="act" title="RETURN" aria-label="Return" onclick="App.invReturn(\''+r.id+'\')">'+ic("undo")+'</button>';
   if(can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete(\''+store+'\',\''+r.id+'\')">'+ic("trash")+'</button>';
   return '<div class="acts">'+b+'</div>'}
  var shown=pageSlice(route,rows);
  var body=(kind==="purchase"&&can("supplierstatement","view")?'<div class="toolbar no-print"><div class="sp"></div><a class="btn sm" href="#/supplierstatement">Product Purchase Report</a></div>':"")+
-  filterHtml(route,filters)+paginateBtns(route,u)+
+  filterHtml(route,filters)+'<div class="toolbar no-print">'+exportRow(route)+'<div class="sp"></div></div>'+paginateBtns(route,u)+
   (rows.length?tableHtml(cols,shown.map(function(r,i){return{cells:[(u.viewAll?0:(u.page-1)*(u.per||10))+i+1,fmtDate(r.date),esc(r.no),
     '<span class="chip">'+esc(shopName(r.shopId))+'</span>',
     "<b>"+esc(kind==="purchase"?r.supplier:r.customer)+"</b>"+(r.contact?'<div class="meta">Contact Number: '+esc(r.contact)+"</div>":""),
@@ -1731,7 +1732,7 @@ REPORTS.staffattendancereport={title:"Staff Attendance Report",icon:"cal",report
 /* ================= invoice / purchase form ================= */
 var DRAFT=null;
 function newDraft(kind){return{kind:kind,shopId:operatingShopId(),items:[],editId:null,party:kind==="purchase"?"Demo Supplier 1":S.defaultCustomer,
- account:S.defaultAccount,category:kind==="purchase"?"Purchase Cost":"sale",discount:0,discUnit:"৳",transport:0,transUnit:"%",vat:0,vatUnit:"%",payment:0,note:"",dueDate:"",challan:"",point:0,pointYN:"No"}}
+ account:S.defaultAccount,category:kind==="purchase"?"Purchase Cost":"sale",discount:0,discUnit:"৳",transport:0,transUnit:"৳",vat:0,vatUnit:"%",payment:0,note:"",dueDate:"",challan:"",point:0,pointYN:"No"}}
 function renderInvForm(kind){
  if(!DRAFT||DRAFT.kind!==kind)DRAFT=newDraft(kind);
  var d=DRAFT,sale=kind==="sale";
@@ -1993,7 +1994,7 @@ function renderAccessDenied(route){
  var mod=moduleLabel(routeModule(route));
  return '<section class="card denied"><div class="lockwrap">'+ic("lock")+'</div>'+
   '<h1 class="pagetitle">Access Denied</h1>'+
-  '<p><b>'+esc(mod)+' &gt; '+esc(pageLabel(route))+'</b> page View permission apnar user (<b>'+esc(currentUser().userId)+'</b>).</p>'+
+  '<p><b>'+esc(mod)+' &gt; '+esc(pageLabel(route))+'</b> — View permission is not available for your user (<b>'+esc(currentUser().userId)+'</b>).</p>'+
   '<p class="helper">Ask Admin to grant this page permission from Settings &gt; User, or select another user from the Switch User menu above.</p>'+
   '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/'+firstPermittedRoute()+'">Go to my permitted page</a>'+
   '<a class="btn gray" href="#/logout">Logout / Login</a></div></section>';
@@ -2636,9 +2637,26 @@ var App={
    toast("Moved to Return List");render(false)})},
  invDelete:function(store,id){if(!can(currentRoute(),"delete"))return denyPerm(currentRoute(),"delete");confirmModal(store==="recycle"?"Delete permanently?":"Move this invoice to the Recycle Bin?",function(){
    var i=S[store].findIndex(function(r){return r.id===id});if(i<0)return;
-   var r=S[store].splice(i,1)[0];if(store==="invoices")S.recycle.unshift(r);
+   var r=S[store].splice(i,1)[0];
+   if(store==="invoices"||store==="purchases"){
+    (r.items||[]).forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(!p)return;
+     if(store==="purchases"){adjustBranchStock(p,-it.qty,r.shopId);p.purchaseQty=Math.max(0,(p.purchaseQty||0)-it.qty)}
+     else{adjustBranchStock(p,it.qty,r.shopId);p.saleQty=Math.max(0,(p.saleQty||0)-it.qty)}});
+    adjAccount(r.account||"Cash",store==="purchases"?+(+r.payment||0):-(+r.payment||0));
+   }
+   if(store==="invoices")S.recycle.unshift(r);
    logActivity(store==="purchases"?"purchase":"invoice","Delete",(store==="purchases"?"Purchase ":"Invoice ")+r.no+(store==="recycle"?" permanently deleted":store==="invoices"?" moved to Recycle Bin":" deleted"));
-   toast("Deleted");render(false)})},
+   toast(store==="invoices"?"Moved to Recycle Bin":"Deleted");render(false)})},
+ invRestore:function(id){if(!can("recyclebin","edit"))return denyPerm("recyclebin","edit");
+  var i=S.recycle.findIndex(function(r){return r.id===id});if(i<0)return;
+  var r=S.recycle[i];
+  for(var _i=0;_i<(r.items||[]).length;_i++){var _it=r.items[_i],_p=S.products.filter(function(x){return x.name===_it.name})[0];
+   if(_p&&branchStockQty(_p,r.shopId)<_it.qty){toast("Low stock: "+_it.name+" — "+shopName(r.shopId)+" has "+branchStockQty(_p,r.shopId)+". Restore blocked.");return}}
+  S.recycle.splice(i,1);S.invoices.unshift(r);
+  (r.items||[]).forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(p){adjustBranchStock(p,-it.qty,r.shopId);p.saleQty=(p.saleQty||0)+it.qty}});
+  adjAccount(r.account||"Cash",+(+r.payment||0));
+  logActivity("invoice","Restore","Invoice "+r.no+" restored from Recycle Bin — "+shopName(r.shopId));
+  toast("Invoice restored: "+r.no);render(false)},
  delStaffPayment:function(id){if(!can("staffpaymentlist","delete"))return denyPerm("staffpaymentlist","delete");confirmModal("Delete this payment?",function(){
    var row=S.staffPayments.filter(function(r){return r.id===id})[0];
    S.staffPayments=S.staffPayments.filter(function(r){return r.id!==id});

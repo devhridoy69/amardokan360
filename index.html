@@ -2588,9 +2588,13 @@ var App={
   toast((kind==="purchase"?"Purchase":"Invoice")+" save hoyeche: "+rec.no+" — "+shopName(rec.shopId));
   if(kind==="sale"){
    render(false);
-   if(can("invoicelist","print")||can("newinvoice","print"))App.invView(store,savedId,true,true);
+   if(can("invoicelist","print")||can("newinvoice","print")){
+    App.invView(store,savedId,true,true);
+    setTimeout(function(){App.printModal()},400);
+   }
   }else if(mode==="print"){
    render(false);App.invView(store,savedId,false,true);
+   setTimeout(function(){App.printModal()},400);
   }else{
    location.hash="#/purchaseinvoicelist";
   }},
@@ -2601,8 +2605,8 @@ var App={
    (pos?'<button type="button" class="btn gray" onclick="App.invView(\''+store+'\',\''+id+'\',false)">A4 Invoice</button>':"")+
    '<button type="button" class="btn gray" onclick="App.closeModal()">'+(pos?"New Sale":"Close")+'</button>'+
    '<button type="button" class="btn green" onclick="App.printModal()">'+ic("print")+' Print</button></div>',!pos);
-  if(print){toast("Print preview ready — Print button chapin")}},
- printModal:function(){if(!can(currentRoute(),"print")&&!can("invoicelist","print")&&!can("purchaseinvoicelist","print"))return denyPerm(currentRoute(),"print");var b=document.getElementById("modalBody");if(b)printHtml(b.innerHTML.replace(/<div class="modalfoot[\s\S]*$/,""))},
+  if(print){toast("Receipt ready — print option ashche")}},
+ printModal:function(){if(!can(currentRoute(),"print")&&!can("invoicelist","print")&&!can("purchaseinvoicelist","print"))return denyPerm(currentRoute(),"print");var b=document.getElementById("modalBody");if(b)printHtml(b.innerHTML.replace(/<div class="modalfoot[\s\S]*$/,""),true)},
  payDetails:function(store,id){var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   openModal("Payment Details — "+r.no,tableHtml(["Date","Account","Amount","Total Bill","Due"],
    [{cells:[fmtDate(r.date),esc(r.account||"Cash"),money(r.payment),money(r.totalBill),money(r.due)]}]),true)},
@@ -3089,10 +3093,15 @@ function posHtml(r){var sh=shopById(r.shopId)||{};
   '<div class="row"><span>Receive</span><span>'+tk(r.receive)+'</span></div>'+
   '<div class="row"><span>Change</span><span>'+tk(r.change)+'</span></div>'+
   '</div><div class="rcpt-thanks">'+esc(S.business.invNote||"Thank you for shopping with us.")+'</div></div>'}
-function printHtml(html){logActivity(routeModule(currentRoute()),"Print","Print preview khola hoyeche — "+currentRoute()+" page");
+function printHtml(html,auto){logActivity(routeModule(currentRoute()),"Print",(auto?"Direct print":"Print preview")+" khola hoyeche — "+currentRoute()+" page");
  var pa=document.getElementById("printArea");pa.innerHTML=html;document.body.classList.add("printing");
+ if(auto){
+  setTimeout(function(){window.print()},150);
+  return;
+ }
  openModal("Print Preview",'<div class="print-note">Print korte browser / device er Print option use korun — preview te ja ache tai print hobe.</div>'+html+
  '<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>',true)}
+window.addEventListener("afterprint",function(){document.body.classList.remove("printing")});
 function copyText(text,msg){
  function done(){toast(msg)}
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){fallback()})}else fallback();

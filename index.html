@@ -1165,7 +1165,7 @@ function fieldHtml(f,val){
  if(f.type==="branch"){var shops=currentUser().role==="Admin"?S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===v}):visibleShops();
   inner='<select class="in" name="'+f.k+'"'+req+(currentUser().role==="Admin"?"":" disabled")+'>'+shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===v?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select>'+(currentUser().role==="Admin"?"":'<input type="hidden" name="'+f.k+'" value="'+esc(v)+'">')}
  else if(f.type==="shopmulti"){return shopMultiFieldHtml(f)}
- else if(f.type==="code"){inner='<div class="withplus"><input class="in" name="'+f.k+'" value="'+esc(v)+'" placeholder="QR / barcode scan korun othoba manually type korun" autocomplete="off">'+
+ else if(f.type==="code"){inner='<div class="withplus"><input class="in" name="'+f.k+'" value="'+esc(v)+'" placeholder="Product Code" autocomplete="off">'+
   '<button type="button" class="plusbtn" title="QR / Barcode Scan" aria-label="QR / Barcode Scan" onclick="App.scanProductCode()">'+ic("camera")+'</button></div>'}
  else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" name="'+f.k+'"'+req+'>'+opts(list,v,f.ph)+'</select>'}
  else if(f.type==="textarea"){inner='<textarea class="in" name="'+f.k+'" placeholder="'+esc(f.ph||"")+'"'+req+'>'+esc(v)+'</textarea>'}
@@ -1236,8 +1236,8 @@ function crudFields(route,c,editRow){
  var fields=c.fields.slice();
  if(BRANCH_STORES.indexOf(c.store)>=0)fields=[{k:"shopId",label:"Shop / Branch",type:"branch",req:1,def:editRow?editRow.shopId:operatingShopId()}].concat(fields);
  if(route==="newproduct"){fields=fields.map(function(f){
-   if(f.k==="qty")return Object.assign({},f,{label:"Quantity (prottek dokane default)"});
-   if(f.k==="code")return Object.assign({},f,{label:"Product Code / QR / Barcode",type:"code",helper:"Camera button-e QR/barcode scan korle code auto bosbe. Chaile manually type-o korte parben."});
+   if(f.k==="qty")return Object.assign({},f,{label:"Quantity"});
+   if(f.k==="code")return Object.assign({},f,{label:"Product Code / QR / Barcode",type:"code"});
    return f});
   fields.splice(2,0,{k:"shopIds",type:"shopmulti",product:editRow||null})}
  return fields}
@@ -1732,9 +1732,9 @@ function renderInvForm(kind){
   (sale?'':'<div class="grow"><label class="fl">Challan Number*</label><input class="in" id="inv-challan" value="'+esc(d.challan)+'" placeholder="Challan Number"></div>')+
   '<div class="grow"><label class="fl">'+(sale?"ID":"Invoice ID")+'</label><input class="in" readonly value="'+(d.editId?"Editing":"Auto")+'"></div>'+
   '<div class="grow"><label class="fl">Date</label><input class="in" readonly value="'+fmtDate(today())+'"></div></div>';
- var scan='<div class="scanstrip"><div><label class="fl">POS Barcode Scanner</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scanner diye barcode dhorun / code likhe Enter" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}">'+
+ var scan='<div class="scanstrip"><div><label class="fl">POS Barcode Scanner</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}">'+
   '<div class="helper">USB scanner ready — scan korlei product add hobe. Demo code: <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1006\')">1006 Pran Chips</button> <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1001\')">1001 T-Shirt</button></div></div>'+
-  '<div><label class="fl">Product Name / Code — Manual Search</label><div class="ddwrap"><input class="in" id="inv-prod" autocomplete="off" placeholder="Product name / code type korun" '+
+  '<div><label class="fl">Product Name / Code — Manual Search</label><div class="ddwrap"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" '+
   'oninput="App.posSearch(\''+kind+'\',this.value)" onfocus="App.posSearch(\''+kind+'\',this.value,true)" '+
   'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
   '<div class="ddlist" id="ddlist-pos" hidden></div></div>'+
@@ -1951,7 +1951,7 @@ function renderLogs(){
   rows.map(function(l){return[fmtDateTime(l.ts),l.userId,l.userName,shopName(l.shopId),moduleLabel(l.module),l.action,l.details]}));
  var actions=["Create","Update","Delete","Save","Login","Logout","Switch User","Stock Update","Discount","Payment","Return","Print","SMS","Barcode","Settings","Access Change","Draft"];
  var filters='<div class="logfilters no-print">'+
-  '<div class="field wide"><label class="fl">Search by User ID / Name</label><input class="in" data-q="activitylogs" placeholder="User ID likhun — jemon user001" value="'+esc(u.q)+'" oninput="App.setQ(\'activitylogs\',this.value)"></div>'+
+  '<div class="field wide"><label class="fl">Search by User ID / Name</label><input class="in" data-q="activitylogs" placeholder="User ID" value="'+esc(u.q)+'" oninput="App.setQ(\'activitylogs\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">Module</label><select class="in" onchange="App.setLogFilter(\'module\',this.value)"><option value="">All Modules</option>'+
    MODULES.map(function(m){return '<option value="'+m.key+'"'+(fm===m.key?" selected":"")+">"+esc(m.label)+"</option>"}).join("")+"</select></div>"+
   '<div class="field narrow"><label class="fl">Action</label><select class="in" onchange="App.setLogFilter(\'action\',this.value)"><option value="">All Actions</option>'+
@@ -2001,7 +2001,7 @@ function renderDownload(kind){
 function renderLogout(){
  return '<div class="loginwrap"><section class="card logincard"><div class="login-logo">'+logoHtml("logo-login")+'</div><h1 class="pagetitle" style="justify-content:center;margin-right:0">AmarDokan360</h1>'+
  '<p class="helper">Logout hoye gechen. Abar login korun.</p>'+
- '<form onsubmit="return App.login(event)"><div class="field" style="text-align:left"><label class="fl">User ID</label><input class="in" name="username" required placeholder="User ID — jemon admin" value="admin" autocomplete="username"></div>'+
+ '<form onsubmit="return App.login(event)"><div class="field" style="text-align:left"><label class="fl">User ID</label><input class="in" name="username" required placeholder="User ID" value="admin" autocomplete="username"></div>'+
  '<div class="field" style="text-align:left"><label class="fl">Password</label><input class="in" name="password" type="password" required placeholder="Password" autocomplete="current-password"></div>'+
  '<p class="helper" style="text-align:left">Demo User ID: <b>admin</b> (Owner — All Branches), <b>manager001</b> (Shop A), <b>user001</b> (Shop B, limited access). Password demo te jekono dilei hobe.</p>'+
  '<button type="submit" class="btn wide">'+ic("lock")+' Login</button></form></section></div>';
@@ -2074,7 +2074,7 @@ function shopMultiFieldHtml(f){
    attrs:'name="shopIds" value="'+esc(sh.id)+'" onchange="App.shopSelectCount(\'np-shops\')" aria-label="Select '+esc(sh.name)+'"',
    statusHtml:prod?shopStatusHtml(prod,sh):'<span class="stockpill '+(sh.status==="Inactive"?"out":"ok")+'">'+esc(sh.status||"Active")+'</span>',
    extraHtml:'<label class="fl">Stock Quantity — '+esc(sh.name)+'</label>'+
-    '<input class="in" type="number" min="0" step="any" name="shopQty_'+esc(sh.id)+'" value="'+(entry?num(entry.qty):"")+'" placeholder="'+(prod?"Stock qty":"Khali rakhle Quantity tai jabe")+'">'};
+    '<input class="in" type="number" min="0" step="any" name="shopQty_'+esc(sh.id)+'" value="'+(entry?num(entry.qty):"")+'" placeholder="Stock Quantity">'};
  });
  return '<div class="field">'+shopSelectHtml({id:"np-shops",
    title:prod?"Kon Kon Dokane Product Ta Thakbe?":"Kon Kon Dokane Product Add Hobe?",
@@ -2082,7 +2082,7 @@ function shopMultiFieldHtml(f){
    items:items,
    allBtn:admin?"App.shopSelectAll('np-shops',true)":null,
    clearBtn:admin?"App.shopSelectAll('np-shops',false)":null})+
-  '<div class="helper">Prottek selected dokaner ghore alada stock quantity dite parben. Quantity khali rakhle uporer Quantity tai oi dokane jabe.</div></div>';
+  '</div>';
 }
 /* ================= multi-shop pages ================= */
 var MS={
@@ -2118,7 +2118,7 @@ function shopStatusHtml(p,sh){
 function productPickerHtml(kind,st,p){
  var bp=bestPrice(p);
  return '<div class="ms-product"><div class="field" style="margin:0"><label class="fl">Product Search / Select</label>'+
- '<div class="ddwrap"><input class="in" id="ms-product-'+kind+'" autocomplete="off" value="'+esc(p.name)+'" placeholder="Product name / code likhe search korun" '+
+ '<div class="ddwrap"><input class="in" id="ms-product-'+kind+'" autocomplete="off" value="'+esc(p.name)+'" placeholder="Search product" '+
  'oninput="App.msSearch(\''+kind+'\',this.value)" onfocus="App.msSearch(\''+kind+'\',this.value,true)" '+
  'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.msProduct(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
  '<div class="ddlist" id="ddlist-'+kind+'" hidden></div></div>'+
@@ -2836,7 +2836,7 @@ var App={
     '<button type="button" class="perm-collapse" aria-label="'+esc(m.label)+' expand/collapse" onclick="App.permCollapse(this)">'+ic("chev")+'</button></div>'+
     '<div class="perm-pages">'+pages+'</div></section>'}).join("");
   var body='<form onsubmit="return App.saveUser(event,\''+(id||"")+'\')"><div class="grid2r">'+
-   '<div class="field"><label class="fl">User ID*</label><input class="in" id="uf-userid" aria-label="User ID" required placeholder="jemon user001" value="'+esc(r?r.userId:"")+'"'+(r?" readonly":"")+'><div class="helper">Unique ID — Logs e ei ID diyei search hobe.'+(r?" (ID change kora jay na)":"")+'</div></div>'+
+   '<div class="field"><label class="fl">User ID*</label><input class="in" id="uf-userid" aria-label="User ID" required placeholder="User ID" value="'+esc(r?r.userId:"")+'"'+(r?" readonly":"")+'><div class="helper">Unique ID — Logs e ei ID diyei search hobe.'+(r?" (ID change kora jay na)":"")+'</div></div>'+
    '<div class="field"><label class="fl">Full Name*</label><input class="in" id="uf-name" aria-label="Full Name" required placeholder="Full name" value="'+esc(r?r.name:"")+'"></div>'+
    '<div class="field"><label class="fl">Mobile / Email</label><input class="in" id="uf-contact" aria-label="Mobile or Email" placeholder="Mobile or email" value="'+esc(r?r.contact||"":"")+'"></div>'+
    '<div class="field"><label class="fl">Role*</label><select class="in" id="uf-role" aria-label="Role" onchange="App.userRoleChange(this.value)">'+
@@ -2856,7 +2856,7 @@ var App={
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'manager\')">Manager</button>'+
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'staff\')">Staff</button>'+
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'clear\')">Clear All</button>'+
-   '<input class="in" id="perm-search" aria-label="Search permissions" placeholder="Permission search — jemon invoice delete" oninput="App.permSearch(this.value)">'+
+   '<input class="in" id="perm-search" aria-label="Search permissions" placeholder="Search permission" oninput="App.permSearch(this.value)">'+
    '<span class="perm-count" id="perm-count"></span></div>'+
    '<div class="perm-panel" id="perm-panel">'+matrix+'</div>'+
    '<div class="modalfoot perm-foot"><span class="perm-count" id="perm-count2"></span><div class="sp" style="flex:1"></div>'+
@@ -3085,7 +3085,7 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
 document.getElementById("scrim").addEventListener("click",function(){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")});
 document.getElementById("calcBtn").addEventListener("click",function(){renderCalc();document.getElementById("calc").classList.toggle("open")});
 document.getElementById("weAre").addEventListener("click",function(){
- openModal("We Are Here",'<p>Support lagle message korun — amra achi.</p><div class="field"><label class="fl">Message</label><textarea class="in" id="support-msg" placeholder="Apnar message likhun..."></textarea></div><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="button" class="btn" onclick="App.sendSupport()">Send</button></div>')});
+ openModal("We Are Here",'<p>Support lagle message korun — amra achi.</p><div class="field"><label class="fl">Message</label><textarea class="in" id="support-msg" placeholder="Message"></textarea></div><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="button" class="btn" onclick="App.sendSupport()">Send</button></div>')});
 document.getElementById("overlay").addEventListener("click",function(e){if(e.target===this)closeModal()});
 document.addEventListener("click",function(e){if(!e.target.closest(".tnav"))document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
  if(!e.target.closest(".userswitch")){var us=document.getElementById("userSwitch");if(us)us.classList.remove("open")}});

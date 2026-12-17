@@ -1301,7 +1301,7 @@ function pagerHtml(route,total,ui){
   '<button type="button" style="border-radius:8px" onclick="App.goPage(\''+route+'\')">Go</button></div>';
 }
 function paginateBtns(route,ui){return '<div class="toolbar no-print"><button type="button" class="pillbtn'+(!ui.viewAll?"":" green")+'" onclick="App.setViewAll(\''+route+'\',false)">Paginate</button><button type="button" class="pillbtn'+(ui.viewAll?"":" green")+'" onclick="App.setViewAll(\''+route+'\',true)">View All</button></div>'}
-var UI={};
+var UI={};var INV_PDF={};
 function ui(route){if(!UI[route])UI[route]={page:1,viewAll:false,q:"",f:{},editId:null,tab:"Today",per:10};return UI[route]}
 function pageSlice(route,rows){var u=ui(route);if(u.viewAll)return rows;var per=u.per||10;return rows.slice((u.page-1)*per,u.page*per)}
 function actBtns(route,id,extra){var ex=extra||"";
@@ -1320,6 +1320,7 @@ function filterHtml(route,filters){
   var v=u.f[f.k]!=null?u.f[f.k]:(f.def||"");
   var inner;
   if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">'+opts(list,v,f.ph||"Select")+'</select>'}
+  else if(f.live)inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">';
   else inner='<input class="in" type="'+(f.type||"text")+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">';
   if(f.plus)inner='<div class="withplus">'+inner+'<button type="button" class="plusbtn" aria-label="Add" onclick="'+f.plus+'">'+ic("plus")+'</button></div>';
   return '<div class="field'+(f.narrow?" narrow":"")+'"><label class="fl">'+esc(f.label)+'</label>'+inner+'</div>'}).join("")+
@@ -1404,7 +1405,12 @@ function renderInvList(route,kind){
  var rows=scopedRows(S[store]);
  if(kind==="test")rows=[];
  var who=kind==="purchase"?"Supplier":"Customer";
- var filters=[{k:"no",label:"Invoice No",type:"text",ph:"Invoice No",match:function(r,v){return r.no.toLowerCase().indexOf(v.toLowerCase())>=0}},
+ var filters=[{k:"no",label:"Search",type:"text",live:true,ph:"Search invoice, phone, amount",match:function(r,v){
+   var hay=[r.no,r.customer,r.supplier,r.contact,r.group,shopName(r.shopId),r.date,fmtDate(r.date),r.account,r.challan,
+    r.totalBill,r.payment,r.due,r.lineTotal,r.discount,r.prevDue,
+    money(r.totalBill),money(r.payment),money(r.due),money(r.lineTotal),
+    (r.items||[]).map(function(i){return i.name}).join(" ")].join(" ").toLowerCase().replace(/,/g,"");
+   return v.toLowerCase().replace(/,/g,"").split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0})}},
   {k:kind==="purchase"?"supplier":"customer",label:who,type:"select",ph:"Select "+who,options:function(){return kind==="purchase"?S.suppliers:S.customers}},
   kind==="purchase"?{k:"user",label:"User",type:"select",ph:"Please Select",options:function(){return S.users.map(function(u){return u.name})}}:{k:"group",label:"Group Name",type:"select",ph:"Select All",options:function(){return S.groups}},
   {k:"__start",label:"Start Date",type:"date",def:""},{k:"__end",label:"End Date",type:"date",def:""}];
@@ -1415,8 +1421,7 @@ function renderInvList(route,kind){
   var formRoute=kind==="purchase"?"purchase":"newinvoice";
   var canEditInv=can(route,"edit")||can(formRoute,"edit");
   var b='<button type="button" class="act" title="VIEW" aria-label="View" onclick="App.invView(\''+store+'\',\''+r.id+'\',false)">'+ic("eye")+'</button>';
-  if(can(route,"print"))b+='<button type="button" class="act" title="INVOICE" aria-label="Invoice print" onclick="App.invView(\''+store+'\',\''+r.id+'\',false,true)">'+ic("print")+'</button>'+
-   '<button type="button" class="act" title="POS INVOICE" aria-label="POS invoice" onclick="App.invView(\''+store+'\',\''+r.id+'\',true)">'+ic("receipt")+'</button>';
+  if(can(route,"print"))b+='<button type="button" class="act" title="Print" aria-label="Print" onclick="App.invPrint(\''+store+'\',\''+r.id+'\')">'+ic("print")+'</button>';
   if(kind==="return")return '<div class="acts">'+b+'</div>';
   if(kind==="recycle"&&can(route,"edit"))b+='<button type="button" class="act" title="RESTORE" aria-label="Restore" onclick="App.invRestore(\''+r.id+'\')">'+ic("undo")+'</button>';
   if(kind!=="recycle"&&canEditInv)b+='<button type="button" class="act" title="EDIT" aria-label="Edit" onclick="App.invEdit(\''+store+'\',\''+r.id+'\')">'+ic("edit")+'</button>';
@@ -1424,8 +1429,14 @@ function renderInvList(route,kind){
   if(can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete(\''+store+'\',\''+r.id+'\')">'+ic("trash")+'</button>';
   return '<div class="acts">'+b+'</div>'}
  var shown=pageSlice(route,rows);
+ INV_PDF[route]={rows:rows,kind:kind};
+ var pageBtns=kind==="sale"
+  ?'<div class="toolbar no-print"><button type="button" class="pillbtn'+((u.per||10)===10&&!u.viewAll?" green":"")+'" onclick="App.setInvPer(\''+route+'\',10)">Paginate</button>'+
+   '<button type="button" class="pillbtn'+((u.per||10)===100&&!u.viewAll?" green":"")+'" onclick="App.setInvPer(\''+route+'\',100)">View 100 Sales</button>'+
+   '<button type="button" class="pillbtn" title="All sales PDF" onclick="App.invPdf(\''+route+'\')">View All (PDF)</button></div>'
+  :paginateBtns(route,u);
  var body=(kind==="purchase"&&can("supplierstatement","view")?'<div class="toolbar no-print"><div class="sp"></div><a class="btn sm" href="#/supplierstatement">Product Purchase Report</a></div>':"")+
-  filterHtml(route,filters)+'<div class="toolbar no-print">'+exportRow(route)+'<div class="sp"></div></div>'+paginateBtns(route,u)+
+  filterHtml(route,filters)+'<div class="toolbar no-print">'+exportRow(route)+'<div class="sp"></div></div>'+pageBtns+
   (rows.length?tableHtml(cols,shown.map(function(r,i){return{cells:[(u.viewAll?0:(u.page-1)*(u.per||10))+i+1,fmtDate(r.date),esc(r.no),
     '<span class="chip">'+esc(shopName(r.shopId))+'</span>',
     "<b>"+esc(kind==="purchase"?r.supplier:r.customer)+"</b>"+(r.contact?'<div class="meta">Contact Number: '+esc(r.contact)+"</div>":""),
@@ -2343,7 +2354,7 @@ function openModal(title,body,wide){
  document.getElementById("overlay").classList.add("open");
 }
 function closeModal(){if(typeof stopScanner==="function")stopScanner();document.getElementById("overlay").classList.remove("open");document.body.classList.remove("printing");MODAL_CFG=null}
-function confirmModal(msg,fn){CONFIRM_FN=fn;openModal("Confirm",'<p>'+esc(msg)+'</p><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button><button type="button" class="btn red" onclick="App.doConfirm()">Yes, Delete</button></div>')}
+function confirmModal(msg,fn,label){CONFIRM_FN=fn;openModal("Confirm",'<p>'+esc(msg)+'</p><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button><button type="button" class="btn red" onclick="App.doConfirm()">'+esc(label||"Yes, Delete")+'</button></div>')}
 function formValues(form,fields){var fd=new FormData(form),o={};
  fields.forEach(function(f){
   if(f.type==="shopmulti"){o.shopIds=fd.getAll("shopIds");o.shopQtys={};
@@ -2400,6 +2411,18 @@ var App={
  setPage:function(r,p){ui(r).page=p;render(false)},
  goPage:function(r){var s=document.getElementById("pgSel-"+r);if(s)ui(r).page=+s.value;render(false)},
  setViewAll:function(r,v){ui(r).viewAll=v;ui(r).page=1;render(false)},
+ setInvPer:function(r,per){var u=ui(r);u.viewAll=false;u.per=per;u.page=1;render(false)},
+ setFilterLive:function(r,k,v){ui(r).f[k]=v;ui(r).page=1;clearTimeout(App._ft);App._ft=setTimeout(function(){render(false);
+   var inp=document.querySelector('[data-f="'+r+':'+k+'"]');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}},350)},
+ invPdf:function(route){if(!can(route,"print"))return denyPerm(route,"print");var d=INV_PDF[route];if(!d||!d.rows.length){toast("No sales to show");return}
+  var who=d.kind==="purchase"?"Supplier":"Customer";
+  var rows=d.rows.map(function(r,i){var st=r.due>0.004?(r.payment>0.004?"Partial":"Due"):"Paid";
+   return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(shopName(r.shopId)),"<b>"+esc(d.kind==="purchase"?r.supplier:r.customer)+"</b>"+(r.contact?'<div class="meta">'+esc(r.contact)+"</div>":""),money(r.totalBill),money(r.payment),money(r.due),st]}});
+  printHtml(bizHead(d.kind==="purchase"?"Purchase Invoice List — All":"Invoice List — All Sales")+
+   '<p class="helper">All '+d.rows.length+' sales. Use Print / Save as PDF in the print dialog.</p>'+
+   tableHtml(["#","Date","Invoice No","Branch",who,"Total Bill","Payment","Due","Status"],rows,
+    ["","","","","Total",money(sum(d.rows,"totalBill")),money(sum(d.rows,"payment")),money(sum(d.rows,"due")),""]),true);
+  toast("All sales PDF ready — choose Save as PDF in the print dialog")},
  setFilter:function(r,k,v){ui(r).f[k]=v;ui(r).page=1;render(false)},
  setQ:function(r,v){ui(r).q=v;ui(r).page=1;clearTimeout(App._qt);App._qt=setTimeout(function(){render(false);
    var inp=document.querySelector('[data-q="'+r+'"]')||document.querySelector('input[placeholder="Search..."]');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}},380)},
@@ -2674,12 +2697,12 @@ var App={
    render(false);
    if(can("invoicelist","print")||can("newinvoice","print")){
     App.invView(store,savedId,true,true);
-    var _rh=document.getElementById("modalBody").innerHTML.replace(/<div class="modalfoot[\s\S]*$/,"");
+    var _rh=document.getElementById("modalBody").innerHTML.replace(/<div class="inv-printbar[\s\S]*?<\/div>/,"").replace(/<div class="modalfoot[\s\S]*$/,"");
     setTimeout(function(){printHtml(_rh,true)},400);
    }
   }else if(mode==="print"){
    render(false);App.invView(store,savedId,false,true);
-   var _rh2=document.getElementById("modalBody").innerHTML.replace(/<div class="modalfoot[\s\S]*$/,"");
+   var _rh2=document.getElementById("modalBody").innerHTML.replace(/<div class="inv-printbar[\s\S]*?<\/div>/,"").replace(/<div class="modalfoot[\s\S]*$/,"");
    setTimeout(function(){printHtml(_rh2,true)},400);
   }else{
    location.hash="#/purchaseinvoicelist";
@@ -2687,25 +2710,56 @@ var App={
  /* invoice list actions */
  invView:function(store,id,pos,print){if((pos||print)&&!can(currentRoute(),"print")&&!can(store==="purchases"?"purchaseinvoicelist":"invoicelist","print"))return denyPerm(currentRoute(),"print");var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   var html=pos?posHtml(r):invoiceHtml(r);
-  openModal(pos?"POS INVOICE — "+r.no:"INVOICE — "+r.no,html+'<div class="modalfoot no-print">'+
+  var printBar='<div class="inv-printbar no-print" style="display:flex;gap:10px;justify-content:flex-end;margin-bottom:14px;flex-wrap:wrap">'+
+   '<button type="button" class="btn green" onclick="App.printModal()">'+ic("print")+' Print</button>'+
+   '<button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>';
+  openModal(pos?"POS INVOICE — "+r.no:"INVOICE — "+r.no,printBar+html+'<div class="modalfoot no-print">'+
    (pos?'<button type="button" class="btn gray" onclick="App.invView(\''+store+'\',\''+id+'\',false)">A4 Invoice</button>':"")+
    '<button type="button" class="btn gray" onclick="App.closeModal()">'+(pos?"New Sale":"Close")+'</button>'+
    '<button type="button" class="btn green" onclick="App.printModal()">'+ic("print")+' Print</button></div>',!pos);
-  if(print){toast("Receipt ready — opening print")}},
- printModal:function(){if(!can(currentRoute(),"print")&&!can("invoicelist","print")&&!can("purchaseinvoicelist","print"))return denyPerm(currentRoute(),"print");var b=document.getElementById("modalBody");if(b)printHtml(b.innerHTML.replace(/<div class="modalfoot[\s\S]*$/,""),true)},
+  if(print){toast("Invoice ready — opening print")}},
+ invPrint:function(store,id){if(!can(currentRoute(),"print")&&!can(store==="purchases"?"purchaseinvoicelist":"invoicelist","print"))return denyPerm(currentRoute(),"print");
+  var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
+  App.invView(store,id,false,true);
+  setTimeout(function(){printHtml(invoiceHtml(r),true)},350)},
+ printModal:function(){if(!can(currentRoute(),"print")&&!can("invoicelist","print")&&!can("purchaseinvoicelist","print"))return denyPerm(currentRoute(),"print");var b=document.getElementById("modalBody");if(b)printHtml(b.innerHTML.replace(/<div class="inv-printbar[\s\S]*?<\/div>/,"").replace(/<div class="modalfoot[\s\S]*$/,""),true)},
  payDetails:function(store,id){var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
-  openModal("Payment Details — "+r.no,tableHtml(["Date","Account","Amount","Total Bill","Due"],
-   [{cells:[fmtDate(r.date),esc(r.account||"Cash"),money(r.payment),money(r.totalBill),money(r.due)]}]),true)},
+  var status=r.due>0.004?(r.payment>0.004?"Partial":"Due"):"Paid";
+  var who=store==="purchases"?r.supplier:r.customer;
+  var hist=(r.payments&&r.payments.length)?r.payments:[{date:r.date,account:r.account||"Cash",amount:r.payment}];
+  var summary=[["Invoice No",esc(r.no)],["Date",fmtDate(r.date)],["Branch",esc(shopName(r.shopId))],
+   [store==="purchases"?"Supplier":"Customer","<b>"+esc(who||"")+"</b>"+(r.contact?" ("+esc(r.contact)+")":"")],
+   ["Previous Due",money(r.prevDue)],["Discount",money(r.discount)],["Line Total",money(r.lineTotal)],
+   ["Total Bill","<b>"+money(r.totalBill)+"</b>"],["Paid","<b>"+money(r.payment)+"</b>"],
+   ["Due","<b>"+money(r.due)+"</b>"],["Payment Account",esc(r.account||"Cash")],
+   ["Status",'<span class="chip">'+status+"</span>"]]
+   .map(function(x){return '<div class="sumrow"><span class="k">'+x[0]+'</span><span class="v">'+x[1]+"</span></div>"}).join("");
+  openModal("Payment Details — "+r.no,
+   '<div style="max-width:520px">'+summary+"</div>"+
+   '<h2 class="sec" style="margin-top:16px">Payment History</h2>'+
+   tableHtml(["Date","Account","Amount"],hist.map(function(h){return{cells:[fmtDate(h.date),esc(h.account||"Cash"),money(h.amount)]}}))+
+   '<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
+   (r.due>0.004&&can(currentRoute(),"edit")?'<button type="button" class="btn" onclick="App.payModal(\''+store+'\',\''+id+'\')">Pay Due</button>':"")+
+   '<button type="button" class="btn green" onclick="App.invPrint(\''+store+'\',\''+id+'\')">'+ic("print")+' Print</button></div>',true)},
  payModal:function(store,id){if(!can(currentRoute(),"edit"))return denyPerm(currentRoute(),"edit");var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   openModal("Pay — "+r.no,'<form onsubmit="return App.doPay(event,\''+store+'\',\''+id+'\')">'+
    fieldHtml({k:"amount",label:"Amount",type:"number",req:1},r.due)+
    fieldHtml({k:"account",label:"Account",type:"select",options:accOpts},"Cash")+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="submit" class="btn">Pay</button></div></form>')},
  doPay:function(e,store,id){e.preventDefault();if(!can(currentRoute(),"edit"))return denyPerm(currentRoute(),"edit"),false;var fd=new FormData(e.target);var amt=parseFloat(fd.get("amount"))||0;
-  var r=S[store].filter(function(x){return x.id===id})[0];r.payment+=amt;r.due=Math.max(0,r.totalBill-r.payment);
+  if(amt<=0){toast("Enter a payment amount");return false}
+  var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return false;
+  if(!r.payments||!r.payments.length)r.payments=r.payment>0.004?[{date:r.date,account:r.account||"Cash",amount:r.payment}]:[];
+  r.payment+=amt;r.due=Math.max(0,r.totalBill-r.payment);r.account=fd.get("account");
+  r.payments.push({date:today(),account:fd.get("account"),amount:amt});
   adjAccount(fd.get("account"),store==="purchases"?-amt:amt);
   logActivity(store==="purchases"?"purchase":"invoice","Payment","Payment ৳"+money(amt)+" received — "+r.no+" ("+fd.get("account")+")");
-  closeModal();toast("Payment received: ৳ "+money(amt));render(false);return false},
+  closeModal();toast("Payment received: ৳ "+money(amt)+" — invoice ready to print");render(false);
+  if(can(store==="purchases"?"purchaseinvoicelist":"invoicelist","print")||can(currentRoute(),"print")){
+   App.invView(store,id,false,true);
+   setTimeout(function(){printHtml(invoiceHtml(r),true)},400);
+  }
+  return false},
  invEdit:function(store,id){var _fr=store==="purchases"?"purchase":"newinvoice";if(!can(currentRoute(),"edit")&&!can(_fr,"edit"))return denyPerm(currentRoute(),"edit");var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   var kind=store==="purchases"?"purchase":"sale";DRAFT=newDraft(kind);
   DRAFT.editId=id;DRAFT.shopId=r.shopId||operatingShopId();DRAFT.items=JSON.parse(JSON.stringify(r.items));DRAFT.party=kind==="purchase"?r.supplier:r.customer;
@@ -2717,7 +2771,7 @@ var App={
    var r=S.invoices.splice(i,1)[0];S.returns.unshift(r);
    r.items.forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(p){adjustBranchStock(p,it.qty,r.shopId);p.returnQty=(p.returnQty||0)+it.qty}});
    logActivity("invoice","Return","Invoice "+r.no+" returned — "+shopName(r.shopId)+", "+r.customer+", ৳"+money(r.totalBill));
-   toast("Moved to Return List");render(false)})},
+   toast("Moved to Return List");render(false)},"Yes, Return")},
  invDelete:function(store,id){if(!can(currentRoute(),"delete"))return denyPerm(currentRoute(),"delete");confirmModal(store==="recycle"?"Delete permanently?":"Move this invoice to the Recycle Bin?",function(){
    var i=S[store].findIndex(function(r){return r.id===id});if(i<0)return;
    var r=S[store].splice(i,1)[0];

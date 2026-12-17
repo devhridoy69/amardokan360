@@ -869,6 +869,46 @@ main{padding-bottom:150px}
 @media(max-width:1180px){
  .invgrid{grid-template-columns:1fr}
 }
+
+/* ===== any-screen fit: Android / small resolutions (final overrides) ===== */
+html,body{max-width:100%;overflow-x:hidden}
+img,video,canvas,svg{max-width:100%}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+@media(max-width:860px){
+ header.top{left:0;height:auto;min-height:62px;padding:8px 10px;flex-wrap:wrap;row-gap:8px}
+ main{padding:196px 10px 120px}
+ aside.side,aside.side:hover{width:min(86vw,300px)}
+ .card{padding:16px 12px;border-radius:16px}
+ .row{flex-wrap:wrap}.row>.grow{flex:1 1 100%;min-width:0}
+ .invgrid,.grid2,.grid2r,.paygrid{grid-template-columns:1fr}
+ .scanstrip{grid-template-columns:1fr;padding:12px;gap:10px}
+ .scanstrip .btn{width:100%;min-height:46px}
+ table.tbl{min-width:560px}
+ .stickybar{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;z-index:40}
+ .stickybar .btn{min-width:0;width:100%;min-height:46px;padding:10px 6px;font-size:13.5px;white-space:normal}
+ .stickybar .totalbar{grid-column:1/-1;min-width:0;width:100%}
+ .totalbar span,.totalbar b{padding:10px 14px}
+ input.in,select.in,textarea.in{font-size:16px;min-height:44px}
+ .btn{min-height:44px}
+ .branchbar{gap:8px;padding:10px 12px}.branchbar .sp{display:none}
+ .calcbtn{bottom:calc(150px + env(safe-area-inset-bottom,0px));right:12px;width:46px;height:46px}
+ .calc{right:10px;left:10px;width:auto;bottom:calc(206px + env(safe-area-inset-bottom,0px))}
+ .modal{width:calc(100vw - 20px);max-width:calc(100vw - 20px);max-height:92dvh;overflow:auto}
+ #toasts{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:480px){
+ main{padding:206px 8px 116px}
+ .brandpill{padding:4px 10px 4px 5px}.logo-compact,.logo-compact .logo-line2{font-size:18px}
+ nav.topnav{padding:4px}.tnav>button{font-size:12px;padding:8px 2px}
+ .statgrid{grid-template-columns:1fr 1fr;gap:8px}
+ .sumrow{flex-wrap:wrap;gap:6px}.sumrow .k{width:96px}
+ .stickybar .btn{font-size:12.5px}
+ h1.pagetitle{font-size:19px}
+}
+@media(max-width:360px){
+ .statgrid{grid-template-columns:1fr}
+ .stickybar{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -887,7 +927,6 @@ main{padding-bottom:150px}
 <div id="printArea"></div>
 <button class="calcbtn" id="calcBtn" aria-label="Calculator"></button>
 <div class="calc" id="calc" role="dialog" aria-label="Calculator"></div>
-<button class="weare" id="weAre"></button>
 <div class="overlay" id="overlay"><div class="modal" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div id="toasts" aria-live="polite"></div>
 <script>
@@ -1185,7 +1224,6 @@ var SIDE=[
 function renderShell(){
  document.getElementById("hamb").innerHTML=ic("menu");
  document.getElementById("calcBtn").innerHTML=ic("calc");
- document.getElementById("weAre").innerHTML=ic("msg")+" We Are Here";
  applyTheme();
  var cu=currentUser();
  var branchEl=document.getElementById("branchSwitch");
@@ -1801,8 +1839,8 @@ function renderInvForm(kind){
   (sale?'':'<div class="grow"><label class="fl">Challan Number*</label><input class="in" id="inv-challan" value="'+esc(d.challan)+'" placeholder="Challan Number"></div>')+
   '<div class="grow"><label class="fl">'+(sale?"ID":"Invoice ID")+'</label><input class="in" readonly value="'+(d.editId?"Editing":"Auto")+'"></div>'+
   '<div class="grow"><label class="fl">Date</label><input class="in" readonly value="'+fmtDate(today())+'"></div></div>';
- var scan='<div class="scanstrip"><div><label class="fl">POS Barcode Scanner</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}">'+
-  '<div class="helper">USB scanner ready — scanning adds the product. Demo code: <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1006\')">1006 Pran Chips</button> <button type="button" class="chip" onclick="App.addItem(\''+kind+'\',\'1001\')">1001 T-Shirt</button></div></div>'+
+ var scan='<div class="scanstrip"><div><label class="fl">POS Barcode Scanner</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value,{fromScanner:true})}">'+
+  '</div>'+
   '<div><label class="fl">Product Name / Code — Manual Search</label><div class="ddwrap"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" '+
   'oninput="App.posSearch(\''+kind+'\',this.value)" onfocus="App.posSearch(\''+kind+'\',this.value,true)" '+
   'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
@@ -2339,7 +2377,7 @@ function handleScannedCode(code){
   if(inp)inp.focus();
   return}
  var ok=App.addItem(SCANNER.kind,code,{fromScanner:true});
- scannerStatus(ok?("Scanned: "+code+" — product added. You can scan more."):("Scanned: "+code+" — product not found or out of stock. Please check."));
+ scannerStatus(ok?("Scanned: "+code+" — product added. You can scan more."):(!S.products.some(function(p){return String(p.code)===code})?"No product exist with this barcode":("Scanned: "+code+" — out of stock. Please check.")));
  if(!ok&&!S.products.some(function(p){return String(p.code)===code})){stopScanner()}
 }
 function loadZXing(){return new Promise(function(resolve,reject){
@@ -2552,7 +2590,8 @@ var App={
         S.products.filter(function(x){return x.name.toLowerCase()===q.toLowerCase()})[0]||
         S.products.filter(function(x){return x.name.toLowerCase().indexOf(q.toLowerCase())>=0})[0];
   if(!p){
-   if(/^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(q)&&q.indexOf(" ")<0){App.quickProductModal(q,kind)}
+   if(opts&&opts.fromScanner){toast("No product exist with this barcode")}
+   else if(/^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(q)&&q.indexOf(" ")<0){App.quickProductModal(q,kind)}
    else toast("Product not found: "+q);
    return false}
   var shopId=DRAFT.shopId,entry=shopEntry(p,shopId),stock=entry?+entry.qty||0:0;
@@ -3226,8 +3265,6 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
  else{sb.classList.remove("open");document.body.classList.remove("side-open");document.body.classList.toggle("side-collapsed")}});
 document.getElementById("scrim").addEventListener("click",function(){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")});
 document.getElementById("calcBtn").addEventListener("click",function(){renderCalc();document.getElementById("calc").classList.toggle("open")});
-document.getElementById("weAre").addEventListener("click",function(){
- openModal("We Are Here",'<p>Need support? Send us a message.</p><div class="field"><label class="fl">Message</label><textarea class="in" id="support-msg" placeholder="Message"></textarea></div><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="button" class="btn" onclick="App.sendSupport()">Send</button></div>')});
 document.getElementById("overlay").addEventListener("click",function(e){if(e.target===this)closeModal()});
 document.addEventListener("click",function(e){if(!e.target.closest(".tnav"))document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
  if(!e.target.closest(".userswitch")){var us=document.getElementById("userSwitch");if(us)us.classList.remove("open")}});
@@ -3262,7 +3299,7 @@ document.addEventListener("click",function(e){if(!e.target.closest(".tnav"))docu
   var t=e.target,tag=t&&t.tagName;
   if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT"||(t&&t.isContentEditable))return;
   var now=Date.now();if(now-last>120)buf="";last=now;
-  if(e.key==="Enter"){if(buf.length>=3){e.preventDefault();App.addItem(route==="purchase"?"purchase":"sale",buf)}buf="";return}
+  if(e.key==="Enter"){if(buf.length>=3){e.preventDefault();App.addItem(route==="purchase"?"purchase":"sale",buf,{fromScanner:true})}buf="";return}
   if(e.key&&e.key.length===1)buf+=e.key;
  })})();
 document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest(".ddwrap"))App.msCloseDropdown()});

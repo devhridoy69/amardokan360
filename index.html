@@ -233,16 +233,16 @@ td input.cell.wide{min-width:150px}
 .calgrid div{border:1px solid var(--line);border-radius:8px;min-height:64px;padding:7px;font-size:12.5px}
 .calgrid .hd{min-height:auto;background:#eef6f5;font-weight:800;text-align:center}
 .calgrid .p{background:#e6f6ee}.calgrid .a{background:#fdecec}
-.pos{width:min(340px,100%);margin:0 auto;background:#fff;color:#111;font-family:Georgia,"Times New Roman",serif;font-size:14px;line-height:1.35;padding:6px}
-.pos .rcpt-head{border:1.5px solid #222;border-bottom:0;text-align:center;padding:10px 8px 8px}
-.pos .rcpt-shop{font-size:25px;font-weight:800;line-height:1.15}
+.pos{width:min(340px,100%);margin:0 auto;background:#fff;color:#000;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-size:14px;font-weight:600;line-height:1.35;letter-spacing:normal;padding:6px;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pos .rcpt-head{border:1.5px solid #000;border-bottom:0;text-align:center;padding:10px 8px 8px}
+.pos .rcpt-shop{font-size:25px;font-weight:900;color:#000;line-height:1.15}
 .pos .rcpt-phone{font-size:16px;font-weight:700;letter-spacing:.5px}
 .pos .rcpt-branch{font-size:12.5px}
 .postable,.pos table{width:100%;border-collapse:collapse;table-layout:fixed}
 .pos .rcpt-items th,.pos .rcpt-items td{white-space:nowrap;padding:4px 2px;font-size:11.5px}
 .pos .rcpt-items td:first-child,.pos .rcpt-items th:first-child{white-space:normal;word-break:break-word}
 .pos .rcpt-items th{font-size:10.5px;line-height:1.15}
-.pos td,.pos th{border:1.5px solid #222;padding:5px 6px;text-align:left;vertical-align:top}
+.pos td,.pos th{border:1.5px solid #000;color:#000;padding:5px 6px;text-align:left;vertical-align:top}
 .pos .rcpt-meta td{font-size:13.5px}
 .pos .rcpt-items th{text-align:center;font-size:13px;background:#fff}
 .pos .rcpt-items td{text-align:center}
@@ -250,9 +250,10 @@ td input.cell.wide{min-width:150px}
 .pos .rcpt-group{display:block;font-size:12px}
 .pos .rcpt-total td{font-weight:800;text-align:center}
 .pos .rcpt-total td:first-child{text-align:center}
-.pos .rcpt-sum{border:1.5px solid #222;border-top:0;padding:12px 14px}
+.pos .rcpt-sum{border:1.5px solid #000;border-top:0;padding:12px 14px}
 .pos .rcpt-sum .row{display:flex;justify-content:space-between;gap:16px;padding:5px 0;font-size:16px;font-weight:700}
-.pos .rcpt-thanks{text-align:center;padding:10px 4px 2px;font-size:13px}
+.pos .rcpt-thanks{text-align:center;padding:10px 4px 2px;font-size:13px;color:#000;font-weight:700}
+.pos .rcpt-brand{text-align:center;padding:8px 4px 2px;margin-top:8px;border-top:1.5px dashed #000;font-size:14px;font-weight:900;color:#000;letter-spacing:.02em;line-height:1.3}
 @media print{.pos{padding:0}}
 .rcpted{display:grid;grid-template-columns:minmax(320px,1fr) minmax(300px,460px);gap:16px;align-items:start}
 .rcpted-preview{position:sticky;top:86px;background:#eef6f3;border:1px dashed #9fc9bb;border-radius:16px;padding:16px;overflow:auto}
@@ -2713,10 +2714,10 @@ function renderMultiDiscount(){
 var RCPT_BLOCK_DEFS=[["header","Shop Header"],["meta","Invoice & Customer Info"],["items","Items Table"],["totals","Totals & Payment"],["footer","Footer Note"]];
 var RCPT_LABEL_DEFS=[["shop","Shop Name"],["by","By"],["invoiceId","Invoice ID"],["name","Name"],["mobile","Mobile"],["address","Address"],["time","Time"],["date","Date"],["invoicePoint","Invoice Point"],["totalPoint","Total Point"],
  ["colName","Column: Name"],["colRate","Column: Rate"],["colPcs","Column: Pcs"],["colTotal","Column: Total"],["colDiscount","Column: Discount"],["colAfter","Column: After Discount Total"],["itemsTotal","Items Total Row"],
- ["subtotal","Subtotal"],["discount","Discount"],["vat","Vat"],["transport","Transport"],["totalBill","Total Bill"],["payment","Payment"],["due","Due"],["receive","Receive"],["change","Change"],["footer","Footer Note"]];
+ ["subtotal","Subtotal"],["discount","Discount"],["vat","Vat"],["transport","Transport"],["totalBill","Total Bill"],["payment","Payment"],["due","Due"],["receive","Receive"],["change","Change"],["footer","Footer Note"],["brand","Bottom Line"]];
 function rcptDefaultLabels(){return{shop:"",by:"By",invoiceId:"Invoice ID",name:"Name",mobile:"Mobile",address:"Address",time:"Time",date:"Date",invoicePoint:"Invoice Point",totalPoint:"Total Point",
  colName:"Name",colRate:"Rate",colPcs:"Pcs",colTotal:"Total",colDiscount:"Discount",colAfter:"After Discount Total",itemsTotal:"Total",
- subtotal:"Subtotal",discount:"Discount",vat:"Vat",transport:"Transport",totalBill:"Total Bill",payment:"Payment",due:"Due",receive:"Receive",change:"Change",footer:""}}
+ subtotal:"Subtotal",discount:"Discount",vat:"Vat",transport:"Transport",totalBill:"Total Bill",payment:"Payment",due:"Due",receive:"Receive",change:"Change",footer:"",brand:"AmarDokan360- 01780960370"}}
 function rcptFactoryTemplate(){return{id:"",name:"Original Default",labels:rcptDefaultLabels(),
  blocks:RCPT_BLOCK_DEFS.map(function(d){return{id:d[0],show:true,scale:100,bold:d[0]==="totals"||d[0]==="header",align:d[0]==="header"||d[0]==="footer"?"center":"left"}})}}
 function rcptNormalize(t){var f=rcptFactoryTemplate();if(!t||typeof t!=="object")return f;
@@ -2746,7 +2747,7 @@ function renderReceiptEditor(){var st=rcptEdState(),tpl=st.tpl,templates=rcptTem
    '<button type="button" class="btn sm gray" title="Move down" onclick="event.stopPropagation();App.rcptMove(\''+b.id+'\',1)">↓</button></div>'}).join("");
  var sel=tpl.blocks.filter(function(b){return b.id===st.selected})[0]||tpl.blocks[0];
  var labels=RCPT_LABEL_DEFS.map(function(d){var v=tpl.labels[d[0]];
-  var ph=d[0]==="shop"?S.business.name:(d[0]==="footer"?(S.business.invNote||"Thank you for shopping with us."):d[1]);
+  var ph=d[0]==="shop"?S.business.name:(d[0]==="footer"?(S.business.invNote||"Thank you for shopping with us."):(d[0]==="brand"?"AmarDokan360- 01780960370":d[1]));
   return '<div class="field"><label class="fl">'+esc(d[1])+'</label><input class="in" value="'+esc(v||"")+'" placeholder="'+esc(ph)+'" oninput="App.rcptLabel(\''+d[0]+'\',this.value)"></div>'}).join("");
  var tplList=templates.length?templates.map(function(t){var isDef=t.id===defId;
   return '<div class="rcpted-tpl"><span class="nm">'+esc(t.name)+(isDef?' <span class="statuspill on">Default for All</span>':"")+'</span>'+
@@ -3947,15 +3948,15 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
  var dateParts=String(r.date||today()).split("-");
  var dateText=dateParts.length===3?dateParts[2]+". "+dateParts[1]+". "+dateParts[0]:fmtDate(r.date);
  function tk(v){return num(Math.round(+v||0))+" Tk"}
- var PAPER={"58mm":{page:"58mm auto",w:"58mm",pad:"1.5mm",fs:10,shop:17},"80mm":{page:"80mm auto",w:"80mm",pad:"2mm",fs:12,shop:22},"A5":{page:"A5 portrait",w:"148mm",pad:"5mm",fs:14,shop:26},"A4":{page:"A4 portrait",w:"210mm",pad:"8mm",fs:15,shop:28}};
+ var PAPER={"58mm":{page:"58mm auto",w:"58mm",pad:"1.5mm",fs:10.5,shop:18},"80mm":{page:"80mm auto",w:"80mm",pad:"2mm",fs:12.5,shop:23},"A5":{page:"A5 portrait",w:"148mm",pad:"5mm",fs:14.5,shop:27},"A4":{page:"A4 portrait",w:"210mm",pad:"8mm",fs:15.5,shop:29}};
  var pp=PAPER[paperSize||S.business.paperSize]||PAPER["80mm"];
  /* Browser print is fluid: vw units make 1vw = 1% of the paper width the
     user selects in the print dialog, so the receipt auto-syncs to 58mm,
     80mm, A5 or A4 with @page size:auto and no JS. QZ Tray direct print and
     the Receipt Editor preview keep fixed mm/px sizing from PAPER above. */
- var SZ=fluid?{base:3.6,shop:4.4,meta:3.7,items:3.4,totals:4,footer:3,unit:"vw"}
+ var SZ=fluid?{base:3.9,shop:4.7,meta:4,items:3.55,totals:4.3,footer:3.3,unit:"vw"}
              :{base:pp.fs,shop:pp.shop,meta:pp.fs+1.5,items:pp.fs-0.5,totals:pp.fs+2,footer:pp.fs+1,unit:"px"};
- function blockStyle(b,base){return 'font-size:'+Math.round(base*(+b.scale||100))/100+SZ.unit+';text-align:'+b.align+';font-weight:'+(b.bold?"800":"400")}
+ function blockStyle(b,base){return 'font-size:'+Math.round(base*(+b.scale||100))/100+SZ.unit+';text-align:'+b.align+';color:#000;font-weight:'+(b.bold?"900":"600")}
  var sections={
   header:function(b){return '<div class="rcpt-head" style="'+blockStyle(b,SZ.base)+'"><div class="rcpt-shop" style="font-size:'+Math.round(SZ.shop*(+b.scale||100))/100+SZ.unit+'">'+esc(L.shop||S.business.name)+'</div>'+
    '<div class="rcpt-phone">'+esc(S.business.mobile||sh.mobile||"")+'</div>'+
@@ -3980,19 +3981,21 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
    row(L.receive,r.receive)+row(L.change,r.change)+'</div>'},
   footer:function(b){return '<div class="rcpt-thanks" style="'+blockStyle(b,SZ.footer)+'">'+esc(L.footer||S.business.invNote||"Thank you for shopping with us.")+'</div>'}
  };
- var body=tpl.blocks.filter(function(b){return b.show}).map(function(b){return sections[b.id]?sections[b.id](b):""}).join("");
+ var body=tpl.blocks.filter(function(b){return b.show}).map(function(b){return sections[b.id]?sections[b.id](b):""}).join("")+
+  '<div class="rcpt-brand" style="font-size:'+(fluid?3.4:pp.fs+1)+SZ.unit+'">'+esc(String(L.brand||"").trim()||"AmarDokan360- 01780960370")+"</div>";
  if(fluid)return '<style>@page{size:auto;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}'+
-  '.pos{width:100%;max-width:100%;box-sizing:border-box;margin:0;padding:2vw;font-size:3.6vw;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+  '.pos{width:100%;max-width:100%;box-sizing:border-box;margin:0;padding:2vw;font-size:3.9vw;line-height:1.3;color:#000;background:#fff;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:600;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
   '.pos table{width:100%;table-layout:fixed;border-collapse:collapse}'+
-  '.pos .rcpt-head{padding:1.5vw 1vw;border-width:.35vw}.pos .rcpt-shop{font-size:4.4vw}.pos .rcpt-phone{font-size:1.05em}.pos .rcpt-branch{font-size:.85em}'+
-  '.pos td,.pos th{border-width:.35vw;padding:.6vw .4vw;vertical-align:top}'+
+  '.pos .rcpt-head{padding:1.5vw 1vw;border-width:.35vw;border-color:#000}.pos .rcpt-shop{font-size:4.7vw;font-weight:900;color:#000}.pos .rcpt-phone{font-size:1.05em;font-weight:800}.pos .rcpt-branch{font-size:.9em;font-weight:700}'+
+  '.pos td,.pos th{border-width:.35vw;border-color:#000;color:#000;padding:.65vw .4vw;vertical-align:top}'+
   '.pos .rcpt-meta td{font-size:1em}.pos .rcpt-items th,.pos .rcpt-items td{font-size:1em;padding:.6vw .4vw;white-space:nowrap}'+
   '.pos .rcpt-items td:first-child,.pos .rcpt-items th:first-child{white-space:normal;word-break:break-word}'+
   '.pos .rcpt-group{font-size:.85em}.pos .rcpt-sum{padding:1.5vw 2vw;border-width:.35vw}'+
   '.pos .rcpt-sum .row{font-size:1em;padding:.5vw 0;gap:2vw}'+
-  '.pos .rcpt-thanks{font-size:1em;padding:1vw .5vw;border-top:.3vw dashed #000;margin-top:1vw}'+
+  '.pos .rcpt-thanks{font-size:1em;font-weight:700;color:#000;padding:1.2vw .5vw;border-top:.35vw dashed #000;margin-top:1vw}'+
+  '.pos .rcpt-brand{font-size:3.4vw;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;padding:1.4vw .5vw .4vw;margin-top:1.2vw;border-top:.35vw dashed #000}'+
   '.pos tr{page-break-inside:avoid;break-inside:avoid}</style><div class="pos fluid">'+body+'</div>';
- return '<style>@page{size:'+pp.page+';margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.pos{width:'+pp.w+';max-width:'+pp.w+';box-sizing:border-box;margin:0 auto;padding:'+pp.pad+';font-size:'+pp.fs+'px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pos table{width:100%;table-layout:fixed}.pos .rcpt-shop{font-size:'+pp.shop+'px}.pos .rcpt-items th,.pos .rcpt-items td{font-size:'+(pp.fs-0.5)+'px}.pos .rcpt-sum .row{font-size:'+(pp.fs+2)+'px}</style><div class="pos">'+body+'</div>'}
+ return '<style>@page{size:'+pp.page+';margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.pos{width:'+pp.w+';max-width:'+pp.w+';box-sizing:border-box;margin:0 auto;padding:'+pp.pad+';font-size:'+pp.fs+'px;color:#000;background:#fff;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:600;line-height:1.32;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pos table{width:100%;table-layout:fixed}.pos td,.pos th{border-color:#000;color:#000}.pos .rcpt-shop{font-size:'+pp.shop+'px;font-weight:900;color:#000}.pos .rcpt-items th,.pos .rcpt-items td{font-size:'+(pp.fs-0.5)+'px}.pos .rcpt-sum .row{font-size:'+(pp.fs+2)+'px;font-weight:800}.pos .rcpt-thanks{font-weight:700;color:#000}.pos .rcpt-brand{font-size:'+(pp.fs+1)+'px;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;border-top:1.5px dashed #000}</style><div class="pos">'+body+'</div>'}
 function printHtml(html,auto){logActivity(routeModule(currentRoute()),"Print",(auto?"Direct print":"Print preview")+" opened — "+currentRoute()+" page");
  var pa=document.getElementById("printArea");pa.innerHTML=html;document.body.classList.add("printing");
  if(auto){
@@ -4089,19 +4092,20 @@ function qzHtmlDoc(body,css){
   '<style>*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#000;'+
   'font-family:"Hind Siliguri","Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+css+'</style></head><body>'+body+'</body></html>'}
 function qzReceiptCss(){
- return '.pos{margin:0 auto;background:#fff;color:#111;font-family:"Hind Siliguri",Georgia,"Times New Roman",serif;line-height:1.35;padding:0}'+
- '.pos .rcpt-head{border:1.5px solid #222;border-bottom:0;text-align:center;padding:10px 8px 8px}'+
- '.pos .rcpt-shop{font-weight:800;line-height:1.15}.pos .rcpt-phone{font-size:16px;font-weight:700;letter-spacing:.5px}'+
+ return '.pos{margin:0 auto;background:#fff;color:#000;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:600;line-height:1.32;letter-spacing:normal;padding:0;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+ '.pos .rcpt-head{border:1.5px solid #000;border-bottom:0;text-align:center;padding:10px 8px 8px}'+
+ '.pos .rcpt-shop{font-weight:900;color:#000;line-height:1.15}.pos .rcpt-phone{font-size:16px;font-weight:700;letter-spacing:.5px}'+
  '.pos .rcpt-branch{font-size:12.5px}.pos table{width:100%;border-collapse:collapse;table-layout:fixed}'+
  '.pos .rcpt-items th,.pos .rcpt-items td{white-space:nowrap;padding:4px 2px}'+
  '.pos .rcpt-items td:first-child,.pos .rcpt-items th:first-child{white-space:normal;word-break:break-word}'+
- '.pos .rcpt-items th{line-height:1.15}.pos td,.pos th{border:1.5px solid #222;padding:5px 6px;text-align:left;vertical-align:top}'+
+ '.pos .rcpt-items th{line-height:1.15}.pos td,.pos th{border:1.5px solid #000;padding:5px 6px;text-align:left;vertical-align:top}'+
  '.pos .rcpt-meta td{font-size:13.5px}.pos .rcpt-items th{text-align:center;background:#fff}'+
  '.pos .rcpt-items td{text-align:center}.pos .rcpt-items td:first-child{text-align:left}'+
- '.pos .rcpt-group{display:block;font-size:12px}.pos .rcpt-total td{font-weight:800;text-align:center}'+
- '.pos .rcpt-sum{border:1.5px solid #222;border-top:0;padding:12px 14px}'+
- '.pos .rcpt-sum .row{display:flex;justify-content:space-between;gap:16px;padding:5px 0;font-weight:700}'+
- '.pos .rcpt-thanks{text-align:center;padding:10px 4px 2px;font-size:13px}'}
+ '.pos .rcpt-group{display:block;font-size:12px}.pos .rcpt-total td{font-weight:900;color:#000;text-align:center}'+
+ '.pos .rcpt-sum{border:1.5px solid #000;border-top:0;padding:12px 14px}'+
+ '.pos .rcpt-sum .row{display:flex;justify-content:space-between;gap:16px;padding:5px 0;font-weight:800;color:#000}'+
+ '.pos .rcpt-thanks{text-align:center;padding:10px 4px 2px;font-size:13px;font-weight:700;color:#000}'+
+ '.pos .rcpt-brand{text-align:center;padding:8px 4px 2px;margin-top:8px;border-top:1.5px dashed #000;font-weight:900;color:#000;letter-spacing:.02em;line-height:1.3}'}
 function qzPaperDims(rec){
  var size=S.business.paperSize||"80mm",items=rec&&rec.items?rec.items.length:3;
  if(size==="58mm")return{width:58,height:Math.min(297,Math.max(120,105+items*10))};

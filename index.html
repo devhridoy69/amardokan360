@@ -239,12 +239,12 @@ td input.cell.wide{min-width:150px}
 .pos .rcpt-phone{font-size:16px;font-weight:700;letter-spacing:.5px}
 .pos .rcpt-branch{font-size:12.5px}
 .postable,.pos table{width:100%;border-collapse:collapse;table-layout:fixed}
-.pos,.pos *{box-sizing:border-box;max-width:100%}.pos .rcpt-head,.pos .rcpt-shop,.pos .rcpt-phone,.pos .rcpt-branch,.pos .rcpt-sum,.pos .rcpt-thanks,.pos .rcpt-brand{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-items th,.pos .rcpt-items td{white-space:normal;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;padding:4px 2px;font-size:11.5px}
+.pos,.pos *{box-sizing:border-box;max-width:100%}.pos .rcpt-head,.pos .rcpt-shop,.pos .rcpt-phone,.pos .rcpt-branch,.pos .rcpt-sum,.pos .rcpt-thanks,.pos .rcpt-brand{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-items th,.pos .rcpt-items td{white-space:normal;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;padding:4px 1px;font-size:10.5px}
 .pos .rcpt-items td:first-child,.pos .rcpt-items th:first-child{white-space:normal;word-break:break-word}
-.pos .rcpt-items th{font-size:10.5px;line-height:1.15}
+.pos .rcpt-items th{font-size:10px;line-height:1.15}
 .pos td,.pos th{border:1.5px solid #000;color:#000;padding:5px 6px;text-align:left;vertical-align:top;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}
 .pos .rcpt-meta td{font-size:13.5px}
-.pos .rcpt-items th{text-align:center;font-size:13px;background:#fff}
+.pos .rcpt-items th{text-align:center;font-size:10.5px;background:#fff}
 .pos .rcpt-items td{text-align:center}
 .pos .rcpt-items td:first-child{text-align:left}
 .pos .rcpt-group{display:block;font-size:12px}
@@ -2713,10 +2713,10 @@ function renderMultiDiscount(){
 /* ================= POS receipt templates / live editor ================= */
 var RCPT_BLOCK_DEFS=[["header","Shop Header"],["meta","Invoice & Customer Info"],["items","Items Table"],["totals","Totals & Payment"],["footer","Footer Note"]];
 var RCPT_LABEL_DEFS=[["shop","Shop Name"],["by","By"],["invoiceId","Invoice ID"],["name","Name"],["mobile","Mobile"],["address","Address"],["time","Time"],["date","Date"],["invoicePoint","Invoice Point"],["totalPoint","Total Point"],
- ["colName","Column: Name"],["colRate","Column: Rate"],["colPcs","Column: Pcs"],["colDiscount","Column: Discount"],["colAfter","Column: After Discount Total"],["itemsTotal","Items Total Row"],
+ ["colName","Column: Name"],["colRate","Column: Rate"],["colPcs","Column: Pcs"],["colTotal","Column: Total"],["colDiscount","Column: Discount"],["colTotalDiscount","Column: Total Discount"],["colTotalPrice","Column: Total Price"],["itemsTotal","Items Total Row"],
  ["subtotal","Subtotal"],["discount","Discount"],["vat","Vat"],["transport","Transport"],["totalBill","Total Bill"],["payment","Payment"],["due","Due"],["receive","Receive"],["change","Change"],["footer","Footer Note"],["brand","Bottom Line"]];
 function rcptDefaultLabels(){return{shop:"",by:"By",invoiceId:"Invoice ID",name:"Name",mobile:"Mobile",address:"Address",time:"Time",date:"Date",invoicePoint:"Invoice Point",totalPoint:"Total Point",
- colName:"Name",colRate:"Rate",colPcs:"Pcs",colDiscount:"Discount",colAfter:"After Discount Total",itemsTotal:"Total",
+ colName:"Name",colRate:"Rate",colPcs:"Pcs",colTotal:"Total",colDiscount:"Discount",colTotalDiscount:"Total Discount",colTotalPrice:"Total Price",itemsTotal:"Total",
  subtotal:"Subtotal",discount:"Discount",vat:"Vat",transport:"Transport",totalBill:"Total Bill",payment:"Payment",due:"Due",receive:"Receive",change:"Change",footer:"",brand:"AmarDokan360- 01780960370"}}
 function rcptFactoryTemplate(){return{id:"",name:"Original Default",labels:rcptDefaultLabels(),
  blocks:RCPT_BLOCK_DEFS.map(function(d){return{id:d[0],show:true,scale:100,bold:d[0]==="totals"||d[0]==="header",align:d[0]==="header"||d[0]==="footer"?"center":"left"}})}}
@@ -3942,7 +3942,7 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
   price=Math.max(0,rate-dis);
   totalQty+=qty;gross+=rate*qty;discTotal+=dis*qty;net+=price*qty;
   return '<tr><td>'+esc(i.name)+(prod.group&&prod.group!=="General"?'<span class="rcpt-group">Group: '+esc(prod.group)+'</span>':"")+'</td>'+
-   '<td>'+num(rate)+'</td><td>'+num(qty)+'</td><td>'+num(dis*qty)+'</td><td>'+num(price*qty)+'</td></tr>'}).join("");
+   '<td>'+num(rate)+'</td><td>'+num(qty)+'</td><td>'+num(rate*qty)+'</td><td>'+num(dis)+'</td><td>'+num(dis*qty)+'</td><td>'+num(price*qty)+'</td></tr>'}).join("");
  var invPoint=Math.floor((+r.totalBill||0)/100);
  var totalPoint=(+cust.point||0)+invPoint;
  var dateParts=String(r.date||today()).split("-");
@@ -3954,8 +3954,8 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
     user selects in the print dialog, so the receipt auto-syncs to 58mm,
     80mm, A5 or A4 with @page size:auto and no JS. QZ Tray direct print and
     the Receipt Editor preview keep fixed mm/px sizing from PAPER above. */
- var SZ=fluid?{base:3.9,shop:4.7,meta:4,items:3.55,totals:4.3,footer:3.3,unit:"vw"}
-             :{base:pp.fs,shop:pp.shop,meta:pp.fs+1.5,items:pp.fs-0.5,totals:pp.fs+2,footer:pp.fs+1,unit:"px"};
+ var SZ=fluid?{base:3.9,shop:4.7,meta:4,items:3.15,totals:4.3,footer:3.3,unit:"vw"}
+             :{base:pp.fs,shop:pp.shop,meta:pp.fs+1.5,items:pp.fs-1.5,totals:pp.fs+2,footer:pp.fs+1,unit:"px"};
  function blockStyle(b,base){return 'font-size:'+Math.round(base*(+b.scale||100))/100+SZ.unit+';text-align:'+b.align+';color:#000;font-weight:'+(b.bold?"900":"600")}
  var sections={
   header:function(b){return '<div class="rcpt-head" style="'+blockStyle(b,SZ.base)+'"><div class="rcpt-shop" style="font-size:'+Math.round(SZ.shop*(+b.scale||100))/100+SZ.unit+'">'+esc(L.shop||S.business.name)+'</div>'+
@@ -3967,9 +3967,9 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
    '<td>'+esc(L.time)+' : '+esc(r.time||new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase())+'</td></tr>'+
    '<tr><td>'+esc(L.address)+': '+esc(r.address||cust.address||"")+'</td><td>'+esc(L.date)+' : '+esc(dateText)+'</td></tr>'+
    '<tr><td>'+esc(L.invoicePoint)+': '+invPoint+'</td><td>'+esc(L.totalPoint)+' : '+totalPoint+'</td></tr></table>'},
-  items:function(b){return '<table class="rcpt-items" style="'+blockStyle(b,SZ.items)+'"><colgroup><col style="width:34%"><col style="width:16%"><col style="width:10%"><col style="width:16%"><col style="width:24%"></colgroup><tr><th>'+esc(L.colName)+'</th><th>'+esc(L.colRate)+'</th><th>'+esc(L.colPcs)+'</th><th>'+esc(L.colDiscount)+'</th><th>'+esc(L.colAfter)+'</th></tr>'+
+  items:function(b){return '<table class="rcpt-items" style="'+blockStyle(b,SZ.items)+'"><colgroup><col style="width:26%"><col style="width:12%"><col style="width:8%"><col style="width:14%"><col style="width:12%"><col style="width:14%"><col style="width:14%"></colgroup><tr><th>'+esc(L.colName)+'</th><th>'+esc(L.colRate)+'</th><th>'+esc(L.colPcs)+'</th><th>'+esc(L.colTotal)+'</th><th>'+esc(L.colDiscount)+'</th><th>'+esc(L.colTotalDiscount)+'</th><th>'+esc(L.colTotalPrice)+'</th></tr>'+
    rows+
-   '<tr class="rcpt-total"><td>'+esc(L.itemsTotal)+'</td><td></td><td>'+num(totalQty)+'</td><td>'+num(discTotal)+'</td><td>'+num(net)+'</td></tr></table>'},
+   '<tr class="rcpt-total"><td>'+esc(L.itemsTotal)+'</td><td></td><td>'+num(totalQty)+'</td><td>'+num(gross)+'</td><td></td><td>'+num(discTotal)+'</td><td>'+num(net)+'</td></tr></table>'},
   totals:function(b){function row(label,v){return '<div class="row"><span>'+esc(label)+'</span><span>'+tk(v)+'</span></div>'}
    return '<div class="rcpt-sum" style="'+blockStyle(b,SZ.totals)+'">'+
    row(L.subtotal,net)+row(L.discount,r.discount)+
@@ -3988,14 +3988,14 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
   '.pos,.pos *{box-sizing:border-box;max-width:100%}.pos{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}'+'.pos table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse}'+'.pos .rcpt-head,.pos .rcpt-shop,.pos .rcpt-phone,.pos .rcpt-branch,.pos .rcpt-sum,.pos .rcpt-thanks,.pos .rcpt-brand{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}'+
   '.pos .rcpt-head{padding:1.5vw 1vw;border-width:.35vw;border-color:#000}.pos .rcpt-shop{font-size:4.7vw;font-weight:900;color:#000}.pos .rcpt-phone{font-size:1.05em;font-weight:800}.pos .rcpt-branch{font-size:.9em;font-weight:700}'+
   '.pos td,.pos th{border:.35vw solid #000;color:#000;padding:.65vw .4vw;vertical-align:top;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}'+
-  '.pos .rcpt-meta td{font-size:1em}.pos .rcpt-items th,.pos .rcpt-items td{font-size:1em;padding:.6vw .4vw;white-space:normal;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}'+
+  '.pos .rcpt-meta td{font-size:1em}.pos .rcpt-items th,.pos .rcpt-items td{font-size:1em;padding:.6vw .25vw;white-space:normal;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}'+
   '.pos .rcpt-items td:first-child,.pos .rcpt-items th:first-child{white-space:normal;word-break:break-word}'+
   '.pos .rcpt-group{font-size:.85em}.pos .rcpt-sum{padding:1.5vw 2vw;border-width:.35vw}'+
   '.pos .rcpt-sum .row{font-size:1em;padding:.5vw 0;gap:2vw;overflow:hidden}.pos .rcpt-sum .row span{min-width:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-sum .row span:last-child{text-align:right}'+
   '.pos .rcpt-thanks{font-size:1em;font-weight:700;color:#000;padding:1.2vw .5vw;border-top:.35vw dashed #000;margin-top:1vw}'+
   '.pos .rcpt-brand{font-size:3.4vw;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;padding:1.4vw .5vw .4vw;margin-top:1.2vw;border-top:.35vw dashed #000}'+
   '.pos tr{page-break-inside:avoid;break-inside:avoid}</style><div class="pos fluid">'+body+'</div>';
- return '<style>@page{size:'+pp.page+';margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.pos{width:'+pp.w+';max-width:'+pp.w+';box-sizing:border-box;margin:0 auto;padding:'+pp.pad+';font-size:'+pp.fs+'px;color:#000;background:#fff;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:600;line-height:1.32;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pos,.pos *{box-sizing:border-box;max-width:100%}.pos{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse}.pos .rcpt-head,.pos .rcpt-shop,.pos .rcpt-phone,.pos .rcpt-branch,.pos .rcpt-sum,.pos .rcpt-thanks,.pos .rcpt-brand{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos td,.pos th{border:1.5px solid #000;color:#000;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}.pos .rcpt-sum .row span{min-width:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-sum .row span:last-child{text-align:right}.pos .rcpt-shop{font-size:'+pp.shop+'px;font-weight:900;color:#000}.pos .rcpt-items th,.pos .rcpt-items td{font-size:'+(pp.fs-0.5)+'px}.pos .rcpt-sum .row{font-size:'+(pp.fs+2)+'px;font-weight:800}.pos .rcpt-thanks{font-weight:700;color:#000}.pos .rcpt-brand{font-size:'+(pp.fs+1)+'px;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;border-top:1.5px dashed #000}</style><div class="pos">'+body+'</div>'}
+ return '<style>@page{size:'+pp.page+';margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.pos{width:'+pp.w+';max-width:'+pp.w+';box-sizing:border-box;margin:0 auto;padding:'+pp.pad+';font-size:'+pp.fs+'px;color:#000;background:#fff;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:600;line-height:1.32;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pos,.pos *{box-sizing:border-box;max-width:100%}.pos{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse}.pos .rcpt-head,.pos .rcpt-shop,.pos .rcpt-phone,.pos .rcpt-branch,.pos .rcpt-sum,.pos .rcpt-thanks,.pos .rcpt-brand{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos td,.pos th{border:1.5px solid #000;color:#000;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}.pos .rcpt-sum .row span{min-width:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-sum .row span:last-child{text-align:right}.pos .rcpt-shop{font-size:'+pp.shop+'px;font-weight:900;color:#000}.pos .rcpt-items th,.pos .rcpt-items td{font-size:'+(pp.fs-1.5)+'px;padding:4px 1px}.pos .rcpt-sum .row{font-size:'+(pp.fs+2)+'px;font-weight:800}.pos .rcpt-thanks{font-weight:700;color:#000}.pos .rcpt-brand{font-size:'+(pp.fs+1)+'px;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;border-top:1.5px dashed #000}</style><div class="pos">'+body+'</div>'}
 function printHtml(html,auto){logActivity(routeModule(currentRoute()),"Print",(auto?"Direct print":"Print preview")+" opened — "+currentRoute()+" page");
  var pa=document.getElementById("printArea");pa.innerHTML=html;document.body.classList.add("printing");
  if(auto){

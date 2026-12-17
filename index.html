@@ -2713,10 +2713,10 @@ function renderMultiDiscount(){
 /* ================= POS receipt templates / live editor ================= */
 var RCPT_BLOCK_DEFS=[["header","Shop Header"],["meta","Invoice & Customer Info"],["items","Items Table"],["totals","Totals & Payment"],["footer","Footer Note"]];
 var RCPT_LABEL_DEFS=[["shop","Shop Name"],["by","By"],["invoiceId","Invoice ID"],["name","Name"],["mobile","Mobile"],["address","Address"],["time","Time"],["date","Date"],["invoicePoint","Invoice Point"],["totalPoint","Total Point"],
- ["colName","Column: Name"],["colRate","Column: Rate"],["colPcs","Column: Pcs"],["colTotal","Column: Total"],["colDiscount","Column: Discount"],["colAfter","Column: After Discount Total"],["itemsTotal","Items Total Row"],
+ ["colName","Column: Name"],["colRate","Column: Rate"],["colPcs","Column: Pcs"],["colDiscount","Column: Discount"],["colAfter","Column: After Discount Total"],["itemsTotal","Items Total Row"],
  ["subtotal","Subtotal"],["discount","Discount"],["vat","Vat"],["transport","Transport"],["totalBill","Total Bill"],["payment","Payment"],["due","Due"],["receive","Receive"],["change","Change"],["footer","Footer Note"],["brand","Bottom Line"]];
 function rcptDefaultLabels(){return{shop:"",by:"By",invoiceId:"Invoice ID",name:"Name",mobile:"Mobile",address:"Address",time:"Time",date:"Date",invoicePoint:"Invoice Point",totalPoint:"Total Point",
- colName:"Name",colRate:"Rate",colPcs:"Pcs",colTotal:"Total",colDiscount:"Discount",colAfter:"After Discount Total",itemsTotal:"Total",
+ colName:"Name",colRate:"Rate",colPcs:"Pcs",colDiscount:"Discount",colAfter:"After Discount Total",itemsTotal:"Total",
  subtotal:"Subtotal",discount:"Discount",vat:"Vat",transport:"Transport",totalBill:"Total Bill",payment:"Payment",due:"Due",receive:"Receive",change:"Change",footer:"",brand:"AmarDokan360- 01780960370"}}
 function rcptFactoryTemplate(){return{id:"",name:"Original Default",labels:rcptDefaultLabels(),
  blocks:RCPT_BLOCK_DEFS.map(function(d){return{id:d[0],show:true,scale:100,bold:d[0]==="totals"||d[0]==="header",align:d[0]==="header"||d[0]==="footer"?"center":"left"}})}}
@@ -3942,7 +3942,7 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
   price=Math.max(0,rate-dis);
   totalQty+=qty;gross+=rate*qty;discTotal+=dis*qty;net+=price*qty;
   return '<tr><td>'+esc(i.name)+(prod.group&&prod.group!=="General"?'<span class="rcpt-group">Group: '+esc(prod.group)+'</span>':"")+'</td>'+
-   '<td>'+num(rate)+'</td><td>'+num(qty)+'</td><td>'+num(rate*qty)+'</td><td>'+num(dis*qty)+'</td><td>'+num(price*qty)+'</td></tr>'}).join("");
+   '<td>'+num(rate)+'</td><td>'+num(qty)+'</td><td>'+num(dis*qty)+'</td><td>'+num(price*qty)+'</td></tr>'}).join("");
  var invPoint=Math.floor((+r.totalBill||0)/100);
  var totalPoint=(+cust.point||0)+invPoint;
  var dateParts=String(r.date||today()).split("-");
@@ -3967,9 +3967,9 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
    '<td>'+esc(L.time)+' : '+esc(r.time||new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase())+'</td></tr>'+
    '<tr><td>'+esc(L.address)+': '+esc(r.address||cust.address||"")+'</td><td>'+esc(L.date)+' : '+esc(dateText)+'</td></tr>'+
    '<tr><td>'+esc(L.invoicePoint)+': '+invPoint+'</td><td>'+esc(L.totalPoint)+' : '+totalPoint+'</td></tr></table>'},
-  items:function(b){return '<table class="rcpt-items" style="'+blockStyle(b,SZ.items)+'"><colgroup><col style="width:30%"><col style="width:13%"><col style="width:9%"><col style="width:15%"><col style="width:15%"><col style="width:18%"></colgroup><tr><th>'+esc(L.colName)+'</th><th>'+esc(L.colRate)+'</th><th>'+esc(L.colPcs)+'</th><th>'+esc(L.colTotal)+'</th><th>'+esc(L.colDiscount)+'</th><th>'+esc(L.colAfter)+'</th></tr>'+
+  items:function(b){return '<table class="rcpt-items" style="'+blockStyle(b,SZ.items)+'"><colgroup><col style="width:34%"><col style="width:16%"><col style="width:10%"><col style="width:16%"><col style="width:24%"></colgroup><tr><th>'+esc(L.colName)+'</th><th>'+esc(L.colRate)+'</th><th>'+esc(L.colPcs)+'</th><th>'+esc(L.colDiscount)+'</th><th>'+esc(L.colAfter)+'</th></tr>'+
    rows+
-   '<tr class="rcpt-total"><td>'+esc(L.itemsTotal)+'</td><td></td><td>'+num(totalQty)+'</td><td>'+num(gross)+'</td><td>'+num(discTotal)+'</td><td>'+num(net)+'</td></tr></table>'},
+   '<tr class="rcpt-total"><td>'+esc(L.itemsTotal)+'</td><td></td><td>'+num(totalQty)+'</td><td>'+num(discTotal)+'</td><td>'+num(net)+'</td></tr></table>'},
   totals:function(b){function row(label,v){return '<div class="row"><span>'+esc(label)+'</span><span>'+tk(v)+'</span></div>'}
    return '<div class="rcpt-sum" style="'+blockStyle(b,SZ.totals)+'">'+
    row(L.subtotal,net)+row(L.discount,r.discount)+

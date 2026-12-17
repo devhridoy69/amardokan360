@@ -1,0 +1,1 @@
+{"dependencies":{"@fastify/cors":"^10.0.1","bcryptjs":"^2.4.3","dotenv":"^16.4.5","fastify":"^5.1.0","jsonwebtoken":"^9.0.2","mysql2":"^3.11.5"},"main":"src/index.js","name":"amardokan360-backend","private":true,"scripts":{"dev":"node --watch src/index.js","seed:users":"node scripts/seed-users.js","start":"node src/index.js"},"type":"commonjs","version":"0.1.0"}

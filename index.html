@@ -2125,6 +2125,13 @@ function barsHtml(code,heightMm){var vals=code128Values(code),x=10,rects="";
  return '<svg class="barsvg" width="100%" height="'+(heightMm||12)+'mm" viewBox="0 0 '+total+' 100" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Barcode '+esc(String(code||""))+'"><rect width="'+total+'" height="100" fill="#fff"/>'+rects+'</svg>'}
 var LABEL_SIZES={"38x25":{w:38,h:25,label:"38×25mm Small"},"40x30":{w:40,h:30,label:"40×30mm"},"50x25":{w:50,h:25,label:"50×25mm Medium"},"58x40":{w:58,h:40,label:"58×40mm Large"},"60x40":{w:60,h:40,label:"60×40mm"},"70x50":{w:70,h:50,label:"70×50mm Extra Large"},"75x50":{w:75,h:50,label:"75×50mm"},"100x50":{w:100,h:50,label:"100×50mm Wide"}};
 function labelSize(key){return LABEL_SIZES[key]||LABEL_SIZES["50x25"]}
+var LABEL_ORIENT="landscape";try{LABEL_ORIENT=localStorage.getItem("ad360-label-orient")==="portrait"?"portrait":"landscape"}catch(e){}
+function setLabelOrient(v){LABEL_ORIENT=v==="portrait"?"portrait":"landscape";try{localStorage.setItem("ad360-label-orient",LABEL_ORIENT)}catch(e){}}
+function labelDims(key,orient){var z=labelSize(key),o=orient||LABEL_ORIENT;
+ return o==="portrait"?{w:z.h,h:z.w,label:z.label}:z}
+function orientSelectHtml(id,onchange){return '<select class="in" id="'+id+'" onchange="'+onchange+'">'+
+ '<option value="landscape"'+(LABEL_ORIENT==="landscape"?" selected":"")+'>Landscape</option>'+
+ '<option value="portrait"'+(LABEL_ORIENT==="portrait"?" selected":"")+'>Portrait</option></select>'}
 /* Minimal inline QR encoder (byte mode, EC level M, versions 1-6) — content is the product code so POS scan works. */
 function qrModules(text){
  var bytes=[],raw=unescape(encodeURIComponent(String(text==null?"":text)));
@@ -2216,7 +2223,7 @@ function qrSvg(text,mm){var m=qrModules(text),n=m.length,q=4,total=n+q*2,path=""
    if(dark)run++;
    else if(run){path+="M"+(x-run+q)+" "+(y+q)+"h"+run+"v1h-"+run+"z";run=0}}}
  return '<svg class="qrsvg" width="'+mm+'mm" height="'+mm+'mm" viewBox="0 0 '+total+' '+total+'" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="'+total+'" height="'+total+'" fill="#fff"/><path d="'+path+'" fill="#111"/></svg>'}
-function labelHtml(l,showCo,showPrice,sizeKey){var z=sizeKey?labelSize(sizeKey):null;
+function labelHtml(l,showCo,showPrice,sizeKey){var z=sizeKey?labelDims(sizeKey):null;
  /* Font shrinks with label size AND longest text so shop/product/code/price never cut off. */
  var longest=Math.max(String(S.business.name||"").length,String(l.name||"").length,String(l.code||"").length,8);
  var fs=z?Math.max(7,Math.min(15,z.h*0.40,(z.w-4)*5.6/longest)):12,bh=z?Math.max(5.5,z.h*0.34):12;
@@ -2227,7 +2234,7 @@ function labelHtml(l,showCo,showPrice,sizeKey){var z=sizeKey?labelSize(sizeKey):
    (showPrice&&l.price!=null?'<b>৳ '+money(l.price)+'</b>':"")+
    '<div class="code" style="font-size:'+fs+'px">'+esc(l.code)+'</div></div></div></div>'}
  return '<div class="label'+(z?" sized":"")+'" style="'+style+'">'+(showCo?'<b class="lname">'+esc(S.business.name)+'</b>':"")+'<span class="lname">'+esc(l.name)+'</span><div style="width:100%">'+barsHtml(l.code,bh)+'</div><div class="code" style="font-size:'+fs+'px">'+esc(l.code)+'</div>'+(showPrice&&l.price!=null?'<b>৳ '+money(l.price)+'</b>':"")+'</div>'}
-function labelsPrintHtml(labels,showCo,showPrice,sizeKey){var z=labelSize(sizeKey);
+function labelsPrintHtml(labels,showCo,showPrice,sizeKey){var z=labelDims(sizeKey);
  /* Page = exact sticker size, margin 0. Label box is a hair smaller (0.3mm) than the page so
     sub-pixel rounding can never spill onto a blank label; content stays centered inside. */
  return '<style>@page{size:'+z.w+'mm '+z.h+'mm;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.plabels{display:block;margin:0;padding:0}.plabel{width:'+(z.w-0.3)+'mm;height:'+(z.h-0.3)+'mm;margin:0 auto;padding:0;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}.plabel:last-child{page-break-after:auto;break-after:auto}.plabel .label{border:0!important;border-radius:0;width:100%!important;height:100%!important;max-width:none!important;box-sizing:border-box;margin:0 auto}</style><div class="plabels">'+labels.map(function(l){return '<div class="plabel">'+labelHtml(l,showCo,showPrice,sizeKey)+'</div>'}).join("")+'</div>'}
@@ -2266,7 +2273,8 @@ function renderBarcode(route,mode){
    '<div class="helper" id="bc-count">'+u.bcSelected.length+' product(s) selected — search, then tick to select. Stock is shown in (brackets).</div></div></div>'+
    (can(route,"create")?'<button type="button" class="btn" onclick="App.createBarcode(\''+route+'\',\''+mode+'\')">'+ic("print")+' create</button>':'')+'</div>'+
    '<div class="grid2r"><div class="field"><label class="fl">Quantity (per product)</label><input class="in" id="bc-qty" type="number" value="'+(u.bcQty||1)+'" min="1" max="100"></div>'+
-   '<div class="field"><label class="fl">Label Size</label><select class="in" id="bc-size" onchange="App.bcSize(this.value)">'+Object.keys(LABEL_SIZES).map(function(k){return '<option value="'+k+'"'+(k===sizeKey?" selected":"")+'>'+LABEL_SIZES[k].label+'</option>'}).join("")+'</select></div></div>'+
+   '<div class="field"><label class="fl">Label Size</label><select class="in" id="bc-size" onchange="App.bcSize(this.value)">'+Object.keys(LABEL_SIZES).map(function(k){return '<option value="'+k+'"'+(k===sizeKey?" selected":"")+'>'+LABEL_SIZES[k].label+'</option>'}).join("")+'</select></div>'+
+   '<div class="field"><label class="fl">Orientation</label>'+orientSelectHtml("bc-orient","App.labelOrient(this.value)")+'</div></div>'+
    '<label style="display:flex;gap:9px;align-items:center;min-height:40px"><input type="checkbox" id="bc-company" '+(u.showCo===false?"":"checked")+' style="width:18px;height:18px" onchange="App.bcCompany(this.checked)"> Show Company Name</label>'+
    '<p class="helper">Tick Generate QR Code for a QR label with product name and price; otherwise a normal barcode label prints. Create opens print directly. In the print dialog, set paper size to your sticker size and scale to 100%.</p>';
   var right='<h2 class="sec">Live Preview</h2><div class="previewbox"><div id="bc-preview">'+bcPreviewHtml(u)+'</div></div>';
@@ -2285,6 +2293,7 @@ function renderBarcodeCustom(){
  var left='<div class="field"><label class="fl">Select Product</label><input class="in" id="lc-product" placeholder="Search product name / code" value="'+esc(u.lcProduct||"")+'" oninput="App.labelSearch(this.value)" autocomplete="off"><div id="lc-results"></div><div class="helper">Search by product name or code, then click to select.</div></div>'+
   '<div class="field"><label class="fl">Quantity (labels)</label><input class="in" id="lc-qty" type="number" value="'+(u.lcQty||1)+'" min="1" max="100"><div class="helper">Number of labels to print (1–100)</div></div>'+
   '<div class="field"><label class="fl">Label Size</label><select class="in" id="lc-size" onchange="App.labelPreview()">'+Object.keys(LABEL_SIZES).map(function(k){return '<option value="'+k+'"'+(k===sizeKey?" selected":"")+'>'+LABEL_SIZES[k].label+'</option>'}).join("")+'</select><div class="helper">Select your sticker size — labels auto fit/resize to this size when printing.</div></div>'+
+  '<div class="field"><label class="fl">Orientation</label>'+orientSelectHtml("lc-orient","App.labelPreview()")+'<div class="helper">Landscape = wide sticker, Portrait = tall sticker. Choice is remembered.</div></div>'+
   '<label style="display:flex;gap:9px;align-items:center;min-height:42px"><input type="checkbox" id="lc-price" '+(u.showPrice===false?"":"checked")+' style="width:18px;height:18px" onchange="App.labelPreview()"> Show Price</label>'+
   '<label style="display:flex;gap:9px;align-items:center;min-height:42px"><input type="checkbox" id="lc-company" '+(u.showCo===false?"":"checked")+' style="width:18px;height:18px" onchange="App.labelPreview()"> Show Company Name</label>'+
   (can("barcodecustom","create")?'<button type="button" class="btn blue wide" onclick="App.generateLabels()">Generate Barcode</button>':'<div class="empty">'+ic("lock")+' Create permission required.</div>')+
@@ -3282,6 +3291,8 @@ var App={
   var pv=document.getElementById("bc-preview");if(pv)pv.innerHTML=bcPreviewHtml(u)},
  bcSize:function(key){var u=ui("barcode");u.bcSize=key;
   var pv=document.getElementById("bc-preview");if(pv)pv.innerHTML=bcPreviewHtml(u)},
+ labelOrient:function(v){setLabelOrient(v);var u=ui("barcode");
+  var pv=document.getElementById("bc-preview");if(pv)pv.innerHTML=bcPreviewHtml(u)},
  bcCompany:function(on){var u=ui("barcode");u.showCo=!!on;
   var pv=document.getElementById("bc-preview");if(pv)pv.innerHTML=bcPreviewHtml(u)},
  labelSearch:function(q){var u=ui("barcodecustom");u.lcProduct=q;
@@ -3301,13 +3312,13 @@ var App={
  labelPreview:function(){var name=val("lc-product");var u=ui("barcodecustom");u.lcProduct=name;
   var p=S.products.filter(function(x){return x.name.toLowerCase()===name.toLowerCase()||String(x.code||"")===name})[0]||S.products[0];
   var showP=document.getElementById("lc-price").checked,showC=document.getElementById("lc-company").checked;
-  var sizeKey=val("lc-size")||"50x25";u.lcSize=sizeKey;u.showPrice=showP;u.showCo=showC;
+  var sizeKey=val("lc-size")||"50x25";u.lcSize=sizeKey;u.showPrice=showP;u.showCo=showC;setLabelOrient(val("lc-orient"));
   document.getElementById("lc-preview").innerHTML=labelHtml({name:p.name,code:p.code,price:bestPrice(p,operatingShopId())},showC,showP,sizeKey)},
  generateLabels:function(){if(!can("barcodecustom","create"))return denyPerm("barcodecustom","create");var u=ui("barcodecustom");var name=val("lc-product");
   var p=S.products.filter(function(x){return x.name.toLowerCase()===name.toLowerCase()||String(x.code||"")===name})[0];
   if(!p){toast("Search and select a product first");return}
   var qty=Math.max(1,Math.min(100,parseInt(val("lc-qty"))||1));
-  var sizeKey=val("lc-size")||"50x25";
+  var sizeKey=val("lc-size")||"50x25";setLabelOrient(val("lc-orient"));
   u.showCo=document.getElementById("lc-company").checked;u.showPrice=document.getElementById("lc-price").checked;u.lcProduct=p.name;u.lcQty=qty;u.lcSize=sizeKey;
   u.labels=Array.from({length:qty},function(){return{name:p.name,code:p.code,price:bestPrice(p,operatingShopId())}});
   logActivity("product","Barcode","Custom barcode labels generated: "+p.name+" × "+qty+" ("+labelSize(sizeKey).label+")");

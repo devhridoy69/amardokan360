@@ -2048,14 +2048,24 @@ REPORTS.staffattendancereport={title:"Staff Attendance Report",icon:"cal",report
 /* ================= invoice / purchase form ================= */
 var DRAFT=null;
 function newDraft(kind){return{kind:kind,shopId:operatingShopId(),items:[],editId:null,party:kind==="purchase"?"Demo Supplier 1":S.defaultCustomer,
- account:S.defaultAccount,category:kind==="purchase"?"Purchase Cost":"sale",discount:0,discUnit:"৳",transport:0,transUnit:"৳",vat:0,vatUnit:"%",payment:0,note:"",dueDate:"",challan:"",point:0,pointYN:"No"}}
+ account:S.defaultAccount,category:kind==="purchase"?"Purchase Cost":"sale",discount:0,discUnit:"৳",transport:0,transUnit:"৳",vat:0,vatUnit:"%",payment:0,receive:0,paymentManual:false,receiveManual:false,note:"",dueDate:"",challan:"",point:0,pointYN:"No"}}
+function isWalkInCustomer(name){return !name||name==="Walk-in Customer"}
+function draftPrevDue(){if(!DRAFT)return 0;
+ if(DRAFT.kind!=="sale"){var sup=S.suppliers.filter(function(x){return x.name===DRAFT.party})[0]||{};return Math.max(0,+sup.opening||0)}
+ if(isWalkInCustomer(DRAFT.party))return 0;
+ var cust=S.customers.filter(function(x){return x.name===DRAFT.party})[0]||{};
+ var invDue=S.invoices.filter(function(r){return r.customer===DRAFT.party&&r.id!==DRAFT.editId})
+  .reduce(function(a,r){return a+(+r.totalBill||0)-(+r.payment||0)},0);
+ var coll=S.collections.filter(function(r){return r.customer===DRAFT.party})
+  .reduce(function(a,r){return a+(+r.amount||0)},0);
+ return Math.max(0,(+cust.opening||0)+invDue-coll)}
 function renderInvForm(kind){
  if(!DRAFT||DRAFT.kind!==kind)DRAFT=newDraft(kind);
  var d=DRAFT,sale=kind==="sale";
  if(!shopById(d.shopId)||(currentUser().role!=="Admin"&&d.shopId!==userShopId()))d.shopId=operatingShopId();
  var parties=sale?S.customers:S.suppliers;
  var party=parties.filter(function(x){return x.name===d.party})[0]||{};
- var due=party.opening||0;
+ var due=draftPrevDue();
  var title=sale?"New Invoice — POS Sale":"Product Purchase";
  var head='<div class="row" style="align-items:center"><h1 class="pagetitle" style="margin:0">'+ic(sale?"file":"cart")+title+'</h1><div style="flex:1"></div>'+
   '<input class="in" type="time" style="width:150px" value="'+new Date().toTimeString().slice(0,5)+'" aria-label="Time">'+
@@ -2069,7 +2079,7 @@ function renderInvForm(kind){
  var top='<div class="row" style="margin-top:16px"><div class="grow" style="flex:2"><label class="fl">'+(sale?"Customer":"Supplier")+'</label>'+
   '<div class="withplus"><select class="in" id="inv-party" onchange="App.partyChange(\''+kind+'\',this.value)">'+opts(parties,d.party)+'</select>'+
   '<button type="button" class="plusbtn" aria-label="Add" onclick="'+(sale?"App.addCustomerModal()":"App.addSupplierModal()")+'">'+ic("plus")+'</button></div>'+
-  '<div class="meta" id="inv-party-meta"><span>'+ic("msg")+' '+esc(party.mobile||"—")+'</span><span>'+ic("home")+' '+esc(party.address||"—")+'</span><span>Due '+money(due)+'</span></div></div>'+
+  '<div class="meta" id="inv-party-meta"><span>'+ic("msg")+' '+esc(party.mobile||"—")+'</span><span>'+ic("home")+' '+esc(party.address||"—")+'</span><span'+(due>0?' style="color:#d32f2f;font-weight:800"':'')+'>'+(sale&&!isWalkInCustomer(d.party)?"Previous Due":"Due")+' ৳'+money(due)+'</span></div></div>'+
   (sale?'':'<div class="grow"><label class="fl">Challan Number*</label><input class="in" id="inv-challan" value="'+esc(d.challan)+'" placeholder="Challan Number"></div>')+
   '<div class="grow"><label class="fl">'+(sale?"ID":"Invoice ID")+'</label><input class="in" readonly value="'+(d.editId?"Editing":"Auto")+'"></div>'+
   '<div class="grow"><label class="fl">Date</label><input class="in" readonly value="'+fmtDate(today())+'"></div></div>';
@@ -2095,7 +2105,7 @@ function renderInvForm(kind){
  var items='<div class="tblwrap"><table class="tbl"><thead><tr>'+cols.map(function(c){return "<th>"+c+"</th>"}).join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
  var left='<div class="field"><label class="fl">'+(sale?"Payment Account":"Payment Account")+'</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">'+(sale?"Income Category":"Expense Category")+'</label><div class="withplus"><select class="in" id="inv-category">'+opts(sale?S.incomeCats:S.expenseCats,d.category)+'</select><button type="button" class="plusbtn" aria-label="Add Category" onclick="'+(sale?"App.addIncomeCatModal()":"App.addExpenseCatModal()")+'">'+ic("plus")+'</button></div></div>'+
-  '<div class="grid2r"><div class="field"><label class="fl">Receive</label><input class="in" id="inv-receive" type="number" value="0" oninput="App.recalc()"></div>'+
+  '<div class="grid2r"><div class="field"><label class="fl">Receive</label><input class="in" id="inv-receive" type="number" min="0" step="any" value="'+(d.receive||0)+'" oninput="App.receiveInput(this.value)"></div>'+
   '<div class="field"><label class="fl">Change</label><input class="in" id="inv-change" readonly value="0"></div></div>'+
   '<div class="field"><label class="fl">'+ic("tag")+' Vat</label><div class="withplus"><input class="in" id="inv-vat" type="number" value="'+d.vat+'" oninput="App.recalc()"><select class="in" id="inv-vatunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.vatUnit==="%"?" selected":"")+'>%</option><option'+(d.vatUnit==="৳"?" selected":"")+'>৳</option></select></div></div>'+
   '<div class="field"><label class="fl">'+(sale?"Customer Note":"Supplier Note")+'</label><input class="in" id="inv-note" placeholder="'+(sale?"Customer Note":"Supplier Note")+'" value="'+esc(d.note)+'"></div>'+
@@ -2105,10 +2115,12 @@ function renderInvForm(kind){
   '<div class="sumrow"><span class="k">Discount</span><input class="in" id="inv-discount" type="number" value="'+d.discount+'" oninput="App.recalc()"><select class="in" id="inv-discunit" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select><span class="v" id="sum-disc">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Transport</span><input class="in" id="inv-transport" type="number" value="'+d.transport+'" oninput="App.recalc()"><select class="in" id="inv-transunit" onchange="App.recalc()"><option'+(d.transUnit==="%"?" selected":"")+'>%</option><option'+(d.transUnit==="৳"?" selected":"")+'>৳</option></select><span class="v" id="sum-trans">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Point</span><input class="in" id="inv-point" type="number" value="'+d.point+'"><select class="in" id="inv-pointyn"><option'+(d.pointYN==="No"?" selected":"")+'>No</option><option'+(d.pointYN==="Yes"?" selected":"")+'>Yes</option></select></div>'+
-  '<div class="sumrow"><span class="k">Previous Due :</span><span class="v" id="sum-prev">'+money(due)+'</span></div>'+
+  '<div class="sumrow" id="sum-prevrow"'+(due>0?' style="color:#d32f2f"':'')+'><span class="k">Previous Due :</span><span class="v" id="sum-prev">'+money(due)+'</span></div>'+
   '<div class="sumrow"><span class="k">Vat :</span><span class="v" id="sum-vat">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Total Bill :</span><span class="v" id="sum-bill">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Payment</span><input class="in" id="inv-payment" type="number" value="'+d.payment+'" oninput="App.recalc()"><span class="v" id="sum-pay">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Payment</span><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+d.payment+'" oninput="App.paymentInput(this.value)">'+(sale?'<button type="button" class="btn gray sm" title="Auto payment = Total Bill" onclick="App.paymentAuto()">Auto</button>':'')+'<span class="v" id="sum-pay">0.00</span></div>'+
+  (sale?'<div class="helper" id="payment-auto-note" style="margin:0 0 4px"></div>':'')+
+  '<div class="sumrow"><span class="k">Current Due :</span><span class="v" id="sum-currentdue">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Total Due :</span><span class="v" id="sum-due">0.00</span></div></div>';
  var formRoute=sale?"newinvoice":"purchase",listRoute=sale?"invoicelist":"purchaseinvoicelist";
  var canSave=d.editId?(can(formRoute,"edit")||can(listRoute,"edit")):can(formRoute,"create");
@@ -3079,7 +3091,7 @@ var App={
   DRAFT=newDraft("sale");DRAFT.shopId=chosen.id;
   App.addItem("sale",String(p.code));
   location.hash="#/newinvoice";render(false);
-  toast(p.name+" added to POS cart — "+chosen.name+" branch. Enter payment and Save + POS Print")},
+  toast(p.name+" added to POS cart — "+chosen.name+" branch. Payment auto-filled, Save + POS Print")},
  startScanner:async function(kind){
   SCANNER.active=true;
   var video=document.getElementById("scan-video");if(!video)return;
@@ -3175,12 +3187,28 @@ var App={
    DRAFT.items[i].qty=qty}
   else DRAFT.items[i][k]=parseFloat(v)||0;
   var cell=document.getElementById("line-"+i);if(cell)cell.innerHTML="<b>"+money(DRAFT.items[i].price*DRAFT.items[i].qty)+"</b>";App.recalc()},
- removeItem:function(i){DRAFT.items.splice(i,1);syncDraft();render(false)},
+ removeItem:function(i){syncDraft();DRAFT.items.splice(i,1);
+  if(!DRAFT.items.length){DRAFT.payment=0;DRAFT.receive=0;DRAFT.paymentManual=false;DRAFT.receiveManual=false}
+  render(false)},
+ paymentInput:function(v){if(!DRAFT)return;DRAFT.paymentManual=true;DRAFT.payment=parseFloat(v)||0;App.recalc()},
+ receiveInput:function(v){if(!DRAFT)return;DRAFT.receiveManual=true;DRAFT.receive=parseFloat(v)||0;App.recalc()},
+ paymentAuto:function(){if(!DRAFT)return;DRAFT.paymentManual=false;DRAFT.receiveManual=false;App.recalc();
+  toast("Auto payment on — Payment follows Total Bill")},
  recalc:function(){var t=calcDraft();if(!t)return;
   setText("sum-line",money(t.line));setText("sum-disc",money(t.disc));setText("sum-trans",money(t.trans));
-  setText("sum-vat",money(t.vat));setText("sum-bill",money(t.bill));setText("sum-pay",money(t.payment));
-  setText("sum-due",money(t.due));setText("sum-totalbar","৳ "+money(t.bill));
-  var ch=document.getElementById("inv-change");if(ch)ch.value=money(Math.max(0,(parseFloat(val("inv-receive"))||0)-t.bill))},
+  setText("sum-vat",money(t.vat));setText("sum-bill",money(t.bill));setText("sum-pay",money(t.enteredPayment));
+  setText("sum-prev",money(t.prevDue));setText("sum-currentdue",money(t.currentDue));
+  setText("sum-due",money(t.totalDue));setText("sum-totalbar","৳ "+money(t.bill));
+  var prow=document.getElementById("sum-prevrow");if(prow)prow.style.color=t.prevDue>0?"#d32f2f":"";
+  var pay=document.getElementById("inv-payment");
+  if(pay&&!DRAFT.paymentManual)pay.value=Math.round(t.enteredPayment*100)/100;
+  var rec=document.getElementById("inv-receive");
+  if(rec&&!DRAFT.receiveManual)rec.value=Math.round(t.receive*100)/100;
+  var note=document.getElementById("payment-auto-note");
+  if(note)note.textContent=DRAFT.paymentManual
+   ?"Manual payment — cart changes will not overwrite it. Click Auto to follow Total Bill again."
+   :"Auto payment is on — Payment follows Total Bill. Type a different amount for partial payment.";
+  var ch=document.getElementById("inv-change");if(ch)ch.value=money(t.change)},
 
  rcptRefresh:function(){var c=document.getElementById("content");if(c&&currentRoute()==="receipteditor")c.innerHTML=renderReceiptEditor()},
  rcptPreviewOnly:function(){var el=document.getElementById("rcpt-preview");if(el)el.innerHTML=rcptPreviewHtml()},
@@ -3245,7 +3273,16 @@ var App={
     if(oldRec&&oldRec.shopId===d.shopId){var _old=oldRec.items.filter(function(x){return x.name===_it.name})[0];if(_old)_avail+=+_old.qty||0}
     if((+_it.qty||0)>_avail){toast("Low stock: "+_it.name+" — "+shopName(d.shopId)+" has "+_avail+"");return}}}
   if(kind==="purchase"&&!d.challan){toast("Enter the challan number");var c=document.getElementById("inv-challan");if(c)c.focus();return}
-  var t=calcDraft();var store=kind==="purchase"?"purchases":"invoices";
+  var t=calcDraft();
+  if(kind==="sale"){
+   if(t.enteredPayment<0){toast("Payment cannot be negative");return}
+   if(isWalkInCustomer(d.party)&&t.enteredPayment<t.bill-0.004){
+    toast("Walk-in Customer cannot keep due — select a customer for partial payment, or take full payment ৳"+money(t.bill));
+    var _pay=document.getElementById("inv-payment");if(_pay)_pay.focus();return}
+   if(t.receive<t.enteredPayment-0.004){
+    toast("Receive amount is less than Payment — enter the cash received, or click Auto");
+    var _rec=document.getElementById("inv-receive");if(_rec)_rec.focus();return}}
+  var store=kind==="purchase"?"purchases":"invoices";
   var parties=kind==="purchase"?S.suppliers:S.customers;
   var party=parties.filter(function(x){return x.name===d.party})[0]||{};
   var rec;
@@ -3259,17 +3296,17 @@ var App={
   }else{rec={id:uid("inv"),shopId:d.shopId,no:nextDocNo(kind,store),date:today(),group:party.group||"General",user:currentUser().name,userId:currentUser().userId};S[store].unshift(rec)}
   Object.assign(rec,{shopId:d.shopId,customer:d.party,supplier:d.party,contact:party.mobile||"",address:party.address||"",
    time:new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase(),
-   receive:parseFloat(val("inv-receive"))||0,change:Math.max(0,(parseFloat(val("inv-receive"))||0)-t.bill),
+   receive:t.receive,change:t.change,
    items:JSON.parse(JSON.stringify(d.items)),
-   prevDue:party.opening||0,discount:t.disc,transport:t.trans,vat:t.vat,lineTotal:t.line,totalBill:t.bill,
-   payment:t.payment,due:t.due,account:d.account,note:d.note,challan:d.challan});
+   prevDue:t.prevDue,discount:t.disc,transport:t.trans,vat:t.vat,lineTotal:t.line,totalBill:t.bill,
+   payment:t.payment,due:t.due,totalDue:t.totalDue,account:d.account,note:d.note,challan:d.challan});
   d.items.forEach(function(i){var p=S.products.filter(function(x){return x.name===i.name})[0];if(!p)return;
    if(kind==="purchase"){adjustBranchStock(p,i.qty,d.shopId);p.purchaseQty=(p.purchaseQty||0)+i.qty;p.buy=i.price;if(i.sell)p.sell=i.sell}
    else{adjustBranchStock(p,-i.qty,d.shopId);p.saleQty=(p.saleQty||0)+i.qty}});
   adjAccount(d.account,kind==="purchase"?-t.payment:t.payment);
   var savedId=rec.id;var wasEdit=!!d.editId;DRAFT=newDraft(kind);
   logActivity(kind==="purchase"?"purchase":"invoice",wasEdit?"Update":"Save",
-   (kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+(wasEdit?" updated":" saved")+" — "+shopName(rec.shopId)+", "+rec.customer+", Total Bill ৳"+money(rec.totalBill)+", Payment ৳"+money(rec.payment)+", Due ৳"+money(rec.due));
+   (kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+(wasEdit?" updated":" saved")+" — "+shopName(rec.shopId)+", "+rec.customer+", Total Bill ৳"+money(rec.totalBill)+", Payment ৳"+money(rec.payment)+", Due ৳"+money(rec.totalDue!=null?rec.totalDue:rec.due));
   if(kind==="sale"||mode==="print")logActivity(kind==="purchase"?"purchase":"invoice","Print",(kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+" print preview opened");
   toast((kind==="purchase"?"Purchase":"Invoice")+" saved: "+rec.no+" — "+shopName(rec.shopId));
   if(kind==="sale"){
@@ -3309,7 +3346,7 @@ var App={
    [store==="purchases"?"Supplier":"Customer","<b>"+esc(who||"")+"</b>"+(r.contact?" ("+esc(r.contact)+")":"")],
    ["Previous Due",money(r.prevDue)],["Discount",money(r.discount)],["Line Total",money(r.lineTotal)],
    ["Total Bill","<b>"+money(r.totalBill)+"</b>"],["Paid","<b>"+money(r.payment)+"</b>"],
-   ["Due","<b>"+money(r.due)+"</b>"],["Payment Account",esc(r.account||"Cash")],
+   ["Due","<b>"+money(r.due)+"</b>"],["Total Due","<b>"+money(r.totalDue!=null?r.totalDue:r.due)+"</b>"],["Payment Account",esc(r.account||"Cash")],
    ["Status",'<span class="chip">'+status+"</span>"]]
    .map(function(x){return '<div class="sumrow"><span class="k">'+x[0]+'</span><span class="v">'+x[1]+"</span></div>"}).join("");
   openModal("Payment Details — "+r.no,
@@ -3342,7 +3379,9 @@ var App={
   var kind=store==="purchases"?"purchase":"sale";DRAFT=newDraft(kind);
   DRAFT.editId=id;DRAFT.shopId=r.shopId||operatingShopId();DRAFT.items=JSON.parse(JSON.stringify(r.items));DRAFT.party=kind==="purchase"?r.supplier:r.customer;
   DRAFT.discount=r.discount;DRAFT.transport=r.transport;DRAFT.transUnit="৳";DRAFT.vat=r.vat;DRAFT.vatUnit="৳";
-  DRAFT.payment=r.payment;DRAFT.account=r.account||"Cash";DRAFT.note=r.note||"";DRAFT.challan=r.challan||"";
+  DRAFT.payment=r.payment;DRAFT.receive=r.receive!=null?r.receive:r.payment;
+  DRAFT.paymentManual=true;DRAFT.receiveManual=true;
+  DRAFT.account=r.account||"Cash";DRAFT.note=r.note||"";DRAFT.challan=r.challan||"";
   location.hash="#/"+(kind==="purchase"?"purchase":"newinvoice")},
  invReturn:function(id){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");confirmModal("Move this invoice to the Return List?",function(){
    var i=S.invoices.findIndex(function(r){return r.id===id});if(i<0)return;
@@ -3837,7 +3876,9 @@ function syncDraft(){if(!DRAFT||!document.getElementById("inv-party"))return;
  DRAFT.discount=parseFloat(val("inv-discount"))||0;DRAFT.discUnit=val("inv-discunit");
  DRAFT.transport=parseFloat(val("inv-transport"))||0;DRAFT.transUnit=val("inv-transunit");
  DRAFT.vat=parseFloat(val("inv-vat"))||0;DRAFT.vatUnit=val("inv-vatunit");
- DRAFT.payment=parseFloat(val("inv-payment"))||0;DRAFT.note=val("inv-note");DRAFT.dueDate=val("inv-duedate");
+ DRAFT.payment=parseFloat(val("inv-payment"))||0;
+ if(DRAFT.receiveManual)DRAFT.receive=parseFloat(val("inv-receive"))||0;
+ DRAFT.note=val("inv-note");DRAFT.dueDate=val("inv-duedate");
  if(document.getElementById("inv-challan"))DRAFT.challan=val("inv-challan");
  DRAFT.point=parseFloat(val("inv-point"))||0;DRAFT.pointYN=val("inv-pointyn")}
 function calcDraft(){if(!DRAFT)return null;syncDraftLight();
@@ -3845,19 +3886,32 @@ function calcDraft(){if(!DRAFT)return null;syncDraftLight();
  var disc=DRAFT.discUnit==="%"?line*DRAFT.discount/100:DRAFT.discount;
  var trans=DRAFT.transUnit==="%"?line*DRAFT.transport/100:DRAFT.transport;
  var vat=DRAFT.vatUnit==="%"?line*DRAFT.vat/100:DRAFT.vat;
- var bill=line-disc+trans+vat;
- return{line:line,disc:disc,trans:trans,vat:vat,bill:bill,payment:DRAFT.payment,due:bill-DRAFT.payment}}
+ var bill=line-disc+trans+vat,prevDue=draftPrevDue(),sale=DRAFT.kind==="sale";
+ /* POS sale: Payment auto-follows Total Bill until the salesman types a
+    manual amount (partial payment / extra toward previous due). */
+ if(sale&&!DRAFT.paymentManual)DRAFT.payment=Math.max(0,bill);
+ var enteredPayment=+DRAFT.payment||0;
+ var appliedPayment=sale?Math.min(Math.max(0,enteredPayment),Math.max(0,bill)+prevDue):enteredPayment;
+ if(sale&&!DRAFT.receiveManual)DRAFT.receive=enteredPayment;
+ var receive=+DRAFT.receive||0;
+ var currentDue=sale?Math.max(0,bill-appliedPayment):bill-enteredPayment;
+ var totalDue=sale?Math.max(0,prevDue+bill-enteredPayment):currentDue;
+ var change=sale?Math.max(0,receive-appliedPayment):Math.max(0,receive-bill);
+ return{line:line,disc:disc,trans:trans,vat:vat,bill:bill,prevDue:prevDue,
+  enteredPayment:enteredPayment,payment:appliedPayment,receive:receive,change:change,
+  currentDue:currentDue,totalDue:totalDue,due:currentDue}}
 function syncDraftLight(){if(!document.getElementById("inv-discount"))return;
  DRAFT.discount=parseFloat(val("inv-discount"))||0;DRAFT.discUnit=val("inv-discunit");
  DRAFT.transport=parseFloat(val("inv-transport"))||0;DRAFT.transUnit=val("inv-transunit");
  DRAFT.vat=parseFloat(val("inv-vat"))||0;DRAFT.vatUnit=val("inv-vatunit");
- DRAFT.payment=parseFloat(val("inv-payment"))||0}
+ DRAFT.payment=parseFloat(val("inv-payment"))||0;
+ if(DRAFT.receiveManual)DRAFT.receive=parseFloat(val("inv-receive"))||0}
 function invoiceHtml(r){var sh=shopById(r.shopId)||{};
  return bizHead("Invoice — "+shopName(r.shopId))+'<div class="row"><div class="grow"><b>Branch:</b> '+esc(shopName(r.shopId))+(sh.address?'<br>'+esc(sh.address):"")+(sh.mobile?'<br>'+esc(sh.mobile):"")+'<br><b>Customer:</b> '+esc(r.customer)+'<br><b>Contact:</b> '+esc(r.contact||"—")+'</div>'+
  '<div class="grow" style="text-align:right"><b>Invoice No:</b> '+esc(r.no)+'<br><b>Date:</b> '+fmtDate(r.date)+'</div></div>'+
 tableHtml(["#","Product","Description","Price","Qty","Total"],r.items.map(function(i,x){return{cells:[x+1,esc(i.name),esc(i.desc||""),money(i.price),i.qty,money(i.price*i.qty)]}}))+
  '<div style="max-width:340px;margin-left:auto;margin-top:14px">'+
- [["Line Total",r.lineTotal],["Discount",r.discount],["Transport",r.transport],["Vat",r.vat],["Total Bill",r.totalBill],["Payment",r.payment],["Due",r.due]]
+ [["Line Total",r.lineTotal],["Discount",r.discount],["Transport",r.transport],["Vat",r.vat],["Previous Due",r.prevDue||0],["Total Bill",r.totalBill],["Payment",r.payment],["Due",r.due],["Total Due",r.totalDue!=null?r.totalDue:r.due]]
  .map(function(x){return '<div class="sumrow"><span class="k">'+x[0]+'</span><span class="v">'+money(x[1])+"</span></div>"}).join("")+"</div>"+
  (S.business.invNote?'<p class="helper">'+esc(S.business.invNote)+"</p>":"")}
 function posHtml(r,template,paperSize){var sh=shopById(r.shopId)||{};
@@ -3897,8 +3951,9 @@ function posHtml(r,template,paperSize){var sh=shopById(r.shopId)||{};
    row(L.subtotal,net)+row(L.discount,r.discount)+
    ((+r.vat||0)>0?row(L.vat,r.vat):"")+
    ((+r.transport||0)>0?row(L.transport,r.transport):"")+
+   ((+r.prevDue||0)>0?row("Previous Due",r.prevDue):"")+
    row(L.totalBill,r.totalBill)+row(L.payment,r.payment)+
-   ((+r.due||0)>0?row(L.due,r.due):"")+
+   (((r.totalDue!=null?+r.totalDue:+r.due)||0)>0||(+r.prevDue||0)>0?row(L.due,r.totalDue!=null?r.totalDue:r.due):"")+
    row(L.receive,r.receive)+row(L.change,r.change)+'</div>'},
   footer:function(b){return '<div class="rcpt-thanks" style="'+blockStyle(b,pp.fs+1)+'">'+esc(L.footer||S.business.invNote||"Thank you for shopping with us.")+'</div>'}
  };

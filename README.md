@@ -1,105 +1,38 @@
-# AmarDokan360 — Production App (Phase 1)
+# AmarDokan360
 
-Multi-branch supershop software: **3 branches, 15 POS terminals**.
-Stack: React (Vite) frontend + Node.js (Fastify) backend + MariaDB.
+AmarDokan360 — multi-branch shop / ERP automation software demo.
 
-> The live single-file demo stays separate in `../amardokan360` — this folder
-> is the production build and does not touch the demo repo.
+Single-file frontend (`index.html`): Dashboard, POS Invoice, Accounts, CRM, Product, Purchase, Staff, SMS, Settings, branch-wise stock & discount, granular user permissions, activity logs and dark mode.
 
-## Structure
+## Demo flow
 
-```
-amardokan360-app/
-├── frontend/          Vite + React app (light/white theme, responsive)
-│   └── src/pages/     Login, Dashboard, PosSale, Products, Invoices, Branches, Users
-├── backend/           Fastify API
-│   ├── src/routes/    auth, branches, users, products, sales, dashboard
-│   └── scripts/       seed-users.js (demo users with bcrypt hashes)
-└── database/
-    ├── schema.sql     MariaDB schema (InnoDB, utf8mb4, FKs, indexes)
-    └── seed.sql       3 branches + sample products/stock
-```
+Real-life flow to show a client: **New Product** → scan the product QR/barcode with the camera button (or type the code manually) → name, price, select shop(s), stock quantity → **Save** → product list **POS Sale** button (or Invoice → New Invoice) → scan / type / pick from the dropdown → payment → **Save + POS Print**. Stock deducts from that branch and the invoice appears in the invoice list and dashboard.
 
-## How to run
+- **Owner Admin:** `admin` — one ID for **All Branches**, or select any single branch from the header. Dashboard, POS, invoice, stock, accounts, users, reports and logs follow the selected branch.
+- **Manager:** `manager001` — locked to **Shop A**.
+- **Staff:** `user001` — locked to **Shop B** with limited permissions.
+- Password is not checked in this frontend demo.
+- **Branches:** Settings → Shop / Branch — add/edit branches, view branch sales, stock, due and users, open a branch or start a POS sale for that branch.
+- **Users:** Settings → User — when creating a Manager/Staff user, select which shop/branch they belong to. They can only see and work in that branch. Admin always has All Branches access.
+- **New Product:** select one shop, several shops, or **All Shops** in the shop picker, with a separate stock quantity per selected shop.
+- **Multi Shop Discount:** search a product (dropdown list appears), select the shops, enter one discount — the same discount is applied to all selected shops in one save. Multi Shop Stock Update uses the same shop picker.
+- **POS scanner:** Invoice → New Invoice. A USB barcode scanner adds the product as soon as it scans; scanning again increases quantity. **Camera Scan** opens the device camera for continuous barcode scanning. Branch stock and branch discount price are applied automatically, and overselling beyond branch stock is blocked.
+- Demo barcodes: `1006` Pran Chips (৳10, branch discount ৳2 → ৳8), `1001` Demo T-Shirt, `1005` Demo Cap.
+- Unknown barcode: Admin/Manager can quick-add the product with branch stock, and it is added straight to the POS cart.
+- Save Sale / Save + POS Print, bill discount, VAT, transport, payment, due and change are included.
 
-### 1. Database (MariaDB)
+## Run the demo
 
-```bash
-mysql -u root -p < database/schema.sql
-mysql -u root -p amardokan360 < database/seed.sql
-# create an app user (example):
-mysql -u root -p -e "CREATE USER 'amardokan'@'localhost' IDENTIFIED BY 'your-password';
-  GRANT ALL ON amardokan360.* TO 'amardokan'@'localhost'; FLUSH PRIVILEGES;"
-```
+Open `index.html` in a browser, or deploy as a static site (GitHub Pages / Vercel).
 
-### 2. Backend
+Camera scanning requires a secure context (HTTPS or localhost) and camera permission. USB POS scanners work as keyboard input on the POS page.
 
-```bash
-cd backend
-cp .env.example .env      # fill DB_USER / DB_PASSWORD / JWT_SECRET
-npm install
-npm run seed:users        # creates demo users below
-npm run dev               # API on http://localhost:4000  (GET /health)
-```
+Demo changes are saved in the browser's local storage on that device, so they survive reload. Use **Reset Demo Data** from the user menu to restore the original demo data.
 
-### 3. Frontend
+Frontend demo only — backend and database are required for permanent, multi-device production data.
 
-```bash
-cd frontend
-npm install
-npm run dev               # http://localhost:5173 (proxies /api to :4000)
-npm run build             # production build in dist/
-```
+## Frontend status
 
-## Demo logins (change before production!)
+All 76 routes across Dashboard, Accounts, Invoice, CRM, Product, Purchase, Staff, SMS, Settings and Logs were audited as Admin, Manager and Staff: page rendering, button actions, form submissions, row edit/delete actions, POS sale/purchase stock movement, returns, branch/user locking, reports, barcode labels, calculator, login/logout and print flow. UI messages are in standard English, the UI defaults to light (white) mode, and a POS sale opens the thermal receipt with the print dialog automatically.
 
-| Username   | Password    | Role    | Branch        |
-|------------|-------------|---------|---------------|
-| `admin`    | `admin123`  | Admin   | All Branches  |
-| `manager1` | `manager123`| Manager | Branch 1      |
-| `staff1`   | `staff123`  | Staff   | Branch 2      |
-
-Demo barcode: **1006** (Pran Chips, MRP ৳10, branch discount ৳2 → POS price ৳8).
-
-## What works in Phase 1
-
-> Verified against a live MariaDB on 2026-12-17 — see [TESTING.md](TESTING.md)
-> (26/26 API tests pass, including 15 concurrent POS sales and branch-lock).
-
-- JWT login with bcrypt password hashing; role + branch enforcement on the server
-  (admin = all branches, manager/staff locked to their own branch).
-- Branches CRUD (admin), Users CRUD with branch select.
-- Products CRUD with multi-branch stock + per-branch discount; barcode lookup.
-- POS sale: scan/type barcode → cart → save. One DB transaction locks stock,
-  rejects oversell, deducts branch stock, writes invoice + items.
-  Prices/discounts come from the database, never trusted from the client.
-- POS New Invoice page (2026-12-17): whole sale on one screen, no page scroll
-  (only the cart table scrolls inside itself); **Save / Save and Print /
-  Save as Draft / Total fixed at the bottom**. Saved-customer search/select
-  (mobile, previous due, points shown) or walking customer; invoice ID
-  read-only (next number from backend, final number fixed at save); sales
-  date editable + live time clock. Barcode Machine + Product Name search +
-  camera Scan (where the browser supports it); cart with stock, description,
-  qty; account, payment method, receive/change, customer note, due
-  collection date; full hisab panel (line total, discount ৳/%, transport ৳/%,
-  point use 1pt=৳1, previous due, VAT %, total bill, payment, total due).
-  Draft saves without stock deduction or points change and is excluded
-  from dashboard totals. Existing databases: run
-  `database/migrations/2026-12-17-pos-new-invoice.sql`.
-- Thermal receipt (80mm, লোকমান সুপার শপ style) opens after sale + print dialog.
-  Paper size select (58mm / 80mm / A5 / A4) in the bottom bar and on the
-  receipt; saved per POS PC, receipt auto-fits width/font/margins/`@page`
-  to the selected size, preview reflects the size.
-- Invoice list + view/print, dashboard summary (today sales/receive/expense/balance,
-  stock, branch summary).
-- Responsive: icon sidebar under 1500px, compact header — no overlap on
-  smaller / display-scaled client PCs. Clean placeholders, standard English UI.
-
-## Stubbed / next phases
-
-- Phase 2: purchases, expenses, suppliers, due collection, returns,
-  reports, activity log viewer, granular permissions.
-  (Customers API + POS picker and camera scan landed with the New Invoice page.)
-- Phase 3: SMS, subscription, backup/restore, barcode label printing,
-  offline POS queue, deployment (VPS/cPanel Node + MariaDB, HTTPS, kiosk printing).
-- Tables for purchases/expenses/customers/activity_logs already exist in the schema.
+Known frontend-demo limits (to be completed with the backend): passwords are not verified, SMS sending, software download/upload, tutorial videos and subscription payment are demo placeholders, and data is stored per-browser in local storage instead of a shared database.

@@ -1740,7 +1740,7 @@ var S={
  invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
  staffPayments:[],salaries:[],attendance:[],
- pointHistory:[],drafts:[],barcodeHistory:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
+ pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
 };
 (function seed(){
  var t=today(),ms=monthStart();
@@ -1857,7 +1857,7 @@ function migrateDemoState(){
  S.shops.forEach(function(sh){sh.address=sh.address||"";sh.mobile=sh.mobile||"";sh.status=sh.status||"Active"});
  (S.users||[]).forEach(function(u){if(u.role==="Admin")u.shopId="all";else if(!shopById(u.shopId))u.shopId=S.shops[0].id});
  (S.staff||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops[0].id});
- ["invoices","purchases","returns","recycle","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs","pointHistory","drafts","barcodeHistory"].forEach(function(k){
+ ["invoices","purchases","returns","recycle","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs","pointHistory","drafts","barcodeHistory","stockUpdates","discountUpdates"].forEach(function(k){
   (S[k]||[]).forEach(function(r){if(r&&!shopById(r.shopId))r.shopId=S.shops[0].id})});
  (S.products||[]).forEach(function(p){ensureShops(p);syncProductQty(p);
   /* Discount Amount (formerly Variation Price): migrate old value; otherwise derive a common branch discount */
@@ -1888,7 +1888,7 @@ function migrateDemoState(){
 function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw)return;var saved=JSON.parse(raw);
  if(!saved||typeof saved!=="object")return;
  var seed=S;S=Object.assign({},seed,saved);
- ["shops","accounts","customers","suppliers","supplierGroups","groups","prodGroups","units","products","incomeCats","expenseCats","expenseSubCats","staff","users","logs","invoices","purchases","returns","recycle","editLog","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","pointHistory"].forEach(function(k){
+ ["shops","accounts","customers","suppliers","supplierGroups","groups","prodGroups","units","products","incomeCats","expenseCats","expenseSubCats","staff","users","logs","invoices","purchases","returns","recycle","editLog","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","pointHistory","drafts","barcodeHistory","stockUpdates","discountUpdates"].forEach(function(k){
   if(!Array.isArray(S[k]))S[k]=Array.isArray(seed[k])?seed[k]:[]});
  if(!S.business||typeof S.business!=="object")S.business=seed.business;
  else S.business=Object.assign({},seed.business,S.business);
@@ -1925,7 +1925,7 @@ var PERM_PAGES={
  accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"]],
  invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Daily Closing Report","vp"],["groupwisesales","Group Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft List","ved"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
- product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vce"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
+ product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
  settings:[["businessinfo","Business Information","ve"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
@@ -2075,7 +2075,7 @@ function currentRoute(){var h=location.hash.replace(/^#\/?/,"");return h||"home"
 function toast(msg){var t=document.createElement("div");t.className="toast";t.textContent=msg;document.getElementById("toasts").appendChild(t);setTimeout(function(){t.remove()},3200)}
 function card(title,icon,body,tools){return '<section class="card"><div class="card-tools"><button type="button" aria-label="Collapse" onclick="App.cardMin(this)">'+ic("minus")+'</button><button type="button" aria-label="Close" onclick="App.cardClose(this)">'+ic("x")+'</button></div>'+
  (title?'<h1 class="pagetitle">'+ic(icon||"file")+esc(title)+'</h1>':"")+'<div class="card-body">'+body+'</div></section>'}
-function opts(list,val,ph){var h=ph?'<option value="">'+esc(ph)+'</option>':"";return h+list.map(function(o){var v=typeof o==="object"?o.name:o;return '<option value="'+esc(v)+'"'+(v===val?" selected":"")+'>'+esc(v)+'</option>'}).join("")}
+function opts(list,val,ph){var h=ph?'<option value="">'+esc(ph)+'</option>':"";return h+list.map(function(o){var v=typeof o==="object"?(o.value!=null?o.value:o.name):o;var lb=typeof o==="object"?(o.label!=null?o.label:o.name):o;return '<option value="'+esc(v)+'"'+(String(v)===String(val)?" selected":"")+'>'+esc(lb)+'</option>'}).join("")}
 function fieldHtml(f,val){
  var v=val!=null?val:(f.def!=null?f.def:"");var req=f.req?" required":"";var star=f.req?"*":"";
  var inner="";
@@ -3190,12 +3190,12 @@ REPORTS.salesreturnreport={title:"Sales Return Report",icon:"undo",reportTitle:"
 
 REPORTS.branchsales={title:"Branch Sales Report",icon:"chart",reportTitle:"Branch Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:true,
  note:"Sales is gross (before discount). Return column shows returns in the range; Net Sales already excludes returned invoices. Due Receive / Due Pay are current branch invoice/purchase due; other columns follow the selected date range.",
- subHead:function(f){var u=currentUser();return "Generated by: "+(u?u.name:"")+" | Branch: "+(f.branch||"All Branches")},
+ subHead:function(f){var u=currentUser();return "Generated by: "+(u?u.name:"")+" | Branch: "+(f.branch?shopName(f.branch):"All Branches")},
  filters:[{k:"__quick",label:"Quick Range",type:"select",ph:"Quick Range",def:"This Month",options:["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"]}].concat(dateFilters()).concat([
-  {k:"branch",label:"Branch",type:"select",ph:"All Branches",options:function(){return visibleShops().map(function(sh){return sh.name})}}]),
+  {k:"branch",label:"Branch",type:"select",ph:"All Branches",options:function(){return visibleShops().map(function(sh){return{value:sh.id,label:sh.name}})}}]),
  cols:["Branch","Invoices","Qty","Sales","Discount","Return","Net Sales","Purchase","Profit","Due Receive","Due Pay"],
  rows:function(f){
-  var shops=visibleShops().filter(function(sh){return !f.branch||sh.name===f.branch});
+  var shops=visibleShops().filter(function(sh){return !f.branch||sh.id===f.branch||sh.name===f.branch});
   var out=[],raw=[],t={inv:0,qty:0,sales:0,disc:0,ret:0,net:0,pur:0,profit:0,dueR:0,dueP:0};
   shops.forEach(function(sh){
    var invs=branchRows(S.invoices,sh.id).filter(function(r){return inRange(r,f)});
@@ -3862,7 +3862,7 @@ function renderLogout(){
  '<p class="helper">You have been logged out. Please log in again.</p>'+
  '<form onsubmit="return App.login(event)"><div class="field" style="text-align:left"><label class="fl">User ID</label><input class="in" name="username" required placeholder="User ID" value="admin" autocomplete="username"></div>'+
  '<div class="field" style="text-align:left"><label class="fl">Password</label><input class="in" name="password" type="password" required placeholder="Password" autocomplete="current-password"></div>'+
- '<p class="helper" style="text-align:left">Demo User ID: <b>admin</b> (Owner — All Branches), <b>manager001</b> (Shop A), <b>user001</b> (Shop B, limited access). Any password works in the demo.</p>'+
+ '<p class="helper" style="text-align:left">Demo User ID: <b>admin</b> (Owner — All Branches), <b>manager001</b> ('+esc(shopName((S.users.filter(function(x){return x.id==="manager001"})[0]||{}).shopId))+'), <b>user001</b> ('+esc(shopName((S.users.filter(function(x){return x.id==="user001"})[0]||{}).shopId))+', limited access). Any password works in the demo.</p>'+
  '<button type="submit" class="btn wide">'+ic("lock")+' Login</button></form></section></div>';
 }
 function renderStockWarning(){
@@ -4030,8 +4030,74 @@ function productPickerHtml(kind,st,p){
  '<div class="meta"><span>Code: '+esc(p.code||"—")+'</span><span>Total stock: '+num(p.qty)+' '+esc(p.unit||"")+'</span></div>'+
  '<div class="toolbar" style="margin-bottom:0">'+visibleShops().map(function(sh){return '<span>'+esc(sh.name)+' '+shopStatusHtml(p,sh)+'</span>'}).join("")+'</div></div></div>';
 }
+function msUpdateHistory(kind){
+ var store=kind==="discount"?"discountUpdates":"stockUpdates";
+ var recs=(S[store]||[]).map(function(r){return{id:r.id,date:r.date||iso(new Date(r.ts||Date.now())),ts:r.ts||0,
+  product:r.product||"",code:r.code||"",shopId:r.shopId||"",qty:+r.qty||0,newStock:r.newStock,
+  discount:r.discount||"",newPrice:r.newPrice,user:r.user||"",userId:r.userId||""}});
+ function dup(product,user,shopId,qty,ts){return recs.some(function(r){return r.product===product&&r.user===user&&r.shopId===shopId&&
+  (kind==="discount"||r.qty===qty)&&Math.abs((r.ts||0)-ts)<15000})}
+ (S.logs||[]).forEach(function(l){
+  if(kind==="stock"){
+   if(l.action!=="Stock Update")return;
+   var m=String(l.details||"").match(/^(.+?) stock updated: (.+)$/);if(!m)return;
+   m[2].split(", ").forEach(function(part){
+    var mm=part.match(/^\+([\d.]+) in (.+)$/);if(!mm)return;
+    var sh=S.shops.filter(function(x){return x.name===mm[2]})[0];
+    var shopId=sh?sh.id:"";var qty=parseFloat(mm[1])||0;
+    if(dup(m[1],l.userName,shopId,qty,l.ts))return;
+    var pr=S.products.filter(function(x){return x.name===m[1]})[0];
+    recs.push({id:l.id+"-"+shopId,date:iso(new Date(l.ts)),ts:l.ts,product:m[1],code:pr?pr.code||"":"",
+     shopId:shopId,qty:qty,newStock:null,discount:"",newPrice:null,user:l.userName||"",userId:l.userId||""})});
+  }else{
+   if(l.action!=="Discount")return;
+   var d=String(l.details||"");var product="",disc="";
+   var m1=d.match(/^Discount (.+?) applied on (.+?) in (.+?) — new price ৳([\d,.]+)$/);
+   var m2=d.match(/^Discount (.+?) on (.+?) — (.+)$/);
+   var parts=[];
+   if(m1){disc=m1[1];product=m1[2];
+    m1[3].split(", ").forEach(function(nm){var sh=S.shops.filter(function(x){return x.name===nm})[0];
+     parts.push({shopId:sh?sh.id:"",newPrice:parseFloat(m1[4].replace(/,/g,""))})})}
+   else if(m2){disc=m2[1];product=m2[2];
+    m2[3].split(" | ").forEach(function(seg){
+     var mm=seg.match(/^Discount applied in (.+?) — .*? now ৳([\d,.]+)/);if(!mm)return;
+     var sh=S.shops.filter(function(x){return x.name===mm[1]})[0];
+     parts.push({shopId:sh?sh.id:"",newPrice:parseFloat(mm[2].replace(/,/g,""))})})}
+   else return;
+   parts.forEach(function(pt){
+    if(dup(product,l.userName,pt.shopId,0,l.ts))return;
+    var pr=S.products.filter(function(x){return x.name===product})[0];
+    recs.push({id:l.id+"-"+pt.shopId,date:iso(new Date(l.ts)),ts:l.ts,product:product,code:pr?pr.code||"":"",
+     shopId:pt.shopId,qty:0,newStock:null,discount:disc,newPrice:pt.newPrice,user:l.userName||"",userId:l.userId||""})});
+  }});
+ return recs.sort(function(a,b){return (b.ts||0)-(a.ts||0)});
+}
 function stockMatrixHtml(route){
- var cols=["Product","Price"].concat(visibleShops().map(function(sh){return sh.name+" Stock"})).concat(["Discount"]);
+ var kind=route==="multishopdiscount"?"discount":"stock";
+ var title=kind==="discount"?"Discount Update Report":"Stock Update Report";
+ var uiKey=kind+"updatereport";
+ var u=ui(uiKey);var f=u.f||{};
+ var start=f.__start||monthStart(),end=f.__end||today();
+ if(start>end){var _t=start;start=end;end=_t}
+ var histAll=msUpdateHistory(kind);
+ var visIds=visibleShops().map(function(sh){return sh.id});
+ var hist=histAll.filter(function(r){
+  return r.date>=start&&r.date<=end&&(!f.user||r.user===f.user)&&
+   (!f.branch||r.shopId===f.branch)&&(!r.shopId||visIds.indexOf(r.shopId)>=0)});
+ var filters=[{k:"__quick",label:"Quick Range",type:"select",ph:"Quick Range",def:"This Month",
+   options:["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"]}]
+  .concat(dateFilters()).concat([
+   {k:"branch",label:"Branch",type:"select",ph:"All Branches",
+    options:function(){return visibleShops().map(function(sh){return{value:sh.id,label:sh.name}})}},
+   {k:"user",label:"Updated By",type:"select",ph:"All Users",
+    options:function(){var names=S.users.map(function(x){return x.name});
+     histAll.forEach(function(r){if(r.user&&names.indexOf(r.user)<0)names.push(r.user)});return names}}]);
+ var updQty={},lastUpd={};
+ hist.forEach(function(r){
+  updQty[r.product]=(updQty[r.product]||0)+(+r.qty||0);
+  if(!lastUpd[r.product]||(r.ts||0)>(lastUpd[r.product].ts||0))lastUpd[r.product]=r});
+ var cols=["Product","Price"].concat(visibleShops().map(function(sh){return sh.name+" Stock"}))
+  .concat(["Discount",kind==="discount"?"Discount Updates":"Updated Qty","Updated By"]);
  var rows=S.products.map(function(p){
   var cells=['<b>'+esc(p.name)+'</b><div class="meta">'+esc(p.code||"")+' · Total '+num(p.qty)+'</div>',
    bestPrice(p)<(+p.sell||0)?'<span class="oldprice">৳'+money(p.sell)+'</span><br><span class="newprice">৳'+money(bestPrice(p))+'</span>':"৳"+money(p.sell)];
@@ -4039,15 +4105,53 @@ function stockMatrixHtml(route){
    cells.push(!e?'<span class="stockpill none">Not available</span>':+e.qty<=0?'<span class="stockpill out">0 · Stock out</span>':'<span class="stockpill ok">'+num(e.qty)+'</span>')});
   var discs=visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e&&discountAmount(p,e)>0?'<span class="stockpill disc">'+esc(sh.name)+": "+esc(discountText(p,e))+"</span>":null}).filter(Boolean);
   cells.push(discs.length?discs.join("<br>"):"—");
+  var cnt=hist.filter(function(r){return r.product===p.name}).length;
+  cells.push(kind==="discount"?num(cnt):(updQty[p.name]?("+"+num(updQty[p.name])):"—"));
+  var lu=lastUpd[p.name];
+  cells.push(lu?esc(lu.user)+'<div class="meta">'+fmtDate(lu.date)+'</div>':"—");
   return{cells:cells}});
- regTable(route,cols,S.products.map(function(p){return[p.name,p.sell].concat(visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?e.qty:"Not available"})).concat([visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?sh.name+": "+discountText(p,e):""}).join("; ")])}));
- return '<h2 class="sec">Shop-wise Stock Matrix</h2><div class="ms-matrix">'+tableHtml(cols,rows)+'</div>'+
- '<p class="matrix-note">This table updates live after saving stock or discount. The Stock page also has shop-wise columns.</p>';
+ var hCols=kind==="discount"
+  ?["Date","Product","Branch","Discount","New Price","Updated By"]
+  :["Date","Product","Branch","Qty Added","New Stock","Updated By"];
+ var hRows=hist.map(function(r){return{cells:[fmtDate(r.date),
+   '<b>'+esc(r.product)+'</b>'+(r.code?'<div class="meta">'+esc(r.code)+'</div>':""),
+   esc(r.shopId?shopName(r.shopId):"—"),
+   kind==="discount"?esc(r.discount||"—"):("+"+num(r.qty)),
+   kind==="discount"?(r.newPrice!=null?"৳"+money(r.newPrice):"—"):(r.newStock!=null?num(r.newStock):"—"),
+   esc(r.user||"—")]}});
+ var hRaw=hist.map(function(r){return[r.date,r.product+(r.code?" ("+r.code+")":""),
+   r.shopId?shopName(r.shopId):"",kind==="discount"?(r.discount||""):(+r.qty||0),
+   kind==="discount"?(r.newPrice!=null?r.newPrice:""):(r.newStock!=null?r.newStock:""),r.user||""]});
+ var totalQty=hist.reduce(function(a,r){return a+(+r.qty||0)},0);
+ var hFooter=kind==="discount"
+  ?["","","Total Updates",num(hist.length),"","Generated by: "+currentUser().name]
+  :["","","Total","+"+num(totalQty),"","Generated by: "+currentUser().name];
+ var range=start===end?("Date: "+fmtDate(start)):("Date: "+fmtDate(start)+" to "+fmtDate(end));
+ LAST_REPORT[route]={title:title,range:range,cols:hCols,rows:hRows,raw:hRaw,footer:hFooter,noBanner:true,
+  sub:"Generated by: "+currentUser().name+" | Branch: "+(f.branch?shopName(f.branch):shopName(activeShopId()))+
+   (f.user?" | Updated By: "+f.user:"")+" | "+(kind==="discount"?hist.length+" updates":"Total Qty Added: "+num(totalQty))};
+ regTable(route,hCols,hRaw.concat([hFooter]));
+ var printBtns=can(route,"print")
+  ?'<div class="exportrow no-print"><button type="button" onclick="App.reportPreview(\''+route+'\')">Print Preview</button>'+
+   '<button type="button" onclick="App.reportPrint(\''+route+'\',\'pdf\')">Print PDF (A4)</button>'+
+   '<button type="button" onclick="App.reportPrint(\''+route+'\',\'pos\')">POS Print (80mm)</button>'+
+   '<button type="button" onclick="App.downloadCsv(\''+route+'\')">Download Excel</button>'+
+   '<button type="button" onclick="App.copyTable(\''+route+'\')">Copy</button></div>':"";
+ return '<h2 class="sec">'+title+'</h2>'+filterHtml(uiKey,filters)+
+  '<div class="toolbar no-print">'+printBtns+'<div class="sp"></div></div>'+
+  '<div class="repdate" style="text-align:center">'+esc(range)+' &nbsp;|&nbsp; '+esc(generatedByText())+
+  (f.user?' &nbsp;|&nbsp; Updated By: '+esc(f.user):"")+'</div>'+
+  '<div class="ms-matrix">'+tableHtml(cols,rows)+'</div>'+
+  '<h2 class="sec" style="margin-top:18px">'+(kind==="discount"?"Discount Update History (Per Day)":"Stock Update History (Per Day)")+'</h2>'+
+  tableHtml(hCols,hRows,hFooter)+
+  '<p class="matrix-note">Print / Excel contains the per-day '+(kind==="discount"?"discount":"stock")+
+  ' update history for the selected date range'+(f.user?" and user":"")+
+  '. The table above shows current branch stock and discount, updated live after saving.</p>';
 }
 function renderMultiStock(){
  var st=msState("stock"),p=msProduct(st);
  if(!p)return card("Multi Shop Stock Update","store",'<div class="empty">Add a product first — <a href="#/newproduct">New Product</a></div>');
- var intro='<div class="ms-intro"><div><h2>Multi Shop Stock Update</h2><p>Select a product and enter a quantity for each shop — e.g. 10 for Shop A, 20 for Shop B — then one save adds stock to all selected shops.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
+ var _vs=visibleShops();var intro='<div class="ms-intro"><div><h2>Multi Shop Stock Update</h2><p>Select a product and enter a quantity for each shop'+(_vs.length>1?' — e.g. 10 for '+esc(_vs[0].name)+', 20 for '+esc(_vs[1].name):"")+' — then one save adds stock to all selected shops.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
  var shops=shopSelectHtml({id:"ms-stock-shops",title:"Select Shops for Stock Update",
   subtitle:"Select shops and enter a quantity for each — one save updates all selected shops",
   allBtn:currentUser().role==="Admin"?"App.msSelectAll('stock',true)":null,
@@ -5441,13 +5545,17 @@ var App={
   if(!selected.length){st.messages=[{type:"warning",text:"Select at least one shop."}];render(false);return}
   var entries=selected.map(function(sh){var raw=val("ms-qty-"+sh.id);st.qty[sh.id]=raw;return{shop:sh,qty:parseFloat(raw)}});
   var invalid=entries.filter(function(x){return !(x.qty>0)});
-  if(invalid.length){st.messages=[{type:"warning",text:"Enter quantity for: "+invalid.map(function(x){return x.shop.name}).join(", ")+" — each selected shop needs a quantity above 0 (e.g. Shop A 10, Shop B 20)."}];render(false);return}
+  if(invalid.length){st.messages=[{type:"warning",text:"Enter quantity for: "+invalid.map(function(x){return x.shop.name}).join(", ")+" — each selected shop needs a quantity above 0."}];render(false);return}
   ensureShops(p);
   st.messages=entries.map(function(x){
    var isNew=!p.shops[x.shop.id];
    if(isNew)p.shops[x.shop.id]={qty:0,discount:0,discountUnit:"৳"};
    p.shops[x.shop.id].qty=(+p.shops[x.shop.id].qty||0)+x.qty;
    p.purchaseQty=(p.purchaseQty||0)+x.qty;
+   if(!Array.isArray(S.stockUpdates))S.stockUpdates=[];
+   S.stockUpdates.unshift({id:uid("su"),date:today(),ts:Date.now(),product:p.name,code:p.code||"",
+    shopId:x.shop.id,qty:x.qty,newStock:p.shops[x.shop.id].qty,
+    user:currentUser().name,userId:currentUser().userId});
    return{type:"success",text:"Stock updated in "+x.shop.name+" — "+p.name+": +"+num(x.qty)+", new stock "+num(p.shops[x.shop.id].qty)+(isNew?" (new entry created in this shop)":"")}});
   syncProductQty(p);st.qty={};
   logActivity("product","Stock Update",p.name+" stock updated: "+entries.map(function(x){return "+"+num(x.qty)+" in "+x.shop.name}).join(", "));
@@ -5465,6 +5573,10 @@ var App={
    var e=p.shops[sh.id];
    if(!e)return{type:"error",text:p.name+" isn't available in "+sh.name};
    e.discount=st.amount;e.discountUnit=st.unit;
+   if(!Array.isArray(S.discountUpdates))S.discountUpdates=[];
+   S.discountUpdates.unshift({id:uid("du"),date:today(),ts:Date.now(),product:p.name,code:p.code||"",
+    shopId:sh.id,discount:st.unit==="%"?st.amount+"%":"৳"+money(st.amount),
+    newPrice:discountedPrice(p,e),user:currentUser().name,userId:currentUser().userId});
    return{type:"success",text:"Discount applied in "+sh.name+" — "+p.name+" now ৳"+money(discountedPrice(p,e))+" ("+discountText(p,e)+")"+(+e.qty<=0?" (stock out — applies when stock arrives)":"")}});
   logActivity("product","Discount","Discount "+(st.unit==="%"?st.amount+"%":"৳"+money(st.amount))+" on "+p.name+" — "+
    st.messages.map(function(m){return m.text}).join(" | "));
@@ -5500,7 +5612,16 @@ var App={
   if(!name){toast("Enter a branch name");return false}
   if(S.shops.some(function(sh){return sh.id!==id&&sh.name.toLowerCase()===name.toLowerCase()})){toast("A branch with this name already exists");return false}
   var vals={name:name,mobile:String(fd.get("mobile")||"").trim(),address:String(fd.get("address")||"").trim(),status:fd.get("status")||"Active"};
-  if(id){var r=shopById(id);Object.assign(r,vals);logActivity("settings","Update","Branch updated: "+name+" ("+vals.status+")");toast("Branch updated: "+name)}
+  if(id){var r=shopById(id);var oldName=r.name;Object.assign(r,vals);
+   if(oldName&&oldName!==name){
+    /* rename cascade: stored branch-name strings follow the new name;
+       everything else renders live from shopId via shopName() */
+    (S.logs||[]).forEach(function(l){if(l.details&&l.details.indexOf(oldName)>=0)
+     l.details=l.details.split(oldName).join(name)});
+    Object.keys(UI).forEach(function(k){var ff=UI[k]&&UI[k].f;
+     if(ff&&ff.branch===oldName)ff.branch=id});
+   }
+   logActivity("settings","Update","Branch updated: "+name+" ("+vals.status+")");toast("Branch updated: "+name)}
   else{var nid="shop-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+Math.random().toString(36).slice(2,6);
    S.shops.push(Object.assign({id:nid},vals));MS.stock.selected[nid]=true;MS.discount.selected[nid]=true;S.products.forEach(function(p){ensureShops(p);if(!p.shops[nid])p.shops[nid]={qty:0,discount:0,discountUnit:"৳"}});
    logActivity("settings","Create","New branch added: "+name);toast("Branch added: "+name)}

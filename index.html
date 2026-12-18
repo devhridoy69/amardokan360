@@ -1299,6 +1299,45 @@ html[data-theme="dark"] .topdrop a{color:#e8f4f1}
  .stickybar{left:var(--gutter);right:max(10px,env(safe-area-inset-right,0px))}
 }
 @media print{main{padding:0!important}.stickybar{display:none!important}}
+
+/* ===== POS bottom bar FINAL: flush fixed strip like reference =====
+   Flush to viewport bottom/right, starts at the sidebar edge
+   (content-x minus gutter), white strip, thin top border, no radius,
+   no shadow, no floating gap. Buttons are a left-aligned fixed-width
+   cluster; content scrolls underneath and the bar never moves. */
+@media screen{
+ .stickybar{position:fixed;left:calc(var(--content-x) - var(--gutter));right:0;bottom:0;z-index:55;
+  margin:0;height:calc(47px + env(safe-area-inset-bottom,0px));min-height:47px;
+  padding:0 var(--gutter) env(safe-area-inset-bottom,0px);
+  display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:8px;
+  background:#fff;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;
+  transition:left .25s ease}
+ html[data-theme="dark"] .stickybar{background:#102a30;border-top-color:var(--line)}
+ .stickybar .btn{flex:0 1 195px;width:195px;min-width:150px;height:36px;min-height:36px;padding:6px 14px;white-space:nowrap}
+ .stickybar label{flex:0 0 auto;white-space:nowrap}
+ .stickybar label select.in{height:36px;min-height:36px;padding:4px 8px}
+ .stickybar .totalbar{flex:0 1 195px;width:195px;min-width:150px;height:36px;align-items:stretch}
+ .stickybar .totalbar span,.stickybar .totalbar b{display:flex;align-items:center;padding:0 14px}
+ .stickybar .totalbar b{justify-content:flex-end;font-size:15px}
+ main:has(.stickybar){padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+}
+@media screen and (max-width:980px){
+ .stickybar{flex-wrap:wrap;height:auto;padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+ main:has(.stickybar){padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+}
+@media screen and (max-width:860px){
+ .stickybar{left:0;right:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+ .stickybar .btn{width:100%;min-width:0}
+ .stickybar label{justify-content:center}
+ .stickybar .totalbar{grid-column:1/-1;width:100%;min-width:0}
+ main:has(.stickybar){padding-bottom:calc(168px + env(safe-area-inset-bottom,0px))}
+ body:has(.stickybar) .calcbtn{bottom:calc(160px + env(safe-area-inset-bottom,0px))}
+}
+@media screen and (max-width:480px){
+ .stickybar .btn{font-size:12.5px;padding-left:6px;padding-right:6px}
+}
+@media print{.stickybar{display:none!important}}
 </style>
 </head>
 <body>

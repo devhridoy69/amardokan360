@@ -1381,6 +1381,71 @@ html[data-theme="dark"] .topdrop a{color:#e8f4f1}
 .exc-results:empty{display:none}
 @media(max-width:760px){.exc-grid{grid-template-columns:1fr}}
 html[data-theme="dark"] .exc-box,html[data-theme="dark"] .exc-results{background:#122b31}
+
+/* ===== ZOOM CLIPPING FINAL OVERRIDE (last block, wins all layers) ===== */
+@media screen and (min-width:861px) and (max-width:1500px){
+ html body aside#sidebar.side:not(.open){width:78px!important;overflow:hidden!important}
+ html body aside#sidebar.side:not(.open) .slabel,
+ html body aside#sidebar.side:not(.open) .chev,
+ html body aside#sidebar.side:not(.open) .side-meta,
+ html body aside#sidebar.side:not(.open) .brand-logo,
+ html body aside#sidebar.side:not(.open) .submenu{display:none!important}
+ html body aside#sidebar.side:not(.open) .side-head{padding:14px 6px 8px!important}
+ html body aside#sidebar.side:not(.open) .side-logo{background:transparent!important;box-shadow:none!important;padding:0!important;display:flex!important;justify-content:center!important}
+ html body aside#sidebar.side:not(.open) .logo-mark{display:grid!important;width:54px!important;height:54px!important;margin:0 auto!important;place-items:center!important}
+ html body aside#sidebar.side:not(.open) .side-menu{margin:8px!important;padding:8px 4px!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none!important;max-height:calc(100dvh - 110px)!important}
+ html body aside#sidebar.side:not(.open) .side-menu::-webkit-scrollbar{display:none!important;width:0!important}
+ html body aside#sidebar.side:not(.open) .sitem{margin:3px 0!important}
+ html body aside#sidebar.side:not(.open) .sitem>button{width:54px!important;height:54px!important;min-height:54px!important;margin:0 auto!important;padding:0!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:0!important;border-radius:16px!important}
+ html body aside#sidebar.side:not(.open) .sitem>button svg.ic{width:24px!important;height:24px!important;flex:0 0 auto!important;margin:0!important}
+ html body aside#sidebar.side.open{width:292px!important;z-index:95!important;overflow:hidden!important}
+ html body aside#sidebar.side.open .slabel,html body aside#sidebar.side.open .chev{display:inline!important}
+ html body aside#sidebar.side.open .side-meta{display:flex!important}
+ html body aside#sidebar.side.open .brand-logo{display:inline-flex!important}
+ html body aside#sidebar.side.open .logo-mark{display:none!important}
+ html body aside#sidebar.side.open .sitem>button{width:100%!important;height:auto!important;min-height:46px!important;margin:0!important;padding:11px 10px!important;justify-content:flex-start!important;gap:13px!important}
+ html body aside#sidebar.side.open .sitem>button svg.ic{width:21px!important;height:21px!important}
+ html body aside#sidebar.side.open .sitem.expanded .submenu{display:block!important}
+ html body aside#sidebar.side.open .side-menu{overflow-y:auto!important;scrollbar-width:none!important}
+ html body aside#sidebar.side.open .side-menu::-webkit-scrollbar{display:none!important}
+}
+@media screen and (min-width:1501px){
+ html body aside#sidebar.side .slabel,html body aside#sidebar.side .chev{display:inline!important}
+ html body aside#sidebar.side .side-meta{display:flex!important}
+ html body aside#sidebar.side .brand-logo{display:inline-flex!important}
+ html body aside#sidebar.side .logo-mark{display:none!important}
+}
+/* header at zoom: nothing truncated */
+@media screen and (min-width:861px) and (max-width:1500px){
+ html body header.top{gap:8px!important;padding-left:12px!important;padding-right:12px!important}
+ html body header.top .brand-name{display:none!important}
+ html body header.top .brandpill{padding-right:12px!important;flex:0 0 auto!important}
+ html body header.top nav.topnav{flex:1 1 auto!important;min-width:0!important;overflow:visible!important;justify-content:center!important}
+ html body header.top nav.topnav .tnav>button{white-space:nowrap!important;padding:7px 7px!important;font-size:12.5px!important;gap:4px!important}
+ html body header.top .head-tools{flex:0 0 auto!important;gap:7px!important}
+ html body header.top .branchswitch{display:flex!important;align-items:center!important;gap:6px!important}
+ html body header.top .branchswitch>span,html body header.top .branchswitch>svg.ic{display:none!important}
+ html body header.top .branchswitch select{width:134px!important;min-width:134px!important;font-size:13px!important;padding-left:10px!important;padding-right:26px!important;text-overflow:clip!important}
+ html body header.top .themebtn{width:38px!important;height:38px!important;flex:0 0 auto!important}
+}
+@media screen and (min-width:861px) and (max-width:1400px){
+ html body header.top nav.topnav .tnav>button svg.ic{display:none!important}
+ html body header.top .userbtn{max-width:58px!important;padding-right:8px!important}
+ html body header.top .userbtn .uname{display:none!important}
+ html body header.top .userbtn>svg.ic{display:none!important}
+}
+@media screen and (min-width:861px) and (max-width:1100px){
+ html body header.top nav.topnav .tnav>button{padding:7px 5px!important;font-size:12px!important}
+ html body header.top .branchswitch select{width:128px!important;min-width:128px!important;font-size:12.5px!important}
+ html body header.top .brandpill{padding-right:8px!important}
+}
+@media screen and (max-width:860px){
+ html body aside#sidebar.side .slabel,html body aside#sidebar.side .chev{display:inline!important}
+ html body aside#sidebar.side .side-meta{display:flex!important}
+ html body aside#sidebar.side .brand-logo{display:inline-flex!important}
+ html body aside#sidebar.side .logo-mark{display:none!important}
+ html body header.top .branchswitch select{width:128px!important;min-width:128px!important;font-size:12.5px!important}
+}
 </style>
 </head>
 <body>

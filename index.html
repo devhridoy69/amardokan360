@@ -350,7 +350,7 @@ body.side-open #scrim{display:block}
 main{padding:94px 24px 104px 288px;max-width:1780px}
 #content>*{animation:pageIn .34s ease both}
 #content>*:nth-child(2){animation-delay:.05s}
-@keyframes pageIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes pageIn{from{opacity:0}to{opacity:1}} /* opacity only: transform would trap position:fixed descendants */
 .card{background:rgba(255,255,255,.98);border:1px solid rgba(215,231,223,.95);border-radius:20px;box-shadow:var(--shadow);padding:24px;margin-bottom:18px}
 .card-tools button{border-radius:10px;color:#8aa6a0}
 .card-tools button:hover{background:var(--mint);color:var(--deep)}
@@ -1319,11 +1319,11 @@ html[data-theme="dark"] .topdrop a{color:#e8f4f1}
  .stickybar .totalbar{flex:0 1 195px;width:195px;min-width:150px;height:36px;align-items:stretch}
  .stickybar .totalbar span,.stickybar .totalbar b{display:flex;align-items:center;padding:0 14px}
  .stickybar .totalbar b{justify-content:flex-end;font-size:15px}
- main:has(.stickybar){padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ body:has(>.stickybar) main{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 }
 @media screen and (max-width:980px){
  .stickybar{flex-wrap:wrap;height:auto;padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
- main:has(.stickybar){padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+ body:has(>.stickybar) main{padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 }
 @media screen and (max-width:860px){
  .stickybar{left:0;right:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;
@@ -1331,8 +1331,8 @@ html[data-theme="dark"] .topdrop a{color:#e8f4f1}
  .stickybar .btn{width:100%;min-width:0}
  .stickybar label{justify-content:center}
  .stickybar .totalbar{grid-column:1/-1;width:100%;min-width:0}
- main:has(.stickybar){padding-bottom:calc(168px + env(safe-area-inset-bottom,0px))}
- body:has(.stickybar) .calcbtn{bottom:calc(160px + env(safe-area-inset-bottom,0px))}
+ body:has(>.stickybar) main{padding-bottom:calc(168px + env(safe-area-inset-bottom,0px))}
+ body:has(>.stickybar) .calcbtn{bottom:calc(160px + env(safe-area-inset-bottom,0px))}
 }
 @media screen and (max-width:480px){
  .stickybar .btn{font-size:12.5px;padding-left:6px;padding-right:6px}
@@ -3461,8 +3461,8 @@ var App={
   if(App._topOpen===i){App._topSuppressed=i;App.topClose()}
   else{App._topSuppressed=-1;App.topShow(i,btn)}},
  sideToggle:function(i){var sb=document.getElementById("sidebar");if(window.innerWidth>860&&window.innerWidth<=1500&&!sb.classList.contains("open")){sb.classList.add("open");document.body.classList.add("side-open")}document.getElementById("sitem"+i).classList.toggle("expanded")},
- cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none"},
- cardClose:function(btn){btn.closest(".card").style.display="none";toast("Card closed — reload the page to show it again")},
+ cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display=b&&b.style.display==="none"?"none":""},
+ cardClose:function(btn){btn.closest(".card").style.display="none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display="none";toast("Card closed — reload the page to show it again")},
  topPos:function(btn){var d=document.getElementById("topDrop");if(!d||!btn)return;var r=btn.getBoundingClientRect();
   var w=Math.min(286,window.innerWidth-16);d.style.width=w+"px";
   d.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+"px";d.style.right="auto";
@@ -4861,6 +4861,16 @@ function evalExpr(s){s=s.replace(/×/g,"*").replace(/÷/g,"/").replace(/−/g,"-
  return vals.length===1&&isFinite(vals[0])?vals[0]:null}
 /* ================= router / init ================= */
 var LAST_ROUTE=null;
+/* Portal the POS/purchase bottom bar to <body>: inside the animated page card,
+   position:fixed resolves against the card (transform/animation containing
+   block) and scrolls with content. As a direct body child it is truly
+   viewport-fixed. Inline onclick handlers and id lookups (sum-totalbar)
+   survive the move; old portal is removed first so never duplicates. */
+function portalStickyBar(){
+ document.querySelectorAll("body>.stickybar").forEach(function(el){el.remove()});
+ var bar=document.querySelector("#content .stickybar");
+ if(bar)document.body.appendChild(bar);
+}
 function render(scroll){
  var route=currentRoute();if(!PAGES[route])route="home";
  document.title="AmarDokan360";
@@ -4871,6 +4881,7 @@ function render(scroll){
  LAST_ROUTE=route;
  renderShell();
  document.getElementById("content").innerHTML=canAccessRoute(route)?PAGES[route]():renderAccessDenied(route);
+ portalStickyBar();
  document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open");
  document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
  if(route==="newinvoice"||route==="purchase"){App.recalc();

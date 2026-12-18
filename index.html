@@ -2070,7 +2070,8 @@ function renderShell(){
    return '<div class="sitem'+(SIDE_OPEN===i?" expanded":"")+(has?" active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" aria-expanded="'+(SIDE_OPEN===i?"true":"false")+'" onclick="App.sideToggle('+i+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span><span class="chev">'+ic("chev")+'</span></button><div class="submenu">'+
     items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+ic("chev")+esc(it[0])+'</a>'}).join("")+'</div></div>'}).join("")+'</div>';
 }
-function currentRoute(){var h=location.hash.replace(/^#\/?/,"");return h||"home"}
+function currentRoute(){var h=location.hash.replace(/^#\/?/,"").split("?")[0];return h||"home"}
+function hashParams(){var q=location.hash.split("?")[1]||"",o={};q.split("&").forEach(function(kv){if(!kv)return;var i=kv.indexOf("=");o[decodeURIComponent(i<0?kv:kv.slice(0,i))]=decodeURIComponent(i<0?"":kv.slice(i+1))});return o}
 /* ================= UI helpers ================= */
 function toast(msg){var t=document.createElement("div");t.className="toast";t.textContent=msg;document.getElementById("toasts").appendChild(t);setTimeout(function(){t.remove()},3200)}
 function card(title,icon,body,tools){return '<section class="card"><div class="card-tools"><button type="button" aria-label="Collapse" onclick="App.cardMin(this)">'+ic("minus")+'</button><button type="button" aria-label="Close" onclick="App.cardClose(this)">'+ic("x")+'</button></div>'+
@@ -2097,7 +2098,7 @@ function tableHtml(cols,rows,footer){
   rows.map(function(r){return '<tr'+(r.cls?' class="'+r.cls+'"':"")+'>'+r.cells.map(function(c){return "<td>"+c+"</td>"}).join("")+"</tr>"}).join("")+'</tbody>'+
   (footer?'<tfoot><tr>'+footer.map(function(c){return "<td>"+c+"</td>"}).join("")+"</tr></tfoot>":"")+'</table></div>';
 }
-function emptyActionHtml(){var r=currentRoute();var map={newproduct:["newproduct","Add Product"],stock:["newproduct","Add Product"],stockwarning:["purchase","Purchase Product"],newcustomer:["newcustomer","Add Customer"],customerlist:["newcustomer","Add Customer"],customerdue:["newcustomer","Add Customer"],supplier:["supplier","Add Supplier"],invoicelist:["newinvoice","New Invoice"],draftlist:["newinvoice","New Invoice"],collection:["collection","New Collection"],expense:["expense","New Expense"],newaccount:["newaccount","Add Account"]};
+function emptyActionHtml(){var r=currentRoute();var map={newproduct:["newproduct","Add Product"],stock:["newproduct","Add Product"],stockwarning:["multishopstock","Restock"],newcustomer:["newcustomer","Add Customer"],customerlist:["newcustomer","Add Customer"],customerdue:["newcustomer","Add Customer"],supplier:["supplier","Add Supplier"],invoicelist:["newinvoice","New Invoice"],draftlist:["newinvoice","New Invoice"],collection:["collection","New Collection"],expense:["expense","New Expense"],newaccount:["newaccount","Add Account"]};
  var m=map[r];if(!m||!can(m[0],"create"))return "";
  return '<div class="emptyact no-print"><a class="btn sm" href="#/'+m[0]+'">'+ic("plus")+" "+m[1]+"</a></div>"}
 function exportRow(route){if(!can(route,"print"))return "";var isRep=!!REPORTS[route];
@@ -3883,13 +3884,13 @@ function renderStockWarning(){
    visibleShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(shopF===sh.id?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+"</select></div>"+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearFilters(\'stockwarning\')">Clear Filter</button></div></div>'+
   '<div class="toolbar no-print"><button type="button" class="pillbtn" onclick="App.rerender();App.toast(\'Stock warning refreshed\')">'+ic("refresh")+' Refresh</button>'+
-  (can("purchase","create")?'<a class="btn sm" href="#/purchase">'+ic("plus")+' Purchase Product</a>':"")+
+  (canAny("multishopstock",["create","edit"])?'<button type="button" class="btn sm" onclick="App.restock(\'\',\''+(shopF||(activeShopId()!=="all"?activeShopId():""))+'\')">'+ic("plus")+' Restock</button>':"")+
   (can("stockwarning","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'stockwarning\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'stockwarning\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'stockwarning\')">Download Excel</button><button type="button" onclick="App.copyTable(\'stockwarning\')">Copy</button></div>':"")+
   '<div class="sp"></div><input class="in" style="max-width:230px" placeholder="Search product" value="'+esc(u.q)+'" oninput="App.setQ(\'stockwarning\',this.value)"></div>'+
  tableHtml(cols.concat(["Action"]),
    rows.map(function(p,i){return{cells:[i+1,esc(p.name),esc(p.group),esc(p.unit),p.purchaseQty||0,p.saleQty||0,p.returnQty||0,
     shopF?branchStockQty(p,shopF):visibleStockQty(p),p.alert,
-    can("purchase","create")?'<a class="pillbtn no-print" href="#/purchase">Purchase</a>':""]}})));
+    canAny("multishopstock",["create","edit"])?'<button type="button" class="pillbtn no-print" onclick="App.restock('+jsArg(p.id)+','+jsArg(shopF||(activeShopId()!=="all"?activeShopId():""))+')">Restock</button>':""]}})));
 }
 function renderSupplierStatement(){
  var u=ui("supplierstatement");
@@ -4454,6 +4455,12 @@ function excBodyHtml(){
 var App={
  toast:toast,
  go:function(r){location.hash="#/"+r},
+ restock:function(productId,shopId){if(!canAny("multishopstock",["create","edit"]))return denyPerm("multishopstock","create");
+  var q=[];if(productId)q.push("product="+encodeURIComponent(productId));
+  if(shopId)q.push("shop="+encodeURIComponent(shopId));
+  try{localStorage.setItem("ad360-restock",JSON.stringify({productId:productId||"",shopId:shopId||"",ts:Date.now()}))}catch(e){}
+  var url=location.href.split("#")[0]+"#/multishopstock"+(q.length?"?"+q.join("&"):"");
+  var w=window.open(url,"_blank");if(w){try{w.opener=null}catch(e){}}else toast("Popup blocked — allow popups to open Restock in a new tab")},
  rerender:function(){syncDraft();render(false)},
  _topOpen:-1,_topTimer:null,_topSuppressed:-1,
  topClose:function(){clearTimeout(App._topTimer);App._topOpen=-1;var d=document.getElementById("topDrop");if(d)d.classList.remove("open");
@@ -6022,6 +6029,24 @@ function portalStickyBar(){
  if(bar)document.body.appendChild(bar);
 }
 var FOCUS_SCAN=false;
+var RESTOCK_APPLIED="",FOCUS_RESTOCK_QTY="";
+function applyRestockHandoff(){
+ if(currentRoute()!=="multishopstock")return;
+ var hp=hashParams(),productId=hp.product||"",shopId=hp.shop||"";
+ if(!productId&&!shopId){try{var h=JSON.parse(localStorage.getItem("ad360-restock")||"null");
+  if(h&&Date.now()-(h.ts||0)<120000){productId=h.productId||"";shopId=h.shopId||""}}catch(e){}}
+ if(!productId&&!shopId)return;
+ var key=productId+"|"+shopId+"|"+location.hash;
+ if(RESTOCK_APPLIED===key)return;RESTOCK_APPLIED=key;
+ var st=msState("stock");
+ if(productId&&S.products.some(function(p){return p.id===productId}))st.productId=productId;
+ var vis=visibleShops().map(function(sh){return sh.id});
+ if(shopId&&vis.indexOf(shopId)>=0){st.selected={};S.shops.forEach(function(sh){st.selected[sh.id]=sh.id===shopId});
+  FOCUS_RESTOCK_QTY=shopId}
+ else FOCUS_RESTOCK_QTY=vis[0]||"";
+ st.qty={};st.messages=[];
+ try{localStorage.removeItem("ad360-restock")}catch(e){}
+}
 function focusScan(force){
  var route=currentRoute();if(route!=="newinvoice"&&route!=="purchase")return;
  var ov=document.getElementById("overlay");if(ov&&ov.classList.contains("open"))return;
@@ -6038,8 +6063,11 @@ function render(scroll){
  if(LAST_ROUTE!==route){Object.keys(UI).forEach(function(r){var x=UI[r];if(x.f)delete x.f.psearch;x.bcQuery="";x.lcQuery=""});
   ["newproduct","stock","stockwarning","productgroup","productunit","productdamage"].forEach(function(r){if(UI[r])UI[r].q=""})}
  LAST_ROUTE=route;
+ applyRestockHandoff();
  renderShell();
  document.getElementById("content").innerHTML=canAccessRoute(route)?PAGES[route]():renderAccessDenied(route);
+ if(route==="multishopstock"&&FOCUS_RESTOCK_QTY){var _rq=FOCUS_RESTOCK_QTY;FOCUS_RESTOCK_QTY="";
+  setTimeout(function(){var i=document.getElementById("ms-qty-"+_rq);if(i){i.focus();try{i.select()}catch(e){}i.scrollIntoView({block:"center"})}},80)}
  portalStickyBar();
  document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open");
  document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});

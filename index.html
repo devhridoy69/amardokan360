@@ -1848,6 +1848,16 @@ var SIDE=[
  {label:"Product",icon:"box",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"]]},
  {label:"Logs",icon:"history",route:"activitylogs"}
 ];
+/* sidebar accordion: exactly ONE category open at a time */
+var SIDE_OPEN=null,SIDE_ROUTE=null;
+function sideGroupForRoute(r){for(var i=0;i<SIDE.length;i++){var m=SIDE[i];
+ if(m.items&&m.items.some(function(it){return it[1]===r}))return i}return -1}
+function sideFirstRoute(m){var items=(m.items||[]).filter(function(it){return canAccessRoute(it[1])});
+ return items.length?items[0][1]:null}
+function applySideState(){document.querySelectorAll('.sitem[id^="sitem"]').forEach(function(el){
+ var idx=parseInt(el.id.replace("sitem",""),10),open=SIDE_OPEN===idx;
+ el.classList.toggle("expanded",open);
+ var b=el.querySelector("button");if(b)b.setAttribute("aria-expanded",open?"true":"false")})}
 function renderShell(){
  document.getElementById("hamb").innerHTML=ic("menu");
  document.getElementById("calcBtn").innerHTML=ic("calc");
@@ -1875,16 +1885,17 @@ function renderShell(){
   if(!items.length||(items.length===1&&items[0][1]==="logout"))return "";
   return '<div class="tnav" data-tnav="'+i+'"><button type="button" aria-haspopup="true" aria-expanded="false" onclick="App.topToggle(event,'+i+')" onmouseenter="App.topHover('+i+',this)">'+ic(m.icon)+esc(m.label)+(m.badge?' <span class="badge">'+m.badge+'</span>':"")+'</button></div>'}).join("");
  var cur=currentRoute();
+ if(SIDE_ROUTE!==cur){SIDE_OPEN=sideGroupForRoute(cur);SIDE_ROUTE=cur}
  document.getElementById("sidebar").innerHTML=
   '<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+'<span class="logo-mark">আ<small>360</small></span></div><div class="side-meta"><span class="dayspill">365 Days remaining</span><span class="side-admin">'+esc(cu.name)+' ('+esc(cu.userId)+') · '+esc(shopName(activeShopId()))+'</span></div></div>'+
   '<div class="side-menu">'+SIDE.map(function(m,i){
    if(!m.items){if(!canAccessRoute(m.route))return "";
-    return '<div class="sitem'+(cur===m.route?" active":"")+'"><button type="button" title="'+esc(m.label)+'" onclick="App.go(\''+m.route+'\')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span></button></div>'}
+    return '<div class="sitem'+(cur===m.route?" active":"")+'"><button type="button" title="'+esc(m.label)+'" onclick="App.sideGo(\''+m.route+'\')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span></button></div>'}
    var items=m.items.filter(function(it){return canAccessRoute(it[1])});
    if(!items.length)return "";
    var has=items.some(function(it){return it[1]===cur});
-   return '<div class="sitem'+(has?" expanded active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" onclick="App.sideToggle('+i+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span><span class="chev">'+ic("chev")+'</span></button><div class="submenu">'+
-    items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'">'+ic("chev")+esc(it[0])+'</a>'}).join("")+'</div></div>'}).join("")+'</div>';
+   return '<div class="sitem'+(SIDE_OPEN===i?" expanded":"")+(has?" active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" aria-expanded="'+(SIDE_OPEN===i?"true":"false")+'" onclick="App.sideToggle('+i+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span><span class="chev">'+ic("chev")+'</span></button><div class="submenu">'+
+    items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+ic("chev")+esc(it[0])+'</a>'}).join("")+'</div></div>'}).join("")+'</div>';
 }
 function currentRoute(){var h=location.hash.replace(/^#\/?/,"");return h||"home"}
 /* ================= UI helpers ================= */
@@ -3713,7 +3724,23 @@ var App={
  topToggle:function(e,i){e.stopPropagation();var btn=e.currentTarget;
   if(App._topOpen===i){App._topSuppressed=i;App.topClose()}
   else{App._topSuppressed=-1;App.topShow(i,btn)}},
- sideToggle:function(i){var sb=document.getElementById("sidebar");if(window.innerWidth>860&&window.innerWidth<=1280&&!sb.classList.contains("open")){sb.classList.add("open");document.body.classList.add("side-open")}document.getElementById("sitem"+i).classList.toggle("expanded")},
+ sideToggle:function(i){var sb=document.getElementById("sidebar"),m=SIDE[i];if(!m||!m.items)return;
+  var cur=currentRoute(),has=m.items.some(function(it){return it[1]===cur}),first=sideFirstRoute(m);
+  var rail=window.innerWidth>860&&window.innerWidth<=1280;
+  if(rail&&!sb.classList.contains("open")){/* icon rail: open overlay, switch to ONLY this category, go direct to its module */
+   sb.classList.add("open");document.body.classList.add("side-open");
+   SIDE_OPEN=i;applySideState();
+   if(!has&&first)location.hash="#/"+first;
+   return}
+  if(SIDE_OPEN===i&&has){SIDE_OPEN=-1;applySideState();return}/* same open category: collapse */
+  SIDE_OPEN=i;applySideState();/* switch: others collapse */
+  if(!has&&first){location.hash="#/"+first;
+   if(window.innerWidth<=860){sb.classList.remove("open");document.body.classList.remove("side-open")}}},
+ sidePick:function(i){SIDE_OPEN=i;applySideState();
+  if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}},
+ sideGo:function(r){SIDE_OPEN=-1;applySideState();
+  if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}
+  location.hash="#/"+r},
  cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display=b&&b.style.display==="none"?"none":""},
  cardClose:function(btn){btn.closest(".card").style.display="none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display="none";toast("Card closed — reload the page to show it again")},
  topPos:function(btn){var d=document.getElementById("topDrop");if(!d||!btn)return;var r=btn.getBoundingClientRect();

@@ -390,15 +390,16 @@ table.tbl tfoot td{background:#eaf6f0;color:#124b55}
 @media(max-width:860px){.saleswide table.tbl{min-width:1320px}.saleswide table.tbl th,.saleswide table.tbl td{padding:7px 8px;font-size:13px}}
 /* Stock report: fit all columns inside panel on desktop */
 .stockfit .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.stockfit table.tbl{min-width:0;width:100%;table-layout:fixed;font-size:12.5px}
+.stockfit table.tbl{min-width:0;width:100%;table-layout:fixed;font-size:11.5px}
 .stockfit table.tbl th,.stockfit table.tbl td{padding:7px 6px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;vertical-align:middle}
-.stockfit table.tbl th:nth-child(1){width:3%}.stockfit table.tbl th:nth-child(2){width:11%}
-.stockfit table.tbl th:nth-child(3){width:8%}.stockfit table.tbl th:nth-child(4){width:5%}
-.stockfit table.tbl th:nth-child(5),.stockfit table.tbl th:nth-child(6),.stockfit table.tbl th:nth-child(7),.stockfit table.tbl th:nth-child(8){width:6.5%}
-.stockfit table.tbl th:nth-child(9){width:6%}
-.stockfit table.tbl th:nth-last-child(4){width:7%}.stockfit table.tbl th:nth-last-child(3){width:6%}
-.stockfit table.tbl th:nth-last-child(2){width:7%}.stockfit table.tbl th:nth-last-child(1){width:8%}
-@media(max-width:1100px){.stockfit table.tbl{min-width:980px}}
+.stockfit table.tbl th:nth-child(1){width:2.5%}.stockfit table.tbl th:nth-child(2){width:9%}
+.stockfit table.tbl th:nth-child(3){width:6.5%}.stockfit table.tbl th:nth-child(4){width:4%}
+.stockfit table.tbl th:nth-child(5),.stockfit table.tbl th:nth-child(6),.stockfit table.tbl th:nth-child(7),.stockfit table.tbl th:nth-child(8),.stockfit table.tbl th:nth-child(9){width:5.5%}
+.stockfit table.tbl th:nth-child(10){width:6%}
+.stockfit table.tbl th:nth-last-child(5){width:6.5%}.stockfit table.tbl th:nth-last-child(4){width:5%}
+.stockfit table.tbl th:nth-last-child(3){width:6.5%}.stockfit table.tbl th:nth-last-child(2){width:7%}
+.stockfit table.tbl th:nth-last-child(1){width:8%}
+@media(max-width:1100px){.stockfit table.tbl{min-width:1180px}}
 @media(max-width:860px){.stockfit table.tbl{min-width:900px}}
 /* POS header actions: keep Default Customer icon clear of Default Account pill */
 .inv-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-left:auto;min-width:0}
@@ -614,7 +615,7 @@ table.tbl{min-width:0}
 .modal .no-print,.modal .card-tools,.modal .toolbar,.modal .pager,.modal .filters{display:none!important}
 .print-note{background:var(--mint);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-weight:600;color:var(--deep);margin-bottom:14px}
 
-/* ===== header tools: theme + switch user ===== */
+/* ===== header tools: theme + user menu ===== */
 .head-tools{display:flex;align-items:center;gap:9px;flex:0 0 auto}
 .themebtn{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--mint);color:var(--deep);display:grid;place-items:center;box-shadow:var(--shadow-sm);transition:transform .18s,background .18s}
 .themebtn:hover{transform:rotate(18deg)}
@@ -783,7 +784,7 @@ html[data-theme="dark"] .videobox{background:linear-gradient(135deg,#0b3d42,#0e5
 }
 
 
-/* header fit: theme + switch user always visible */
+/* header fit: theme + user menu always visible */
 header.top{gap:10px}
 nav.topnav{min-width:0}
 @media(max-width:1540px){
@@ -1492,6 +1493,36 @@ html[data-theme="dark"] .exc-box,html[data-theme="dark"] .exc-results{background
  html body aside#sidebar.side:not(.open) .sitem>button:hover{background:var(--mint)!important;color:var(--deep)!important}
  html body aside#sidebar.side:not(.open) .sitem.active>button:hover{background:linear-gradient(145deg,var(--deep),var(--green))!important;color:#fff!important}
 }
+
+/* ===== POS FAST SCAN ALIGN FINAL: scan row + customer row ===== */
+.scanstrip{display:grid!important;grid-template-columns:minmax(210px,320px) minmax(0,1fr) auto!important;gap:10px 14px!important;align-items:start!important}
+.scanstrip .scan-col{min-width:0;display:flex;flex-direction:column}
+.scanstrip .scan-col>label.fl{display:block;min-height:20px;line-height:20px;margin:0 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scanstrip .scan-col .in,.scanstrip .scan-col .btn{height:48px!important;min-height:48px!important;width:100%;box-sizing:border-box}
+.scanstrip .scan-cam .btn{white-space:nowrap;padding-left:22px;padding-right:22px}
+.scanstrip .scan-helper{grid-column:1/-1;margin:0;font-size:12.5px;line-height:1.45;color:var(--mut)}
+#inv-barcode{font-weight:700;letter-spacing:.4px}
+#inv-barcode:focus{border-color:var(--green)!important;box-shadow:0 0 0 4px rgba(53,181,88,.22)!important;background:#fff}
+.inv-toprow{display:grid!important;grid-template-columns:minmax(0,2fr) minmax(130px,1fr) minmax(150px,1fr)!important;gap:14px!important;align-items:start!important;margin-top:16px}
+.inv-toprow .inv-col{min-width:0;display:flex;flex-direction:column}
+.inv-toprow .inv-col>label.fl{display:block;min-height:20px;line-height:20px;margin:0 0 6px;white-space:nowrap}
+.inv-toprow .inv-col .in{height:48px!important;min-height:48px!important;width:100%;box-sizing:border-box}
+.inv-toprow .withplus{display:flex;align-items:stretch;gap:8px}
+.inv-toprow .withplus .in{flex:1;min-width:0}
+.inv-toprow .withplus .plusbtn{flex:0 0 48px;width:48px;height:48px!important;min-height:48px!important;align-self:stretch}
+.inv-toprow .meta{margin-top:6px;min-height:18px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:12.5px}
+@media screen and (max-width:900px){
+ .scanstrip{grid-template-columns:1fr auto!important}
+ .scanstrip .scan-manual{grid-column:1/-1;order:3}
+ .scanstrip .scan-helper{order:4}
+ .inv-toprow{grid-template-columns:1fr 1fr!important}
+ .inv-toprow .inv-party-col{grid-column:1/-1}
+}
+@media screen and (max-width:560px){
+ .scanstrip{grid-template-columns:1fr!important}
+ .scanstrip .scan-cam .btn{width:100%}
+ .inv-toprow{grid-template-columns:1fr!important}
+}
 </style>
 </head>
 <body>
@@ -1730,7 +1761,7 @@ var MODULES=[
  {key:"crm",label:"CRM",icon:"users",home:"newcustomer",pages:"New Customer, Customer Due, Today's Due, Supplier, Supplier Payment, Customer Group"},
  {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"New Product, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Group / Unit / Damage"},
  {key:"purchase",label:"Purchase",icon:"cart",home:"purchase",pages:"Product Purchase, Purchase Invoice List, Supplier Statement"},
- {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, User, Income / Expense Head, Payments Method, Tutorial"},
+ {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, User, Income / Expense Head"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what, search by User ID"}];
 var ROUTE_MODULE={home:"dashboard",
  collection:"accounts",expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",
@@ -1738,7 +1769,7 @@ var ROUTE_MODULE={home:"dashboard",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
- businessinfo:"settings",branches:"settings",users:"settings",incomehead:"settings",paymentsmethod:"settings",expensehead:"settings",expensesubhead:"settings",softwaredownload:"settings",uploadsoftware:"settings",supporttutorial:"settings",logout:"settings",
+ businessinfo:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",softwaredownload:"settings",logout:"settings",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
 function routeModule(route){return ROUTE_MODULE[route]||"dashboard"}
@@ -1752,14 +1783,13 @@ var PERM_PAGES={
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vce"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
- settings:[["businessinfo","Business Information","ve"],["branches","Shop / Branch","vced"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["paymentsmethod","Payments Method","v"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"],["uploadsoftware","Upload Software","vc"],["supporttutorial","Support Tutorial","v"]],
+ settings:[["businessinfo","Business Information","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print"};
 function permPage(route){for(var k in PERM_PAGES){var f=PERM_PAGES[k].filter(function(p){return p[0]===route})[0];if(f)return{module:k,route:f[0],label:f[1],actions:f[2].split("").map(function(c){return PERM_CODE[c]})}}return null}
 function pageLabel(route){var p=permPage(route);return p?p.label:route}
 function actionLabel(route,action){if(action==="create"&&route.indexOf("sms")===0)return "Send";
  if(action==="create"&&(route.indexOf("barcode")===0||route==="manualbarcode"||route==="chalanbarcode"))return "Create / Generate";
- if(action==="create"&&route==="uploadsoftware")return "Upload";
  if(action==="edit"&&route==="businessinfo")return "Edit / Save";
  var a=PERM_ACTIONS.filter(function(x){return x[0]===action})[0];return a?a[1]:action}
 function allPerms(){var o={};MODULES.forEach(function(m){(PERM_PAGES[m.key]||[]).forEach(function(p){o[p[0]]=p[2].split("").map(function(c){return PERM_CODE[c]})})});return o}
@@ -1769,7 +1799,7 @@ function presetPerms(name){
  if(name==="view"){var o={};Object.keys(allPerms()).forEach(function(r){o[r]=["view"]});return o}
  if(name==="manager"){var m=allPerms();
   Object.keys(m).forEach(function(r){m[r]=m[r].filter(function(a){return a!=="delete"})});
-  ["users","incomehead","expensehead","expensesubhead","uploadsoftware"].forEach(function(r){delete m[r]});
+  ["users","incomehead","expensehead","expensesubhead"].forEach(function(r){delete m[r]});
   m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],collection:["view","create"],newinvoice:["view","create"],invoicelist:["view","print"],
@@ -1836,7 +1866,7 @@ var TOP=[
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:9,items:[["New Product","newproduct"],["Product Barcode","barcode"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Multi Shop Discount","multishopdiscount"],["Product Group","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Supplier Statement","supplierstatement"]]},
- {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Shop / Branch","branches"],["User","users"],["Income Head","incomehead"],["Payments Method","paymentsmethod"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Software download","softwaredownload"],["Upload Software","uploadsoftware"],["Support Tutorial","supporttutorial"],["Activity Logs","activitylogs"],["Logout","logout"]]}
+ {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Software download","softwaredownload"],["Activity Logs","activitylogs"],["Logout","logout"]]}
 ];
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
@@ -1867,12 +1897,9 @@ function renderShell(){
   branchEl.innerHTML='<label class="branchswitch" title="Select a branch">'+ic("store")+'<span>Branch</span><select aria-label="Branch select" onchange="App.setBranch(this.value)"'+(cu.role==="Admin"?"":" disabled")+'>'+
    (cu.role==="Admin"?'<option value="all"'+(aShop==="all"?" selected":"")+'>All Branches</option>':"")+
    S.shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(aShop===sh.id?" selected":"")+'>'+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</option>'}).join("")+'</select></label>'}
- var activeUsers=S.users.filter(function(u){return u.status==="Active"});
  document.getElementById("userSwitch").innerHTML=
-  '<button type="button" class="userbtn" aria-haspopup="true" title="Switch user" onclick="App.userMenuToggle(event)"><span class="avatar">'+esc((cu.name||"U").charAt(0).toUpperCase())+'</span><span class="uname">'+esc(cu.name)+'<small>'+esc(cu.userId)+' · '+esc(cu.role)+' · '+esc(userBranchLabel(cu))+'</small></span>'+ic("chev")+'</button>'+
-  '<div class="userdrop" role="menu"><h4>Switch User (demo)</h4>'+
-  activeUsers.map(function(u){return '<button type="button" class="'+(u.id===cu.id?"cur-user":"")+'" onclick="App.switchUser(\''+u.id+'\')"><span class="avatar">'+esc((u.name||"U").charAt(0).toUpperCase())+'</span><span>'+esc(u.name)+'<small>'+esc(u.userId)+' · '+esc(u.role)+' · '+esc(userBranchLabel(u))+(u.id===cu.id?" · current":"")+'</small></span></button>'}).join("")+
-  '<div class="sep"></div>'+
+  '<button type="button" class="userbtn" aria-haspopup="true" title="User menu" onclick="App.userMenuToggle(event)"><span class="avatar">'+esc((cu.name||"U").charAt(0).toUpperCase())+'</span><span class="uname">'+esc(cu.name)+'<small>'+esc(cu.userId)+' · '+esc(cu.role)+' · '+esc(userBranchLabel(cu))+'</small></span>'+ic("chev")+'</button>'+
+  '<div class="userdrop" role="menu"><h4>'+esc(cu.name)+' · '+esc(cu.role)+'</h4>'+
   (canAccessRoute("branches")?'<a href="#/branches">'+ic("store")+' Shop / Branch</a>':"")+
   (canAccessRoute("users")?'<a href="#/users">'+ic("shield")+' User &amp; Permission Access</a>':"")+
   '<button type="button" onclick="App.resetDemo()">'+ic("refresh")+' Reset Demo Data</button>'+
@@ -2036,7 +2063,7 @@ function renderReport(route){
  var data=c.rows(u.f);var rows=data.rows;var cols=typeof c.cols==="function"?c.cols():c.cols;
  regTable(route,cols,data.raw||rows.map(function(r){return r.cells.map(function(x){return String(x).replace(/<[^>]+>/g,"")})}));
  var range=c.dateRange?dateRangeLabel(u.f):"";
- LAST_REPORT[route]={cols:cols,rows:rows,footer:data.footer,title:c.reportTitle||c.title,range:range,raw:data.raw||[],noBanner:!!c.noBanner,sub:c.subHead?c.subHead(u.f):"",pdfOnly:!!c.pdfOnly};
+ LAST_REPORT[route]={cols:cols,rows:rows,footer:data.footer,title:c.reportTitle||c.title,range:range,raw:data.raw||[],noBanner:!!c.noBanner,sub:(c.subHead?c.subHead(u.f):"")+(c.note?" | "+c.note:""),pdfOnly:!!c.pdfOnly};
  var shown=c.paginate?pageSlice(route,rows):rows;
  var printBtns=c.printOpts&&can(route,"print")?(c.pdfOnly?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\''+route+'\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.downloadCsv(\''+route+'\')">Download Excel</button></div>'
   :'<div class="exportrow no-print"><button type="button" onclick="App.reportPreview(\''+route+'\')">Print Preview</button><button type="button" onclick="App.reportPrint(\''+route+'\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\''+route+'\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\''+route+'\')">Download Excel</button><button type="button" onclick="App.copyTable(\''+route+'\')">Copy</button></div>'):exportRow(route);
@@ -2044,6 +2071,7 @@ function renderReport(route){
   (c.paginate?paginateBtns(route,u):"")+
   (c.biz===false?"":bizHead(c.reportTitle||c.title,range,c.noBanner))+
   (c.subHead?'<div class="repdate" style="text-align:center;font-weight:700;color:var(--deep)">'+esc(c.subHead(u.f))+'</div>':"")+
+  (c.note?'<p class="helper" style="text-align:center;margin:2px 0 8px">'+esc(c.note)+'</p>':"")+
   (c.export===false?"":'<div class="toolbar no-print">'+printBtns+'<div class="sp"></div></div>')+
  (c.wide?'<div class="saleswide">'+tableHtml(cols,shown,data.footer)+'</div>':c.fit?'<div class="stockfit">'+tableHtml(cols,shown,data.footer)+'</div>':tableHtml(cols,shown,data.footer))+
   (c.paginate&&rows.length>(u.per||10)?'<p class="helper no-print">Footer total is the grand total of the full filtered report ('+rows.length+' rows).</p>':"")+
@@ -2060,7 +2088,7 @@ function reportPosHtml(d){var b=S.business;
  var foot=d.footer?'<div class="rp-row rp-foot">'+d.cols.map(function(c,j){var v=String(d.footer[j]==null?"":d.footer[j]).replace(/<[^>]+>/g,"").trim();return v?line(c==="Customer"||c==="Product"?"Total":c,v):""}).filter(Boolean).join("")+'</div>':"";
  return '<style>@page{size:80mm auto;margin:0}html,body{margin:0!important;padding:0!important}.rep-pos{width:80mm;max-width:80mm;box-sizing:border-box;padding:2mm;margin:0 auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#000}.rep-pos h3{text-align:center;margin:2px 0;font-size:15px}.rep-pos .rp-sub{text-align:center;font-size:11px;margin:1px 0}.rep-pos .rp-title{text-align:center;font-weight:700;border-top:1px dashed #000;border-bottom:1px dashed #000;padding:4px 0;margin:6px 0}.rp-row{border-bottom:1px dashed #999;padding:4px 0}.rp-line{display:flex;justify-content:space-between;gap:8px}.rp-line span:last-child{text-align:right;font-weight:600}.rp-foot{border-top:2px solid #000;font-weight:700}</style>'+
  '<div class="rep-pos"><h3>'+esc(b.name)+'</h3><div class="rp-sub">'+esc(b.address)+'</div><div class="rp-sub">'+esc(b.mobile)+'</div>'+
- '<div class="rp-title">'+esc(d.title)+'</div><div class="rp-sub">'+esc(d.range)+'</div>'+body+foot+'</div>'}
+ '<div class="rp-title">'+esc(d.title)+'</div><div class="rp-sub">'+esc(d.range)+'</div>'+(d.sub?'<div class="rp-sub">'+esc(d.sub)+'</div>':"")+body+foot+'</div>'}
 function dateFilters(){return[{k:"__start",label:"Start Date",type:"date",def:monthStart()},{k:"__end",label:"End Date",type:"date",def:today()}]}
 function inRange(r,f){var s=f.__start||monthStart(),e=f.__end||today();if(s>e){var t=s;s=e;e=t}return (r.date||"")>=s&&(r.date||"")<=e}
 function sum(rows,k){return rows.reduce(function(a,r){return a+(+r[k]||0)},0)}
@@ -2726,6 +2754,42 @@ REPORTS.salesreturnreport={title:"Sales Return Report",icon:"undo",reportTitle:"
     raw.push([i+1,r.date,r.invoiceDate||r.date,r.invoiceNo,x.kind,shopName(r.shopId),r.customer+(r.contact?" ("+r.contact+")":""),prod2,q2,0,+r.returnedValue||0,+r.cashDiff||0,dueAdj])}});
   return{rows:out,raw:raw,footer:["","","","","","","Total","",num(tQty),money(tDisc),money(tBill),money(tPay),money(tDue)]}}};
 
+REPORTS.branchsales={title:"Branch Sales Report",icon:"chart",reportTitle:"Branch Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:true,
+ note:"Sales is gross (before discount). Net Sales = Sales - Discount - Return. Due Receive / Due Pay are current outstanding per branch; other columns follow the selected date range.",
+ subHead:function(f){var u=currentUser();return "Generated by: "+(u?u.name:"")+" | Branch: "+(f.branch||"All Branches")},
+ filters:[{k:"__quick",label:"Quick Range",type:"select",ph:"Quick Range",def:"This Month",options:["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"]}].concat(dateFilters()).concat([
+  {k:"branch",label:"Branch",type:"select",ph:"All Branches",options:function(){return visibleShops().map(function(sh){return sh.name})}}]),
+ cols:["Branch","Invoices","Qty","Sales","Discount","Return","Net Sales","Purchase","Profit","Due Receive","Due Pay"],
+ rows:function(f){
+  var shops=visibleShops().filter(function(sh){return !f.branch||sh.name===f.branch});
+  var out=[],raw=[],t={inv:0,qty:0,sales:0,disc:0,ret:0,net:0,pur:0,profit:0,dueR:0,dueP:0};
+  shops.forEach(function(sh){
+   var invs=branchRows(S.invoices,sh.id).filter(function(r){return inRange(r,f)});
+   var qty=0,itemDisc=0;
+   invs.forEach(function(r){(r.items||[]).forEach(function(i){qty+=+i.qty||0;itemDisc+=(+i.discAmt||0)*(+i.qty||0)})});
+   var sales=r2(sum(invs,"lineTotal")+itemDisc);
+   var disc=r2(itemDisc+sum(invs,"discount"));
+   var rets=branchRows(S.returns,sh.id).filter(function(r){return inRange({date:r.returnDate||r.date},f)});
+   var exs=branchRows(S.exchanges||[],sh.id).filter(function(r){return inRange(r,f)});
+   var ret=r2(sum(rets,"totalBill")+exs.reduce(function(a,r){return a+(+r.returnedValue||0)},0));
+   var net=r2(sales-disc-ret);
+   var purs=branchRows(S.purchases,sh.id).filter(function(r){return inRange(r,f)});
+   var pur=r2(sum(purs,"totalBill"));
+   var dmg=branchRows(S.damages,sh.id).filter(function(r){return inRange(r,f)})
+     .reduce(function(a,r){var p=S.products.filter(function(x){return x.name===r.product})[0];
+      return a+(+r.qty||0)*(p?+p.buy||0:0)},0);
+   var profit=r2(invs.reduce(function(a,r){return a+invoiceProfit(r)},0)
+     -rets.reduce(function(a,r){return a+invoiceProfit(r)},0)-dmg);
+   var dueR=Math.max(0,r2(sum(branchRows(S.invoices,sh.id),"due")
+     -branchRows(S.collections,sh.id).reduce(function(a,r){return a+collUnalloc(r)},0)));
+   var dueP=r2(branchRows(S.purchases,sh.id).reduce(function(a,r){
+     return a+Math.max(0,(+r.totalBill||0)-(+r.payment||0))},0));
+   var m={inv:invs.length,qty:qty,sales:sales,disc:disc,ret:ret,net:net,pur:pur,profit:profit,dueR:dueR,dueP:dueP};
+   Object.keys(t).forEach(function(k){t[k]=r2(t[k]+m[k])});
+   out.push({cells:["<b>"+esc(sh.name)+"</b>",num(m.inv),num(m.qty),money(m.sales),money(m.disc),money(m.ret),money(m.net),money(m.pur),money(m.profit),money(m.dueR),money(m.dueP)]});
+   raw.push([sh.name,m.inv,m.qty,m.sales,m.disc,m.ret,m.net,m.pur,m.profit,m.dueR,m.dueP])});
+  return{rows:out,raw:raw,footer:["Total",num(t.inv),num(t.qty),money(t.sales),money(t.disc),money(t.ret),money(t.net),money(t.pur),money(t.profit),money(t.dueR),money(t.dueP)]}}};
+
 function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart",reportTitle:"Supplier Wise Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,pdfOnly:true,wide:true,noBanner:true,
  subHead:function(f){return "Supplier: "+(f.supplier||"All Suppliers")},
  filters:dateFilters().concat([{k:"supplier",label:"Supplier",type:"select",ph:"All Suppliers",options:supOpts},
@@ -2772,15 +2836,61 @@ REPORTS.dailyclosing={title:"Daily Closing Report",icon:"cal",reportTitle:"Daily
    ["Total Expense",sum(exps,"amount")],["Total Due",S.customers.reduce(function(a,c){return a+Math.max(0,customerDue(c.name))},0)],["Closing Balance",_dc.net]];
   return{rows:data.map(function(x){return{cells:[x[0],typeof x[1]==="number"&&x[0]!=="Total Invoice"?money(x[1]):x[1]]}}),raw:data,
    footer:["Closing Balance",money(data[data.length-1][1])]}}};
-REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",paginate:true,fit:true,
- filters:[{k:"group",label:"Group Name",type:"select",ph:"Select Group",options:function(){return S.prodGroups}},{k:"product",label:"Product Name",type:"select",ph:"Select Product",options:prodOpts}],
- cols:function(){return ["SL","Product Name","Group Name","Unit","Purchase Quantity","Damage Quantity","Sale Quantity","Return Quantity","Stock"].concat(visibleShops().map(function(sh){return sh.name+" Stock"})).concat(["Discount","Alert Quantity","Purchase Price","Stock Value"])},
- rows:function(f){var rs=S.products.filter(function(p){return(!f.group||p.group===f.group)&&(!f.product||p.name===f.product)});
+REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",paginate:true,per:20,fit:true,dateRange:true,printOpts:true,
+ note:"Opening Stock is back-calculated from current Closing Stock and the movements inside the selected date range. Closing Stock is the current stock.",
+ subHead:function(f){var u=currentUser();return "Generated by: "+(u?u.name:"")+" | Branch: "+(activeShopId()==="all"?"All Branches":shopName(activeShopId()))},
+ filters:[{k:"__quick",label:"Quick Range",type:"select",ph:"Quick Range",def:"This Month",options:["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"]}].concat(dateFilters()).concat([
+  {k:"group",label:"Group Name",type:"select",ph:"Select Group",options:function(){return S.prodGroups}},
+  {k:"product",label:"Product Name",type:"select",ph:"Select Product",options:prodOpts},
+  {k:"user",label:"User",type:"select",ph:"All Users",options:function(){return S.users.map(function(u){return u.name})}}]),
+ cols:function(){return ["SL","Product Name","Group Name","Unit","Opening Stock","Purchase Qty","Sale Qty","Return Qty","Damage Qty","Closing Stock"].concat(visibleShops().map(function(sh){return sh.name+" Stock"})).concat(["Discount","Alert Quantity","Purchase Price","Stock Value","Last User"])},
+ rows:function(f){
+  var rs=S.products.filter(function(p){return(!f.group||p.group===f.group)&&(!f.product||p.name===f.product)});
+  function match(i,p){return (i.code&&p.code)?i.code===p.code:i.name===p.name}
+  function userOk(r){return !f.user||(r.returnUser||r.user||"")===f.user}
+  /* movements inside the selected date range, branch-scoped; user filter narrows movements to that user */
+  function qtyIn(store,p,dateKey){return scopedRows(S[store]||[]).filter(function(r){var d=dateKey?dateKey(r):r.date;
+     var ff={__start:f.__start,__end:f.__end};return inRange({date:d},ff)&&userOk(r)})
+    .reduce(function(a,r){return a+(r.items||[]).filter(function(i){return match(i,p)}).reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
+  function exchQty(p,key){return scopedRows(S.exchanges||[]).filter(function(r){return inRange(r,f)&&userOk(r)})
+    .reduce(function(a,r){return a+(r[key]||[]).filter(function(i){return match(i,p)}).reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
+  function lastUser(p){
+   var best=null;
+   function consider(date,user,items){if(!date||!user)return;if(f.user&&user!==f.user)return;
+    if(items&&!items.some(function(i){return match(i,p)}))return;
+    if(!best||date>best.date)best={date:date,user:user}}
+   scopedRows(S.invoices).forEach(function(r){consider(r.date,r.user,r.items)});
+   scopedRows(S.purchases).forEach(function(r){consider(r.date,r.user,r.items)});
+   scopedRows(S.returns).forEach(function(r){consider(r.returnDate||r.date,r.returnUser||r.user,r.items)});
+   scopedRows(S.exchanges||[]).forEach(function(r){consider(r.date,r.user,(r.returnedItems||[]).concat(r.newItems||[]))});
+   scopedRows(S.damages).forEach(function(r){if(r.product===p.name)consider(r.date,r.user,null)});
+   return best}
   function shopCells(p){return visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?num(e.qty)+( +e.qty<=0?" (Stock out)":""):"Not available"})}
   function discCell(p){var parts=visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e&&discountAmount(p,e)>0?esc(sh.name)+": "+esc(discountText(p,e)):null}).filter(Boolean);return parts.length?parts.join("<br>"):"—"}
-  return{rows:rs.map(function(p,i){return{cells:[i+1,esc(p.name),esc(p.group),esc(p.unit),p.purchaseQty||0,p.damageQty||0,p.saleQty||0,p.returnQty||0,visibleStockQty(p)].concat(shopCells(p)).concat([discCell(p),p.alert,money(p.buy),money(visibleStockQty(p)*p.buy)])}}),
-   raw:rs.map(function(p,i){return[i+1,p.name,p.group,p.unit,p.purchaseQty,p.damageQty,p.saleQty,p.returnQty,visibleStockQty(p)].concat(visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?e.qty:"Not available"})).concat([visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?sh.name+": "+discountText(p,e):""}).join("; "),p.alert,p.buy,visibleStockQty(p)*p.buy])}),
-   footer:["","","","","","","","","Total Stock: "+num(rs.reduce(function(a,p){return a+visibleStockQty(p)},0))].concat(visibleShops().map(function(sh){return num(rs.reduce(function(a,p){var e=shopEntry(p,sh.id);return a+(e?+e.qty||0:0)},0))})).concat(["","", "",money(rs.reduce(function(a,p){return a+visibleStockQty(p)*p.buy},0))])}}};
+  var t={open:0,pur:0,sale:0,ret:0,dmg:0,close:0,val:0};
+  var data=rs.map(function(p){
+   var pur=qtyIn("purchases",p);
+   var sale=qtyIn("invoices",p)+exchQty(p,"newItems");
+   var ret=qtyIn("returns",p,function(r){return r.returnDate||r.date})+exchQty(p,"returnedItems");
+   var dmg=scopedRows(S.damages).filter(function(r){return inRange(r,f)&&userOk(r)&&r.product===p.name})
+     .reduce(function(a,r){return a+(+r.qty||0)},0);
+   var close=visibleStockQty(p);
+   var open=close-pur+sale-ret+dmg; /* Opening + Purchase - Sale + Return - Damage = Closing */
+   var lu=lastUser(p);
+   t.open+=open;t.pur+=pur;t.sale+=sale;t.ret+=ret;t.dmg+=dmg;t.close+=close;t.val+=close*(+p.buy||0);
+   return{p:p,open:open,pur:pur,sale:sale,ret:ret,dmg:dmg,close:close,lu:lu}});
+  if(f.user)data=data.filter(function(x){return x.pur||x.sale||x.ret||x.dmg||x.lu});
+  return{rows:data.map(function(x,i){var p=x.p;return{cells:[i+1,esc(p.name)+(p.code?'<div class="meta">'+esc(p.code)+"</div>":""),esc(p.group),esc(p.unit),
+     num(x.open),num(x.pur),num(x.sale),num(x.ret),num(x.dmg),num(x.close)].concat(shopCells(p))
+     .concat([discCell(p),p.alert,money(p.buy),money(x.close*(+p.buy||0)),
+      x.lu?esc(x.lu.user)+'<div class="meta">'+fmtDate(x.lu.date)+"</div>":"—"])}}),
+   raw:data.map(function(x,i){var p=x.p;return[i+1,p.name+(p.code?" ("+p.code+")":""),p.group,p.unit,x.open,x.pur,x.sale,x.ret,x.dmg,x.close]
+     .concat(visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?e.qty:"Not available"}))
+     .concat([visibleShops().map(function(sh){var e=shopEntry(p,sh.id);return e?sh.name+": "+discountText(p,e):""}).join("; "),
+      p.alert,p.buy,x.close*(+p.buy||0),x.lu?x.lu.user+" ("+x.lu.date+")":""])}),
+   footer:["","","","Total",num(t.open),num(t.pur),num(t.sale),num(t.ret),num(t.dmg),num(t.close)]
+     .concat(visibleShops().map(function(sh){return num(data.reduce(function(a,x){var e=shopEntry(x.p,sh.id);return a+(e?+e.qty||0:0)},0))}))
+     .concat(["","","",money(t.val),"Generated by: "+currentUser().name])}}};
 REPORTS.staffpaymentlist={title:"Staff Payment List",icon:"brief",reportTitle:"Staff Payment List",paginate:true,
  filters:[{k:"staff",label:"Staff",type:"select",ph:"Select Staff",options:staffOpts},{k:"month",label:"Month",type:"select",ph:"Select Month",options:["January","February","March","April","May","June","July","August","September","October","November","December"]},{k:"year",label:"Year",type:"select",ph:"Select Year",options:["2024","2025","2026","2027"]}],
  cols:["#","Staff Name","Designation","Month","Year","Description","Amount","Action"],
@@ -2828,21 +2938,22 @@ function renderInvForm(kind){
    ?'<select id="inv-shop" aria-label="Invoice branch" onchange="App.draftBranchChange(this.value)">'+S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===d.shopId}).map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===d.shopId?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select><span>Admin can sell or purchase in any branch</span>'
    :'<b>'+esc(shopName(d.shopId))+'</b><span>Your branch</span>')+
   '<span class="sp"></span><span>Stock, discount and invoice apply to this branch</span></div>';
- var top='<div class="row" style="margin-top:16px"><div class="grow" style="flex:2"><label class="fl">'+(sale?"Customer":"Supplier")+'</label>'+
+ var top='<div class="row inv-toprow"><div class="grow inv-col inv-party-col"><label class="fl">'+(sale?"Customer":"Supplier")+'</label>'+
   '<div class="withplus"><select class="in" id="inv-party" onchange="App.partyChange(\''+kind+'\',this.value)">'+opts(parties,d.party)+'</select>'+
   '<button type="button" class="plusbtn" aria-label="Add" onclick="'+(sale?"App.addCustomerModal()":"App.addSupplierModal()")+'">'+ic("plus")+'</button></div>'+
   '<div class="meta" id="inv-party-meta"><span>'+ic("msg")+' '+esc(party.mobile||"—")+'</span><span>'+ic("home")+' '+esc(party.address||"—")+'</span><span'+(due>0?' style="color:#d32f2f;font-weight:800"':'')+'>'+(sale&&!isWalkInCustomer(d.party)?"Previous Due":"Due")+' ৳'+money(due)+'</span></div></div>'+
-  (sale?'':'<div class="grow"><label class="fl">Challan Number*</label><input class="in" id="inv-challan" value="'+esc(d.challan)+'" placeholder="Challan Number"></div>')+
-  '<div class="grow"><label class="fl">'+(sale?"ID":"Invoice ID")+'</label><input class="in" readonly value="'+(d.editId?"Editing":"Auto")+'"></div>'+
-  '<div class="grow"><label class="fl">Date</label><input class="in" readonly value="'+fmtDate(today())+'"></div></div>';
- var scan='<div class="scanstrip"><div><label class="fl">POS Barcode Scanner</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value,{fromScanner:true})}">'+
+  (sale?'':'<div class="grow inv-col"><label class="fl">Challan Number*</label><input class="in" id="inv-challan" value="'+esc(d.challan)+'" placeholder="Challan Number"></div>')+
+  '<div class="grow inv-col"><label class="fl">'+(sale?"ID":"Invoice ID")+'</label><input class="in" readonly value="'+(d.editId?"Editing":"Auto")+'"></div>'+
+  '<div class="grow inv-col"><label class="fl">Date</label><input class="in" readonly value="'+fmtDate(today())+'"></div></div>';
+ var scan='<div class="scanstrip"><div class="scan-col scan-barcode"><label class="fl">POS Barcode Scanner</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value,{fromScanner:true})}">'+
   '</div>'+
-  '<div><label class="fl">Product Name / Code — Manual Search</label><div class="ddwrap"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" '+
+  '<div class="scan-col scan-manual"><label class="fl">Product Name / Code — Manual Search</label><div class="ddwrap"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" '+
   'oninput="App.posSearch(\''+kind+'\',this.value)" onfocus="App.posSearch(\''+kind+'\',this.value,true)" '+
   'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
   '<div class="ddlist" id="ddlist-pos" hidden></div></div>'+
-  '<div class="helper">Browser print auto-fits any paper size. Scale 100%, margins None.</div><div class="helper">F2 search · F9 save + print · Type to search — click a product to add it to the cart. '+esc(shopName(d.shopId))+' branch stock and discount price apply automatically.</div></div>'+
-  '<button type="button" class="btn green" onclick="App.scanAdd(\''+kind+'\')">'+ic("camera")+' Camera Scan</button></div>';
+  '</div>'+
+  '<div class="scan-col scan-cam"><label class="fl" aria-hidden="true">&nbsp;</label><button type="button" class="btn green" onclick="App.scanAdd(\''+kind+'\')">'+ic("camera")+' Camera Scan</button></div>'+
+  '<div class="helper scan-helper">Ready to scan — just scan, product adds automatically · F2 search · F9 save + print · '+esc(shopName(d.shopId))+' branch stock and discount apply automatically · Print scale 100%, margins None.</div></div>';
  var cols=sale?["#","Product","Price","Discount Amount","Qty","Total Amount",""]:["#","Product","Description","Purchase Price","Sales Price","Qty","Total",""];
  var rows=d.items.length?d.items.map(function(it,i){
    var _p=S.products.filter(function(x){return x.name===it.name})[0];var _e=_p?shopEntry(_p,d.shopId):null;var _disc=_p?discountAmount(_p,_e):0;
@@ -3197,6 +3308,7 @@ function renderBusiness(){
 function renderBranches(){
  var t=today();
  var head='<div class="toolbar">'+(can("branches","create")?'<button type="button" class="btn sm" onclick="App.branchModal()">'+ic("plus")+' Add Branch / Shop</button>':"")+
+  (can("branchsales","view")?'<a class="btn sm green" href="#/branchsales">'+ic("chart")+' Branch Sales Report</a>':"")+
   '<span class="helper">Manage all branches of one owner here. Admin can select All Branches or any branch and view and operate everything. Manager/Staff stay locked to their own branch.</span></div>';
  var cards='<div class="branchgrid">'+visibleShops().map(function(sh){
   var inv=branchRows(S.invoices,sh.id),invToday=inv.filter(function(r){return r.date===t});
@@ -3247,7 +3359,7 @@ function renderLogs(){
   return true});
  regTable("activitylogs",["Date & Time","User ID","User Name","Branch","Module","Action","Details"],
   rows.map(function(l){return[fmtDateTime(l.ts),l.userId,l.userName,shopName(l.shopId),moduleLabel(l.module),l.action,l.details]}));
- var actions=["Create","Update","Delete","Save","Login","Logout","Switch User","Stock Update","Discount","Payment","Return","Print","Barcode","Settings","Access Change","Draft"];
+ var actions=["Create","Update","Delete","Save","Login","Logout","Stock Update","Discount","Payment","Return","Print","Barcode","Settings","Access Change","Draft"];
  var filters='<div class="logfilters no-print">'+
   '<div class="field wide"><label class="fl">Search by User ID / Name</label><input class="in" data-q="activitylogs" placeholder="User ID" value="'+esc(u.q)+'" oninput="App.setQ(\'activitylogs\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">Module</label><select class="in" onchange="App.setLogFilter(\'module\',this.value)"><option value="">All Modules</option>'+
@@ -3268,33 +3380,14 @@ function renderAccessDenied(route){
  return '<section class="card denied"><div class="lockwrap">'+ic("lock")+'</div>'+
   '<h1 class="pagetitle">Access Denied</h1>'+
   '<p><b>'+esc(mod)+' &gt; '+esc(pageLabel(route))+'</b> — View permission is not available for your user (<b>'+esc(currentUser().userId)+'</b>).</p>'+
-  '<p class="helper">Ask Admin to grant this page permission from Settings &gt; User, or select another user from the Switch User menu above.</p>'+
+  '<p class="helper">Ask Admin to grant this page permission from Settings &gt; User.</p>'+
   '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/'+firstPermittedRoute()+'">Go to my permitted page</a>'+
   '<a class="btn gray" href="#/logout">Logout / Login</a></div></section>';
 }
-function renderPayments(){
- var providers=[["bKash Merchant","Merchant"],["bKash Bangla QR","Merchant"],["Rocket","Personal"],["Nagad","Merchant"],
-  ["BANK ASIA LTD","Current"],["Dutch Bangla Bank","Current"],["Brac Bank","Current"],["Islami Bank Bangladesh Limited","Current"]];
- var body='<div class="row" style="align-items:start"><p class="grow" style="margin:0">Pay the subscription fee to any account below, then contact support. (Demo page — account values are placeholders.)</p>'+
-  '<button type="button" class="btn green" onclick="App.toast(\'Contact support to confirm payment (frontend only)\')">Pay ৳0 BDT</button></div>'+
-  '<div class="paygrid" style="margin-top:18px">'+providers.map(function(p){
-   var bank=p[0].indexOf("Bank")>=0||p[0].indexOf("BANK")>=0;
-   return '<div class="paycard"><div class="qrbox">QR<br>Demo</div><div><h3>'+esc(p[0])+'</h3>'+
-   '<p><b>Account Name:</b> AmarDokan360 (Demo)</p><p><b>Account Type:</b> '+esc(p[1])+'</p><p><b>Account Number:</b> 01XXX-XXXXXX</p>'+
-   (bank?'<p><b>Routing Number:</b> XXXXXXXXX</p><p><b>Branch Name:</b> Demo Branch</p><p><b>SWIFT Code:</b> XXXXXXXX</p>':"")+
-   '</div></div>'}).join("")+'</div>';
- return card("Payment Information","wallet",body);
-}
-function renderTutorial(){
- var secs=["Software a login & Setup","AmarDokan360 All Feature","How to Make Invoice"];
- return card("Support Tutorial","play",secs.map(function(s){return '<h2 class="sec" style="margin-top:18px">'+esc(s)+'</h2><div class="videobox"><div style="text-align:center"><button type="button" class="play" style="border:0;cursor:pointer" aria-label="Play tutorial" onclick="App.toast(\'Tutorial video is not embedded in the frontend demo — ask support for the video link\')">'+ic("play")+'</button><p style="margin:12px 0 0">Tutorial video</p></div></div>'}).join(""));
-}
-function renderDownload(kind){
- var dl=kind==="download";
- return card(dl?"Software download":"Upload Software",dl?"download":"upload",
-  '<p>'+(dl?"Download the latest software version.":"Upload a software file to update.")+' (Frontend only demo)</p>'+
-  (dl?'<button type="button" class="btn" onclick="App.downloadSoftware()">'+ic("download")+' Download Software</button>'
-     :(can("uploadsoftware","create")?'<div class="field" style="max-width:460px"><label class="fl">Software File</label><input class="in" type="file" id="upload-file"></div><button type="button" class="btn" onclick="App.uploadSoftware()">'+ic("upload")+' Upload Software</button>':'<div class="empty">'+ic("lock")+' Upload permission required.</div>')));
+function renderDownload(){
+ return card("Software download","download",
+  '<p>Download the latest software version. (Frontend only demo)</p>'+
+  '<button type="button" class="btn" onclick="App.downloadSoftware()">'+ic("download")+' Download Software</button>');
 }
 function renderLogout(){
  return '<div class="loginwrap"><section class="card logincard"><div class="login-logo">'+logoHtml("logo-login")+'</div><h1 class="pagetitle" style="justify-content:center;margin-right:0">AmarDokan360</h1>'+
@@ -3534,10 +3627,10 @@ var PAGES={
  stockwarning:renderStockWarning,multishopstock:renderMultiStock,multishopdiscount:renderMultiDiscount,
  purchase:function(){return renderInvForm("purchase")},purchaseinvoicelist:function(){return renderInvList("purchaseinvoicelist","purchase")},
  supplierstatement:renderSupplierStatement,
- businessinfo:renderBusiness,branches:renderBranches,users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
- paymentsmethod:renderPayments,expensehead:function(){return renderSimple("expensehead")},
- expensesubhead:function(){return renderSimple("expensesubhead")},softwaredownload:function(){return renderDownload("download")},
- uploadsoftware:function(){return renderDownload("upload")},supporttutorial:renderTutorial,logout:renderLogout,activitylogs:renderLogs
+ businessinfo:renderBusiness,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
+ expensehead:function(){return renderSimple("expensehead")},
+ expensesubhead:function(){return renderSimple("expensesubhead")},softwaredownload:renderDownload,
+ logout:renderLogout,activitylogs:renderLogs
 };
 
 /* ================= modal ================= */
@@ -3547,7 +3640,8 @@ function openModal(title,body,wide){
  box.innerHTML='<button type="button" class="iconbtn x" aria-label="Close" onclick="App.closeModal()">'+ic("x")+'</button><h3>'+esc(title)+'</h3><div id="modalBody">'+body+'</div>';
  document.getElementById("overlay").classList.add("open");
 }
-function closeModal(){if(typeof stopScanner==="function")stopScanner();document.getElementById("overlay").classList.remove("open");document.body.classList.remove("printing");MODAL_CFG=null}
+function closeModal(){if(typeof stopScanner==="function")stopScanner();document.getElementById("overlay").classList.remove("open");document.body.classList.remove("printing");MODAL_CFG=null;
+ if(typeof focusScan==="function")setTimeout(function(){focusScan(false)},60)}
 function confirmModal(msg,fn,label){CONFIRM_FN=fn;openModal("Confirm",'<p>'+esc(msg)+'</p><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button><button type="button" class="btn red" onclick="App.doConfirm()">'+esc(label||"Yes, Delete")+'</button></div>')}
 function formValues(form,fields){var fd=new FormData(form),o={};
  fields.forEach(function(f){
@@ -3748,7 +3842,11 @@ var App={
    tableHtml(["#","Date","Invoice No","Branch",who,"Total Bill","Payment","Due","Status"],rows,
     ["","","","","Total",money(sum(d.rows,"totalBill")),money(sum(d.rows,"payment")),money(sum(d.rows,"due")),""]),true);
   toast("All sales PDF ready — choose Save as PDF in the print dialog")},
- setFilter:function(r,k,v){clearTimeout(App._ft);clearTimeout(App._qt);ui(r).f[k]=v;ui(r).page=1;render(false)},
+ setFilter:function(r,k,v){clearTimeout(App._ft);clearTimeout(App._qt);var f=ui(r).f;f[k]=v;
+  if(k==="__quick"){var map={"Today":"today","Last 7 Days":"7","Last 30 Days":"30","This Month":"month","All":"all"};
+   if(map[v]){var rg=dashRangeDates(map[v],f);f.__start=rg[0];f.__end=rg[1]}}
+  if(k==="__start"||k==="__end")f.__quick="Custom";
+  ui(r).page=1;render(false)},
  setQ:function(r,v){ui(r).q=v;ui(r).page=1;clearTimeout(App._qt);App._qt=setTimeout(function(){render(false);
    var inp=document.querySelector('[data-q="'+r+'"]')||document.querySelector('input[placeholder="Search..."]');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}},380)},
  closeModal:closeModal,
@@ -3894,7 +3992,7 @@ var App={
    var _dueC=_cu?Math.max(0,customerDue(vals.customer)+(_oldC?+_oldC.amount||0:0)):0;
    if(_cu&&(+vals.amount||0)>_dueC+0.004){toast("Collection is more than customer due ("+money(_dueC)+")");return false}}
   if(route==="transfer"&&vals.from===vals.to){toast("From and To account cannot be the same");return false}
-  if(route==="productdamage"){
+  if(route==="productdamage"){vals.user=currentUser().name;
    if(!(+vals.qty>0)){toast("Quantity must be above 0");return false}
    var _dp=S.products.filter(function(x){return x.name===vals.product})[0];
    var _oldD=u.editId?S.damages.filter(function(x){return x.id===u.editId})[0]:null;
@@ -4080,7 +4178,7 @@ var App={
   if(!DRAFT||DRAFT.kind!==kind)DRAFT=newDraft(kind);
   var p=findProduct(q);
   if(!p){
-   if(opts&&opts.fromScanner){toast("No product exist with this barcode")}
+   if(opts&&opts.fromScanner){toast("No product exist with this barcode");setTimeout(function(){var i=document.getElementById("inv-barcode");if(i){i.value="";focusScan(true)}},30)}
    else if(/^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(q)&&q.indexOf(" ")<0){App.quickProductModal(q,kind)}
    else toast("Product not found: "+q);
    return false}
@@ -4089,18 +4187,21 @@ var App={
   var inCart=ex?+ex.qty||0:0;
   if(kind==="sale"&&stock<=inCart){
    toast(stock<=0?(p.name+" — "+shopName(shopId)+" branch has no stock for this product"):("Out of stock: "+p.name+" — "+shopName(shopId)+" has "+stock+""));
+   setTimeout(function(){var i=document.getElementById("inv-barcode");if(i){i.value="";focusScan(true)}},30);
    return false}
   var salePrice=discountedPrice(p,entry),disc=discountAmount(p,entry);
   if(ex)ex.qty++;
   else DRAFT.items.push({name:p.name,code:p.code,desc:(p.desc||"")+(kind!=="purchase"&&disc>0?" (Discounted price)":""),
    price:kind==="purchase"?p.buy:salePrice,rate:kind==="purchase"?p.buy:(+p.sell||0),discAmt:kind==="purchase"?0:disc,sell:p.sell,buy:p.buy,qty:1});
-  syncDraft();render(false);
-  toast("Added: "+p.name+" — ৳"+money(kind==="purchase"?p.buy:salePrice)+(kind!=="purchase"&&disc>0?" (with discount)":"")+" · "+shopName(shopId));
-  if(!(opts&&opts.fromScanner)){var inp=document.getElementById("inv-barcode");if(inp){inp.value="";inp.focus()}}
+  FOCUS_SCAN=true;syncDraft();render(false);
+  toast("Added: "+p.name+(ex?" ×"+ex.qty:"")+" — ৳"+money(kind==="purchase"?p.buy:salePrice));
+  var _bi=document.getElementById("inv-barcode");if(_bi)_bi.value="";
+  var _pi=document.getElementById("inv-prod");if(_pi)_pi.value="";
+  focusScan(true);
   return true},
  itemQty:function(i,delta){var it=DRAFT.items[i];if(!it)return;
   var next=(+it.qty||0)+delta;if(next<1){App.removeItem(i);return}
-  App.itemField(i,"qty",next);syncDraft();render(false)},
+  App.itemField(i,"qty",next);FOCUS_SCAN=true;syncDraft();render(false)},
  itemField:function(i,k,v){var _it=DRAFT.items[i];if(!_it)return;
   if(k==="rate"||k==="discAmt"){var _rate=k==="rate"?Math.max(0,parseFloat(v)||0):(+_it.rate||0);
    var _disc=k==="discAmt"?Math.max(0,parseFloat(v)||0):(+_it.discAmt||0);
@@ -4126,7 +4227,7 @@ var App={
   var cell=document.getElementById("line-"+i);if(cell)cell.innerHTML="<b>"+money(DRAFT.items[i].price*DRAFT.items[i].qty)+"</b>";App.recalc()},
  removeItem:function(i){syncDraft();DRAFT.items.splice(i,1);
   if(!DRAFT.items.length){DRAFT.payment=0;DRAFT.receive=0;DRAFT.paymentManual=false;DRAFT.receiveManual=false}
-  render(false)},
+  FOCUS_SCAN=true;render(false)},
  paymentInput:function(v){if(!DRAFT)return;DRAFT.paymentManual=true;DRAFT.payment=parseFloat(v)||0;App.recalc()},
  receiveInput:function(v){if(!DRAFT)return;DRAFT.receiveManual=true;DRAFT.receive=parseFloat(v)||0;App.recalc()},
  paymentAuto:function(){if(!DRAFT)return;DRAFT.paymentManual=false;DRAFT.receiveManual=false;App.recalc();
@@ -4209,7 +4310,7 @@ var App={
    var log=S.editLog.filter(function(x){return x.no===rec.no})[0];
    if(log){log.times++;log.when=fmtDate(today())+" "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}else S.editLog.push({no:rec.no,when:fmtDate(today()),by:currentUser().name,times:1});
   }else{rec={id:uid("inv"),shopId:d.shopId,no:nextDocNo(kind,store),date:today(),group:party.group||"General",user:currentUser().name,userId:currentUser().userId};S[store].unshift(rec)}
-  Object.assign(rec,{shopId:d.shopId,customer:d.party,supplier:d.party,contact:party.mobile||"",address:party.address||"",
+  Object.assign(rec,{user:currentUser().name,userId:currentUser().userId,shopId:d.shopId,customer:d.party,supplier:d.party,contact:party.mobile||"",address:party.address||"",
    time:new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase(),
    receive:t.receive,change:t.change,
    items:JSON.parse(JSON.stringify(d.items)),
@@ -4232,10 +4333,10 @@ var App={
   if(kind==="sale"||mode==="print")logActivity(kind==="purchase"?"purchase":"invoice","Print",(kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+" print preview opened");
   toast((kind==="purchase"?"Purchase":"Invoice")+" saved: "+rec.no+" — "+shopName(rec.shopId));
   if(kind==="sale"){
-   render(false);
+   FOCUS_SCAN=true;render(false);
    if(can("invoicelist","print")||can("newinvoice","print"))qzPrintReceipt(rec,function(){printHtml(posHtml(rec,null,null,"fluid"),true)});
   }else if(mode==="print"){
-   render(false);printHtml(invoiceHtml(rec),true);
+   FOCUS_SCAN=true;render(false);printHtml(invoiceHtml(rec),true);
   }else{
    location.hash="#/purchaseinvoicelist";
   }},
@@ -4404,7 +4505,7 @@ var App={
   if(printIt)printHtml(excReceiptHtml(rec),true)},
  invReturn:function(id){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");confirmModal("Move this invoice to the Return List?",function(){
    var i=S.invoices.findIndex(function(r){return r.id===id});if(i<0)return;
-   var r=S.invoices.splice(i,1)[0];r.returnDate=today();r.refundPayments=payHist(r).map(function(h){return{date:today(),account:h.account||r.account||"Cash",amount:+h.amount||0}});S.returns.unshift(r);
+   var r=S.invoices.splice(i,1)[0];r.returnDate=today();r.returnUser=currentUser().name;r.refundPayments=payHist(r).map(function(h){return{date:today(),account:h.account||r.account||"Cash",amount:+h.amount||0}});S.returns.unshift(r);
    (r.items||[]).forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(p){adjustBranchStock(p,it.qty,r.shopId);p.returnQty=(p.returnQty||0)+(+it.qty||0);p.saleQty=Math.max(0,(p.saleQty||0)-(+it.qty||0))}});
    reversePayments(r,"invoices");
    var _rc=S.customers.filter(function(x){return x.name===r.customer})[0];
@@ -4694,17 +4795,10 @@ var App={
  resetDemo:function(){confirmModal("Reset demo data to the original state? Demo changes saved in this browser will be erased.",function(){
    try{localStorage.removeItem(DEMO_KEY)}catch(e){}
    location.hash="#/home";location.reload()})},
- /* theme / switch user / user access / logs */
+ /* theme / user menu / user access / logs */
  toggleTheme:function(){THEME=THEME==="dark"?"light":"dark";applyTheme();toast(THEME==="dark"?"Dark mode on":"Light mode on")},
  userMenuToggle:function(e){e.stopPropagation();document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
   document.getElementById("userSwitch").classList.toggle("open")},
- switchUser:function(id){var target=S.users.filter(function(u){return u.id===id})[0];if(!target)return;
-  if(target.status!=="Active"){toast("This user is inactive — cannot switch");return}
-  var prev=currentUser();S.currentUserId=target.id;S.activeShopId=target.role==="Admin"?"all":userShopId(target);DRAFT=null;
-  logActivity("settings","Switch User","Switched user: "+prev.name+" ("+prev.userId+") → "+target.name+" ("+target.userId+") — Branch: "+userBranchLabel(target),target);
-  document.getElementById("userSwitch").classList.remove("open");
-  toast("Now acting as: "+target.name+" ("+target.userId+") — "+userBranchLabel(target));
-  if(!canAccessRoute(currentRoute()))location.hash="#/"+firstPermittedRoute();render(false)},
  setPer:function(r,v){ui(r).per=parseInt(v)||10;ui(r).page=1;render(false)},
  setLogFilter:function(k,v){ui("activitylogs").f[k]=v;ui("activitylogs").page=1;render(false)},
  clearLogFilters:function(){var u=ui("activitylogs");u.q="";u.f={};u.page=1;render(false);toast("Log filters cleared")},
@@ -4852,10 +4946,6 @@ var App={
   setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
   logActivity("settings","Settings","Software downloaded (demo readme)");
   toast("Downloaded (demo readme)")},
- uploadSoftware:function(){if(!can("uploadsoftware","create"))return denyPerm("uploadsoftware","create");var f=document.getElementById("upload-file");
-  if(!f||!f.files||!f.files.length){toast("Select a software file first");return}
-  logActivity("settings","Settings","Software file uploaded: "+f.files[0].name+" (frontend demo)");
-  toast("Upload complete (frontend demo): "+f.files[0].name)},
  sendSupport:function(){var m=document.getElementById("support-msg");
   if(!m||!m.value.trim()){toast("Write a message first");if(m)m.focus();return}
   logActivity("dashboard","Save","Support message sent");
@@ -5017,7 +5107,8 @@ function printHtml(html,auto){logActivity(routeModule(currentRoute()),"Print",(a
  }
  openModal("Print Preview",html+
  '<div class="modalfoot no-print">'+(window._printActions||"")+'<button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>',true);window._printActions=""}
-window.addEventListener("afterprint",function(){document.body.classList.remove("printing");var pa=document.getElementById("printArea");if(pa)pa.innerHTML=""});
+window.addEventListener("afterprint",function(){document.body.classList.remove("printing");var pa=document.getElementById("printArea");if(pa)pa.innerHTML="";
+ setTimeout(function(){focusScan(true)},80)});
 /* ================= direct print (QZ Tray) =================
    Browser-based silent printing: QZ Tray runs on the POS PC and receives
    pixel/HTML jobs sized in mm. Unsigned mode is used, so QZ Tray shows an
@@ -5221,6 +5312,14 @@ function portalStickyBar(){
  var bar=document.querySelector("#content .stickybar");
  if(bar)document.body.appendChild(bar);
 }
+var FOCUS_SCAN=false;
+function focusScan(force){
+ var route=currentRoute();if(route!=="newinvoice"&&route!=="purchase")return;
+ var ov=document.getElementById("overlay");if(ov&&ov.classList.contains("open"))return;
+ var inp=document.getElementById("inv-barcode");if(!inp)return;
+ if(!force){var a=document.activeElement;
+  if(a&&a!==inp&&(a.tagName==="INPUT"||a.tagName==="SELECT"||a.tagName==="TEXTAREA"||a.isContentEditable))return}
+ inp.focus();try{inp.select()}catch(e){}}
 function render(scroll){
  var route=currentRoute();if(!PAGES[route])route="home";
  document.title="AmarDokan360";
@@ -5235,8 +5334,8 @@ function render(scroll){
  document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open");
  document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
  if(route==="newinvoice"||route==="purchase"){App.recalc();
-  setTimeout(function(){var inp=document.getElementById("inv-barcode");
-   if(inp&&!document.getElementById("overlay").classList.contains("open"))inp.focus()},60)}
+  var _wantFocus=FOCUS_SCAN||scroll===true;FOCUS_SCAN=false;
+  if(_wantFocus)setTimeout(function(){focusScan(true)},40)}
  if(route==="invoiceeditlist"){
   openModal("Invoice Edit List",tableHtml(["#","Invoice No","Last Update","Updated By","Times"],
    S.editLog.map(function(r,i){return{cells:[i+1,esc(r.no),esc(r.when),esc(r.by),r.times]}}))+
@@ -5318,9 +5417,24 @@ document.addEventListener("keydown",function(e){
  var route=currentRoute(),overlay=document.getElementById("overlay");
  if(e.key==="Escape"&&overlay&&overlay.classList.contains("open")){closeModal();return}
  if(route!=="newinvoice"&&route!=="purchase")return;
+ if(overlay&&overlay.classList.contains("open"))return;
  if(e.key==="F2"){e.preventDefault();var inp=document.getElementById("inv-prod")||document.getElementById("inv-barcode");if(inp){inp.focus();inp.select&&inp.select()}}
  else if(e.key==="F9"){e.preventDefault();if(DRAFT&&DRAFT.items&&DRAFT.items.length)App.saveInvoice(route==="purchase"?"purchase":"sale","print");
-  else toast("Add a product first, then press F9 to save and print")}});
+  else toast("Add a product first, then press F9 to save and print")}
+ else if(e.key==="Escape"){App.msCloseDropdown();focusScan(true)}
+ else if(e.key==="Enter"&&e.target&&e.target.closest&&e.target.closest("#content")&&e.target.id!=="inv-barcode"&&e.target.id!=="inv-prod"&&(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")){
+  /* mouse/keyboard edit done -> back to scan, ready for next product */
+  e.preventDefault();e.target.blur();setTimeout(function(){focusScan(true)},30)}});
+/* blur from an edit field to nowhere/button -> back to scan (never steal while
+   moving to another field, search, customer or payment) */
+document.addEventListener("focusout",function(e){
+ var route=currentRoute();if(route!=="newinvoice"&&route!=="purchase")return;
+ if(!e.target||!e.target.closest||!e.target.closest("#content"))return;
+ if(e.target.id==="inv-barcode")return;
+ var rel=e.relatedTarget;
+ if(rel&&(rel.tagName==="INPUT"||rel.tagName==="SELECT"||rel.tagName==="TEXTAREA"||rel.isContentEditable))return;
+ setTimeout(function(){var a=document.activeElement;
+  if(!a||a===document.body||a.tagName==="BUTTON")focusScan(false)},160)});
 window.addEventListener("hashchange",function(){stopScanner();render(true)});
 render(true);
 

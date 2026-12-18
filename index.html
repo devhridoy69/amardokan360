@@ -2302,7 +2302,7 @@ function barsHtml(code,heightMm){var vals=code128Values(code),x=10,rects="";
  vals.forEach(function(v){var pat=C128_PATTERNS[v];
   for(var i=0;i<pat.length;i++){var w=+pat[i];if(i%2===0)rects+='<rect x="'+x+'" y="0" width="'+w+'" height="100" fill="#000"/>';x+=w}});
  var total=x+10;
- return '<svg class="barsvg" width="100%" height="'+(heightMm||12)+'mm" viewBox="0 0 '+total+' 100" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Barcode '+esc(String(code||""))+'"><rect width="'+total+'" height="100" fill="#fff"/>'+rects+'</svg>'}
+ return '<svg class="barsvg" width="100%" height="'+(typeof heightMm==="string"?heightMm:(heightMm||12)+"mm")+'" viewBox="0 0 '+total+' 100" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Barcode '+esc(String(code||""))+'"><rect width="'+total+'" height="100" fill="#fff"/>'+rects+'</svg>'}
 var LABEL_SIZES={"38x25":{w:38,h:25,label:"38×25mm Small"},"40x30":{w:40,h:30,label:"40×30mm"},"50x25":{w:50,h:25,label:"50×25mm Medium"},"58x40":{w:58,h:40,label:"58×40mm Large"},"60x40":{w:60,h:40,label:"60×40mm"},"70x50":{w:70,h:50,label:"70×50mm Extra Large"},"75x50":{w:75,h:50,label:"75×50mm"},"100x50":{w:100,h:50,label:"100×50mm Wide"}};
 function labelSize(key){return LABEL_SIZES[key]||LABEL_SIZES["38x25"]}
 var LABEL_ORIENT="landscape";try{LABEL_ORIENT=localStorage.getItem("ad360-label-orient-v2")==="portrait"?"portrait":"landscape"}catch(e){}
@@ -2402,10 +2402,22 @@ function qrSvg(text,mm){var m=qrModules(text),n=m.length,q=4,total=n+q*2,path=""
   for(var x=0;x<=n;x++){var dark=x<n&&m[y][x]===1;
    if(dark)run++;
    else if(run){path+="M"+(x-run+q)+" "+(y+q)+"h"+run+"v1h-"+run+"z";run=0}}}
- return '<svg class="qrsvg" width="'+mm+'mm" height="'+mm+'mm" viewBox="0 0 '+total+' '+total+'" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="'+total+'" height="'+total+'" fill="#fff"/><path d="'+path+'" fill="#111"/></svg>'}
-function labelHtml(l,showCo,showPrice,sizeKey){var z=sizeKey?labelDims(sizeKey):null;
+ var qs=typeof mm==="string"?mm:mm+"mm";return '<svg class="qrsvg" width="'+qs+'" height="'+qs+'" viewBox="0 0 '+total+' '+total+'" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="'+total+'" height="'+total+'" fill="#fff"/><path d="'+path+'" fill="#111"/></svg>'}
+function labelHtml(l,showCo,showPrice,sizeKey,fluid){var z=sizeKey?labelDims(sizeKey):null;
  /* Font shrinks with label size AND longest text so shop/product/code/price never cut off. */
  var longest=Math.max(String(S.business.name||"").length,String(l.name||"").length,String(l.code||"").length,8);
+ if(fluid&&z){/* Fluid browser print, same trick as POS receipt: everything in vw, so 1vw = 1% of
+   whatever paper the user picks in the dialog and the label syncs/fills it proportionally.
+   Selected label size + orientation only set the aspect ratio/design proportions. */
+  var ratio=z.h/z.w,ff=Math.max(3.4,Math.min(ratio>1?8.5:7,150/longest));
+  var fbh=Math.max(12,Math.min(34,100*ratio*0.3)).toFixed(1)+"vw";
+  var fstyle='width:100%;height:100%;padding:2vw 3vw;font-size:'+ff.toFixed(2)+'vw';
+  if(l.qr){var fqr=Math.max(30,Math.min(ratio>1?58:46,100*ratio*0.72)).toFixed(1)+"vw";
+   return '<div class="label sized fluid" style="'+fstyle+'">'+(showCo?'<b class="lname">'+esc(S.business.name)+'</b>':"")+
+    '<div class="qrlab">'+qrSvg(l.code,fqr)+'<div class="qrtext"><span class="lname">'+esc(l.name)+'</span>'+
+    (showPrice&&l.price!=null?'<b>৳ '+money(l.price)+'</b>':"")+
+    '<div class="code" style="font-size:'+(ff*0.88).toFixed(2)+'vw">'+esc(l.code)+'</div></div></div></div>'}
+  return '<div class="label sized fluid" style="'+fstyle+'">'+(showCo?'<b class="lname">'+esc(S.business.name)+'</b>':"")+'<span class="lname">'+esc(l.name)+'</span><div style="width:100%">'+barsHtml(l.code,fbh)+'</div><div class="code" style="font-size:'+(ff*0.88).toFixed(2)+'vw">'+esc(l.code)+'</div>'+(showPrice&&l.price!=null?'<b>৳ '+money(l.price)+'</b>':"")+'</div>'}
  var fs=z?Math.max(7,Math.min(14,z.h*0.36,(z.w-4)*5.6/longest)):12,bh=z?Math.max(5.5,Math.min(12,z.h*0.32)):12;
  var style=z?('width:'+z.w+'mm;height:'+z.h+'mm;padding:.8mm 1.2mm;font-size:'+fs.toFixed(1)+'px'):"min-width:170px";
  if(l.qr){var qmm=z?Math.max(12,Math.min(z.h-3,z.w*0.45)):30;
@@ -2415,9 +2427,24 @@ function labelHtml(l,showCo,showPrice,sizeKey){var z=sizeKey?labelDims(sizeKey):
    '<div class="code" style="font-size:'+fs+'px">'+esc(l.code)+'</div></div></div></div>'}
  return '<div class="label'+(z?" sized":"")+'" style="'+style+'">'+(showCo?'<b class="lname">'+esc(S.business.name)+'</b>':"")+'<span class="lname">'+esc(l.name)+'</span><div style="width:100%">'+barsHtml(l.code,bh)+'</div><div class="code" style="font-size:'+fs+'px">'+esc(l.code)+'</div>'+(showPrice&&l.price!=null?'<b>৳ '+money(l.price)+'</b>':"")+'</div>'}
 function labelsPrintHtml(labels,showCo,showPrice,sizeKey){var z=labelDims(sizeKey);
- /* Page = exact sticker size, margin 0. Label box is a hair smaller (0.3mm) than the page so
-    sub-pixel rounding can never spill onto a blank label; content stays centered inside. */
- return '<style>@page{size:'+z.w+'mm '+z.h+'mm;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.plabels{display:block;margin:0;padding:0}.plabel{width:'+(z.w-0.3)+'mm;height:'+(z.h-0.3)+'mm;margin:0 auto;padding:0;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}.plabel:last-child{page-break-after:auto;break-after:auto}.plabel .label{border:0!important;border-radius:0;width:100%!important;height:100%!important;max-width:none!important;box-sizing:border-box;margin:0 auto}</style><div class="plabels">'+labels.map(function(l){return '<div class="plabel">'+labelHtml(l,showCo,showPrice,sizeKey)+'</div>'}).join("")+'</div>'}
+ /* Fluid auto-sync browser print, exactly like the POS receipt: @page size:auto, label width:100%,
+    height from the selected label aspect ratio in vw, all type/bars/QR in vw. Whatever paper size
+    the user selects in the print dialog, each label fills/syncs to it proportionally — no JS.
+    Height is a hair under the exact ratio so rounding never spills a blank sticker/page.
+    QZ Tray direct print keeps exact mm size (see qzPrintLabels) and does not use this path. */
+ var hv=(100*z.h/z.w).toFixed(2);
+ return '<style>@page{size:auto;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}'+
+ '.plabels{display:block;margin:0;padding:0}'+
+ '.plabel{width:100%;height:calc('+hv+'vw - .5vw);margin:0;padding:0;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+ '.plabel:last-child{page-break-after:auto;break-after:auto}'+
+ '.plabel .label{border:0!important;border-radius:0;width:100%!important;height:100%!important;max-width:none!important;box-sizing:border-box;margin:0;background:#fff;color:#000;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:700;line-height:1.18;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+ '.plabel .label.sized{gap:.6vw}.plabel .label b{font-size:1.14em;font-weight:900;color:#000}'+
+ '.plabel .label .lname{font-weight:800;color:#000;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}'+
+ '.plabel .label .code{letter-spacing:.08em;font-weight:700;color:#000;overflow:hidden;overflow-wrap:anywhere}'+
+ '.plabel .label .barsvg{display:block;width:100%;max-width:100%}'+
+ '.plabel .label .qrlab{gap:3vw}.plabel .label .qrtext{min-width:0;overflow:hidden}'+
+ '.plabel .label .qrsvg,.plabel .label .barsvg{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style>'+
+ '<div class="plabels">'+labels.map(function(l){return '<div class="plabel">'+labelHtml(l,showCo,showPrice,sizeKey,true)+'</div>'}).join("")+'</div>'}
 function bcKey(p){return String(p.id||p.code||p.name)}
 function bcFiltered(q){var toks=String(q||"").trim().toLowerCase().split(/\s+/).filter(Boolean);
  return S.products.filter(function(p){var hay=(p.name+" "+(p.code||"")+" "+(p.group||"")).toLowerCase();
@@ -2456,7 +2483,7 @@ function renderBarcode(route,mode){
    '<div class="field"><label class="fl">Label Size</label><select class="in" id="bc-size" onchange="App.bcSize(this.value)">'+Object.keys(LABEL_SIZES).map(function(k){return '<option value="'+k+'"'+(k===sizeKey?" selected":"")+'>'+LABEL_SIZES[k].label+'</option>'}).join("")+'</select></div>'+
    '<div class="field"><label class="fl">Orientation</label>'+orientSelectHtml("bc-orient","App.labelOrient(this.value)")+'</div></div>'+
    '<label style="display:flex;gap:9px;align-items:center;min-height:40px"><input type="checkbox" id="bc-company" '+(u.showCo===false?"":"checked")+' style="width:18px;height:18px" onchange="App.bcCompany(this.checked)"> Show Company Name</label>'+
-   '<p class="helper">Tick Generate QR Code for a QR label with product name and price; otherwise a normal barcode label prints. Create prints directly through QZ Tray when a label printer is selected in Settings; otherwise the browser print dialog opens — there, set paper size to your sticker size, scale 100%, margins None.</p>';
+   '<p class="helper">Tick Generate QR Code for a QR label with product name and price; otherwise a normal barcode label prints. Create prints directly through QZ Tray when a label printer is selected in Settings; otherwise the browser print dialog opens — browser print auto-fits any paper size — scale 100%, margins None.</p>';
   var right='<h2 class="sec">Live Preview</h2><div class="previewbox"><div id="bc-preview">'+bcPreviewHtml(u)+'</div></div>';
   form='<div class="grid2r"><div>'+left+'</div><div>'+right+'</div></div>';
   if(!can(route,"create"))form+='<div class="empty">'+ic("lock")+' Create permission required.</div>';
@@ -2472,12 +2499,12 @@ function renderBarcodeCustom(){
  var sizeKey=u.lcSize||"38x25";
  var left='<div class="field"><label class="fl">Select Product</label><input class="in" id="lc-product" placeholder="Search product name / code" value="'+esc(u.lcProduct||"")+'" oninput="App.labelSearch(this.value)" autocomplete="off"><div id="lc-results"></div><div class="helper">Search by product name or code, then click to select.</div></div>'+
   '<div class="field"><label class="fl">Quantity (labels)</label><input class="in" id="lc-qty" type="number" value="'+(u.lcQty||1)+'" min="1" max="100"><div class="helper">Number of labels to print (1–100)</div></div>'+
-  '<div class="field"><label class="fl">Label Size</label><select class="in" id="lc-size" onchange="App.labelPreview()">'+Object.keys(LABEL_SIZES).map(function(k){return '<option value="'+k+'"'+(k===sizeKey?" selected":"")+'>'+LABEL_SIZES[k].label+'</option>'}).join("")+'</select><div class="helper">Select your sticker size — labels auto fit/resize to this size when printing.</div></div>'+
+  '<div class="field"><label class="fl">Label Size</label><select class="in" id="lc-size" onchange="App.labelPreview()">'+Object.keys(LABEL_SIZES).map(function(k){return '<option value="'+k+'"'+(k===sizeKey?" selected":"")+'>'+LABEL_SIZES[k].label+'</option>'}).join("")+'</select><div class="helper">Label size sets the design proportions — browser print auto-fits any paper size, scale 100%, margins None.</div></div>'+
   '<div class="field"><label class="fl">Orientation</label>'+orientSelectHtml("lc-orient","App.labelPreview()")+'<div class="helper">Landscape = wide sticker, Portrait = tall sticker. Choice is remembered.</div></div>'+
   '<label style="display:flex;gap:9px;align-items:center;min-height:42px"><input type="checkbox" id="lc-price" '+(u.showPrice===false?"":"checked")+' style="width:18px;height:18px" onchange="App.labelPreview()"> Show Price</label>'+
   '<label style="display:flex;gap:9px;align-items:center;min-height:42px"><input type="checkbox" id="lc-company" '+(u.showCo===false?"":"checked")+' style="width:18px;height:18px" onchange="App.labelPreview()"> Show Company Name</label>'+
   (can("barcodecustom","create")?'<button type="button" class="btn blue wide" onclick="App.generateLabels()">Generate Barcode</button>':'<div class="empty">'+ic("lock")+' Create permission required.</div>')+
-  '<p class="helper">Click Generate Barcode to print directly — exactly the selected quantity of labels will print through QZ Tray when a label printer is selected in Settings; otherwise the browser print dialog opens — there, set paper size to your sticker size, scale 100%, margins None.</p>';
+  '<p class="helper">Click Generate Barcode to print directly — exactly the selected quantity of labels will print through QZ Tray when a label printer is selected in Settings; otherwise the browser print dialog opens — browser print auto-fits any paper size — scale 100%, margins None.</p>';
  var right='<h2 class="sec">Live Preview</h2><div class="previewbox"><div id="lc-preview">'+labelHtml({name:sel.name,code:sel.code,price:bestPrice(sel,operatingShopId())},u.showCo!==false,u.showPrice!==false,sizeKey)+'</div></div>';
  var labels=(u.labels||[]).map(function(l){return labelHtml(l,u.showCo,u.showPrice,sizeKey)}).join("");
  return card("Custom Barcode","tag",'<div class="grid2r"><div>'+left+'</div><div>'+right+'</div></div>'+

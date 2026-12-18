@@ -1128,6 +1128,13 @@ img,video,canvas,svg{max-width:100%}
  .logo-compact .logo360{display:none}
 }
 .searchdrop{border:1px solid var(--line);border-radius:10px;margin-top:6px;overflow:hidden;background:var(--card,#fff)}.searchitem{display:block;width:100%;text-align:left;padding:9px 12px;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;font:inherit}.searchitem:last-child{border-bottom:0}.searchitem:hover{background:var(--mint,#e7f5ef)}
+
+/* optimization polish: focus, empty/loading, contrast */
+:focus-visible{outline:3px solid rgba(53,181,88,.55);outline-offset:2px}
+button:disabled{opacity:.55;cursor:not-allowed}
+.empty{padding:22px 16px;text-align:center;color:var(--muted,#5b6b62)}
+.toast{max-width:min(92vw,460px)}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -1192,6 +1199,25 @@ swap:'<path d="M7 4L3.5 7.5 7 11"/><path d="M3.5 7.5H17"/><path d="M17 13l3.5 3.
 function ic(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(P[n]||P.file)+'</svg>'}
 function logoHtml(cls){return '<span class="brand-logo '+(cls||"")+'" aria-label="AmarDokan360 logo"><span class="logo-line logo-line1">আমার<svg class="logo-pulse" viewBox="0 0 44 16" aria-hidden="true"><path d="M1 8h10l3-6 5 12 4-8 2 2h18" fill="none" stroke="#35b558" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="logo-line logo-line2">দোকান<span class="logo360">360</span></span></span>'}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function jsArg(s){return esc(JSON.stringify(String(s==null?"":s)))}
+function csvCell(c){var v=String(c==null?"":c);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
+var _prodIdx=null,_prodIdxKey="";
+function productIndex(){var key=S.products.length+"|"+S.products.map(function(x){return x.id+":"+x.code+":"+x.name}).join("|");
+ if(_prodIdx&&_prodIdxKey===key)return _prodIdx;
+ var byCode={},byName={},rows=[];
+ S.products.forEach(function(x){var code=String(x.code||"").trim().toLowerCase(),name=String(x.name||"").toLowerCase();
+  if(code&&!byCode[code])byCode[code]=x; if(name&&!byName[name])byName[name]=x;
+  rows.push({p:x,name:name,code:code,group:String(x.group||"").toLowerCase()})});
+ _prodIdx={byCode:byCode,byName:byName,rows:rows};_prodIdxKey=key;return _prodIdx}
+function findProduct(q){q=String(q||"").trim();if(!q)return null;var idx=productIndex(),lq=q.toLowerCase();
+ return idx.byCode[lq]||idx.byName[lq]||(idx.rows.filter(function(r){return r.name.indexOf(lq)>=0})[0]||{}).p||null}
+function searchProducts(q,limit){q=String(q||"").trim().toLowerCase();var rows=productIndex().rows;
+ if(!q)return rows.slice(0,limit||8).map(function(r){return r.p});
+ var exact=[],starts=[],has=[];
+ rows.forEach(function(r){if(r.code===q||r.name===q)exact.push(r.p);
+  else if(r.name.indexOf(q)===0||r.code.indexOf(q)===0)starts.push(r.p);
+  else if(r.name.indexOf(q)>=0||r.code.indexOf(q)>=0||r.group.indexOf(q)>=0)has.push(r.p)});
+ return exact.concat(starts,has).slice(0,limit||8)}
 function money(n){n=+n||0;return n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
 function num(n){return (+n||0).toLocaleString("en-IN")}
 function iso(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -1299,7 +1325,11 @@ function adjustBranchStock(p,delta,shopId){ensureShops(p);shopId=shopId||operati
 function adjustShopStock(p,delta,shopId){adjustBranchStock(p,delta,shopId)}
 /* demo persistence: changes survive reload on the same browser; Reset Demo restores seed data */
 var DEMO_KEY="amardokan360-demo-v3";
-function persistDemo(){try{localStorage.setItem(DEMO_KEY,JSON.stringify(S))}catch(e){}}
+var _saveWarnAt=0;
+function persistDemo(){try{localStorage.setItem(DEMO_KEY,JSON.stringify(S));return true}catch(e){
+ var now=Date.now();if(now-_saveWarnAt>30000){_saveWarnAt=now;
+  if(typeof toast==="function")toast("Warning: data could not be saved in this browser (storage full). Export/backup now, then free space.")}
+ return false}}
 function migrateDemoState(){
  if(!Array.isArray(S.shops)||!S.shops.length)S.shops=[{id:"shop-a",name:"Shop A",address:"",mobile:"",status:"Active"}];
  S.shops.forEach(function(sh){sh.address=sh.address||"";sh.mobile=sh.mobile||"";sh.status=sh.status||"Active"});
@@ -1314,7 +1344,7 @@ function migrateDemoState(){
   p.discountAmount=Math.min(maxDiscount(p.sell,p.buy),Math.max(0,+p.discountAmount||0));delete p.variantPrice});
  if(!Array.isArray(S.supplierGroups)||!S.supplierGroups.length)S.supplierGroups=[{id:"sg1",name:"Garments"},{id:"sg2",name:"Fabric"},{id:"sg3",name:"Accessories"},{id:"sg4",name:"Other"}];
  (S.suppliers||[]).forEach(function(r){r.company=r.company||r.name||"";r.proprietor=r.proprietor||"";r.group=r.group||r.type||"";if(r.opening==null)r.opening=+r.previousDue||0;r.previousDue=+r.opening||0;if(!r.name)r.name=r.company||r.proprietor});
- S.suppliers.forEach(function(r){if(r.group&&!S.supplierGroups.some(function(g){return g.name===r.group}))S.supplierGroups.push({id:uid("sg"),name:r.group})});
+ (S.suppliers||[]).forEach(function(r){if(r.group&&!S.supplierGroups.some(function(g){return g.name===r.group}))S.supplierGroups.push({id:uid("sg"),name:r.group})});
  if(!Array.isArray(S.groups))S.groups=[];
  (S.customers||[]).forEach(function(r){r.group=r.group||"";r.address=r.address||"";r.mobile=r.mobile||"";if(r.opening==null)r.opening=+r.previousDue||0;r.previousDue=+r.opening||0;
   if(r.group&&!S.groups.some(function(g){return g.name===r.group}))S.groups.push({id:uid("g"),name:r.group,desc:""})});
@@ -1323,7 +1353,16 @@ function migrateDemoState(){
  if(S.business&&S.business.name==="AmarDokan360"&&S.business.mobile==="01XXX-XXXXXX"){S.business.name="লোকমান সুপার শপ";S.business.mobile="01740717154";S.business.address=""}
 }
 function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw)return;var saved=JSON.parse(raw);
- if(saved&&Array.isArray(saved.shops)&&Array.isArray(saved.users)&&Array.isArray(saved.products))S=saved}catch(e){}}
+ if(!saved||typeof saved!=="object")return;
+ var seed=S;S=Object.assign({},seed,saved);
+ ["shops","accounts","customers","suppliers","supplierGroups","groups","prodGroups","units","products","incomeCats","expenseCats","expenseSubCats","staff","users","logs","invoices","purchases","returns","recycle","editLog","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance"].forEach(function(k){
+  if(!Array.isArray(S[k]))S[k]=Array.isArray(seed[k])?seed[k]:[]});
+ if(!S.business||typeof S.business!=="object")S.business=seed.business;
+ else S.business=Object.assign({},seed.business,S.business);
+ if(!S.shops.length)S.shops=seed.shops;
+ if(!S.users.length)S.users=seed.users;
+ if(!S.users.some(function(u){return u.id===S.currentUserId}))S.currentUserId=S.users[0].id;
+}catch(e){try{console.warn("Saved data could not be loaded; demo data restored.",e)}catch(_){}}}
 
 /* ================= modules / user access / activity logs ================= */
 var MODULES=[
@@ -1562,7 +1601,7 @@ function filterHtml(route,filters){
   var inner;
   if(f.type==="custsearch"){var matches=v?S.customers.filter(function(c){return customerMatch(c,v)}).slice(0,8):[];
    inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="Search name, phone, group" autocomplete="off" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">'+
-   (v?'<div class="searchdrop">'+(matches.length?matches.map(function(c){return '<button type="button" class="searchitem" onclick="App.setFilter(\''+route+'\',\''+f.k+'\',\''+esc(c.name).replace(/'/g,"\\'")+'\')"><b>'+esc(c.name)+'</b> <span class="meta">'+esc(c.mobile||"")+(c.group?" · "+esc(c.group):"")+'</span></button>'}).join(""):'<div class="searchitem meta">No customer found</div>')+'</div>':"")}
+   (v?'<div class="searchdrop">'+(matches.length?matches.map(function(c){return '<button type="button" class="searchitem" onclick="App.setFilter("+jsArg(route)+","+jsArg(f.k)+","+jsArg(c.name)+")"><b>'+esc(c.name)+'</b> <span class="meta">'+esc(c.mobile||"")+(c.group?" · "+esc(c.group):"")+'</span></button>'}).join(""):'<div class="searchitem meta">No customer found</div>')+'</div>':"")}
   else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">'+opts(list,v,f.ph||"Select")+'</select>'}
   else if(f.live)inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">';
   else inner='<input class="in" type="'+(f.type||"text")+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">';
@@ -2406,7 +2445,7 @@ function renderInvForm(kind){
   'oninput="App.posSearch(\''+kind+'\',this.value)" onfocus="App.posSearch(\''+kind+'\',this.value,true)" '+
   'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
   '<div class="ddlist" id="ddlist-pos" hidden></div></div>'+
-  '<div class="helper">Browser print auto-fits any paper size. Scale 100%, margins None.</div><div class="helper">Type to search — click a product in the dropdown to add it to the cart. '+esc(shopName(d.shopId))+' branch stock and discount price apply automatically.</div></div>'+
+  '<div class="helper">Browser print auto-fits any paper size. Scale 100%, margins None.</div><div class="helper">F2 search · F9 save + print · Type to search — click a product to add it to the cart. '+esc(shopName(d.shopId))+' branch stock and discount price apply automatically.</div></div>'+
   '<button type="button" class="btn green" onclick="App.scanAdd(\''+kind+'\')">'+ic("camera")+' Camera Scan</button></div>';
  var cols=sale?["#","Product","Price","Discount Amount","Qty","Total Amount",""]:["#","Product","Description","Purchase Price","Sales Price","Qty","Total",""];
  var rows=d.items.length?d.items.map(function(it,i){
@@ -2619,7 +2658,7 @@ function bcListHtml(u){var hits=bcFiltered(u.bcQuery||""),sel=u.bcSelected||[];
  h+='<label class="bc-row bc-selall"><input type="checkbox" '+(allSel?"checked":"")+' onchange="App.bcSelectAll(this.checked)"> Select All</label>';
  if(!hits.length)h+='<div class="bc-empty">No product found</div>';
  h+=hits.map(function(p){var k=bcKey(p),on=sel.indexOf(k)>-1;
-  return '<label class="bc-row'+(on?" sel":"")+'"><input type="checkbox" '+(on?"checked":"")+' onchange="App.bcToggle(\''+esc(k).replace(/'/g,"\\'")+'\',this.checked)">'+
+  return '<label class="bc-row'+(on?" sel":"")+'"><input type="checkbox" '+(on?"checked":"")+' onchange="App.bcToggle("+jsArg(k)+",this.checked)">'+
    '<span><span class="bc-name">'+esc(p.name)+'</span> <span class="bc-meta">'+esc(p.code||"")+'</span> '+
    '<span class="bc-stock">('+visibleStockQty(p)+')</span> <span class="bc-meta">'+esc(p.group||"")+'</span></span></label>'}).join("");
  return h+'</div>'}
@@ -3348,6 +3387,13 @@ var App={
    if(_dp&&(+vals.qty||0)>_availD){toast("Damage quantity is more than stock ("+_availD+")");return false}}
   if(route==="newcustomer"||route==="supplier"){if((+vals.opening||0)<0){toast("Previous Due cannot be negative");return false}}
   if(route==="newproduct"&&((+vals.qty||0)<0||(+vals.alert||0)<0)){toast("Quantity and Stock Alert cannot be negative");return false}
+  var _dupRoutes={newproduct:"Product",newcustomer:"Customer",supplier:"Supplier",newaccount:"Account"};
+  if(_dupRoutes[route]&&vals.name){
+   var _dn=String(vals.name).trim().toLowerCase();
+   if(S[c.store].some(function(r){return r.id!==u.editId&&String(r.name||"").trim().toLowerCase()===_dn})){
+    toast(_dupRoutes[route]+" name already exists: "+vals.name);return false}}
+  if(route==="newproduct"&&vals.code&&S.products.some(function(r){return r.id!==u.editId&&String(r.code).trim().toLowerCase()===String(vals.code).trim().toLowerCase()})){
+   toast("Product code already exists: "+vals.code+" — enter a different code or leave it empty");return false}
   if(route==="newproduct"){
    if(currentUser().role!=="Admin")vals.shopIds=[userShopId()];
    vals.shopIds=(vals.shopIds||[]).filter(function(id){return shopById(id)});
@@ -3355,7 +3401,7 @@ var App={
    var _discErr=discountError(vals.sell,vals.buy,vals.discountAmount);
    if(_discErr){toast(_discErr.replace(/^Discount/,"Discount Amount"));return false}
    if(u.editId){var _row=S.products.filter(function(r){return r.id===u.editId})[0];
-    var _blocked=_row?S.shops.filter(function(sh){var en=shopEntry(_row,sh.id);return en&&+en.qty>0&&vals.shopIds.indexOf(sh.id)<0}):[];
+    var _blocked=currentUser().role!=="Admin"?[]:(_row?S.shops.filter(function(sh){var en=shopEntry(_row,sh.id);return en&&+en.qty>0&&vals.shopIds.indexOf(sh.id)<0}):[]);
     if(_blocked.length){toast(_blocked.map(function(sh){return sh.name}).join(", ")+" has stock — the product cannot be removed from a shop with stock");return false}}}
   if(u.editId){var row=S[c.store].filter(function(r){return r.id===u.editId})[0];var old=Object.assign({},row);
    Object.assign(row,vals);if(c.onSave)c.onSave(row,false,old);delete row._shopNames;u.editId=null;
@@ -3386,13 +3432,13 @@ var App={
   if(_row&&route==="newcustomer"&&["invoices","returns","collections"].some(function(k){return S[k].some(function(r){return r.customer===_row.name})})){toast("This customer has transaction history — it cannot be deleted");return}
   if(_row&&route==="supplier"&&(S.purchases.some(function(r){return r.supplier===_row.name})||S.supplierPayments.some(function(r){return r.supplier===_row.name}))){toast("This supplier has transaction history — it cannot be deleted");return}
   if(_row&&route==="newaccount"&&Math.abs(+_row.balance||0)>0.004){toast("This account has a balance — it cannot be deleted");return}
-  confirmModal("Ei record — delete?",function(){
+  confirmModal("Delete this record?",function(){
    var row=S[c.store].filter(function(r){return r.id===id})[0];if(row&&c.onDelete)c.onDelete(row);
    S[c.store]=S[c.store].filter(function(r){return r.id!==id});
    logActivity(routeModule(route),"Delete",c.title+" deleted: "+recName(row));toast("Deleted");render(false)})},
  simpleAdd:function(route){if(!can(route,"create"))return denyPerm(route,"create");var c=SIMPLE[route];simpleModal(c.store,c.modalTitle,c.fields)},
  simpleEdit:function(route,id){if(!can(route,"edit"))return denyPerm(route,"edit");var c=SIMPLE[route];simpleModal(c.store,c.modalTitle,c.fields,id)},
- simpleDel:function(route,id){if(!can(route,"delete"))return denyPerm(route,"delete");var c=SIMPLE[route];confirmModal("Ei item — delete?",function(){
+ simpleDel:function(route,id){if(!can(route,"delete"))return denyPerm(route,"delete");var c=SIMPLE[route];confirmModal("Delete this item?",function(){
    var row=S[c.store].filter(function(r){return r.id===id})[0];
    S[c.store]=S[c.store].filter(function(r){return r.id!==id});
    logActivity(routeModule(route),"Delete",c.title+" deleted: "+recName(row));toast("Deleted");render(false)})},
@@ -3408,7 +3454,7 @@ var App={
  /* export */
  printPage:function(){if(!can(currentRoute(),"print"))return denyPerm(currentRoute(),"print");printHtml(document.getElementById("content").innerHTML)},
  downloadCsv:function(route){if(!can(route,"print"))return denyPerm(route,"print");var t=LAST_TABLE[route];if(!t){toast("No data to download");return}
-  var csv=[t.cols].concat(t.raw).map(function(r){return r.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  var csv=[t.cols].concat(t.raw).map(function(r){return r.map(csvCell).join(",")}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download=route+".csv";a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href)},2000);toast("Excel (CSV) downloaded")},
  copyTable:function(route){if(!can(route,"print"))return denyPerm(route,"print");var t=LAST_TABLE[route];if(!t){toast("No data to copy");return}
@@ -3434,11 +3480,10 @@ var App={
  posSearch:function(kind,q,showAll){var list=document.getElementById("ddlist-pos");if(!list)return;
   q=String(q||"").trim().toLowerCase();
   var shopId=DRAFT?DRAFT.shopId:operatingShopId();
-  var rows=S.products.filter(function(x){
-   return showAll&&!q?true:(!q||x.name.toLowerCase().indexOf(q)>=0||String(x.code).toLowerCase().indexOf(q)>=0)}).slice(0,8);
+  var rows=searchProducts(q,8);
   list.innerHTML=rows.length?rows.map(function(x){
    var e=shopEntry(x,shopId),st=e?+e.qty||0:0,bp=bestPrice(x,shopId),disc=discountAmount(x,e);
-   return '<button type="button" class="dditem" onclick="App.posPick(\''+kind+'\',\''+esc(x.code)+'\')">'+
+   return '<button type="button" class="dditem" onclick="App.posPick("+jsArg(kind)+","+jsArg(x.code)+")">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+(disc>0?" · discount shoho":"")+'</small></span>'+
     '<span class="dd-right"><span class="dd-price">৳'+money(kind==="purchase"?x.buy:bp)+'</span><br>'+
     '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")
@@ -3488,7 +3533,7 @@ var App={
  quickProductModal:function(code,kind){
   if(!can("newproduct","create")){toast("Barcode "+code+" product not found — ask Admin to add the product");return}
   openModal("New Product — Barcode "+code,
-   '<form onsubmit="return App.saveQuickProduct(event,\''+esc(code)+'\',\''+kind+'\')"><div class="grid2r">'+
+   '<form onsubmit="return App.saveQuickProduct(event,"+jsArg(code)+","+jsArg(kind)+")"><div class="grid2r">'+
    fieldHtml({k:"name",label:"Product Name",req:1,ph:"Product name"})+
    fieldHtml({k:"code",label:"Barcode / Product Code",req:1},code)+
    fieldHtml({k:"buy",label:"Purchase Price",type:"number",req:1,def:0})+
@@ -3518,9 +3563,7 @@ var App={
   toast("POS branch: "+shopName(id)+" — stock and discount prices updated");render(false)},
  addItem:function(kind,q,opts){q=String(q||"").trim();if(!q)return false;
   if(!DRAFT||DRAFT.kind!==kind)DRAFT=newDraft(kind);
-  var p=S.products.filter(function(x){return String(x.code)===q})[0]||
-        S.products.filter(function(x){return x.name.toLowerCase()===q.toLowerCase()})[0]||
-        S.products.filter(function(x){return x.name.toLowerCase().indexOf(q.toLowerCase())>=0})[0];
+  var p=findProduct(q);
   if(!p){
    if(opts&&opts.fromScanner){toast("No product exist with this barcode")}
    else if(/^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(q)&&q.indexOf(" ")<0){App.quickProductModal(q,kind)}
@@ -3855,7 +3898,7 @@ var App={
   var hits=S.products.filter(function(p){var hay=(p.name+" "+(p.code||"")+" "+(p.group||"")).toLowerCase();
    return toks.every(function(t){return hay.indexOf(t)>-1})}).slice(0,20);
   box.innerHTML=hits.length?'<div class="lc-results">'+hits.map(function(p){
-   return '<button type="button" onclick="App.labelSelect(\''+esc(p.name).replace(/'/g,"\\'")+'\')"><span><b>'+esc(p.name)+'</b><div class="meta">Code: '+esc(p.code||"—")+'</div></span><span>৳ '+money(bestPrice(p,operatingShopId()))+'</span></button>'}).join("")+'</div>'
+   return '<button type="button" onclick="App.labelSelect("+jsArg(p.name)+")"><span><b>'+esc(p.name)+'</b><div class="meta">Code: '+esc(p.code||"—")+'</div></span><span>৳ '+money(bestPrice(p,operatingShopId()))+'</span></button>'}).join("")+'</div>'
    :'<div class="lc-results"><button type="button" disabled>No product found</button></div>'},
  labelSelect:function(name){var u=ui("barcodecustom");u.lcSelected=name;u.lcQuery="";
   var inp=document.getElementById("lc-product");if(inp)inp.value="";
@@ -4433,7 +4476,8 @@ function qzEnsureConnected(){
  if(qz.websocket.isActive()){QZ_STATE.connected=true;return Promise.resolve()}
  if(QZ_STATE.connecting)return QZ_STATE.connecting;
  qzSetStatus(false,"Connecting","Connecting to QZ Tray on this PC...");
- QZ_STATE.connecting=qz.websocket.connect().then(function(){
+ QZ_STATE.connecting=Promise.race([qz.websocket.connect(),new Promise(function(_,reject){
+   setTimeout(function(){reject(new Error("QZ Tray connection timed out"))},8000)})]).then(function(){
   QZ_STATE.connecting=false;
   qzSetStatus(true,"Connected","QZ Tray is connected. Select the receipt and label printers for this PC.");
  }).catch(function(err){
@@ -4442,7 +4486,8 @@ function qzEnsureConnected(){
   throw err});
  return QZ_STATE.connecting}
 function qzConnectAndLoad(){
- return qzEnsureConnected().then(function(){return qz.printers.find()}).then(function(printers){
+ return qzEnsureConnected().then(function(){return Promise.race([qz.printers.find(),new Promise(function(_,reject){
+   setTimeout(function(){reject(new Error("QZ Tray printer search timed out"))},8000)})])}).then(function(printers){
   QZ_STATE.printers=Array.isArray(printers)?printers:(printers?[printers]:[]);
   qzSetStatus(true,"Connected",QZ_STATE.printers.length?
    "QZ Tray is connected. Select the receipt and label printers for this PC.":
@@ -4640,6 +4685,13 @@ document.addEventListener("click",function(e){if(!e.target.closest(".tnav"))docu
   if(e.key&&e.key.length===1)buf+=e.key;
  })})();
 document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest(".ddwrap"))App.msCloseDropdown()});
+document.addEventListener("keydown",function(e){
+ var route=currentRoute(),overlay=document.getElementById("overlay");
+ if(e.key==="Escape"&&overlay&&overlay.classList.contains("open")){closeModal();return}
+ if(route!=="newinvoice"&&route!=="purchase")return;
+ if(e.key==="F2"){e.preventDefault();var inp=document.getElementById("inv-prod")||document.getElementById("inv-barcode");if(inp){inp.focus();inp.select&&inp.select()}}
+ else if(e.key==="F9"){e.preventDefault();if(DRAFT&&DRAFT.items&&DRAFT.items.length)App.saveInvoice(route==="purchase"?"purchase":"sale","print");
+  else toast("Add a product first, then press F9 to save and print")}});
 window.addEventListener("hashchange",function(){stopScanner();render(true)});
 render(true);
 

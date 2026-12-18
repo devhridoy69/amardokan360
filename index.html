@@ -1620,7 +1620,7 @@ var EXP_CATS=["Ad Cost","Advertisement","Business Expense","Courier Expense","De
 var S={
  shops:[{id:"shop-a",name:"Shop A",address:"Demo Market, Dhaka",mobile:"01XXX-400001",status:"Active"},{id:"shop-b",name:"Shop B",address:"Demo Road, Gazipur",mobile:"01XXX-400002",status:"Active"}],
  activeShopId:"all",
- business:{name:"লোকমান সুপার শপ",subtitle:"",email:"demo@example.com",mobile:"01740717154",address:"",currency:"৳",sender:"",stockWarn:0,backDate:"All",access:"Admin",posTheme:"Old",paperSize:"80mm",invTextShow:"Show Hide",invText:"",invNote:"Thank you for shopping with us."},
+ business:{name:"লোকমান সুপার শপ",subtitle:"",email:"demo@example.com",mobile:"01740717154",address:"",currency:"৳",sender:"",stockWarn:0,backDate:"All",access:"Admin",posTheme:"Old",paperSize:"80mm",invTextShow:"Show Hide",invText:"",invNote:"Thank you for shopping with us.",loyalty:{enabled:true,money:100,points:1,expiryDays:365,expiryDate:""}},
  accounts:[{id:"a1",name:"Cash",number:"",balance:25000,desc:""},{id:"a2",name:"Bkash",number:"01XXX-XXXXXX",balance:8200,desc:""},{id:"a3",name:"Nagad",number:"01XXX-XXXXXX",balance:5400,desc:""},{id:"a4",name:"Rocket",number:"01XXX-XXXXXX",balance:2100,desc:""},{id:"a5",name:"Bank",number:"XXXX-XXXX",balance:60000,desc:""}],
  customers:[{id:"c0",name:"Walk-in Customer",group:"General",type:"Retail",email:"",mobile:"",address:"",idcard:"",opening:0,point:0},
   {id:"c1",name:"Demo Customer 1",group:"General",type:"Retail",email:"customer1@example.com",mobile:"01XXX-000001",address:"Demo Road, Dhaka",idcard:"",opening:500,point:12},
@@ -1652,7 +1652,7 @@ var S={
  invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
  staffPayments:[],salaries:[],attendance:[],
- defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
+ pointHistory:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
 };
 (function seed(){
  var t=today(),ms=monthStart();
@@ -1719,13 +1719,58 @@ function persistDemo(){try{localStorage.setItem(DEMO_KEY,JSON.stringify(S));retu
  var now=Date.now();if(now-_saveWarnAt>30000){_saveWarnAt=now;
   if(typeof toast==="function")toast("Warning: data could not be saved in this browser (storage full). Export/backup now, then free space.")}
  return false}}
+
+/* ================= loyalty points ================= */
+function loyaltyCfg(){var b=S.business||{};var c=b.loyalty||{};
+ var cfg={enabled:c.enabled!==false,money:+c.money>0?+c.money:100,points:+c.points>0?+c.points:1,
+  expiryDays:+c.expiryDays>=0?+c.expiryDays:365,expiryDate:c.expiryDate||""};
+ b.loyalty=cfg;S.business=b;return cfg}
+function pointsForBill(bill){var c=loyaltyCfg();if(!c.enabled)return 0;
+ return Math.floor(Math.max(0,+bill||0)/c.money)*c.points}
+function pointExpiryFor(dateStr){var c=loyaltyCfg();var dates=[];
+ if(c.expiryDays>0){var d=new Date((dateStr||today())+"T00:00:00");d.setDate(d.getDate()+c.expiryDays);dates.push(iso(d))}
+ if(c.expiryDate)dates.push(c.expiryDate);
+ return dates.length?dates.sort()[0]:""}
+function ensurePointLots(cust){if(!cust)return;if(!Array.isArray(cust.pointLots))cust.pointLots=[];
+ var lotSum=cust.pointLots.reduce(function(a,l){return a+(+l.points||0)},0);
+ var bal=+cust.point||0;
+ if(bal>lotSum)cust.pointLots.push({points:bal-lotSum,earnedDate:today(),expiryDate:pointExpiryFor(today()),source:"Opening point"});
+ if(bal<lotSum){var excess=lotSum-bal;
+  for(var i=cust.pointLots.length-1;i>=0&&excess>0;i--){var take=Math.min(excess,+cust.pointLots[i].points||0);
+   cust.pointLots[i].points-=take;excess-=take}
+  cust.pointLots=cust.pointLots.filter(function(l){return +l.points>0})}}
+function pointHistoryAdd(cust,points,type,source){if(!cust||!points)return;
+ if(!Array.isArray(S.pointHistory))S.pointHistory=[];
+ S.pointHistory.unshift({id:uid("pt"),shopId:operatingShopId(),date:today(),customer:cust.name,
+  points:points,type:type,source:source||"",balance:+cust.point||0,user:currentUser().name})}
+function addLoyaltyPoints(cust,points,source){points=+points||0;if(!cust||points<=0)return 0;
+ ensurePointLots(cust);cust.point=(+cust.point||0)+points;
+ cust.pointLots.push({points:points,earnedDate:today(),expiryDate:pointExpiryFor(today()),source:source||""});
+ pointHistoryAdd(cust,points,"Earned",source);return points}
+function removeLoyaltyPoints(cust,points,source){points=+points||0;if(!cust||points<=0)return 0;
+ ensurePointLots(cust);var actual=Math.min(points,+cust.point||0);if(actual<=0)return 0;
+ var left=actual;
+ cust.pointLots.sort(function(a,b){return String(a.expiryDate||"9999").localeCompare(String(b.expiryDate||"9999"))});
+ for(var i=0;i<cust.pointLots.length&&left>0;i++){var take=Math.min(left,+cust.pointLots[i].points||0);
+  cust.pointLots[i].points-=take;left-=take}
+ cust.pointLots=cust.pointLots.filter(function(l){return +l.points>0});
+ cust.point=Math.max(0,(+cust.point||0)-actual);
+ pointHistoryAdd(cust,-actual,"Removed",source);return actual}
+function expireLoyaltyPoints(){var changed=0,t=today();
+ (S.customers||[]).forEach(function(cust){ensurePointLots(cust);var expired=0;
+  cust.pointLots=cust.pointLots.filter(function(l){
+   if(l.expiryDate&&l.expiryDate<t){expired+=+l.points||0;return false}return true});
+  if(expired>0){cust.point=Math.max(0,(+cust.point||0)-expired);changed+=expired;
+   pointHistoryAdd(cust,-expired,"Expired","Point expiry date passed")}});
+ return changed}
+function customerPointBalance(cust){expireLoyaltyPoints();return cust?+cust.point||0:0}
 function migrateDemoState(){
  if(!Array.isArray(S.shops)||!S.shops.length)S.shops=[{id:"shop-a",name:"Shop A",address:"",mobile:"",status:"Active"}];
  S.shops.forEach(function(sh){sh.address=sh.address||"";sh.mobile=sh.mobile||"";sh.status=sh.status||"Active"});
  (S.users||[]).forEach(function(u){if(u.role==="Admin")u.shopId="all";else if(!shopById(u.shopId))u.shopId=S.shops[0].id});
  (S.staff||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops[0].id});
- ["invoices","purchases","returns","recycle","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs"].forEach(function(k){
-  (S[k]||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops[0].id})});
+ ["invoices","purchases","returns","recycle","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs","pointHistory"].forEach(function(k){
+  (S[k]||[]).forEach(function(r){if(r&&!shopById(r.shopId))r.shopId=S.shops[0].id})});
  (S.products||[]).forEach(function(p){ensureShops(p);syncProductQty(p);
   /* Discount Amount (formerly Variation Price): migrate old value; otherwise derive a common branch discount */
   if(p.discountAmount==null){var ds=Object.keys(p.shops).map(function(k){return p.shops[k]}).filter(function(e){return e&&e.discountUnit!=="%"&&+e.discount>0}).map(function(e){return +e.discount});
@@ -1737,6 +1782,7 @@ function migrateDemoState(){
  if(!Array.isArray(S.groups))S.groups=[];
  (S.customers||[]).forEach(function(r){r.group=r.group||"";r.address=r.address||"";r.mobile=r.mobile||"";if(r.opening==null)r.opening=+r.previousDue||0;r.previousDue=+r.opening||0;
   if(r.group&&!S.groups.some(function(g){return g.name===r.group}))S.groups.push({id:uid("g"),name:r.group,desc:""})});
+ loyaltyCfg();(S.customers||[]).forEach(ensurePointLots);expireLoyaltyPoints();
  if(S.business){delete S.business.receiptTemplates;delete S.business.defaultReceiptTemplateId}
  if(S.activeShopId!=="all"&&!shopById(S.activeShopId))S.activeShopId="all";
  if(S.business&&S.business.name==="AmarDokan360"&&S.business.mobile==="01XXX-XXXXXX"){S.business.name="লোকমান সুপার শপ";S.business.mobile="01740717154";S.business.address=""}
@@ -1744,7 +1790,7 @@ function migrateDemoState(){
 function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw)return;var saved=JSON.parse(raw);
  if(!saved||typeof saved!=="object")return;
  var seed=S;S=Object.assign({},seed,saved);
- ["shops","accounts","customers","suppliers","supplierGroups","groups","prodGroups","units","products","incomeCats","expenseCats","expenseSubCats","staff","users","logs","invoices","purchases","returns","recycle","editLog","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance"].forEach(function(k){
+ ["shops","accounts","customers","suppliers","supplierGroups","groups","prodGroups","units","products","incomeCats","expenseCats","expenseSubCats","staff","users","logs","invoices","purchases","returns","recycle","editLog","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","pointHistory"].forEach(function(k){
   if(!Array.isArray(S[k]))S[k]=Array.isArray(seed[k])?seed[k]:[]});
  if(!S.business||typeof S.business!=="object")S.business=seed.business;
  else S.business=Object.assign({},seed.business,S.business);
@@ -1761,7 +1807,7 @@ var MODULES=[
  {key:"crm",label:"CRM",icon:"users",home:"newcustomer",pages:"New Customer, Customer Due, Today's Due, Supplier, Supplier Payment, Customer Group"},
  {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"New Product, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Group / Unit / Damage"},
  {key:"purchase",label:"Purchase",icon:"cart",home:"purchase",pages:"Product Purchase, Purchase Invoice List, Supplier Statement"},
- {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, User, Income / Expense Head"},
+ {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, Loyalty Point Settings, User, Income / Expense Head"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what, search by User ID"}];
 var ROUTE_MODULE={home:"dashboard",
  collection:"accounts",expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",
@@ -1769,7 +1815,7 @@ var ROUTE_MODULE={home:"dashboard",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
- businessinfo:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",softwaredownload:"settings",logout:"settings",
+ businessinfo:"settings",loyaltypoints:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",softwaredownload:"settings",logout:"settings",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
 function routeModule(route){return ROUTE_MODULE[route]||"dashboard"}
@@ -1783,7 +1829,7 @@ var PERM_PAGES={
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vce"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
- settings:[["businessinfo","Business Information","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"]],
+ settings:[["businessinfo","Business Information","ve"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print"};
 function permPage(route){for(var k in PERM_PAGES){var f=PERM_PAGES[k].filter(function(p){return p[0]===route})[0];if(f)return{module:k,route:f[0],label:f[1],actions:f[2].split("").map(function(c){return PERM_CODE[c]})}}return null}
@@ -1866,7 +1912,7 @@ var TOP=[
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:9,items:[["New Product","newproduct"],["Product Barcode","barcode"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Multi Shop Discount","multishopdiscount"],["Product Group","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Supplier Statement","supplierstatement"]]},
- {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Software download","softwaredownload"],["Activity Logs","activitylogs"],["Logout","logout"]]}
+ {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Software download","softwaredownload"],["Activity Logs","activitylogs"],["Logout","logout"]]}
 ];
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
@@ -2346,7 +2392,7 @@ function clientFields(isCust){var f=[{k:"name",label:(isCust?"Client":"Supplier"
  f.push({k:"type",label:(isCust?"Client":"Supplier")+" Type",type:"select",ph:"Select Type",options:isCust?["Retail","Wholesale","Corporate"]:["Garments","Fabric","Accessories","Other"],req:1});
  f.push({k:"email",label:(isCust?"Client":"Supplier")+" Email",type:"email"},{k:"mobile",label:"Mobile Number",req:1},{k:"address",label:"Address"},{k:"idcard",label:"ID card"},{k:"opening",label:"Opening Balance",type:"number",def:0,req:1});
  return f}
-function clientDesc(isCust){return{label:"Description",get:function(r){return (isCust?"Client":"Supplier")+" Type: "+esc(r.type||"")+"<br>Email: "+esc(r.email||"")+"<br>Mobile: "+esc(r.mobile||"")+"<br>Address: "+esc(r.address||"")+"<br>ID Card: "+esc(r.idcard||"")+"<br>Previous Due: "+money(r.opening)+(isCust?"<br>Point: "+num(r.point||0):"")},
+function clientDesc(isCust){return{label:"Description",get:function(r){return (isCust?"Client":"Supplier")+" Type: "+esc(r.type||"")+"<br>Email: "+esc(r.email||"")+"<br>Mobile: "+esc(r.mobile||"")+"<br>Address: "+esc(r.address||"")+"<br>ID Card: "+esc(r.idcard||"")+"<br>Previous Due: "+money(r.opening)+(isCust?"<br>Point: "+num(customerPointBalance(r)):"")},
  raw:function(r){return r.type+" "+r.email+" "+r.mobile+" "+r.address}}}
 function clientAct(route,store){return{label:"Action",get:function(r){return actBtns(route,r.id,'<button type="button" class="act" title="VIEW" onclick="App.viewRow(\''+store+'\',\''+r.id+'\')">'+ic("eye")+'</button>')},raw:function(){return""}}}
 function customerFields(){return[{k:"name",label:"Customer Name",ph:"Customer Name",req:1},{k:"address",label:"Address",ph:"Address"},{k:"mobile",label:"Phone Number",ph:"Phone Number"},{k:"opening",label:"Previous Due",type:"number",def:0,ph:"Previous Due"},{k:"group",label:"Group",type:"select",ph:"Select Group",options:function(){return S.groups},plus:"App.addCustomerGroupModal()",minus:"App.deleteCustomerGroup()"}]}
@@ -2980,7 +3026,7 @@ function renderInvForm(kind){
   (sale?'<div class="sumrow"><span class="k">Item Discount :</span><span class="v" id="sum-itemdisc">0.00</span></div>':"")+
   '<div class="sumrow"><span class="k">Discount</span><input class="in" id="inv-discount" type="number" value="'+d.discount+'" oninput="App.recalc()"><select class="in" id="inv-discunit" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select><span class="v" id="sum-disc">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Transport</span><input class="in" id="inv-transport" type="number" value="'+d.transport+'" oninput="App.recalc()"><select class="in" id="inv-transunit" onchange="App.recalc()"><option'+(d.transUnit==="%"?" selected":"")+'>%</option><option'+(d.transUnit==="৳"?" selected":"")+'>৳</option></select><span class="v" id="sum-trans">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Point</span><input class="in" id="inv-point" type="number" value="'+d.point+'"><select class="in" id="inv-pointyn"><option'+(d.pointYN==="No"?" selected":"")+'>No</option><option'+(d.pointYN==="Yes"?" selected":"")+'>Yes</option></select></div>'+
+  (sale?'<div class="sumrow"><span class="k">Loyalty Point :</span><span class="v" id="sum-point">0</span></div>':"")+
   '<div class="sumrow" id="sum-prevrow"'+(due>0?' style="color:#d32f2f"':'')+'><span class="k">Previous Due :</span><span class="v" id="sum-prev">'+money(due)+'</span></div>'+
   '<div class="sumrow"><span class="k">Vat :</span><span class="v" id="sum-vat">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Total Bill :</span><span class="v" id="sum-bill">0.00</span></div>'+
@@ -3305,6 +3351,26 @@ function renderBusiness(){
   (can("businessinfo","edit")?'<button type="submit" class="btn wide">Save</button>':'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</form>';
  return card("Business Information","gear",body)+qzSettingsHtml();
 }
+
+function renderLoyaltySettings(){expireLoyaltyPoints();var c=loyaltyCfg();
+ var ex720=pointsForBill(720);
+ var body='<form onsubmit="return App.saveLoyalty(event)"><div class="grid2r">'+
+  fieldHtml({k:"enabled",label:"Loyalty Points",type:"select",options:["Enabled","Disabled"]},c.enabled?"Enabled":"Disabled")+
+  fieldHtml({k:"money",label:"Money Amount (Tk)",type:"number"},c.money)+
+  fieldHtml({k:"points",label:"Points",type:"number"},c.points)+
+  fieldHtml({k:"expiryDays",label:"Point Validity (Days)",type:"number"},c.expiryDays)+
+  fieldHtml({k:"expiryDate",label:"Point Expiry Date (optional)",type:"date"},c.expiryDate)+
+  '</div><div class="helper" style="margin:4px 0 12px">Current rule: <b>'+money(c.money)+' Tk = '+num(c.points)+' point</b> — a 720 Tk bill earns <b>'+num(ex720)+' points</b>. '+
+  (c.expiryDays>0?'Points expire '+num(c.expiryDays)+' days after earning. ':'Points do not expire by days. ')+
+  (c.expiryDate?'All points also expire after '+fmtDate(c.expiryDate)+'.':'')+
+  ' Expired points are removed automatically and kept in history below.</div>'+
+  (can("loyaltypoints","edit")?'<button type="submit" class="btn wide">Save Loyalty Settings</button>':'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</form>';
+ var hist=(S.pointHistory||[]).slice(0,30);
+ var histHtml=hist.length?tableHtml(["Date","Customer","Type","Points","Balance","Source","User"],
+  hist.map(function(h){return{cells:[fmtDate(h.date),esc(h.customer),esc(h.type),
+   (h.points>0?"+":"")+num(h.points),num(h.balance),esc(h.source||""),esc(h.user||"")]}}))
+  :'<div class="empty">No point history yet.</div>';
+ return card("Loyalty Point Settings","tag",body)+card("Point History","history",histHtml)}
 function renderBranches(){
  var t=today();
  var head='<div class="toolbar">'+(can("branches","create")?'<button type="button" class="btn sm" onclick="App.branchModal()">'+ic("plus")+' Add Branch / Shop</button>':"")+
@@ -3627,7 +3693,7 @@ var PAGES={
  stockwarning:renderStockWarning,multishopstock:renderMultiStock,multishopdiscount:renderMultiDiscount,
  purchase:function(){return renderInvForm("purchase")},purchaseinvoicelist:function(){return renderInvList("purchaseinvoicelist","purchase")},
  supplierstatement:renderSupplierStatement,
- businessinfo:renderBusiness,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
+ businessinfo:renderBusiness,loyaltypoints:renderLoyaltySettings,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
  expensehead:function(){return renderSimple("expensehead")},
  expensesubhead:function(){return renderSimple("expensesubhead")},softwaredownload:renderDownload,
  logout:renderLogout,activitylogs:renderLogs
@@ -4236,7 +4302,7 @@ var App={
   setText("sum-line",money(t.line));setText("sum-itemdisc",money(t.itemDisc||0));setText("sum-disc",money(t.disc));setText("sum-trans",money(t.trans));
   setText("sum-vat",money(t.vat));setText("sum-bill",money(t.bill));setText("sum-pay",money(t.enteredPayment));
   setText("sum-prev",money(t.prevDue));setText("sum-currentdue",money(t.currentDue));
-  setText("sum-due",money(t.totalDue));setText("sum-totalbar","৳ "+money(t.bill));
+  setText("sum-due",money(t.totalDue));setText("sum-totalbar","৳ "+money(t.bill));setText("sum-point",num(pointsForBill(t.bill)));
   var prow=document.getElementById("sum-prevrow");if(prow)prow.style.color=t.prevDue>0?"#d32f2f":"";
   var pay=document.getElementById("inv-payment");
   if(pay&&!DRAFT.paymentManual)pay.value=Math.round(t.enteredPayment*100)/100;
@@ -4283,7 +4349,7 @@ var App={
     ?"Invoice discount is too high — final amount cannot be less than total Purchase Price ৳"+money(_buyTotal)+". Maximum discount is ৳"+money(_invMax)
     :"Discount cannot be more than the purchase total ৳"+money(_line0));return}
   if(d.items.some(function(i){return !(+i.qty>0)||(+i.price||0)<0})){toast("Quantity must be above 0 and price cannot be negative");return}
-  if((+d.transport||0)<0||(+d.vat||0)<0||(+d.point||0)<0){toast("Transport, VAT and Point cannot be negative");return}
+  if((+d.transport||0)<0||(+d.vat||0)<0){toast("Transport and VAT cannot be negative");return}
   var t=calcDraft();
   if(kind==="purchase"){
    if(t.enteredPayment<0){toast("Payment cannot be negative");return}
@@ -4306,7 +4372,7 @@ var App={
     else{adjustBranchStock(p,i.qty,rec.shopId);p.saleQty=Math.max(0,(p.saleQty||0)-i.qty)}});
    reversePayments(rec,store);
    if(kind==="sale"){var _pc=S.customers.filter(function(x){return x.name===rec.customer})[0];
-    if(_pc)_pc.point=Math.max(0,(+_pc.point||0)-(+rec.pointEarned||0))}
+    if(_pc)removeLoyaltyPoints(_pc,+rec.pointEarned||0,"Invoice edit "+rec.no)}
    var log=S.editLog.filter(function(x){return x.no===rec.no})[0];
    if(log){log.times++;log.when=fmtDate(today())+" "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}else S.editLog.push({no:rec.no,when:fmtDate(today()),by:currentUser().name,times:1});
   }else{rec={id:uid("inv"),shopId:d.shopId,no:nextDocNo(kind,store),date:today(),group:party.group||"General",user:currentUser().name,userId:currentUser().userId};S[store].unshift(rec)}
@@ -4321,12 +4387,12 @@ var App={
      if(Math.abs(delta)>0.004)old.push({date:today(),account:d.account,amount:delta});
      if(!old.length&&t.payment>0.004)old=[{date:rec.date||today(),account:d.account,amount:t.payment}];
      return old})(),
-   pointEarned:kind==="sale"?Math.floor(Math.max(0,t.bill)/100):0});
+   pointEarned:kind==="sale"?pointsForBill(t.bill):0});
   d.items.forEach(function(i){var p=S.products.filter(function(x){return x.name===i.name})[0];if(!p)return;
    if(kind==="purchase"){adjustBranchStock(p,i.qty,d.shopId);p.purchaseQty=(p.purchaseQty||0)+i.qty;p.buy=i.price;if(i.sell)p.sell=i.sell}
    else{adjustBranchStock(p,-i.qty,d.shopId);p.saleQty=(p.saleQty||0)+i.qty}});
   applyPayments(rec,store);
-  if(kind==="sale"&&party&&party.name){party.point=(+party.point||0)+(+rec.pointEarned||0)}
+  if(kind==="sale"&&party&&party.name)addLoyaltyPoints(party,+rec.pointEarned||0,"Invoice "+rec.no)
   var savedId=rec.id;var wasEdit=!!d.editId;DRAFT=newDraft(kind);
   logActivity(kind==="purchase"?"purchase":"invoice",wasEdit?"Update":"Save",
    (kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+(wasEdit?" updated":" saved")+" — "+shopName(rec.shopId)+", "+rec.customer+", Total Bill ৳"+money(rec.totalBill)+", Payment ৳"+money(rec.payment)+", Due ৳"+money(rec.totalDue!=null?rec.totalDue:rec.due));
@@ -4488,9 +4554,9 @@ var App={
   if(!inv.payments||!inv.payments.length)inv.payments=(+inv.payment||0)-st.cashDiff>0.004?[{date:inv.date,account:inv.account||"Cash",amount:r2(inv.payment-st.cashDiff)}]:[];
   if(Math.abs(st.cashDiff)>0.004){inv.payments.push({date:today(),account:EXC.account,amount:st.cashDiff,source:"exchange"});
    adjAccount(EXC.account,st.cashDiff)}
-  inv.pointEarned=Math.floor(Math.max(0,t.billNew)/100);
+  inv.pointEarned=pointsForBill(t.billNew);
   var cust=S.customers.filter(function(x){return x.name===inv.customer})[0];
-  if(cust)cust.point=Math.max(0,(+cust.point||0)-oldPoint+(+inv.pointEarned||0));
+  if(cust){removeLoyaltyPoints(cust,oldPoint,"Exchange "+inv.no);addLoyaltyPoints(cust,+inv.pointEarned||0,"Exchange "+inv.no)}
   if(!Array.isArray(S.exchanges))S.exchanges=[];
   var rec={id:uid("exc"),no:"EXC-"+String(1001+S.exchanges.length),date:today(),
    invoiceId:inv.id,invoiceNo:inv.no,invoiceDate:inv.date,shopId:inv.shopId,
@@ -4509,7 +4575,7 @@ var App={
    (r.items||[]).forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(p){adjustBranchStock(p,it.qty,r.shopId);p.returnQty=(p.returnQty||0)+(+it.qty||0);p.saleQty=Math.max(0,(p.saleQty||0)-(+it.qty||0))}});
    reversePayments(r,"invoices");
    var _rc=S.customers.filter(function(x){return x.name===r.customer})[0];
-   if(_rc)_rc.point=Math.max(0,(+_rc.point||0)-(+r.pointEarned||0));
+   if(_rc)removeLoyaltyPoints(_rc,+r.pointEarned||0,"Return "+r.no);
    logActivity("invoice","Return","Invoice "+r.no+" returned — "+shopName(r.shopId)+", "+r.customer+", ৳"+money(r.totalBill));
    toast("Moved to Return List");render(false)},"Yes, Return")},
  invDelete:function(store,id){if(!can(currentRoute(),"delete"))return denyPerm(currentRoute(),"delete");
@@ -4528,7 +4594,7 @@ var App={
      else{adjustBranchStock(p,it.qty,r.shopId);p.saleQty=Math.max(0,(p.saleQty||0)-it.qty)}});
     reversePayments(r,store);
     if(store==="invoices"){var _dc=S.customers.filter(function(x){return x.name===r.customer})[0];
-     if(_dc)_dc.point=Math.max(0,(+_dc.point||0)-(+r.pointEarned||0))}
+     if(_dc)removeLoyaltyPoints(_dc,+r.pointEarned||0,"Delete "+r.no)}
    }
    if(store==="invoices"){r.deletedDate=today();S.recycle.unshift(r)}
    logActivity(store==="purchases"?"purchase":"invoice","Delete",(store==="purchases"?"Purchase ":"Invoice ")+r.no+(store==="recycle"?" permanently deleted":store==="invoices"?" moved to Recycle Bin":" deleted"));
@@ -4543,7 +4609,7 @@ var App={
   (r.items||[]).forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(p){adjustBranchStock(p,-it.qty,r.shopId);p.saleQty=(p.saleQty||0)+it.qty}});
   applyPayments(r,"invoices");
   var _ac=S.customers.filter(function(x){return x.name===r.customer})[0];
-  if(_ac)_ac.point=(+_ac.point||0)+(+r.pointEarned||0);
+  if(_ac)addLoyaltyPoints(_ac,+r.pointEarned||0,"Restore "+r.no);
   logActivity("invoice","Restore","Invoice "+r.no+" restored from Recycle Bin — "+shopName(r.shopId));
   toast("Invoice restored: "+r.no);render(false)},
  delStaffPayment:function(id){if(!can("staffpaymentlist","delete"))return denyPerm("staffpaymentlist","delete");confirmModal("Delete this payment?",function(){
@@ -4974,6 +5040,15 @@ var App={
   ["name","subtitle","email","mobile","address","currency","sender","stockWarn","backDate","access","posTheme","invTextShow","invText","invNote"].forEach(function(k){S.business[k]=fd.get(k)});
   logActivity("settings","Settings","Business Information updated: "+S.business.name);
   toast("Business Information saved");render(false);return false},
+ saveLoyalty:function(e){e.preventDefault();if(!can("loyaltypoints","edit"))return denyPerm("loyaltypoints","edit"),false;
+  var fd=new FormData(e.target);var moneyAmt=parseFloat(fd.get("money"))||0,pts=parseFloat(fd.get("points"))||0;
+  var days=parseInt(fd.get("expiryDays"),10);if(isNaN(days)||days<0)days=0;
+  if(moneyAmt<=0||pts<=0){toast("Money Amount and Points must be above 0");return false}
+  S.business.loyalty={enabled:fd.get("enabled")==="Enabled",money:moneyAmt,points:pts,
+   expiryDays:days,expiryDate:fd.get("expiryDate")||""};
+  var expired=expireLoyaltyPoints();
+  logActivity("settings","Settings","Loyalty Point Settings updated: "+money(moneyAmt)+" Tk = "+pts+" point, validity "+days+" days"+(S.business.loyalty.expiryDate?", expiry "+S.business.loyalty.expiryDate:"")+(S.business.loyalty.enabled?"":", disabled"));
+  toast("Loyalty Point Settings saved"+(expired?" — "+expired+" expired points removed":""));render(false);return false},
  login:function(e){e.preventDefault();var fd=new FormData(e.target);
   var q=String(fd.get("username")||"").trim().toLowerCase();
   var u=S.users.filter(function(x){return x.userId.toLowerCase()===q||x.name.toLowerCase()===q})[0];
@@ -4996,7 +5071,7 @@ function syncDraft(){if(!DRAFT||!document.getElementById("inv-party"))return;
  if(DRAFT.receiveManual)DRAFT.receive=parseFloat(val("inv-receive"))||0;
  DRAFT.note=val("inv-note");DRAFT.dueDate=val("inv-duedate");
  if(document.getElementById("inv-challan"))DRAFT.challan=val("inv-challan");
- DRAFT.point=parseFloat(val("inv-point"))||0;DRAFT.pointYN=val("inv-pointyn")}
+}
 function calcDraft(){if(!DRAFT)return null;syncDraftLight();
  var line=DRAFT.items.reduce(function(a,i){return a+i.price*i.qty},0);
  var itemDisc=DRAFT.items.reduce(function(a,i){return a+(+i.discAmt||0)*(+i.qty||0)},0);
@@ -5046,7 +5121,8 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
   totalQty+=qty;gross+=rate*qty;discTotal+=dis*qty;net+=price*qty;
   return '<tr><td>'+esc(i.name)+(prod.group&&prod.group!=="General"?'<span class="rcpt-group">Group: '+esc(prod.group)+'</span>':"")+'</td>'+
    '<td>'+num(rate)+'</td><td>'+num(qty)+'</td><td>'+num(rate*qty)+'</td><td>'+num(dis)+'</td><td>'+num(dis*qty)+'</td><td>'+num(price*qty)+'</td></tr>'}).join("");
- var invPoint=Math.floor((+r.totalBill||0)/100);
+ expireLoyaltyPoints();
+ var invPoint=r.pointEarned!=null?+r.pointEarned||0:pointsForBill(r.totalBill);
  var totalPoint=+cust.point||0; /* cust.point already includes this invoice after save */
  var dateParts=String(r.date||today()).split("-");
  var dateText=dateParts.length===3?dateParts[2]+". "+dateParts[1]+". "+dateParts[0]:fmtDate(r.date);
@@ -5321,6 +5397,7 @@ function focusScan(force){
   if(a&&a!==inp&&(a.tagName==="INPUT"||a.tagName==="SELECT"||a.tagName==="TEXTAREA"||a.isContentEditable))return}
  inp.focus();try{inp.select()}catch(e){}}
 function render(scroll){
+ expireLoyaltyPoints();
  var route=currentRoute();if(!PAGES[route])route="home";
  document.title="AmarDokan360";
  if(route==="logout"&&LAST_ROUTE&&LAST_ROUTE!=="logout")

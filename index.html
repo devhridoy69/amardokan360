@@ -1251,7 +1251,13 @@ var S={
 function ensureShops(p){if(!p.shops)p.shops={};if(!Object.keys(p.shops).length&&S.shops.length)p.shops[S.shops[0].id]={qty:+p.qty||0,discount:0,discountUnit:"৳"};return p.shops}
 function shopEntry(p,shopId){ensureShops(p);return p.shops[shopId]||null}
 function syncProductQty(p){ensureShops(p);p.qty=Object.keys(p.shops).reduce(function(a,k){return a+(+p.shops[k].qty||0)},0);return p.qty}
-function discountAmount(p,entry){if(!entry||!(+entry.discount>0))return 0;var amt=entry.discountUnit==="%"?(+p.sell||0)*(+entry.discount)/100:+entry.discount;return Math.min(+p.sell||0,Math.max(0,amt))}
+function maxDiscount(sell,buy){sell=Math.max(0,+sell||0);buy=Math.max(0,+buy||0);return buy>0?Math.max(0,sell-buy):sell}
+function discountError(sell,buy,disc){sell=+sell||0;buy=+buy||0;disc=+disc||0;
+ if(disc<0)return "Discount cannot be negative";
+ if(disc>sell)return "Discount cannot be more than Sales Price ৳"+money(sell);
+ if(buy>0&&sell-disc<buy-0.004)return disc>0?"Discount is too high — final price ৳"+money(sell-disc)+" cannot be less than Purchase Price ৳"+money(buy)+". Maximum discount is ৳"+money(maxDiscount(sell,buy)):"Sales Price ৳"+money(sell)+" cannot be less than Purchase Price ৳"+money(buy);
+ return ""}
+function discountAmount(p,entry){if(!entry||!(+entry.discount>0))return 0;var amt=entry.discountUnit==="%"?(+p.sell||0)*(+entry.discount)/100:+entry.discount;return Math.min(maxDiscount(p.sell,p.buy),Math.max(0,amt))}
 function discountedPrice(p,entry){return Math.max(0,(+p.sell||0)-discountAmount(p,entry))}
 function shopById(id){return S.shops.filter(function(sh){return sh.id===id})[0]||null}
 function shopName(id){if(id==="all")return "All Branches";var sh=shopById(id);return sh?sh.name:"—"}
@@ -1286,7 +1292,7 @@ function migrateDemoState(){
   /* Discount Amount (formerly Variation Price): migrate old value; otherwise derive a common branch discount */
   if(p.discountAmount==null){var ds=Object.keys(p.shops).map(function(k){return p.shops[k]}).filter(function(e){return e&&e.discountUnit!=="%"&&+e.discount>0}).map(function(e){return +e.discount});
    p.discountAmount=+p.variantPrice||(ds.length&&ds.every(function(x){return x===ds[0]})?ds[0]:0)}
-  p.discountAmount=Math.min(+p.sell||0,Math.max(0,+p.discountAmount||0));delete p.variantPrice});
+  p.discountAmount=Math.min(maxDiscount(p.sell,p.buy),Math.max(0,+p.discountAmount||0));delete p.variantPrice});
  if(!Array.isArray(S.supplierGroups)||!S.supplierGroups.length)S.supplierGroups=[{id:"sg1",name:"Garments"},{id:"sg2",name:"Fabric"},{id:"sg3",name:"Accessories"},{id:"sg4",name:"Other"}];
  (S.suppliers||[]).forEach(function(r){r.company=r.company||r.name||"";r.proprietor=r.proprietor||"";r.group=r.group||r.type||"";if(r.opening==null)r.opening=+r.previousDue||0;r.previousDue=+r.opening||0;if(!r.name)r.name=r.company||r.proprietor});
  S.suppliers.forEach(function(r){if(r.group&&!S.supplierGroups.some(function(g){return g.name===r.group}))S.supplierGroups.push({id:uid("sg"),name:r.group})});
@@ -1902,7 +1908,7 @@ function renderSupplierPayment(){
  return card(c.title,c.icon,'<div class="grid2"><div>'+form+'</div><div>'+list+'</div></div>');
 }
 CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add Product",listTitle:"Product List",submit:"Save",export:true,
- fields:[{k:"name",label:"Product Name",req:1},{k:"code",label:"Product Code"},{k:"group",label:"Product Group",type:"select",ph:"Select Group",options:function(){return S.prodGroups},plus:"App.addProdGroupModal()"},{k:"supplier",label:"Supplier",type:"select",ph:"Select Supplier",options:supOpts,plus:"App.addSupplierModal()"},{k:"unit",label:"Unit",type:"select",ph:"Select Unit",options:function(){return S.units},plus:"App.addUnitModal()"},{k:"alert",label:"Stock Alert",type:"number",def:0},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"buy",label:"Purchase Price",type:"number",req:1},{k:"sell",label:"Sales Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"image",label:"Product Image",type:"file"},{k:"desc",label:"Description"},{k:"variantType",label:"Variant Type",ph:"e.g. Size"},{k:"variant",label:"Variation",ph:"e.g. L"},{k:"discountAmount",label:"Discount Amount",type:"number",min:0,step:"any",ph:"Discount Amount",oninput:"App.prodFinalPrice()",after:'<div class="helper" id="final-price-preview"></div>'}],
+ fields:[{k:"name",label:"Product Name",req:1},{k:"code",label:"Product Code"},{k:"group",label:"Product Group",type:"select",ph:"Select Group",options:function(){return S.prodGroups},plus:"App.addProdGroupModal()"},{k:"supplier",label:"Supplier",type:"select",ph:"Select Supplier",options:supOpts,plus:"App.addSupplierModal()"},{k:"unit",label:"Unit",type:"select",ph:"Select Unit",options:function(){return S.units},plus:"App.addUnitModal()"},{k:"alert",label:"Stock Alert",type:"number",def:0},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"buy",label:"Purchase Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"sell",label:"Sales Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"image",label:"Product Image",type:"file"},{k:"desc",label:"Description"},{k:"variantType",label:"Variant Type",ph:"e.g. Size"},{k:"variant",label:"Variation",ph:"e.g. L"},{k:"discountAmount",label:"Discount Amount",type:"number",min:0,step:"any",ph:"Discount Amount",oninput:"App.prodFinalPrice()",after:'<div class="helper" id="final-price-preview"></div>'}],
  cols:[{label:"ID",get:function(r){return esc(r.code)},raw:function(r){return r.code}},col("Product Name","name"),col("Group","group"),
   {label:"Image",get:function(r){return '<div style="width:44px;height:44px;border-radius:8px;background:var(--mint);display:grid;place-items:center;color:var(--dark)">'+ic("box")+'</div>'},raw:function(){return""}},
   col("Supplier","supplier"),col("Unit","unit"),
@@ -1934,7 +1940,7 @@ CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add 
   }
   /* Discount Amount: final price = Sales Price - Discount Amount. Applied to selected shops as their ৳ discount;
      Multi Shop Discount can later override per branch. Unchanged on edit = branch overrides preserved, no double minus. */
-  r.discountAmount=Math.min(+r.sell||0,Math.max(0,+r.discountAmount||0));delete r.variantPrice;
+  r.discountAmount=Math.min(maxDiscount(r.sell,r.buy),Math.max(0,+r.discountAmount||0));delete r.variantPrice;
   if(isNew||!old||(+old.discountAmount||0)!==r.discountAmount){
    selected.forEach(function(id){if(!r.shops[id])r.shops[id]={qty:0,discount:0,discountUnit:"৳"};
     r.shops[id].discount=r.discountAmount;r.shops[id].discountUnit="৳"})}
@@ -2260,7 +2266,7 @@ function renderInvForm(kind){
  var cols=sale?["#","Product","Price","Discount Amount","Qty","Total Amount",""]:["#","Product","Description","Purchase Price","Sales Price","Qty","Total",""];
  var rows=d.items.length?d.items.map(function(it,i){
    var _p=S.products.filter(function(x){return x.name===it.name})[0];var _e=_p?shopEntry(_p,d.shopId):null;var _disc=_p?discountAmount(_p,_e):0;
-   if(sale){if(it.rate==null)it.rate=+it.sell||+it.price||0;if(it.discAmt==null)it.discAmt=Math.max(0,(+it.rate||0)-(+it.price||0));it.price=Math.max(0,(+it.rate||0)-Math.min(+it.rate||0,Math.max(0,+it.discAmt||0)))}
+   if(sale){if(it.rate==null)it.rate=+it.sell||+it.price||0;if(it.discAmt==null)it.discAmt=Math.max(0,(+it.rate||0)-(+it.price||0));it.discAmt=Math.min(maxDiscount(it.rate,it.buy),Math.max(0,+it.discAmt||0));it.price=Math.max(0,(+it.rate||0)-it.discAmt)}
    return '<tr><td>'+(i+1)+'</td><td><b>'+esc(it.name)+'</b><div class="posmeta">Code: '+esc(it.code||(_p?_p.code:""))+' · '+esc(shopName(d.shopId))+' stock: '+(_p?branchStockQty(_p,d.shopId):"—")+'</div>'+(sale&&_disc>0?'<span class="discbadge">Branch discount: '+esc(discountText(_p,_e))+'</span>':"")+'</td>'+
    (sale?'':'<td><input class="cell wide" value="'+esc(it.desc||"")+'" onchange="App.itemField('+i+',\'desc\',this.value)" aria-label="Description"></td>')+
    '<td><input class="cell" type="number" min="0" step="any" value="'+(sale?it.rate:it.price)+'" onchange="App.itemField('+i+',\''+(sale?"rate":"price")+'\',this.value)" aria-label="Price"></td>'+
@@ -2880,7 +2886,7 @@ function renderMultiDiscount(){
  var controls='<h2 class="sec" style="margin-top:20px">Discount</h2><div class="discount-controls">'+
  '<div class="field" style="margin:0"><label class="fl">Discount Amount</label><input class="in" id="ms-discount-amount" type="number" min="0" step="any" value="'+esc(st.amount)+'" placeholder="e.g. 2" oninput="App.msDiscountInput()"></div>'+
  '<div class="field" style="margin:0"><label class="fl">Unit</label><select class="in" id="ms-discount-unit" onchange="App.msDiscountInput()"><option value="৳"'+(st.unit==="৳"?" selected":"")+'>৳ Taka</option><option value="%"'+(st.unit==="%"?" selected":"")+'>% Percent</option></select></div></div>'+
- '<div class="helper">The discount is subtracted from the product sales price.</div>';
+ '<div class="helper">The discount is subtracted from the sales price. Final price cannot be less than purchase price ৳'+money(p.buy)+' — maximum discount ৳'+money(maxDiscount(p.sell,p.buy))+'.</div>';
  var shops=shopSelectHtml({id:"ms-discount-shops",title:"Select Shops for Discount",
   subtitle:"Select the shops for this discount — one save applies the same discount to all selected shops",
   allBtn:currentUser().role==="Admin"?"App.msSelectAll('discount',true)":null,
@@ -2888,11 +2894,11 @@ function renderMultiDiscount(){
   items:visibleShops().map(function(sh){
    var e=shopEntry(p,sh.id);
    var preview=!e?esc(p.name)+" isn't available in "+esc(sh.name):+e.qty<=0?"Please add stock — "+esc(p.name)+" is stock out in "+esc(sh.name):
-    "New price: ৳"+money(Math.max(0,(+p.sell||0)-(st.unit==="%"?(+p.sell||0)*(+st.amount||0)/100:(+st.amount||0))));
+    "New price: ৳"+money(Math.max(0,(+p.sell||0)-Math.min(maxDiscount(p.sell,p.buy),st.unit==="%"?(+p.sell||0)*(+st.amount||0)/100:(+st.amount||0))));
    return{shop:sh,checked:!!st.selected[sh.id],
     attrs:'id="ms-discount-check-'+sh.id+'" onchange="App.msToggle(\'discount\',\''+sh.id+'\',this.checked);App.shopSelectCount(\'ms-discount-shops\')" aria-label="Select '+esc(sh.name)+'"',
     statusHtml:shopStatusHtml(p,sh)+'<span class="stockpill disc">Current: '+(e?esc(discountText(p,e)):"—")+'</span>',
-    extraHtml:'<p class="helper disc-preview" style="margin:0" data-shop-id="'+sh.id+'" data-shop-name="'+esc(sh.name)+'" data-status="'+(!e?"none":+e.qty<=0?"out":"ok")+'" data-price="'+(+p.sell||0)+'" data-product="'+esc(p.name)+'">'+preview+'</p>'};
+    extraHtml:'<p class="helper disc-preview" style="margin:0" data-shop-id="'+sh.id+'" data-shop-name="'+esc(sh.name)+'" data-status="'+(!e?"none":+e.qty<=0?"out":"ok")+'" data-price="'+(+p.sell||0)+'" data-buy="'+(+p.buy||0)+'" data-product="'+esc(p.name)+'">'+preview+'</p>'};
   })});
  var body=msLockNoteHtml()+msMessagesHtml(st.messages)+productPickerHtml("discount",st,p)+controls+shops+
  (canAny("multishopdiscount",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiDiscount()">'+ic("percent")+' Save Discount</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required — discount cannot be saved.</div>');
@@ -3160,11 +3166,11 @@ var App={
    logActivity(routeModule(currentRoute()),"Settings","Default Customer set: "+S.defaultCustomer);toast("Default Customer set: "+S.defaultCustomer)}
   closeModal();render(false);return false},
  /* CRUD */
- prodFinalPrice:function(){var sellEl=document.querySelector('input[name="sell"]'),discEl=document.querySelector('input[name="discountAmount"]'),out=document.getElementById("final-price-preview");if(!out)return;
-  var sell=parseFloat(sellEl&&sellEl.value)||0,disc=parseFloat(discEl&&discEl.value)||0;
-  if(disc<0){out.textContent="Discount Amount cannot be negative";return}
-  if(disc>sell){out.textContent="Discount Amount cannot be more than Sales Price";return}
-  out.textContent=sell>0?("Final Price: ৳"+money(Math.max(0,sell-disc))+(disc>0?" (Sales Price ৳"+money(sell)+" - Discount ৳"+money(disc)+")":"")):""},
+ prodFinalPrice:function(){var sellEl=document.querySelector('input[name="sell"]'),buyEl=document.querySelector('input[name="buy"]'),discEl=document.querySelector('input[name="discountAmount"]'),out=document.getElementById("final-price-preview");if(!out)return;
+  var sell=parseFloat(sellEl&&sellEl.value)||0,buy=parseFloat(buyEl&&buyEl.value)||0,disc=parseFloat(discEl&&discEl.value)||0;
+  var err=discountError(sell,buy,disc);
+  if(err){out.textContent=err.replace(/^Discount/,"Discount Amount");return}
+  out.textContent=sell>0?("Final Price: ৳"+money(Math.max(0,sell-disc))+(disc>0?" (Sales Price ৳"+money(sell)+" - Discount ৳"+money(disc)+")":"")+(buy>0?" · Maximum discount ৳"+money(maxDiscount(sell,buy)):"")):""},
  submitCrud:function(e,route){e.preventDefault();var c=CRUD[route],u=ui(route);
   if(!can(route,u.editId?"edit":"create"))return denyPerm(route,u.editId?"edit":"create"),false;
   var vals=formValues(e.target,crudFields(route,c,u.editId?S[c.store].filter(function(r){return r.id===u.editId})[0]:null));
@@ -3173,8 +3179,8 @@ var App={
    if(currentUser().role!=="Admin")vals.shopIds=[userShopId()];
    vals.shopIds=(vals.shopIds||[]).filter(function(id){return shopById(id)});
    if(!vals.shopIds.length){toast("Select at least one shop for this product");return false}
-   if((+vals.discountAmount||0)<0){toast("Discount Amount cannot be negative");return false}
-   if((+vals.discountAmount||0)>(+vals.sell||0)){toast("Discount Amount cannot be more than Sales Price");return false}
+   var _discErr=discountError(vals.sell,vals.buy,vals.discountAmount);
+   if(_discErr){toast(_discErr.replace(/^Discount/,"Discount Amount"));return false}
    if(u.editId){var _row=S.products.filter(function(r){return r.id===u.editId})[0];
     var _blocked=_row?S.shops.filter(function(sh){var en=shopEntry(_row,sh.id);return en&&+en.qty>0&&vals.shopIds.indexOf(sh.id)<0}):[];
     if(_blocked.length){toast(_blocked.map(function(sh){return sh.name}).join(", ")+" has stock — the product cannot be removed from a shop with stock");return false}}}
@@ -3305,6 +3311,7 @@ var App={
   if(!name||!newCode){toast("Enter product name and barcode");return false}
   if(S.products.some(function(p){return String(p.code)===newCode})){toast("This barcode already exists");return false}
   var qty=Math.max(0,parseFloat(fd.get("qty"))||0);
+  if((parseFloat(fd.get("sell"))||0)<(parseFloat(fd.get("buy"))||0)){toast("Sales Price cannot be less than Purchase Price");return false}
   var p={id:uid("p"),name:name,code:newCode,group:fd.get("group")||"",supplier:"",unit:"Pcs",alert:5,qty:qty,purchaseQty:qty,saleQty:0,damageQty:0,returnQty:0,
    buy:parseFloat(fd.get("buy"))||0,sell:parseFloat(fd.get("sell"))||0,desc:"",variant:"",shops:{}};
   p.shops[DRAFT.shopId]={qty:qty,discount:0,discountUnit:"৳"};S.products.push(p);
@@ -3348,7 +3355,11 @@ var App={
  itemField:function(i,k,v){var _it=DRAFT.items[i];if(!_it)return;
   if(k==="rate"||k==="discAmt"){var _rate=k==="rate"?Math.max(0,parseFloat(v)||0):(+_it.rate||0);
    var _disc=k==="discAmt"?Math.max(0,parseFloat(v)||0):(+_it.discAmt||0);
-   if(_disc>_rate){_disc=_rate;toast("Discount Amount cannot be more than Price")}
+   var _prod=S.products.filter(function(x){return x.name===_it.name})[0];
+   var _buy=+_it.buy||(_prod?+_prod.buy||0:0);_it.buy=_buy;
+   if(_buy>0&&_rate<_buy){_rate=_buy;toast("Price cannot be less than Purchase Price ৳"+money(_buy))}
+   var _err=discountError(_rate,_buy,_disc);
+   if(_err){_disc=maxDiscount(_rate,_buy);toast(_err.replace(/^Discount/,"Discount Amount"))}
    _it.rate=_rate;_it.discAmt=_disc;_it.sell=_rate;_it.price=Math.max(0,_rate-_disc);
    var _cell=document.getElementById("line-"+i);if(_cell)_cell.innerHTML="<b>"+money(_it.price*_it.qty)+"</b>";App.recalc();render(false);return}
   if(k==="desc")DRAFT.items[i].desc=v;
@@ -3358,6 +3369,10 @@ var App={
     var stock=p?branchStockQty(p,DRAFT.shopId):0;
     if(qty>stock){toast("Stock available: "+stock+" — cannot sell more than stock ("+shopName(DRAFT.shopId)+")");qty=Math.max(1,stock)}}
    DRAFT.items[i].qty=qty}
+  else if(DRAFT.kind==="purchase"&&(k==="price"||k==="sell")){var _pv=Math.max(0,parseFloat(v)||0);
+   if(k==="sell"&&_pv<(+_it.price||0)){_pv=+_it.price||0;toast("Sales Price cannot be less than Purchase Price ৳"+money(_pv))}
+   if(k==="price"&&(+_it.sell||0)>0&&_pv>(+_it.sell||0)){_pv=+_it.sell||0;toast("Purchase Price cannot be more than Sales Price ৳"+money(_pv))}
+   _it[k]=_pv;if(k==="price")_it.buy=_pv}
   else DRAFT.items[i][k]=parseFloat(v)||0;
   var cell=document.getElementById("line-"+i);if(cell)cell.innerHTML="<b>"+money(DRAFT.items[i].price*DRAFT.items[i].qty)+"</b>";App.recalc()},
  removeItem:function(i){syncDraft();DRAFT.items.splice(i,1);
@@ -3401,6 +3416,20 @@ var App={
     if(oldRec&&oldRec.shopId===d.shopId){var _old=oldRec.items.filter(function(x){return x.name===_it.name})[0];if(_old)_avail+=+_old.qty||0}
     if((+_it.qty||0)>_avail){toast("Low stock: "+_it.name+" — "+shopName(d.shopId)+" has "+_avail+"");return}}}
   if(kind==="purchase"&&!d.challan){toast("Enter the challan number");var c=document.getElementById("inv-challan");if(c)c.focus();return}
+  for(var _di=0;_di<d.items.length;_di++){var _dit=d.items[_di],_dp=S.products.filter(function(x){return x.name===_dit.name})[0];
+   var _dbuy=+_dit.buy||(_dp?+_dp.buy||0:0);
+   if(kind==="sale"){var _derr=discountError(_dit.rate!=null?_dit.rate:_dit.sell,_dbuy,_dit.discAmt);
+    if(_derr){toast(_dit.name+": "+_derr);return}
+    if(_dbuy>0&&(+_dit.price||0)<_dbuy-0.004){toast(_dit.name+": final price cannot be less than Purchase Price ৳"+money(_dbuy));return}}
+   else if((+_dit.sell||0)>0&&(+_dit.price||0)>(+_dit.sell||0)+0.004){toast(_dit.name+": Purchase Price cannot be more than Sales Price ৳"+money(_dit.sell));return}}
+  var _line0=d.items.reduce(function(a,i){return a+(+i.price||0)*(+i.qty||0)},0);
+  var _buyTotal=d.items.reduce(function(a,i){var pp=S.products.filter(function(x){return x.name===i.name})[0];return a+((+i.buy||(pp?+pp.buy||0:0))*(+i.qty||0))},0);
+  var _invDisc=d.discUnit==="%"?_line0*(+d.discount||0)/100:(+d.discount||0);
+  var _invMax=kind==="sale"?Math.max(0,_line0-_buyTotal):_line0;
+  if(_invDisc<0){toast("Discount cannot be negative");return}
+  if(_invDisc>_invMax+0.004){toast(kind==="sale"
+    ?"Invoice discount is too high — final amount cannot be less than total Purchase Price ৳"+money(_buyTotal)+". Maximum discount is ৳"+money(_invMax)
+    :"Discount cannot be more than the purchase total ৳"+money(_line0));return}
   var t=calcDraft();
   if(kind==="sale"){
    if(t.enteredPayment<0){toast("Payment cannot be negative");return}
@@ -3704,7 +3733,7 @@ var App={
    var status=el.getAttribute("data-status"),shop=el.getAttribute("data-shop-name"),prod=el.getAttribute("data-product"),price=parseFloat(el.getAttribute("data-price"))||0;
    if(status==="none")el.textContent=prod+" isn't available in "+shop;
    else if(status==="out")el.textContent="Please add stock — "+prod+" is stock out in "+shop;
-   else{var off=st.unit==="%"?price*st.amount/100:st.amount;el.textContent="New price: ৳"+money(Math.max(0,price-off))}})},
+   else{var off=Math.min(maxDiscount(price,parseFloat(el.getAttribute("data-buy"))||0),st.unit==="%"?price*st.amount/100:st.amount);el.textContent="New price: ৳"+money(Math.max(0,price-off))}})},
  saveMultiStock:function(){if(!canAny("multishopstock",["create","edit"]))return denyPerm("multishopstock","create");var st=msState("stock"),p=msProduct(st);
   var selected=visibleShops().filter(function(sh){var cb=document.getElementById("ms-stock-check-"+sh.id);return cb?cb.checked:st.selected[sh.id]});
   if(!selected.length){st.messages=[{type:"warning",text:"Select at least one shop."}];render(false);return}
@@ -3726,8 +3755,9 @@ var App={
   var selected=visibleShops().filter(function(sh){var cb=document.getElementById("ms-discount-check-"+sh.id);return cb?cb.checked:st.selected[sh.id]});
   if(!selected.length){st.messages=[{type:"warning",text:"Select at least one shop."}];render(false);return}
   if(!(st.amount>0)){st.messages=[{type:"warning",text:"Enter a discount amount — e.g. ৳2 on Pran Chips."}];render(false);return}
-  if(st.unit==="%"&&st.amount>100){st.messages=[{type:"warning",text:"Percent discount cannot exceed 100%."}];render(false);return}
-  if(st.unit==="৳"&&st.amount>(+p.sell||0)){st.messages=[{type:"warning",text:"Discount cannot exceed the product price (৳"+money(p.sell)+")."}];render(false);return}
+  var _msAmt=st.unit==="%"?(+p.sell||0)*st.amount/100:st.amount;
+  var _msErr=discountError(p.sell,p.buy,_msAmt);
+  if(_msErr){st.messages=[{type:"warning",text:_msErr}];render(false);return}
   ensureShops(p);
   st.messages=selected.map(function(sh){
    var e=p.shops[sh.id];
@@ -4004,7 +4034,9 @@ function syncDraft(){if(!DRAFT||!document.getElementById("inv-party"))return;
 function calcDraft(){if(!DRAFT)return null;syncDraftLight();
  var line=DRAFT.items.reduce(function(a,i){return a+i.price*i.qty},0);
  var itemDisc=DRAFT.items.reduce(function(a,i){return a+(+i.discAmt||0)*(+i.qty||0)},0);
- var disc=DRAFT.discUnit==="%"?line*DRAFT.discount/100:DRAFT.discount;
+ var buyTotal=DRAFT.items.reduce(function(a,i){var pp=S.products.filter(function(x){return x.name===i.name})[0];return a+((+i.buy||(pp?+pp.buy||0:0))*(+i.qty||0))},0);
+ var discRaw=DRAFT.discUnit==="%"?line*DRAFT.discount/100:DRAFT.discount;
+ var disc=Math.min(DRAFT.kind==="sale"?Math.max(0,line-buyTotal):line,Math.max(0,discRaw));
  var trans=DRAFT.transUnit==="%"?line*DRAFT.transport/100:DRAFT.transport;
  var vat=DRAFT.vatUnit==="%"?line*DRAFT.vat/100:DRAFT.vat;
  var bill=line-disc+trans+vat,prevDue=draftPrevDue(),sale=DRAFT.kind==="sale";

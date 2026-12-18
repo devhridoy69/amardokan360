@@ -1446,6 +1446,52 @@ html[data-theme="dark"] .exc-box,html[data-theme="dark"] .exc-results{background
  html body aside#sidebar.side .logo-mark{display:none!important}
  html body header.top .branchswitch select{width:128px!important;min-width:128px!important;font-size:12.5px!important}
 }
+
+/* ===== 110% ZOOM SIDEBAR FINAL: full to 1280, icon+tiny label below =====
+   1534px screen: 100%=1534 full | 110%=1395 full | 125%=1227 icon+label.
+   No abrupt ugly rail at 110%; category word stays readable below 1280. */
+@media screen and (min-width:1281px) and (max-width:1500px){
+ :root{--sidebar-w:264px!important;--gutter:20px!important}
+ body.side-collapsed{--sidebar-w:0px!important}
+ body.side-collapsed aside#sidebar.side{width:264px!important;transform:translateX(-110%)!important;visibility:hidden!important}
+ body.side-open #scrim{display:none!important}
+ html body aside#sidebar.side:not(.open){width:264px!important;overflow:hidden!important}
+ html body aside#sidebar.side:not(.open) .slabel,
+ html body aside#sidebar.side:not(.open) .chev{display:inline!important}
+ html body aside#sidebar.side:not(.open) .side-meta{display:flex!important}
+ html body aside#sidebar.side:not(.open) .brand-logo{display:inline-flex!important}
+ html body aside#sidebar.side:not(.open) .logo-mark{display:none!important}
+ html body aside#sidebar.side:not(.open) .side-head{padding:14px 14px 8px!important}
+ html body aside#sidebar.side:not(.open) .side-logo{background:#fff!important;box-shadow:0 14px 30px rgba(4,45,52,.20)!important;padding:13px 16px 15px!important;justify-content:flex-start!important}
+ html body aside#sidebar.side:not(.open) .side-menu{margin:10px 12px 16px!important;padding:10px!important;overflow-y:auto!important;scrollbar-width:none!important;max-height:calc(100dvh - 205px)!important}
+ html body aside#sidebar.side:not(.open) .sitem{margin:2px 0!important}
+ html body aside#sidebar.side:not(.open) .sitem>button{width:100%!important;height:auto!important;min-height:46px!important;margin:0!important;padding:11px 10px!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:13px!important;border-radius:14px!important;font-size:14.5px!important}
+ html body aside#sidebar.side:not(.open) .sitem>button svg.ic{width:21px!important;height:21px!important}
+ html body aside#sidebar.side:not(.open) .sitem.expanded .submenu{display:block!important}
+ /* header fits beside full sidebar */
+ html body header.top{gap:6px!important;padding-left:10px!important;padding-right:10px!important}
+ html body header.top nav.topnav .tnav>button{padding:7px 6px!important;font-size:12.5px!important}
+}
+@media screen and (min-width:861px) and (max-width:1280px){
+ :root{--sidebar-w:84px!important;--gutter:18px!important}
+ body.side-collapsed{--sidebar-w:84px!important}
+ html body aside#sidebar.side:not(.open){width:84px!important;overflow:hidden!important}
+ html body aside#sidebar.side:not(.open) .chev,
+ html body aside#sidebar.side:not(.open) .side-meta,
+ html body aside#sidebar.side:not(.open) .brand-logo,
+ html body aside#sidebar.side:not(.open) .submenu{display:none!important}
+ html body aside#sidebar.side:not(.open) .side-head{padding:14px 6px 8px!important}
+ html body aside#sidebar.side:not(.open) .logo-mark{display:grid!important;width:52px!important;height:52px!important;margin:0 auto!important;place-items:center!important;border-radius:16px!important}
+ html body aside#sidebar.side:not(.open) .side-menu{margin:8px 6px 14px!important;padding:8px 4px!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none!important;max-height:calc(100dvh - 108px)!important;border-radius:20px!important}
+ html body aside#sidebar.side:not(.open) .sitem{margin:3px 0!important}
+ html body aside#sidebar.side:not(.open) .sitem>button{width:64px!important;height:62px!important;min-height:62px!important;margin:0 auto!important;padding:6px 2px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;border-radius:16px!important;position:relative!important}
+ html body aside#sidebar.side:not(.open) .sitem>button svg.ic{width:22px!important;height:22px!important;flex:0 0 auto!important;margin:0!important}
+ html body aside#sidebar.side:not(.open) .slabel{display:block!important;font-size:10px!important;line-height:1.1!important;font-weight:700!important;letter-spacing:.1px!important;white-space:nowrap!important;text-align:center!important;max-width:62px!important;overflow:visible!important}
+ html body aside#sidebar.side:not(.open) .sitem.active>button{background:linear-gradient(145deg,var(--deep),var(--green))!important;color:#fff!important;box-shadow:0 10px 22px rgba(15,95,107,.34)!important}
+ html body aside#sidebar.side:not(.open) .sitem.active>button::after{content:""!important;position:absolute!important;right:-5px!important;top:16px!important;bottom:16px!important;width:4px!important;border-radius:99px!important;background:#ffd166!important}
+ html body aside#sidebar.side:not(.open) .sitem>button:hover{background:var(--mint)!important;color:var(--deep)!important}
+ html body aside#sidebar.side:not(.open) .sitem.active>button:hover{background:linear-gradient(145deg,var(--deep),var(--green))!important;color:#fff!important}
+}
 </style>
 </head>
 <body>
@@ -3680,7 +3726,7 @@ var App={
  topToggle:function(e,i){e.stopPropagation();var btn=e.currentTarget;
   if(App._topOpen===i){App._topSuppressed=i;App.topClose()}
   else{App._topSuppressed=-1;App.topShow(i,btn)}},
- sideToggle:function(i){var sb=document.getElementById("sidebar");if(window.innerWidth>860&&window.innerWidth<=1500&&!sb.classList.contains("open")){sb.classList.add("open");document.body.classList.add("side-open")}document.getElementById("sitem"+i).classList.toggle("expanded")},
+ sideToggle:function(i){var sb=document.getElementById("sidebar");if(window.innerWidth>860&&window.innerWidth<=1280&&!sb.classList.contains("open")){sb.classList.add("open");document.body.classList.add("side-open")}document.getElementById("sitem"+i).classList.toggle("expanded")},
  cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display=b&&b.style.display==="none"?"none":""},
  cardClose:function(btn){btn.closest(".card").style.display="none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display="none";toast("Card closed — reload the page to show it again")},
  topPos:function(btn){var d=document.getElementById("topDrop");if(!d||!btn)return;var r=btn.getBoundingClientRect();
@@ -5210,7 +5256,7 @@ function render(scroll){
 }
 window.App=App;
 document.getElementById("hamb").addEventListener("click",function(){var sb=document.getElementById("sidebar");
- if(window.innerWidth<=1500){document.body.classList.remove("side-collapsed");sb.classList.toggle("open");document.body.classList.toggle("side-open",sb.classList.contains("open"))}
+ if(window.innerWidth<=1280){document.body.classList.remove("side-collapsed");sb.classList.toggle("open");document.body.classList.toggle("side-open",sb.classList.contains("open"))}
  else{sb.classList.remove("open");document.body.classList.remove("side-open");document.body.classList.toggle("side-collapsed")}
  this.setAttribute("aria-expanded",sb.classList.contains("open")||document.body.classList.contains("side-collapsed")?"true":"false")});
 (function(){var head=document.querySelector("header.top");
@@ -5220,7 +5266,7 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
  var lastW=window.innerWidth;
  window.addEventListener("resize",function(){syncHead();
   var w=window.innerWidth;
-  if((lastW<=1500)!==(w<=1500)||(lastW<=860)!==(w<=860)){
+  if((lastW<=1280)!==(w<=1280)||(lastW<=860)!==(w<=860)){
    document.getElementById("sidebar").classList.remove("open");
    document.body.classList.remove("side-open","side-collapsed");
    document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});

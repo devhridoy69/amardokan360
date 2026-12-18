@@ -1191,6 +1191,49 @@ html[data-theme="dark"] .dashrange{background:#122b31}
 }
 @media screen and (max-width:480px){.stickybar{grid-template-columns:1fr 1fr}.stickybar .btn{font-size:12.5px;padding-left:6px;padding-right:6px}}
 @media print{.stickybar{display:none!important}}
+
+/* ===== top nav final: no clipped labels, portal dropdown (never clipped) ===== */
+nav.topnav{overflow:visible}
+.tnav{flex:0 0 auto}
+.tnav>button{white-space:nowrap}
+.topdrop{position:fixed;z-index:130;width:286px;max-width:calc(100vw - 16px);background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 54px rgba(15,65,75,.28);padding:8px;display:none;overflow:auto}
+.topdrop.open{display:block}
+.topdrop a{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:10px;color:#2b4446;font-weight:500;min-height:38px}
+.topdrop a:hover{background:var(--mint);color:var(--dark)}
+.topdrop a .badge{margin-left:auto}
+html[data-theme="dark"] .topdrop{background:#122b31}
+html[data-theme="dark"] .topdrop a{color:#e8f4f1}
+@media screen and (min-width:861px){
+ nav.topnav{flex-wrap:nowrap;overflow:visible;justify-content:center}
+}
+@media screen and (max-width:1150px){
+ nav.topnav .tnav>button svg.ic{display:none}
+ .branchswitch select{width:112px;min-width:96px}
+}
+@media screen and (max-width:1024px){
+ nav.topnav .tnav>button{padding:7px 6px;font-size:12.5px;gap:3px}
+ .branchswitch select{width:104px;min-width:88px}
+ .themebtn{width:36px;height:36px}
+ header.top{gap:6px}
+}
+@media screen and (max-width:920px){
+ nav.topnav .tnav>button{padding:7px 4px;font-size:12px}
+ .brandpill{padding-right:8px}
+}
+@media screen and (max-width:860px){
+ nav.topnav{overflow:visible;flex-wrap:nowrap}
+ nav.topnav .tnav{flex:1 1 0;min-width:0}
+ nav.topnav .tnav>button{width:100%;justify-content:center;padding:8px 4px;font-size:12.5px;gap:4px}
+ .topdrop{left:8px!important;right:8px;width:auto}
+}
+@media screen and (max-width:560px){
+ nav.topnav .tnav>button svg.ic{display:none}
+ nav.topnav .tnav>button{font-size:11.5px;padding:8px 2px;gap:2px}
+ nav.topnav .badge{min-width:14px;height:14px;font-size:9px;padding:0 3px}
+}
+@media screen and (max-width:400px){
+ nav.topnav .tnav>button{font-size:10.5px}
+}
 </style>
 </head>
 <body>
@@ -1203,6 +1246,7 @@ html[data-theme="dark"] .dashrange{background:#122b31}
     <div class="userswitch" id="userSwitch"></div>
   </div>
 </header>
+<div id="topDrop" class="topdrop" role="menu" aria-label="Top menu"></div>
 <aside class="side" id="sidebar" aria-label="Sidebar"></aside>
 <div id="scrim" aria-hidden="true"></div>
 <main id="content"></main>
@@ -1575,11 +1619,11 @@ function renderShell(){
   '<button type="button" onclick="App.resetDemo()">'+ic("refresh")+' Reset Demo Data</button>'+
   (canAccessRoute("activitylogs")?'<a href="#/activitylogs">'+ic("history")+' Activity Logs</a>':"")+
   '<a href="#/logout">'+ic("lock")+' Logout</a></div>';
+ if(window.App&&App.topClose)App.topClose();
  document.getElementById("topnav").innerHTML=TOP.map(function(m,i){
   var items=m.items.filter(function(it){return canAccessRoute(it[1])});
   if(!items.length||(items.length===1&&items[0][1]==="logout"))return "";
-  return '<div class="tnav" data-tnav="'+i+'"><button type="button" onclick="App.topToggle(event,'+i+')" onmouseenter="App.topPos(this)" onfocus="App.topPos(this)">'+ic(m.icon)+esc(m.label)+(m.badge?' <span class="badge">'+m.badge+'</span>':"")+'</button><div class="drop">'+
-   items.map(function(it){return '<a href="#/'+it[1]+'">'+ic("chev")+esc(it[0])+(it[2]!=null?' <span class="badge">'+it[2]+'</span>':"")+'</a>'}).join("")+'</div></div>'}).join("");
+  return '<div class="tnav" data-tnav="'+i+'"><button type="button" aria-haspopup="true" aria-expanded="false" onclick="App.topToggle(event,'+i+')" onmouseenter="App.topHover('+i+',this)">'+ic(m.icon)+esc(m.label)+(m.badge?' <span class="badge">'+m.badge+'</span>':"")+'</button></div>'}).join("");
  var cur=currentRoute();
  document.getElementById("sidebar").innerHTML=
   '<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+'<span class="logo-mark">আ<small>360</small></span></div><div class="side-meta"><span class="dayspill">365 Days remaining</span><span class="side-admin">'+esc(cu.name)+' ('+esc(cu.userId)+') · '+esc(shopName(activeShopId()))+'</span></div></div>'+
@@ -3296,13 +3340,29 @@ var App={
  toast:toast,
  go:function(r){location.hash="#/"+r},
  rerender:function(){syncDraft();render(false)},
- topToggle:function(e,i){e.stopPropagation();var els=document.querySelectorAll(".tnav");var hoverable=window.matchMedia&&window.matchMedia("(hover:hover) and (pointer:fine)").matches;
-  if(hoverable){els.forEach(function(el,j){el.classList.toggle("open",j===i)});if(e.currentTarget&&e.currentTarget.blur)e.currentTarget.blur()}
-  else{els.forEach(function(el,j){if(j!==i)el.classList.remove("open")});els[i].classList.toggle("open")}},
+ _topOpen:-1,_topTimer:null,_topSuppressed:-1,
+ topClose:function(){clearTimeout(App._topTimer);App._topOpen=-1;var d=document.getElementById("topDrop");if(d)d.classList.remove("open");
+  document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open");var b=el.querySelector("button");if(b)b.setAttribute("aria-expanded","false")})},
+ topScheduleClose:function(){clearTimeout(App._topTimer);App._topTimer=setTimeout(function(){App.topClose()},280)},
+ topShow:function(i,btn){clearTimeout(App._topTimer);var m=TOP[i];if(!m)return;
+  var items=m.items.filter(function(it){return canAccessRoute(it[1])});if(!items.length)return;
+  var d=document.getElementById("topDrop");if(!d)return;
+  d.innerHTML=items.map(function(it){return '<a href="#/'+it[1]+'">'+ic("chev")+esc(it[0])+(it[2]!=null?' <span class="badge">'+it[2]+'</span>':"")+'</a>'}).join("");
+  App._topOpen=i;
+  document.querySelectorAll(".tnav").forEach(function(el,j){el.classList.toggle("open",j===i);var b=el.querySelector("button");if(b)b.setAttribute("aria-expanded",j===i?"true":"false")});
+  d.classList.add("open");App.topPos(btn||document.querySelector('.tnav[data-tnav="'+i+'"]>button'))},
+ topHover:function(i,btn){if(!(window.matchMedia&&window.matchMedia("(hover:hover) and (pointer:fine)").matches))return;
+  if(App._topSuppressed===i)return;App.topShow(i,btn)},
+ topToggle:function(e,i){e.stopPropagation();var btn=e.currentTarget;
+  if(App._topOpen===i){App._topSuppressed=i;App.topClose()}
+  else{App._topSuppressed=-1;App.topShow(i,btn)}},
  sideToggle:function(i){document.getElementById("sitem"+i).classList.toggle("expanded")},
  cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none"},
  cardClose:function(btn){btn.closest(".card").style.display="none";toast("Card closed — reload the page to show it again")},
- topPos:function(btn){var d=btn&&btn.parentElement?btn.parentElement.querySelector(".drop"):null;if(!d)return;var r=btn.getBoundingClientRect();d.style.left=Math.max(8,Math.min(r.left,window.innerWidth-274))+"px";d.style.right="auto"},
+ topPos:function(btn){var d=document.getElementById("topDrop");if(!d||!btn)return;var r=btn.getBoundingClientRect();
+  var w=Math.min(286,window.innerWidth-16);d.style.width=w+"px";
+  d.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+"px";d.style.right="auto";
+  d.style.top=(r.bottom+8)+"px";d.style.maxHeight=Math.max(160,window.innerHeight-r.bottom-20)+"px"},
  setTab:function(t){var u=ui("home");u.tab=t;if(t==="Today")u.dashPreset="today";else if(t==="Monthly")u.dashPreset="month";else if(t==="Total")u.dashPreset="all";render(false)},
  setDashPreset:function(p){var u=ui("home");u.dashPreset=p;if(u.tab==="Total Stock"||u.tab==="Stock Warning")u.tab="Range";var d=dashRangeDates(p,u.f);u.f.__start=d[0]==="0000-01-01"?"":d[0];u.f.__end=d[1];render(false)},
  setDashRange:function(k,v){var u=ui("home");u.f[k]=v;u.dashPreset="custom";u.tab="Range";render(false)},
@@ -4742,30 +4802,31 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
 document.getElementById("scrim").addEventListener("click",function(){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")});
 document.getElementById("calcBtn").addEventListener("click",function(){renderCalc();document.getElementById("calc").classList.toggle("open")});
 document.getElementById("overlay").addEventListener("click",function(e){if(e.target===this)closeModal()});
-document.addEventListener("click",function(e){if(!e.target.closest(".tnav"))document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
+document.addEventListener("click",function(e){if(!e.target.closest(".tnav")&&!e.target.closest("#topDrop"))App.topClose();
  if(!e.target.closest(".userswitch")){var us=document.getElementById("userSwitch");if(us)us.classList.remove("open")}});
-/* top-nav hover intent: mouse rakhlei dropdown khulbe, click lagbe na */
+/* top-nav hover intent: portal dropdown, hover + click + touch */
 (function(){
- var closeTimer=null;
  function hoverable(){return window.matchMedia&&window.matchMedia("(hover:hover) and (pointer:fine)").matches}
- function openOnly(el){clearTimeout(closeTimer);document.querySelectorAll(".tnav").forEach(function(x){x.classList.toggle("open",x===el)})}
- function scheduleClose(){clearTimeout(closeTimer);closeTimer=setTimeout(function(){
-  document.querySelectorAll(".tnav").forEach(function(x){x.classList.remove("open")})},260)}
  document.addEventListener("mouseover",function(e){
-  if(!hoverable())return;
-  var t=e.target.closest?e.target.closest(".tnav"):null;
-  if(t)openOnly(t)});
+  if(!hoverable()||!e.target.closest)return;
+  if(e.target.closest("#topDrop")){clearTimeout(App._topTimer);return}
+  var t=e.target.closest(".tnav");
+  if(t)App.topHover(parseInt(t.getAttribute("data-tnav"),10),t.querySelector("button"))});
  document.addEventListener("mouseout",function(e){
-  if(!hoverable())return;
-  var t=e.target.closest?e.target.closest(".tnav"):null;
-  if(t&&!(e.relatedTarget&&t.contains(e.relatedTarget)))scheduleClose()});
+  if(!hoverable()||!e.target.closest)return;
+  var t=e.target.closest(".tnav"),d=e.target.closest("#topDrop"),rel=e.relatedTarget;
+  if(t&&!(rel&&t.contains(rel))){if(App._topSuppressed===parseInt(t.getAttribute("data-tnav"),10))App._topSuppressed=-1;
+   if(!(rel&&rel.closest&&rel.closest("#topDrop")))App.topScheduleClose()}
+  if(d&&!(rel&&d.contains(rel))&&!(rel&&rel.closest&&rel.closest(".tnav")))App.topScheduleClose()});
  document.addEventListener("focusin",function(e){
   var t=e.target.closest?e.target.closest(".tnav"):null;
-  if(t&&e.target.matches&&e.target.matches(":focus-visible"))openOnly(t)});
+  if(t&&e.target.matches&&e.target.matches(":focus-visible"))
+   App.topShow(parseInt(t.getAttribute("data-tnav"),10),t.querySelector("button"))});
  document.addEventListener("keydown",function(e){
-  if(e.key==="Escape"){clearTimeout(closeTimer);
-   document.querySelectorAll(".tnav").forEach(function(x){x.classList.remove("open")});
+  if(e.key==="Escape"){App.topClose();
    var us=document.getElementById("userSwitch");if(us)us.classList.remove("open")}});
+ window.addEventListener("resize",function(){App.topClose()});
+ window.addEventListener("scroll",function(e){if(App._topOpen>=0&&!(e.target&&e.target.id==="topDrop"))App.topClose()},true);
 })();
 /* USB POS scanner: rapid keystrokes + Enter anywhere on POS page (focus na thakleo) */
 (function(){var buf="",last=0;

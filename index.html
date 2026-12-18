@@ -309,6 +309,15 @@ button,input,select,textarea{font:inherit}
 .logo-report{font-size:21px}.logo-report .logo-line2{font-size:27px}.logo-report .logo360{font-size:12px}
 .logo-compact{flex-direction:row;align-items:center;gap:7px;font-size:25px;line-height:1}
 .logo-compact .logo-line2{font-size:25px}.logo-compact .logo360{font-size:12px;margin-left:1px}
+.brand-logo-img{display:block;object-fit:contain;max-width:100%}
+.logo-compact .brand-logo-img{max-height:36px;max-width:160px}
+.logo-side .brand-logo-img{max-height:68px;max-width:200px}
+.logo-login .brand-logo-img{max-height:96px;max-width:280px}
+.logo-preview .brand-logo-img{max-height:68px;max-width:210px}
+.logo-report .brand-logo-img{max-height:52px;max-width:170px}
+.logo-mark .brand-logo-img{width:100%;height:100%;border-radius:14px}
+.logo-upload-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo-upload-row .in{flex:1 1 180px}
 .logo-mark{display:none;width:48px;height:48px;border-radius:16px;background:#fff;color:var(--deep);place-items:center;font-weight:700;font-size:24px;line-height:.85;box-shadow:0 8px 20px rgba(0,0,0,.16)}
 .logo-mark small{display:block;color:var(--green);font-size:11px;letter-spacing:.04em;text-align:center}
 header.top{left:264px;height:72px;padding:10px 18px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);border-bottom:1px solid rgba(215,231,223,.9);box-shadow:0 8px 28px rgba(15,95,107,.08)}
@@ -1523,11 +1532,15 @@ html[data-theme="dark"] .exc-box,html[data-theme="dark"] .exc-results{background
  .scanstrip .scan-cam .btn{width:100%}
  .inv-toprow{grid-template-columns:1fr!important}
 }
+.stat.clickable{cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}
+.stat.clickable:hover{transform:translateY(-3px);box-shadow:0 18px 34px rgba(15,95,107,.26);filter:brightness(1.05)}
+.stat.clickable:active{transform:translateY(-1px)}
+.stat.clickable:focus-visible{outline:3px solid #fff;outline-offset:-7px;box-shadow:0 0 0 3px var(--deep),0 18px 34px rgba(15,95,107,.26)}
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="brandpill"><button id="hamb" aria-label="Menu"></button><span class="brand-logo logo-compact" aria-label="AmarDokan360 logo"><span class="logo-line logo-line1">আমার</span><span class="logo-line logo-line2">দোকান<span class="logo360">360</span></span></span></div>
+  <div class="brandpill"><button id="hamb" aria-label="Menu"></button><span id="headerLogo"><span class="brand-logo logo-compact" aria-label="AmarDokan360 logo"><span class="logo-line logo-line1">আমার</span><span class="logo-line logo-line2">দোকান<span class="logo360">360</span></span></span></span></div>
   <nav class="topnav" id="topnav" aria-label="Main"></nav>
   <div class="head-tools">
     <div id="branchSwitch"></div>
@@ -1586,7 +1599,17 @@ history:'<path d="M3.5 12a8.5 8.5 0 1 1 2.5 6"/><path d="M3.5 12H7M3.5 12l2-3.5"
 shield:'<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
 swap:'<path d="M7 4L3.5 7.5 7 11"/><path d="M3.5 7.5H17"/><path d="M17 13l3.5 3.5L17 20"/><path d="M20.5 16.5H7"/>'};
 function ic(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(P[n]||P.file)+'</svg>'}
-function logoHtml(cls){return '<span class="brand-logo '+(cls||"")+'" aria-label="AmarDokan360 logo"><span class="logo-line logo-line1">আমার<svg class="logo-pulse" viewBox="0 0 44 16" aria-hidden="true"><path d="M1 8h10l3-6 5 12 4-8 2 2h18" fill="none" stroke="#35b558" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="logo-line logo-line2">দোকান<span class="logo360">360</span></span></span>'}
+function customLogo(){try{var v=(typeof S!=="undefined"&&S&&S.business)?S.business.logo:"";
+ return (typeof v==="string"&&/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(v)&&v.length<900000)?v:""}catch(e){return ""}}
+function logoHtml(cls){var custom=customLogo();
+ if(custom)return '<span class="brand-logo '+(cls||"")+'" aria-label="Business logo"><img class="brand-logo-img" src="'+custom+'" alt="Business logo"></span>';
+ return '<span class="brand-logo '+(cls||"")+'" aria-label="AmarDokan360 logo"><span class="logo-line logo-line1">আমার<svg class="logo-pulse" viewBox="0 0 44 16" aria-hidden="true"><path d="M1 8h10l3-6 5 12 4-8 2 2h18" fill="none" stroke="#35b558" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="logo-line logo-line2">দোকান<span class="logo360">360</span></span></span>'}
+function logoMarkHtml(){var custom=customLogo();
+ return custom?'<span class="logo-mark"><img class="brand-logo-img" src="'+custom+'" alt="Business logo"></span>'
+  :'<span class="logo-mark">আ<small>360</small></span>'}
+function applyLogoEverywhere(){var h=document.getElementById("headerLogo");if(h)h.innerHTML=logoHtml("logo-compact");
+ var pv=document.getElementById("logoPreviewBox");if(pv)pv.innerHTML=logoHtml("logo-preview");
+ var rb=document.getElementById("logoResetBtn");if(rb)rb.disabled=!customLogo()}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function jsArg(s){return esc(JSON.stringify(String(s==null?"":s)))}
 function csvCell(c){var v=String(c==null?"":c);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
@@ -1620,7 +1643,7 @@ var EXP_CATS=["Ad Cost","Advertisement","Business Expense","Courier Expense","De
 var S={
  shops:[{id:"shop-a",name:"Shop A",address:"Demo Market, Dhaka",mobile:"01XXX-400001",status:"Active"},{id:"shop-b",name:"Shop B",address:"Demo Road, Gazipur",mobile:"01XXX-400002",status:"Active"}],
  activeShopId:"all",
- business:{name:"লোকমান সুপার শপ",subtitle:"",email:"demo@example.com",mobile:"01740717154",address:"",currency:"৳",sender:"",stockWarn:0,backDate:"All",access:"Admin",posTheme:"Old",paperSize:"80mm",invTextShow:"Show Hide",invText:"",invNote:"Thank you for shopping with us.",loyalty:{enabled:true,money:100,points:1,expiryDays:365,expiryDate:""}},
+ business:{name:"লোকমান সুপার শপ",subtitle:"",email:"demo@example.com",mobile:"01740717154",address:"",currency:"৳",sender:"",stockWarn:0,backDate:"All",access:"Admin",posTheme:"Old",paperSize:"80mm",invTextShow:"Show Hide",invText:"",invNote:"Thank you for shopping with us.",logo:"",loyalty:{enabled:true,money:100,points:1,expiryDays:365,expiryDate:""}},
  accounts:[{id:"a1",name:"Cash",number:"",balance:25000,desc:""},{id:"a2",name:"Bkash",number:"01XXX-XXXXXX",balance:8200,desc:""},{id:"a3",name:"Nagad",number:"01XXX-XXXXXX",balance:5400,desc:""},{id:"a4",name:"Rocket",number:"01XXX-XXXXXX",balance:2100,desc:""},{id:"a5",name:"Bank",number:"XXXX-XXXX",balance:60000,desc:""}],
  customers:[{id:"c0",name:"Walk-in Customer",group:"General",type:"Retail",email:"",mobile:"",address:"",idcard:"",opening:0,point:0},
   {id:"c1",name:"Demo Customer 1",group:"General",type:"Retail",email:"customer1@example.com",mobile:"01XXX-000001",address:"Demo Road, Dhaka",idcard:"",opening:500,point:12},
@@ -1944,6 +1967,7 @@ function applySideState(){document.querySelectorAll('.sitem[id^="sitem"]').forEa
  el.classList.toggle("expanded",open);
  var b=el.querySelector("button");if(b)b.setAttribute("aria-expanded",open?"true":"false")})}
 function renderShell(){
+ applyLogoEverywhere();
  document.getElementById("hamb").innerHTML=ic("menu");
  document.getElementById("calcBtn").innerHTML=ic("calc");
  applyTheme();
@@ -1969,7 +1993,7 @@ function renderShell(){
  var cur=currentRoute();
  if(SIDE_ROUTE!==cur){SIDE_OPEN=sideGroupForRoute(cur);SIDE_ROUTE=cur}
  document.getElementById("sidebar").innerHTML=
-  '<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+'<span class="logo-mark">আ<small>360</small></span></div><div class="side-meta"><span class="dayspill">365 Days remaining</span><span class="side-admin">'+esc(cu.name)+' ('+esc(cu.userId)+') · '+esc(shopName(activeShopId()))+'</span></div></div>'+
+  '<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+logoMarkHtml()+'</div><div class="side-meta"><span class="dayspill">365 Days remaining</span><span class="side-admin">'+esc(cu.name)+' ('+esc(cu.userId)+') · '+esc(shopName(activeShopId()))+'</span></div></div>'+
   '<div class="side-menu">'+SIDE.map(function(m,i){
    if(!m.items){if(!canAccessRoute(m.route))return "";
     return '<div class="sitem'+(cur===m.route?" active":"")+'"><button type="button" title="'+esc(m.label)+'" onclick="App.sideGo(\''+m.route+'\')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span></button></div>'}
@@ -2234,11 +2258,11 @@ function renderHome(){
  var stockQty=S.products.reduce(function(a,p){return a+visibleStockQty(p)},0),stockVal=S.products.reduce(function(a,p){return a+visibleStockQty(p)*p.buy},0);
  var warn=S.products.filter(function(p){return visibleStockQty(p)<=p.alert});
  var cards;
- if(u.tab==="Total Stock")cards=[["TOTAL STOCK QUANTITY",num(stockQty),"c-blue"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal"],["TOTAL PRODUCT",num(S.products.length),"c-green"],["STOCK WARNING",num(warn.length),"c-pink"]];
- else if(u.tab==="Stock Warning")cards=[["STOCK WARNING PRODUCT",num(warn.length),"c-pink"],["TOTAL STOCK QUANTITY",num(stockQty),"c-blue"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal"],["TOTAL PRODUCT",num(S.products.length),"c-green"]];
+ if(u.tab==="Total Stock")cards=[["TOTAL STOCK QUANTITY",num(stockQty),"c-blue","stock","Open Stock Report"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal","stock","Open Stock Report"],["TOTAL PRODUCT",num(S.products.length),"c-green","newproduct","Open Product List"],["STOCK WARNING",num(warn.length),"c-pink","stockwarning","Open Stock Warning"]];
+ else if(u.tab==="Stock Warning")cards=[["STOCK WARNING PRODUCT",num(warn.length),"c-pink","stockwarning","Open Stock Warning"],["TOTAL STOCK QUANTITY",num(stockQty),"c-blue","stock","Open Stock Report"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal","stock","Open Stock Report"],["TOTAL PRODUCT",num(S.products.length),"c-green","newproduct","Open Product List"]];
  else{var pre=_preset==="today"?"TODAY":_preset==="month"?"THIS MONTH":"TOTAL";
-  cards=[[pre+" SALES","৳ "+money(sales),"c-teal"],[pre+" PROFIT","৳ "+money(profit),"c-green"],[pre+" PURCHASE","৳ "+money(totalPurchase),"c-blue"],[pre+" RECEIVE","৳ "+money(receive),"c-orange"],[pre+" EXPENSE","৳ "+money(expense),"c-pink"],[pre+" CASH FLOW","৳ "+money(_cash.net),"c-purple"],
-  [pre+" INVOICE",num(set.length),"c-blue"],[pre+" SOLD QUANTITY",num(qty),"c-green"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange"]]}
+  cards=[[pre+" SALES","৳ "+money(sales),"c-teal","salesreport","Open Sales Report"],[pre+" PROFIT","৳ "+money(profit),"c-green","salesprofit","Open Sales Profit Report"],[pre+" PURCHASE","৳ "+money(totalPurchase),"c-blue","purchaseinvoicelist","Open Purchase Invoice List"],[pre+" RECEIVE","৳ "+money(receive),"c-orange","statement","Open Statement"],[pre+" EXPENSE","৳ "+money(expense),"c-pink","expense","Open Expense List"],[pre+" CASH FLOW","৳ "+money(_cash.net),"c-purple","statement","Open Statement"],
+  [pre+" INVOICE",num(set.length),"c-blue","invoicelist","Open Invoice List"],[pre+" SOLD QUANTITY",num(qty),"c-green","productwisesale","Open Product Wise Sales Report"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink","collection","Open Collection List"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange","supplierpayment","Open Supplier Payment List"]]}
  var custMap={};invM.forEach(function(r){custMap[r.customer]=(custMap[r.customer]||0)+r.totalBill});
  var topCust=Object.keys(custMap).map(function(k){return{name:k,amt:custMap[k]}}).sort(function(a,b){return b.amt-a.amt}).slice(0,10);
  var prodMap={};allInv.forEach(function(r){r.items.forEach(function(i){prodMap[i.name]=(prodMap[i.name]||0)+i.qty})});
@@ -2255,7 +2279,7 @@ function renderHome(){
   '<div class="field"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(_pEnd)+'" onchange="App.setDashRange(\'__end\',this.value)"></div>'+
   '<span class="helper">'+esc(_preset==="all"?"Showing all dates":fmtDate(_pStart)+" to "+fmtDate(_pEnd))+'</span></div>';
  var body=_rangeBar+'<div class="tabs" role="tablist">'+tabs.map(function(x){return '<button type="button" class="'+(u.tab===x?"cur":"")+'" onclick="App.setTab(\''+x+'\')">'+x+(x==="Stock Warning"&&warn.length?' <span class="badge">'+warn.length+'</span>':"")+'</button>'}).join("")+'</div>'+
-  '<div class="statgrid">'+cards.map(function(c){return '<div class="stat '+c[2]+'"><div class="lb">'+c[0]+ic("chart")+'</div><div class="vl">'+c[1]+'</div>'+'</div>'}).join("")+'</div>'+
+  '<div class="statgrid">'+cards.map(function(c){var go=c[3]&&can(c[3],"view");return '<div class="stat '+c[2]+(go?" clickable":"")+'"'+(go?' role="button" tabindex="0" title="'+esc(c[4]||"Open report")+'" aria-label="'+esc(c[0]+" — "+(c[4]||"Open report"))+'" onclick="App.dashGo(\''+c[3]+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();App.dashGo(\''+c[3]+'\')}"':"")+'><div class="lb">'+c[0]+ic("chart")+'</div><div class="vl">'+c[1]+'</div></div>'}).join("")+'</div>'+
   (u.tab==="Stock Warning"?'<h2 class="sec">Stock Warning</h2>'+tableHtml(["SL","Product Name","Group Name","Stock","Alert Quantity"],warn.map(function(p,i){return{cells:[i+1,esc(p.name),esc(p.group),visibleStockQty(p),p.alert]}})):"");
  var lower='<div class="grid2r"><div><h2 class="sec">Top 10 Customers This Month</h2>'+
  tableHtml(["#","Name","Amount"],topCust.map(function(c,i){return{cells:[i+1,esc(c.name),money(c.amt)]}}))+'</div>'+
@@ -3393,7 +3417,10 @@ function renderBusiness(){
   '</div>'+fieldHtml({k:"invText",label:"Invoice Text",type:"textarea"},b.invText)+
   '<div class="helper" style="margin:-6px 0 12px">Use Shortcodes: [CustomerName], [TotalBill], [PaidAmount], [DueAmount], [InvoiceDate], [InvoiceID], [CompanyName], [CompanyMobile], [CompanyAddress]</div>'+
   fieldHtml({k:"invNote",label:"Invoice Note",type:"textarea"},b.invNote)+
-  '<div class="grid2r"><div class="field"><label class="fl">Logo</label><div class="row" style="align-items:center"><span class="logo-preview-box">'+logoHtml("logo-preview")+'</span><input class="in grow" type="file" accept="image/*"></div></div>'+
+  '<div class="grid2r"><div class="field"><label class="fl">Logo</label><div class="logo-upload-row"><span class="logo-preview-box" id="logoPreviewBox">'+logoHtml("logo-preview")+'</span>'+
+  '<input class="in" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" aria-label="Upload logo" onchange="App.logoPick(this)"'+(can("businessinfo","edit")?"":" disabled")+'>'+
+  '<button type="button" class="btn sm gray" id="logoResetBtn" onclick="App.logoReset()"'+(customLogo()&&can("businessinfo","edit")?"":" disabled")+'>Reset Default Logo</button></div>'+
+  '<div class="helper">Upload PNG/JPG/WebP logo (max 2 MB). It is resized automatically and shown in header, sidebar, login, reports and receipt.</div></div>'+
   fieldHtml({k:"favicon",label:"Fav Icon",type:"file"})+'</div>'+
   (can("businessinfo","edit")?'<button type="submit" class="btn wide">Save</button>':'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</form>';
  return card("Business Information","gear",body)+qzSettingsHtml();
@@ -3936,6 +3963,11 @@ var App={
  setTab:function(t){var u=ui("home");u.tab=t;if(t==="Today")u.dashPreset="today";else if(t==="Monthly")u.dashPreset="month";else if(t==="Total")u.dashPreset="all";render(false)},
  setDashPreset:function(p){var u=ui("home");u.dashPreset=p;if(u.tab==="Total Stock"||u.tab==="Stock Warning")u.tab="Range";var d=dashRangeDates(p,u.f);u.f.__start=d[0]==="0000-01-01"?"":d[0];u.f.__end=d[1];render(false)},
  setDashRange:function(k,v){var u=ui("home");u.f[k]=v;u.dashPreset="custom";u.tab="Range";render(false)},
+ dashGo:function(route){if(!PAGES[route])return;if(!can(route,"view"))return denyPerm(route,"view");
+  var hu=ui("home"),preset=hu.dashPreset||(hu.tab==="Monthly"?"month":hu.tab==="Total"?"all":"today");
+  var rg=dashRangeDates(preset,hu.f),tu=ui(route);tu.page=1;
+  tu.f.__start=rg[0]==="0000-01-01"?"2000-01-01":rg[0];tu.f.__end=rg[1];tu.f.__quick="Custom";
+  if(currentRoute()===route)render(false);else location.hash="#/"+route},
  setPage:function(r,p){ui(r).page=p;render(false)},
  goPage:function(r){var s=document.getElementById("pgSel-"+r);if(s){var p=parseInt(s.value,10);if(!isNaN(p))ui(r).page=Math.max(1,p)}render(false)},
  setViewAll:function(r,v){ui(r).viewAll=v;ui(r).page=1;render(false)},
@@ -5085,6 +5117,36 @@ var App={
     function(){toast("QZ Tray test failed — check QZ Tray and the label printer")});
   }},
  /* settings */
+ logoPick:function(input){if(!can("businessinfo","edit"))return denyPerm("businessinfo","edit");
+  var file=input&&input.files&&input.files[0];if(!file)return;
+  if(!/^image\/(png|jpe?g|webp|gif|svg\+xml)$/i.test(file.type)){toast("Please choose a PNG, JPG, WebP, GIF or SVG logo image");input.value="";return}
+  if(file.size>2*1024*1024){toast("Logo image is too large — maximum 2 MB");input.value="";return}
+  var reader=new FileReader();
+  reader.onerror=function(){toast("Logo could not be read — try another image");input.value=""};
+  reader.onload=function(){var img=new Image();
+   img.onerror=function(){toast("Logo image is not valid — try another image");input.value=""};
+   img.onload=function(){try{
+     var max=512,scale=Math.min(1,max/Math.max(img.naturalWidth||max,img.naturalHeight||max));
+     var w=Math.max(1,Math.round((img.naturalWidth||max)*scale)),h=Math.max(1,Math.round((img.naturalHeight||max)*scale));
+     var cv=document.createElement("canvas");cv.width=w;cv.height=h;
+     cv.getContext("2d").drawImage(img,0,0,w,h);
+     var keepAlpha=/png|webp|gif|svg/i.test(file.type);
+     var data=cv.toDataURL(keepAlpha?"image/png":"image/jpeg",0.88);
+     if(data.length>850000)data=cv.toDataURL("image/jpeg",0.75);
+     if(data.length>850000){toast("Logo is still too large after resizing — use a simpler image");input.value="";return}
+     S.business.logo=data;
+     if(!persistDemo()){S.business.logo="";toast("Logo could not be saved — browser storage is full");input.value="";return}
+     applyLogoEverywhere();renderShell();
+     logActivity("settings","Settings","Business logo updated");persistDemo();
+     toast("Logo updated — header, sidebar, login, reports and receipt will use it");
+    }catch(err){toast("Logo could not be processed — try another image")}
+    input.value=""};
+   img.src=reader.result};
+  reader.readAsDataURL(file)},
+ logoReset:function(){if(!can("businessinfo","edit"))return denyPerm("businessinfo","edit");
+  S.business.logo="";persistDemo();applyLogoEverywhere();renderShell();
+  logActivity("settings","Settings","Business logo reset to default");persistDemo();
+  toast("Default logo restored")},
  saveBusiness:function(e){e.preventDefault();if(!can("businessinfo","edit"))return denyPerm("businessinfo","edit"),false;var fd=new FormData(e.target);
   ["name","subtitle","email","mobile","address","currency","stockWarn","backDate","access","posTheme","invTextShow","invText","invNote"].forEach(function(k){S.business[k]=fd.get(k)});
   logActivity("settings","Settings","Business Information updated: "+S.business.name);
@@ -5186,7 +5248,7 @@ function posHtml(r,template,paperSize,mode){var sh=shopById(r.shopId)||{};var fl
              :{base:pp.fs,shop:pp.shop,meta:pp.fs+1.5,items:pp.fs-1.5,totals:pp.fs+2,footer:pp.fs+1,unit:"px"};
  function blockStyle(b,base){return 'font-size:'+Math.round(base*(+b.scale||100))/100+SZ.unit+';text-align:'+b.align+';color:#000;font-weight:'+(b.bold?"900":"600")}
  var sections={
-  header:function(b){return '<div class="rcpt-head" style="'+blockStyle(b,SZ.base)+'"><div class="rcpt-shop" style="font-size:'+Math.round(SZ.shop*(+b.scale||100))/100+SZ.unit+'">'+esc(L.shop||S.business.name)+'</div>'+
+  header:function(b){var lg=customLogo();return '<div class="rcpt-head" style="'+blockStyle(b,SZ.base)+'">'+(lg?'<div style="text-align:center"><img src="'+lg+'" alt="" style="max-width:46%;max-height:'+(fluid?"13vw":"56px")+';object-fit:contain"></div>':"")+'<div class="rcpt-shop" style="font-size:'+Math.round(SZ.shop*(+b.scale||100))/100+SZ.unit+'">'+esc(L.shop||S.business.name)+'</div>'+
    '<div class="rcpt-phone">'+esc(S.business.mobile||sh.mobile||"")+'</div>'+
    (sh.name?'<div class="rcpt-branch">'+esc(sh.name)+(sh.address?" · "+esc(sh.address):"")+'</div>':"")+'</div>'},
   meta:function(b){return '<table class="rcpt-meta" style="'+blockStyle(b,SZ.meta)+'"><colgroup><col style="width:50%"><col style="width:50%"></colgroup>'+

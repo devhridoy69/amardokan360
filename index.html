@@ -423,8 +423,6 @@ table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
 .ms-intro{display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:linear-gradient(135deg,var(--deep),#159a78 58%,var(--green));color:#fff;border-radius:20px;padding:20px 22px;margin-bottom:18px;box-shadow:var(--shadow)}
 .ms-intro h2{margin:0 0 4px;font-size:22px}.ms-intro p{margin:0;color:#eafff2;max-width:760px}
 .ms-intro .ms-badge{margin-left:auto;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:8px 14px;font-weight:700;white-space:nowrap}
-.addshop{display:flex;gap:10px;align-items:end;flex-wrap:wrap;background:var(--mint2);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:18px}
-.addshop .field{flex:1;min-width:220px;margin:0}
 .shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin:14px 0 18px}
 .shop-card{border:1.5px solid var(--line);border-radius:18px;padding:16px;background:#fff;transition:border-color .18s,box-shadow .18s,background .18s}
 .shop-card:has(input[type=checkbox]:checked){border-color:var(--green);background:linear-gradient(180deg,#fff,#f0faf3);box-shadow:0 10px 24px rgba(45,168,92,.14)}
@@ -542,7 +540,6 @@ table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
  .statgrid{grid-template-columns:1fr 1fr}.stat .lb{font-size:11px}.stat .vl{font-size:19px}
  .sumrow{flex-wrap:wrap}.sumrow .k{width:104px}
  .shop-grid{grid-template-columns:1fr}
- .addshop{align-items:stretch}.addshop .btn{width:100%}
  .discount-controls{grid-template-columns:1fr 96px}
  .bizhead{align-items:flex-start;flex-direction:column;gap:12px}
  .paycard{flex-direction:column}
@@ -720,8 +717,7 @@ html[data-theme="dark"] .checklist label:hover{background:var(--mint)}
 html[data-theme="dark"] .calgrid div{border-color:var(--line)}
 html[data-theme="dark"] .calgrid .hd{background:#17363d}
 html[data-theme="dark"] .calgrid .p{background:#143d2a}html[data-theme="dark"] .calgrid .a{background:#3d2226}
-html[data-theme="dark"] .addshop{background:#122b31;border-color:var(--line)}
-html[data-theme="dark"] .shop-card{background:#122b31;border-color:var(--line)}
+html[data-theme="dark"] html[data-theme="dark"] .shop-card{background:#122b31;border-color:var(--line)}
 html[data-theme="dark"] .shop-card:has(input[type=checkbox]:checked){background:linear-gradient(180deg,#14333b,#123528)}
 html[data-theme="dark"] .shop-card-head b{color:#eaf6f4}
 html[data-theme="dark"] .product-summary{background:linear-gradient(135deg,#14333b,#122b31);border-color:var(--line)}
@@ -1086,8 +1082,7 @@ img,video,canvas,svg{max-width:100%}
  .row>.btn{flex:1 1 100%}
  .sumrow .k{width:100px;font-size:13px}
  .discount-controls{grid-template-columns:1fr 92px}
- .addshop .field{min-width:min(220px,100%)}
- .shopselect{padding:13px}
+  .shopselect{padding:13px}
  .selbtns{flex:1 1 100%}.selbtns button{flex:1;min-height:42px}
  .dditem{gap:9px;padding:10px}
  .dditem .dd-right{display:none}
@@ -2104,7 +2099,7 @@ function prodWiseCfg(title,supplierWise,groupWise){return{title:title,icon:"char
   :groupWise?[{k:"group",label:"Group",type:"select",ph:"All Groups",options:function(){return S.prodGroups}},
     {k:"gsearch",label:"Search Group",type:"text",live:true,ph:"Search group name"}]
   :[{k:"product",label:"Product",type:"select",ph:"All Products",options:prodOpts},
-    {k:"psearch",label:"Search Product",type:"text",live:true,ph:"Search product name / code"},
+    {k:"psearch",label:"Search Product",type:"text",live:true,ph:"Search product"},
     {k:"group",label:"Group Name",type:"select",ph:"Select All",options:function(){return S.groups}}]),
  cols:groupWise?["Date","Customer","Invoice ID","Product","Group","Sales Quantity","Return Quantity","Total Sell Qty","Buy Price","Sell Price","Total Buy Price","Total Sell Price","Profit"]
   :["Date","Customer","Invoice ID","Product","Sales Quantity","Return Quantity","Total Sell Qty","Buy Price","Sell Price","Total Buy Price","Total Sell Price","Profit"],
@@ -2471,11 +2466,12 @@ function renderBarcode(route,mode){
  if(mode==="manual")form='<div class="grid2r"><div class="field"><label class="fl">Barcode*</label><input class="in" id="bc-code" placeholder="Barcode"></div><div class="field"><label class="fl">Quantity*</label><input class="in" id="bc-qty" type="number" value="1"></div></div>';
  else if(mode==="chalan")form='<div class="field" style="max-width:420px"><label class="fl">Challan ID</label><input class="in" id="bc-chalan" placeholder="Challan / Invoice ID (e.g. INV-1001)"></div>';
  else{
+  u.bcQuery=""; /* product search always starts empty */
   if(!u.bcSelected)u.bcSelected=[];
   var sizeKey=u.bcSize||"38x25";
   var left='<label style="display:flex;gap:9px;align-items:center;min-height:40px;font-weight:600"><input type="checkbox" id="bc-qr" '+(u.bcQr?"checked":"")+' style="width:18px;height:18px" onchange="App.bcQr(this.checked)"> Generate QR Code</label>'+
    '<div class="bc-top"><div class="bc-searchwrap"><div class="field"><label class="fl">Product Name</label>'+
-   '<input class="in" id="bc-search" placeholder="Search product name / code" value="'+esc(u.bcQuery||"")+'" oninput="App.bcSearch(this.value)" autocomplete="off">'+
+   '<input class="in" id="bc-search" placeholder="Search product" value="" oninput="App.bcSearch(this.value)" autocomplete="off">'+
    '<div id="bc-list">'+bcListHtml(u)+'</div>'+
    '<div class="helper" id="bc-count">'+u.bcSelected.length+' product(s) selected — search, then tick to select. Stock is shown in (brackets).</div></div></div>'+
    (can(route,"create")?'<button type="button" class="btn" onclick="App.createBarcode(\''+route+'\',\''+mode+'\')">'+ic("print")+' create</button>':'')+'</div>'+
@@ -2495,9 +2491,9 @@ function renderBarcode(route,mode){
 function renderBarcodeCustom(){
  var u=ui("barcodecustom");
  if(!S.products.length)return card("Custom Barcode","tag",'<div class="empty">Add a product first — <a href="#/newproduct">New Product</a></div>');
- var sel=S.products.filter(function(x){return x.name===(u.lcProduct||"")})[0]||S.products[0];
+ var sel=S.products.filter(function(x){return x.name===(u.lcSelected||"")})[0]||S.products[0];u.lcQuery="";
  var sizeKey=u.lcSize||"38x25";
- var left='<div class="field"><label class="fl">Select Product</label><input class="in" id="lc-product" placeholder="Search product name / code" value="'+esc(u.lcProduct||"")+'" oninput="App.labelSearch(this.value)" autocomplete="off"><div id="lc-results"></div><div class="helper">Search by product name or code, then click to select.</div></div>'+
+ var left='<div class="field"><label class="fl">Select Product</label><input class="in" id="lc-product" placeholder="Search product" value="" oninput="App.labelSearch(this.value)" autocomplete="off"><div id="lc-results"></div><div class="helper" id="lc-selected">Selected: '+esc(sel.name)+'</div></div>'+
   '<div class="field"><label class="fl">Quantity (labels)</label><input class="in" id="lc-qty" type="number" value="'+(u.lcQty||1)+'" min="1" max="100"><div class="helper">Number of labels to print (1–100)</div></div>'+
   '<div class="field"><label class="fl">Label Size</label><select class="in" id="lc-size" onchange="App.labelPreview()">'+Object.keys(LABEL_SIZES).map(function(k){return '<option value="'+k+'"'+(k===sizeKey?" selected":"")+'>'+LABEL_SIZES[k].label+'</option>'}).join("")+'</select><div class="helper">Label size sets the design proportions — browser print auto-fits any paper size, scale 100%, margins None.</div></div>'+
   '<div class="field"><label class="fl">Orientation</label>'+orientSelectHtml("lc-orient","App.labelPreview()")+'<div class="helper">Landscape = wide sticker, Portrait = tall sticker. Choice is remembered.</div></div>'+
@@ -2801,12 +2797,10 @@ function msMessagesHtml(messages){
   var icls=m.type==="success"?"ok":m.type==="warning"?"warn":"err";
   return '<li><span class="msg-ic '+icls+'">'+ic(icon)+'</span><span>'+esc(m.text)+'</span></li>'}).join("")+'</ul></div>';
 }
-function addShopHtml(kind){
- if(currentUser().role!=="Admin")return '<div class="helper" style="margin-bottom:12px">You are locked to the <b>'+esc(shopName(userShopId()))+'</b> branch — you can only change stock/discount for this branch. Only Admin can add a new branch.</div>';
- if(!canAny(kind==="stock"?"multishopstock":"multishopdiscount",["create","edit"]))return "";
- return '<form class="addshop" onsubmit="return App.addShop(event,\''+kind+'\')"><div class="field"><label class="fl">Add Shop</label>'+
- '<input class="in" id="addshop-'+kind+'" placeholder="New shop name, e.g. Shop C"></div>'+
- '<button type="submit" class="btn sm">'+ic("plus")+' Add Shop</button></form>';
+function msLockNoteHtml(){
+ /* Shops/branches are added by Admin from the Branches option only. */
+ if(currentUser().role==="Admin")return "";
+ return '<div class="helper" style="margin-bottom:12px">You are locked to the <b>'+esc(shopName(userShopId()))+'</b> branch — you can only change stock/discount for this branch.</div>';
 }
 function shopStatusHtml(p,sh){
  var e=shopEntry(p,sh.id);
@@ -2817,11 +2811,11 @@ function shopStatusHtml(p,sh){
 function productPickerHtml(kind,st,p){
  var bp=bestPrice(p);
  return '<div class="ms-product"><div class="field" style="margin:0"><label class="fl">Product Search / Select</label>'+
- '<div class="ddwrap"><input class="in" id="ms-product-'+kind+'" autocomplete="off" value="'+esc(p.name)+'" placeholder="Search product" '+
+ '<div class="ddwrap"><input class="in" id="ms-product-'+kind+'" autocomplete="off" value="" placeholder="Search product" '+
  'oninput="App.msSearch(\''+kind+'\',this.value)" onfocus="App.msSearch(\''+kind+'\',this.value,true)" '+
  'onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.msProduct(\''+kind+'\',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
  '<div class="ddlist" id="ddlist-'+kind+'" hidden></div></div>'+
- '<div class="helper">Type to search — a product dropdown will appear. Click to select. Example: Pran Chips (৳10), in stock at both Shop A and Shop B.</div></div>'+
+ '<div class="helper">Type to search — a product dropdown will appear. Click to select.</div></div>'+
  '<div class="product-summary"><div class="pname">'+esc(p.name)+'</div>'+
  '<div class="pricebig">৳'+money(p.sell)+(bp<(+p.sell||0)?' <small>discounted price ৳'+money(bp)+'</small>':"")+'</div>'+
  '<div class="meta"><span>Code: '+esc(p.code||"—")+'</span><span>Total stock: '+num(p.qty)+' '+esc(p.unit||"")+'</span></div>'+
@@ -2858,7 +2852,7 @@ function renderMultiStock(){
      '<input class="in" id="ms-qty-'+sh.id+'" type="number" min="0" step="any" value="'+esc(qty)+'" placeholder="e.g. '+(sh.id==="shop-b"?"20":"10")+'" oninput="App.msQty(\''+sh.id+'\',this.value)">'+
      '<div class="helper" id="ms-preview-'+sh.id+'" data-current="'+cur+'">'+(e?"Current stock: "+num(cur):"This product is not in this shop yet — enter a quantity to create an entry.")+(qty&&+qty>0?" · New stock: "+num(cur+(+qty)):"")+'</div>'};
   })});
- var body=addShopHtml("stock")+msMessagesHtml(st.messages)+productPickerHtml("stock",st,p)+shops+
+ var body=msLockNoteHtml()+msMessagesHtml(st.messages)+productPickerHtml("stock",st,p)+shops+
  (canAny("multishopstock",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiStock()">'+ic("check")+' Save Stock Update</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required — stock update cannot be saved.</div>');
  return intro+card("Multi Shop Stock Update","store",body)+card("","box",stockMatrixHtml("multishopstock"));
 }
@@ -2869,7 +2863,7 @@ function renderMultiDiscount(){
  var controls='<h2 class="sec" style="margin-top:20px">Discount</h2><div class="discount-controls">'+
  '<div class="field" style="margin:0"><label class="fl">Discount Amount</label><input class="in" id="ms-discount-amount" type="number" min="0" step="any" value="'+esc(st.amount)+'" placeholder="e.g. 2" oninput="App.msDiscountInput()"></div>'+
  '<div class="field" style="margin:0"><label class="fl">Unit</label><select class="in" id="ms-discount-unit" onchange="App.msDiscountInput()"><option value="৳"'+(st.unit==="৳"?" selected":"")+'>৳ Taka</option><option value="%"'+(st.unit==="%"?" selected":"")+'>% Percent</option></select></div></div>'+
- '<div class="helper">Example: Pran Chips ৳10 with ৳2 discount becomes ৳8.00.</div>';
+ '<div class="helper">The discount is subtracted from the product sales price.</div>';
  var shops=shopSelectHtml({id:"ms-discount-shops",title:"Select Shops for Discount",
   subtitle:"Select the shops for this discount — one save applies the same discount to all selected shops",
   allBtn:currentUser().role==="Admin"?"App.msSelectAll('discount',true)":null,
@@ -2883,7 +2877,7 @@ function renderMultiDiscount(){
     statusHtml:shopStatusHtml(p,sh)+'<span class="stockpill disc">Current: '+(e?esc(discountText(p,e)):"—")+'</span>',
     extraHtml:'<p class="helper disc-preview" style="margin:0" data-shop-id="'+sh.id+'" data-shop-name="'+esc(sh.name)+'" data-status="'+(!e?"none":+e.qty<=0?"out":"ok")+'" data-price="'+(+p.sell||0)+'" data-product="'+esc(p.name)+'">'+preview+'</p>'};
   })});
- var body=addShopHtml("discount")+msMessagesHtml(st.messages)+productPickerHtml("discount",st,p)+controls+shops+
+ var body=msLockNoteHtml()+msMessagesHtml(st.messages)+productPickerHtml("discount",st,p)+controls+shops+
  (canAny("multishopdiscount",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiDiscount()">'+ic("percent")+' Save Discount</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required — discount cannot be saved.</div>');
  return intro+card("Multi Shop Discount","percent",body)+card("","box",stockMatrixHtml("multishopdiscount"));
 }
@@ -3557,7 +3551,7 @@ var App={
   var pv=document.getElementById("bc-preview");if(pv)pv.innerHTML=bcPreviewHtml(u)},
  bcCompany:function(on){var u=ui("barcode");u.showCo=!!on;
   var pv=document.getElementById("bc-preview");if(pv)pv.innerHTML=bcPreviewHtml(u)},
- labelSearch:function(q){var u=ui("barcodecustom");u.lcProduct=q;
+ labelSearch:function(q){var u=ui("barcodecustom");u.lcQuery=q;
   var box=document.getElementById("lc-results");if(!box)return;
   var query=String(q||"").trim().toLowerCase();
   if(!query){box.innerHTML="";return}
@@ -3567,21 +3561,22 @@ var App={
   box.innerHTML=hits.length?'<div class="lc-results">'+hits.map(function(p){
    return '<button type="button" onclick="App.labelSelect(\''+esc(p.name).replace(/'/g,"\\'")+'\')"><span><b>'+esc(p.name)+'</b><div class="meta">Code: '+esc(p.code||"—")+'</div></span><span>৳ '+money(bestPrice(p,operatingShopId()))+'</span></button>'}).join("")+'</div>'
    :'<div class="lc-results"><button type="button" disabled>No product found</button></div>'},
- labelSelect:function(name){var u=ui("barcodecustom");u.lcProduct=name;
-  var inp=document.getElementById("lc-product");if(inp)inp.value=name;
+ labelSelect:function(name){var u=ui("barcodecustom");u.lcSelected=name;u.lcQuery="";
+  var inp=document.getElementById("lc-product");if(inp)inp.value="";
+  var selEl=document.getElementById("lc-selected");if(selEl)selEl.textContent="Selected: "+name;
   var box=document.getElementById("lc-results");if(box)box.innerHTML="";
   App.labelPreview()},
- labelPreview:function(){var name=val("lc-product");var u=ui("barcodecustom");u.lcProduct=name;
-  var p=S.products.filter(function(x){return x.name.toLowerCase()===name.toLowerCase()||String(x.code||"")===name})[0]||S.products[0];
+ labelPreview:function(){var u=ui("barcodecustom");var name=u.lcSelected||"";
+  var p=S.products.filter(function(x){return x.name===name})[0]||S.products[0];
   var showP=document.getElementById("lc-price").checked,showC=document.getElementById("lc-company").checked;
   var sizeKey=val("lc-size")||"38x25";u.lcSize=sizeKey;u.showPrice=showP;u.showCo=showC;setLabelOrient(val("lc-orient"));
   document.getElementById("lc-preview").innerHTML=labelHtml({name:p.name,code:p.code,price:bestPrice(p,operatingShopId())},showC,showP,sizeKey)},
- generateLabels:function(){if(!can("barcodecustom","create"))return denyPerm("barcodecustom","create");var u=ui("barcodecustom");var name=val("lc-product");
-  var p=S.products.filter(function(x){return x.name.toLowerCase()===name.toLowerCase()||String(x.code||"")===name})[0];
+ generateLabels:function(){if(!can("barcodecustom","create"))return denyPerm("barcodecustom","create");var u=ui("barcodecustom");var name=u.lcSelected||u.lcQuery||"";
+  var p=S.products.filter(function(x){return x.name.toLowerCase()===String(name).toLowerCase()||String(x.code||"")===String(name)})[0];
   if(!p){toast("Search and select a product first");return}
   var qty=Math.max(1,Math.min(100,parseInt(val("lc-qty"))||1));
   var sizeKey=val("lc-size")||"38x25";setLabelOrient(val("lc-orient"));
-  u.showCo=document.getElementById("lc-company").checked;u.showPrice=document.getElementById("lc-price").checked;u.lcProduct=p.name;u.lcQty=qty;u.lcSize=sizeKey;
+  u.showCo=document.getElementById("lc-company").checked;u.showPrice=document.getElementById("lc-price").checked;u.lcSelected=p.name;u.lcQuery="";u.lcQty=qty;u.lcSize=sizeKey;
   u.labels=Array.from({length:qty},function(){return{name:p.name,code:p.code,price:bestPrice(p,operatingShopId())}});
   logActivity("product","Barcode","Custom barcode labels generated: "+p.name+" × "+qty+" ("+labelSize(sizeKey).label+")");
   render(false);toast(qty+" labels ready — print opening");
@@ -3668,17 +3663,6 @@ var App={
    if(status==="none")el.textContent=prod+" isn't available in "+shop;
    else if(status==="out")el.textContent="Please add stock — "+prod+" is stock out in "+shop;
    else{var off=st.unit==="%"?price*st.amount/100:st.amount;el.textContent="New price: ৳"+money(Math.max(0,price-off))}})},
- addShop:function(e,kind){e.preventDefault();var _r=kind==="stock"?"multishopstock":"multishopdiscount";if(!canAny(_r,["create","edit"]))return denyPerm(_r,"create"),false;var st=msState(kind);
-  var input=document.getElementById("addshop-"+kind),name=input?input.value.trim():"";
-  if(!name){st.messages=[{type:"warning",text:"Enter a shop name — e.g. Shop C."}];render(false);return false}
-  if(S.shops.some(function(sh){return sh.name.toLowerCase()===name.toLowerCase()})){
-   st.messages=[{type:"warning",text:name+" already exists."}];render(false);return false}
-  var id="shop-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+Math.random().toString(36).slice(2,6);
-  S.shops.push({id:id,name:name,address:"",mobile:"",status:"Active"});
-  MS.stock.selected[id]=true;MS.discount.selected[id]=true;
-  st.messages=[{type:"success",text:name+" added. It can now be selected for stock updates and discounts."}];
-  logActivity("product","Create","New shop added: "+name);
-  render(false);return false},
  saveMultiStock:function(){if(!canAny("multishopstock",["create","edit"]))return denyPerm("multishopstock","create");var st=msState("stock"),p=msProduct(st);
   var selected=visibleShops().filter(function(sh){var cb=document.getElementById("ms-stock-check-"+sh.id);return cb?cb.checked:st.selected[sh.id]});
   if(!selected.length){st.messages=[{type:"warning",text:"Select at least one shop."}];render(false);return}
@@ -4280,6 +4264,8 @@ function render(scroll){
  document.title="AmarDokan360";
  if(route==="logout"&&LAST_ROUTE&&LAST_ROUTE!=="logout")
   logActivity("settings","Logout",currentUser().name+" ("+currentUser().userId+") logged out");
+ if(LAST_ROUTE!==route){Object.keys(UI).forEach(function(r){var x=UI[r];if(x.f)delete x.f.psearch;x.bcQuery="";x.lcQuery=""});
+  ["newproduct","stock","stockwarning","productgroup","productunit","productdamage"].forEach(function(r){if(UI[r])UI[r].q=""})}
  LAST_ROUTE=route;
  renderShell();
  document.getElementById("content").innerHTML=canAccessRoute(route)?PAGES[route]():renderAccessDenied(route);

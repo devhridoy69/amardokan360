@@ -2436,35 +2436,21 @@ function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user|
  var p=(u.permissions||{})[route];return !!p&&p.indexOf(action)>=0}
 function canAny(route,actions){return actions.some(function(a){return can(route,a)})}
 function denyPerm(route,action){toast("Permission required: "+pageLabel(route)+" — "+actionLabel(route,action)+" access — ask Admin to grant it");return false}
-/* ===== session security: 30-minute idle auto-logout (frontend demo only) ===== */
-var SESSION_AUTH=true,SESSION_LAST=Date.now(),SESSION_WARNED=false,SESSION_IDLE_MS=30*60*1000;
+/* ===== session security: explicit logout gate (frontend demo only) ===== */
+var SESSION_AUTH=true;
 function sessionStore(k,v){try{if(v===undefined)return sessionStorage.getItem(k);
  if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){return null}}
-function writeSession(){sessionStore("ad360-session",JSON.stringify({userId:S.currentUserId,last:SESSION_LAST}))}
-function startSession(){SESSION_AUTH=true;SESSION_LAST=Date.now();SESSION_WARNED=false;
+function writeSession(){sessionStore("ad360-session",JSON.stringify({userId:S.currentUserId}))}
+function startSession(){SESSION_AUTH=true;
  sessionStore("ad360-logged-out",null);writeSession()}
-function markLoggedOut(){SESSION_AUTH=false;SESSION_WARNED=false;DRAFT=null;
+function markLoggedOut(){SESSION_AUTH=false;DRAFT=null;
  sessionStore("ad360-session",null);sessionStore("ad360-logged-out","1");
  if(typeof closeModal==="function")closeModal();if(typeof stopScanner==="function")stopScanner()}
-function autoLogout(){if(!SESSION_AUTH)return;
- try{logActivity("settings","Logout",currentUser().name+" ("+currentUser().userId+") auto logged out — session timeout")}catch(e){}
- markLoggedOut();location.hash="#/logout";render(false);
- toast("Session timeout — you have been logged out for security")}
 function initSecuritySession(){
  if(sessionStore("ad360-logged-out")==="1"){SESSION_AUTH=false;return}
  try{var raw=sessionStore("ad360-session"),sess=raw?JSON.parse(raw):null;
-  if(sess&&sess.userId===S.currentUserId&&+sess.last>0){
-   if(Date.now()-sess.last>=SESSION_IDLE_MS){markLoggedOut();return}
-   SESSION_LAST=+sess.last;SESSION_AUTH=true;return}}catch(e){}
+  if(sess&&sess.userId===S.currentUserId){SESSION_AUTH=true;return}}catch(e){}
  startSession()}
-function touchSession(){if(!SESSION_AUTH)return;var now=Date.now();
- if(now-SESSION_LAST>30000){SESSION_LAST=now;SESSION_WARNED=false;writeSession()}}
-["pointerdown","keydown","touchstart"].forEach(function(ev){
- document.addEventListener(ev,touchSession,{passive:true})});
-setInterval(function(){if(!SESSION_AUTH)return;var idle=Date.now()-SESSION_LAST;
- if(idle>=SESSION_IDLE_MS)autoLogout();
- else if(idle>=SESSION_IDLE_MS-5*60*1000&&!SESSION_WARNED){SESSION_WARNED=true;
-  toast("Session will auto logout in 5 minutes — tap or press a key to stay logged in")}},30000);
 function loginGuard(key){try{var all=JSON.parse(localStorage.getItem("ad360-login-guard")||"{}");
  return isPlainObject(all)&&isPlainObject(all[key])?all[key]:{count:0,until:0}}catch(e){return{count:0,until:0}}}
 function loginGuardSave(key,g){try{var all=JSON.parse(localStorage.getItem("ad360-login-guard")||"{}");

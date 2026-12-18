@@ -1135,6 +1135,62 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .empty{padding:22px 16px;text-align:center;color:var(--muted,#5b6b62)}
 .toast{max-width:min(92vw,460px)}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* ===== topbar no-overlap fix + dashboard date range + labeled actions ===== */
+header.top{min-width:0}
+.brandpill{flex:0 0 auto;min-width:0}
+.head-tools{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-width:0}
+#branchSwitch{flex:0 0 auto}
+.branchswitch{flex:0 0 auto}
+.branchswitch select{width:150px;min-width:118px}
+.themebtn,.userbtn{flex:0 0 auto}
+.userbtn{max-width:230px}
+.userbtn .uname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav.topnav{flex:1 1 auto;min-width:0;margin-left:0}
+.tnav{flex:0 0 auto}
+@media screen and (min-width:861px){
+ header.top{flex-wrap:nowrap;overflow:visible}
+ nav.topnav{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+ nav.topnav::-webkit-scrollbar{display:none}
+}
+@media screen and (max-width:1700px){
+ .tnav .drop{position:fixed;top:calc(var(--header-h,72px) + 8px);right:12px;left:auto;z-index:120;max-height:calc(100dvh - var(--header-h,72px) - 24px);overflow:auto}
+}
+@media screen and (max-width:1500px){.branchswitch select{width:138px}}
+@media screen and (max-width:1280px){.branchswitch select{width:124px;min-width:104px}.userbtn{max-width:64px}}
+@media screen and (max-width:1024px){.branchswitch select{width:112px;min-width:96px}}
+@media screen and (max-width:860px){
+ header.top{flex-wrap:wrap}
+ .head-tools{flex:1 1 auto;justify-content:flex-end}
+ nav.topnav{flex:1 1 100%;min-width:0}
+ .branchswitch select{width:104px;min-width:88px}
+ .userbtn{max-width:58px}
+}
+.act.wide{width:auto;min-width:34px;padding:0 10px;display:inline-flex;align-items:center;gap:5px;font-weight:700;font-size:12px;white-space:nowrap}
+.acts{flex-wrap:wrap}
+.dashrange{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--mint2,#f4faf8)}
+.dashrange .field{margin:0;flex:0 1 170px;min-width:min(150px,100%)}
+.dashrange .quick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.dashrange .qlabel{font-weight:800;color:var(--deep,#0f5f6b);margin-right:2px}
+html[data-theme="dark"] .dashrange{background:#122b31}
+
+/* ===== POS bottom bar: always fixed at browser bottom ===== */
+@media screen{
+ .stickybar{position:fixed;left:288px;right:24px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:55;margin:0;flex-wrap:wrap}
+ body.side-collapsed .stickybar{left:24px}
+ main:has(.stickybar){padding-bottom:calc(128px + env(safe-area-inset-bottom,0px))}
+}
+@media screen and (min-width:1800px){.stickybar{left:312px;right:36px}body.side-collapsed .stickybar{left:36px}}
+@media screen and (max-width:1500px){.stickybar{left:102px;right:18px}body.side-collapsed .stickybar{left:18px}}
+@media screen and (max-width:860px){
+ .stickybar{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .stickybar .btn{min-width:0;width:100%}
+ .stickybar .totalbar{grid-column:1/-1;width:100%;min-width:0}
+ main:has(.stickybar){padding-bottom:calc(248px + env(safe-area-inset-bottom,0px))}
+ body:has(.stickybar) .calcbtn{bottom:calc(238px + env(safe-area-inset-bottom,0px))}
+}
+@media screen and (max-width:480px){.stickybar{grid-template-columns:1fr 1fr}.stickybar .btn{font-size:12.5px;padding-left:6px;padding-right:6px}}
+@media print{.stickybar{display:none!important}}
 </style>
 </head>
 <body>
@@ -1378,7 +1434,7 @@ var MODULES=[
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what, search by User ID"}];
 var ROUTE_MODULE={home:"dashboard",
  collection:"accounts",expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",returnloan:"accounts",receiveloan:"accounts",loanreport:"accounts",
- newinvoice:"invoice",invoicelist:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",
+ newinvoice:"invoice",invoicelist:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",salesreturnreport:"invoice",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
@@ -1394,7 +1450,7 @@ var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["de
 var PERM_PAGES={
  dashboard:[["home","Dashboard","vp"]],
  accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["receiveloan","Receive Loan","vced"],["returnloan","Return Loan","vced"],["loanreport","Loan Report","vp"]],
- invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Daily Closing Report","vp"],["groupwisesales","Group Wise Sales Report","vp"]],
+ invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Daily Closing Report","vp"],["groupwisesales","Group Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vce"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
@@ -1480,7 +1536,7 @@ function applyTheme(){document.documentElement.setAttribute("data-theme",THEME);
 /* ================= menus ================= */
 var TOP=[
  {label:"Accounts",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"]]},
- {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Daily Closing Report","dailyclosing"]]},
+ {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Daily Closing Report","dailyclosing"],["Sales Return Report","salesreturnreport"]]},
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:9,items:[["New Product","newproduct"],["Product Barcode","barcode"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Multi Shop Discount","multishopdiscount"],["Product Group","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Supplier Statement","supplierstatement"]]},
@@ -1492,7 +1548,7 @@ var SIDE=[
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"]]},
  {label:"Loans",icon:"coins",items:[["Return Loan","returnloan"],["Receive Loan","receiveloan"],["Loan Report","loanreport"],["Customer List","customerlist"]]},
- {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Sales Report","salesreport"],["Product Wise Sales Report","productwisesale"],["Group Wise Sales Report","groupwisesales"]]},
+ {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Sales Report","salesreport"],["Product Wise Sales Report","productwisesale"],["Group Wise Sales Report","groupwisesales"],["Sales Return Report","salesreturnreport"],["Return List","returnlist"]]},
  {label:"Product",icon:"box",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"]]},
  {label:"Staff",icon:"brief",items:[["New Staff","newstaff"],["Staff List","stafflist"],["Staff Payment","staffpayment"],["Staff Payment List","staffpaymentlist"],["Staff Salary","staffsalary"],["Staff Salary Report","staffsalaryreport"],["Staff Attendance","staffattendance"],["Staff Attendance Report","staffattendancereport"],["Staff Attendance Monthly Report","staffattendancemonthly"]]},
  {label:"SMS",icon:"msg",items:[["SMS All Client","smsclient"],["SMS All Supplier","smssupplier"],["SMS All Staff","smsstaff"]]},
@@ -1522,7 +1578,7 @@ function renderShell(){
  document.getElementById("topnav").innerHTML=TOP.map(function(m,i){
   var items=m.items.filter(function(it){return canAccessRoute(it[1])});
   if(!items.length||(items.length===1&&items[0][1]==="logout"))return "";
-  return '<div class="tnav" data-tnav="'+i+'"><button type="button" onclick="App.topToggle(event,'+i+')">'+ic(m.icon)+esc(m.label)+(m.badge?' <span class="badge">'+m.badge+'</span>':"")+'</button><div class="drop">'+
+  return '<div class="tnav" data-tnav="'+i+'"><button type="button" onclick="App.topToggle(event,'+i+')" onmouseenter="App.topPos(this)" onfocus="App.topPos(this)">'+ic(m.icon)+esc(m.label)+(m.badge?' <span class="badge">'+m.badge+'</span>':"")+'</button><div class="drop">'+
    items.map(function(it){return '<a href="#/'+it[1]+'">'+ic("chev")+esc(it[0])+(it[2]!=null?' <span class="badge">'+it[2]+'</span>':"")+'</a>'}).join("")+'</div></div>'}).join("");
  var cur=currentRoute();
  document.getElementById("sidebar").innerHTML=
@@ -1730,8 +1786,8 @@ function renderInvList(route,kind){
   if(can(route,"print"))b+='<button type="button" class="act" title="Print" aria-label="Print" onclick="App.invPrint(\''+store+'\',\''+r.id+'\')">'+ic("print")+'</button>';
   if(kind==="return")return '<div class="acts">'+b+'</div>';
   if(kind==="recycle"&&can(route,"edit"))b+='<button type="button" class="act" title="RESTORE" aria-label="Restore" onclick="App.invRestore(\''+r.id+'\')">'+ic("undo")+'</button>';
-  if(kind!=="recycle"&&canEditInv)b+='<button type="button" class="act" title="EDIT" aria-label="Edit" onclick="App.invEdit(\''+store+'\',\''+r.id+'\')">'+ic("edit")+'</button>';
-  if(kind==="sale"&&(can("returnlist","create")||can(route,"edit")))b+='<button type="button" class="act" title="RETURN" aria-label="Return" onclick="App.invReturn(\''+r.id+'\')">'+ic("undo")+'</button>';
+  if(kind!=="recycle"&&canEditInv)b+='<button type="button" class="act wide" title="Update / Edit Invoice" aria-label="Update invoice" onclick="App.invEdit(\''+store+'\',\''+r.id+'\')">'+ic("edit")+'Update</button>';
+  if(kind==="sale"&&(can("returnlist","create")||can(route,"edit")))b+='<button type="button" class="act wide" title="Return Invoice" aria-label="Return invoice" onclick="App.invReturn(\''+r.id+'\')">'+ic("undo")+'Return</button>';
   if(can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete(\''+store+'\',\''+r.id+'\')">'+ic("trash")+'</button>';
   return '<div class="acts">'+b+'</div>'}
  var shown=pageSlice(route,rows);
@@ -1757,32 +1813,41 @@ function renderInvList(route,kind){
  return card(titles[kind],"file",body);
 }
 /* dashboard */
+function dashRangeDates(preset,f){var t=today();f=f||{};
+ if(preset==="7"){var d=new Date();d.setDate(d.getDate()-6);return[iso(d),t]}
+ if(preset==="30"){var d2=new Date();d2.setDate(d2.getDate()-29);return[iso(d2),t]}
+ if(preset==="month")return[monthStart(),t];
+ if(preset==="all")return["0000-01-01",t];
+ if(preset==="custom"){var a=f.__start||t,b=f.__end||t;if(a>b){var x=a;a=b;b=x}return[a,b]}
+ return[t,t]}
 function renderHome(){
  var u=ui("home"),t=today();
  var allInv=scopedRows(S.invoices);
  var invT=allInv.filter(function(r){return r.date===t});
  var invM=allInv.filter(function(r){return r.date>=monthStart()&&r.date<=t});
- var set=u.tab==="Monthly"?invM:u.tab==="Total"?allInv:invT;
- var _pStart=u.tab==="Monthly"?monthStart():u.tab==="Total"?"0000-01-01":t;
- var _retSet=scopedRows(S.returns).filter(function(r){return (r.returnDate||r.date)>=_pStart&&(r.returnDate||r.date)<=t&&r.date<_pStart});
+ var _preset=u.dashPreset||(u.tab==="Monthly"?"month":u.tab==="Total"?"all":"today");
+ var _range=dashRangeDates(_preset,u.f),_pStart=_range[0],_pEnd=_range[1];
+ var set=allInv.filter(function(r){return r.date>=_pStart&&r.date<=_pEnd});
+ var _retSet=scopedRows(S.returns).filter(function(r){return (r.returnDate||r.date)>=_pStart&&(r.returnDate||r.date)<=_pEnd&&r.date<_pStart});
  var sales=r2(sum(set,"totalBill")-sum(_retSet,"totalBill"));
- var _cash=cashInRange(_pStart,t);
+ var _cash=cashInRange(_pStart,_pEnd);
  var receive=r2(_cash.events.filter(function(r){return r.type==="Invoice Payment"||r.type==="Collection"}).reduce(function(a,r){return a+r.credit},0));
  var profit=r2(set.reduce(function(a,r){return a+invoiceProfit(r)},0)-_retSet.reduce(function(a,r){return a+invoiceProfit(r)},0)
-  -scopedRows(S.damages).filter(function(r){return r.date>=_pStart&&r.date<=t}).reduce(function(a,r){var pr=S.products.filter(function(x){return x.name===r.product})[0];return a+(+r.qty||0)*(pr?+pr.buy||0:0)},0));
+  -scopedRows(S.damages).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd}).reduce(function(a,r){var pr=S.products.filter(function(x){return x.name===r.product})[0];return a+(+r.qty||0)*(pr?+pr.buy||0:0)},0));
  var duePay=r2(_cash.events.filter(function(r){return r.type.indexOf("Purchase Payment")===0||r.type.indexOf("Supplier Payment")===0}).reduce(function(a,r){return a+r.debit},0));
- var expSet=scopedRows(S.expenses).filter(function(r){return u.tab==="Monthly"?(r.date>=monthStart()&&r.date<=t):u.tab==="Total"?true:r.date===t});
+ var expSet=scopedRows(S.expenses).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd});
+ var totalPurchase=r2(sum(scopedRows(S.purchases).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd}),"totalBill"));
  var expense=sum(expSet,"amount");
  var qty=set.reduce(function(a,r){return a+r.items.reduce(function(x,i){return x+i.qty},0)},0)-_retSet.reduce(function(a,r){return a+(r.items||[]).reduce(function(x,i){return x+(+i.qty||0)},0)},0);
- var dueReceive=sum(scopedRows(S.collections).filter(function(r){return u.tab==="Monthly"?(r.date>=monthStart()&&r.date<=t):u.tab==="Total"?true:r.date===t}),"amount");
+ var dueReceive=sum(scopedRows(S.collections).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd}),"amount");
  var stockQty=S.products.reduce(function(a,p){return a+visibleStockQty(p)},0),stockVal=S.products.reduce(function(a,p){return a+visibleStockQty(p)*p.buy},0);
  var warn=S.products.filter(function(p){return visibleStockQty(p)<=p.alert});
  var cards;
  if(u.tab==="Total Stock")cards=[["TOTAL STOCK QUANTITY",num(stockQty),"c-blue"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal"],["TOTAL PRODUCT",num(S.products.length),"c-green"],["STOCK WARNING",num(warn.length),"c-pink"]];
  else if(u.tab==="Stock Warning")cards=[["STOCK WARNING PRODUCT",num(warn.length),"c-pink"],["TOTAL STOCK QUANTITY",num(stockQty),"c-blue"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal"],["TOTAL PRODUCT",num(S.products.length),"c-green"]];
- else{var pre=u.tab==="Today"?"TODAY":u.tab.toUpperCase();
-  cards=[[pre+" SALES","৳ "+money(sales),"c-teal"],[pre+" PROFIT","৳ "+money(profit),"c-green"],[pre+" RECEIVE","৳ "+money(receive),"c-orange"],[pre+" EXPENSE","৳ "+money(expense),"c-pink"],[pre+" BALANCE","৳ "+money(_cash.net),"c-purple"],
-  [pre+" INVOICE",num(set.length),"c-blue"],["TOTAL SOLD QUANTITY",num(qty),"c-green"],[pre+" DUE RECEIVE","৳ "+money(dueReceive),"c-pink"],[pre+" DUE PAY","৳ "+money(duePay),"c-orange"],["SMS BALANCE",esc(S.smsBalance),"c-teal","VIEW"]]}
+ else{var pre=_preset==="today"?"TODAY":_preset==="month"?"THIS MONTH":"TOTAL";
+  cards=[[pre+" SALES","৳ "+money(sales),"c-teal"],[pre+" PROFIT","৳ "+money(profit),"c-green"],["TOTAL PURCHASE","৳ "+money(totalPurchase),"c-blue"],[pre+" RECEIVE","৳ "+money(receive),"c-orange"],[pre+" EXPENSE","৳ "+money(expense),"c-pink"],[pre+" BALANCE","৳ "+money(_cash.net),"c-purple"],
+  [pre+" INVOICE",num(set.length),"c-blue"],["TOTAL SOLD QUANTITY",num(qty),"c-green"],[pre+" DUE RECEIVE","৳ "+money(dueReceive),"c-pink"],[pre+" DUE PAY","৳ "+money(duePay),"c-orange"]]}
  var custMap={};invM.forEach(function(r){custMap[r.customer]=(custMap[r.customer]||0)+r.totalBill});
  var topCust=Object.keys(custMap).map(function(k){return{name:k,amt:custMap[k]}}).sort(function(a,b){return b.amt-a.amt}).slice(0,10);
  var prodMap={};allInv.forEach(function(r){r.items.forEach(function(i){prodMap[i.name]=(prodMap[i.name]||0)+i.qty})});
@@ -1792,7 +1857,13 @@ function renderHome(){
   return '<rect x="'+x+'" y="'+(200-h)+'" width="36" height="'+h+'" rx="4" fill="#159a78"/><text x="'+(x+18)+'" y="'+(192-h)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#0f5f6b">'+p.qty+'</text><text x="'+(x+18)+'" y="220" text-anchor="middle" font-size="10.5" fill="#5b7375">'+esc(p.name.replace("Demo ",""))+'</text>'}).join("");
  var grid=[0,0.25,0.5,0.75,1].map(function(f){var y=200-f*170;return '<line x1="40" x2="580" y1="'+y+'" y2="'+y+'" stroke="#dfe9e8"/><text x="34" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="#8aa3a1">'+(f*maxQ).toFixed(1)+'</text>'}).join("");
  var tabs=["Today","Monthly","Total","Total Stock","Stock Warning"];
- var body='<div class="tabs" role="tablist">'+tabs.map(function(x){return '<button type="button" class="'+(u.tab===x?"cur":"")+'" onclick="App.setTab(\''+x+'\')">'+x+(x==="Stock Warning"&&warn.length?' <span class="badge">'+warn.length+'</span>':"")+'</button>'}).join("")+'</div>'+
+ var _quick=[["today","Today"],["7","Last 7 Days"],["30","Last 30 Days"],["month","This Month"],["all","All"]];
+ var _rangeBar='<div class="dashrange no-print"><span class="qlabel">'+ic("cal")+' Date Range</span><div class="quick">'+
+  _quick.map(function(q){return '<button type="button" class="pillbtn'+(_preset===q[0]?" green":"")+'" onclick="App.setDashPreset(\''+q[0]+'\')">'+q[1]+'</button>'}).join("")+'</div>'+
+  '<div class="field"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(_pStart==="0000-01-01"?"":_pStart)+'" onchange="App.setDashRange(\'__start\',this.value)"></div>'+
+  '<div class="field"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(_pEnd)+'" onchange="App.setDashRange(\'__end\',this.value)"></div>'+
+  '<span class="helper">'+esc(_preset==="all"?"Showing all dates":fmtDate(_pStart)+" to "+fmtDate(_pEnd))+'</span></div>';
+ var body=_rangeBar+'<div class="tabs" role="tablist">'+tabs.map(function(x){return '<button type="button" class="'+(u.tab===x?"cur":"")+'" onclick="App.setTab(\''+x+'\')">'+x+(x==="Stock Warning"&&warn.length?' <span class="badge">'+warn.length+'</span>':"")+'</button>'}).join("")+'</div>'+
   '<div class="statgrid">'+cards.map(function(c){return '<div class="stat '+c[2]+'"><div class="lb">'+c[0]+ic("chart")+'</div><div class="vl">'+c[1]+'</div>'+(c[3]&&can("smsclient","view")?'<button type="button" class="ft" style="border:0;color:#fff;cursor:pointer" onclick="App.go(\'smsclient\')">'+c[3]+'</button>':"")+'</div>'}).join("")+'</div>'+
   (u.tab==="Stock Warning"?'<h2 class="sec">Stock Warning</h2>'+tableHtml(["SL","Product Name","Group Name","Stock","Alert Quantity"],warn.map(function(p,i){return{cells:[i+1,esc(p.name),esc(p.group),visibleStockQty(p),p.alert]}})):"");
  var lower='<div class="grid2r"><div><h2 class="sec">Top 10 Customers This Month</h2>'+
@@ -2330,6 +2401,26 @@ function prodWiseCfg(title,supplierWise,groupWise){return{title:title,icon:"char
   return{rows:out,raw:raw,footer:groupWise?["","","","Total","","","","","","",money(tb),money(ts),money(ts-tb)]:["","","","Total","","","","","",money(tb),money(ts),money(ts-tb)]}}}}
 REPORTS.productwisesale=prodWiseCfg("Product Wise Sales Report",false);
 REPORTS.groupwisesales=prodWiseCfg("Group Wise Sales Report",false,true);
+REPORTS.salesreturnreport={title:"Sales Return Report",icon:"undo",reportTitle:"Sales Return Report",paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:true,
+ filters:dateFilters().concat([{k:"qreturn",label:"Search",type:"text",live:true,ph:"Search invoice, customer, product"},
+  {k:"customer",label:"Customer",type:"select",ph:"Select Customer",options:custOpts}]),
+ cols:["#","Return Date","Invoice Date","Invoice No","Branch","Customer","Product","Qty","Discount","Total Bill","Payment (Refund)","Due"],
+ rows:function(f){var s=f.__start||monthStart(),e=f.__end||today();if(s>e){var _x=s;s=e;e=_x}
+  var rs=scopedRows(S.returns).filter(function(r){var rd=r.returnDate||r.date;
+   if(rd<s||rd>e)return false;
+   if(f.customer&&r.customer!==f.customer)return false;
+   if(f.qreturn){var hay=[r.no,r.customer,r.contact,shopName(r.shopId),rd,r.date,(r.items||[]).map(function(i){return i.name+" "+(i.code||"")}).join(" ")].join(" ").toLowerCase();
+    if(!f.qreturn.toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0}))return false}
+   return true}).sort(function(a,b){return String(a.returnDate||a.date).localeCompare(String(b.returnDate||b.date))});
+  var out=[],raw=[],tQty=0;
+  rs.forEach(function(r,i){var q=(r.items||[]).reduce(function(a,x){return a+(+x.qty||0)},0);tQty+=q;
+   var prod=(r.items||[]).map(function(x){return x.name+" × "+(+x.qty||0)}).join(", ");
+   out.push({cells:[i+1,fmtDate(r.returnDate||r.date),fmtDate(r.date),esc(r.no),esc(shopName(r.shopId)),
+    "<b>"+esc(r.customer)+"</b>"+(r.contact?'<div class="meta">Contact Number: '+esc(r.contact)+"</div>":""),
+    esc(prod),num(q),money(r.discount),money(r.totalBill),money(r.payment),money(r.due)]});
+   raw.push([i+1,r.returnDate||r.date,r.date,r.no,shopName(r.shopId),r.customer+(r.contact?" ("+r.contact+")":""),prod,q,+r.discount||0,+r.totalBill||0,+r.payment||0,+r.due||0])});
+  return{rows:out,raw:raw,footer:["","","","","","Total","",num(tQty),money(sum(rs,"discount")),money(sum(rs,"totalBill")),money(sum(rs,"payment")),money(sum(rs,"due"))]}}};
+
 function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart",reportTitle:"Supplier Wise Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,pdfOnly:true,wide:true,noBanner:true,
  subHead:function(f){return "Supplier: "+(f.supplier||"All Suppliers")},
  filters:dateFilters().concat([{k:"supplier",label:"Supplier",type:"select",ph:"All Suppliers",options:supOpts},
@@ -3126,7 +3217,7 @@ var PAGES={
  productwisesale:function(){return renderReport("productwisesale")},salesreportnew:function(){return renderReport("salesreportnew")},
  salesstatement:function(){return renderReport("salesstatement")},salesprofit:function(){return renderReport("salesprofit")},
  dailyclosing:function(){return renderReport("dailyclosing")},
- groupwisesales:function(){return renderReport("groupwisesales")},
+ groupwisesales:function(){return renderReport("groupwisesales")},salesreturnreport:function(){return renderReport("salesreturnreport")},
  newcustomer:function(){return renderCrud("newcustomer")},customerdue:function(){return renderReport("customerdue")},
  todaysdue:function(){return renderReport("todaysdue")},supplier:function(){return renderCrud("supplier")},
  supplierpayment:function(){return renderSupplierPayment()},newgroup:function(){return renderSimple("newgroup")},
@@ -3211,7 +3302,10 @@ var App={
  sideToggle:function(i){document.getElementById("sitem"+i).classList.toggle("expanded")},
  cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none"},
  cardClose:function(btn){btn.closest(".card").style.display="none";toast("Card closed — reload the page to show it again")},
- setTab:function(t){ui("home").tab=t;render(false)},
+ topPos:function(btn){var d=btn&&btn.parentElement?btn.parentElement.querySelector(".drop"):null;if(!d)return;var r=btn.getBoundingClientRect();d.style.left=Math.max(8,Math.min(r.left,window.innerWidth-274))+"px";d.style.right="auto"},
+ setTab:function(t){var u=ui("home");u.tab=t;if(t==="Today")u.dashPreset="today";else if(t==="Monthly")u.dashPreset="month";else if(t==="Total")u.dashPreset="all";render(false)},
+ setDashPreset:function(p){var u=ui("home");u.dashPreset=p;if(u.tab==="Total Stock"||u.tab==="Stock Warning")u.tab="Range";var d=dashRangeDates(p,u.f);u.f.__start=d[0]==="0000-01-01"?"":d[0];u.f.__end=d[1];render(false)},
+ setDashRange:function(k,v){var u=ui("home");u.f[k]=v;u.dashPreset="custom";u.tab="Range";render(false)},
  setPage:function(r,p){ui(r).page=p;render(false)},
  goPage:function(r){var s=document.getElementById("pgSel-"+r);if(s){var p=parseInt(s.value,10);if(!isNaN(p))ui(r).page=Math.max(1,p)}render(false)},
  setViewAll:function(r,v){ui(r).viewAll=v;ui(r).page=1;render(false)},

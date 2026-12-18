@@ -1338,6 +1338,49 @@ html[data-theme="dark"] .topdrop a{color:#e8f4f1}
  .stickybar .btn{font-size:12.5px;padding-left:6px;padding-right:6px}
 }
 @media print{.stickybar{display:none!important}}
+
+/* ===== sidebar zoom polish FINAL + exchange modal ===== */
+@media screen and (min-width:1501px){
+ aside.side .side-menu{margin:10px 12px 16px;padding:10px;border-radius:22px}
+ aside.side .sitem{margin:2px 0}
+ aside.side .sitem>button{min-height:46px;border-radius:14px;font-size:14.5px}
+ aside.side .sitem>button svg.ic{width:21px;height:21px;flex:0 0 auto}
+ aside.side .submenu{margin:2px 4px 8px 24px;padding-left:10px;border-left:2px solid #d8eee2}
+ aside.side .submenu a{padding:8px 10px;border-radius:10px}
+}
+@media screen and (min-width:861px) and (max-width:1500px){
+ body aside.side:not(.open) .side-head{padding:16px 8px 10px}
+ body aside.side:not(.open) .logo-mark{width:54px;height:54px;border-radius:18px;font-size:25px;box-shadow:0 10px 24px rgba(4,45,52,.28);border:2px solid rgba(255,255,255,.65)}
+ body aside.side:not(.open) .side-menu{margin:10px 9px 16px;padding:10px 7px;border-radius:22px;background:rgba(247,252,249,.98);box-shadow:0 14px 34px rgba(4,45,52,.20),inset 0 1px 0 #fff;max-height:calc(100dvh - 118px);scrollbar-width:none}
+ body aside.side:not(.open) .side-menu::-webkit-scrollbar{display:none}
+ body aside.side:not(.open) .sitem{margin:3px 0}
+ body aside.side:not(.open) .sitem>button{height:54px;min-height:54px;border-radius:16px;padding:0;justify-content:center;position:relative;color:#27545a}
+ body aside.side:not(.open) .sitem>button svg.ic{width:24px;height:24px}
+ body aside.side:not(.open) .sitem>button:hover{background:var(--mint);color:var(--deep);transform:translateY(-1px)}
+ body aside.side:not(.open) .sitem.active>button{background:linear-gradient(145deg,var(--deep),var(--green));color:#fff;box-shadow:0 10px 22px rgba(15,95,107,.34)}
+ body aside.side:not(.open) .sitem.active>button::after{content:"";position:absolute;right:-7px;top:14px;bottom:14px;width:4px;border-radius:99px;background:#ffd166}
+ body aside.side.open{width:292px;box-shadow:18px 0 44px rgba(4,45,52,.34)}
+ body aside.side.open .side-menu{margin:10px 12px 16px;padding:10px;border-radius:22px;max-height:calc(100dvh - 205px)}
+ body aside.side.open .sitem{margin:2px 0}
+ body aside.side.open .sitem>button{min-height:46px;border-radius:14px;font-size:14.5px}
+ body aside.side.open .sitem>button svg.ic{width:21px;height:21px;flex:0 0 auto}
+ body aside.side.open .submenu{margin:2px 4px 8px 24px;padding-left:10px;border-left:2px solid #d8eee2}
+ body aside.side.open .submenu a{padding:8px 10px;border-radius:10px}
+ html[data-theme="dark"] body aside.side:not(.open) .side-menu{background:rgba(16,42,48,.98)}
+ html[data-theme="dark"] body aside.side:not(.open) .sitem>button{color:#d7eae7}
+}
+.exc-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.exc-box{border:1px solid var(--line);border-radius:16px;padding:14px;background:#fbfefd}
+.exc-box h4{margin:0 0 10px;color:var(--deep);font-size:15px}
+.exc-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.exc-row:last-child{border-bottom:0}
+.exc-row .grow{flex:1;min-width:0}
+.exc-row input[type=number]{width:74px;min-height:38px}
+.exc-summary{background:var(--mint);border-radius:16px;padding:14px 16px;margin-top:14px}
+.exc-results{border:1px solid var(--line);border-radius:12px;margin-top:8px;overflow:hidden;background:#fff;max-height:260px;overflow-y:auto}
+.exc-results:empty{display:none}
+@media(max-width:760px){.exc-grid{grid-template-columns:1fr}}
+html[data-theme="dark"] .exc-box,html[data-theme="dark"] .exc-results{background:#122b31}
 </style>
 </head>
 <body>
@@ -1464,7 +1507,7 @@ var S={
   {id:"manager001",userId:"manager001",name:"Demo Manager",contact:"01XXX-300001",role:"Manager",shopId:"shop-a",status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","logs"]},
   {id:"user001",userId:"user001",name:"Demo Staff 1",contact:"01XXX-300002",role:"Staff",shopId:"shop-b",status:"Active",passwordSet:true,modules:["dashboard","invoice","product"]}],
  currentUserId:"admin",logs:[],
- invoices:[],purchases:[],returns:[],recycle:[],editLog:[],
+ invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
  staffPayments:[],salaries:[],attendance:[],
  defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
@@ -1539,7 +1582,7 @@ function migrateDemoState(){
  S.shops.forEach(function(sh){sh.address=sh.address||"";sh.mobile=sh.mobile||"";sh.status=sh.status||"Active"});
  (S.users||[]).forEach(function(u){if(u.role==="Admin")u.shopId="all";else if(!shopById(u.shopId))u.shopId=S.shops[0].id});
  (S.staff||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops[0].id});
- ["invoices","purchases","returns","recycle","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs"].forEach(function(k){
+ ["invoices","purchases","returns","recycle","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs"].forEach(function(k){
   (S[k]||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops[0].id})});
  (S.products||[]).forEach(function(p){ensureShops(p);syncProductQty(p);
   /* Discount Amount (formerly Variation Price): migrate old value; otherwise derive a common branch discount */
@@ -1559,7 +1602,7 @@ function migrateDemoState(){
 function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw)return;var saved=JSON.parse(raw);
  if(!saved||typeof saved!=="object")return;
  var seed=S;S=Object.assign({},seed,saved);
- ["shops","accounts","customers","suppliers","supplierGroups","groups","prodGroups","units","products","incomeCats","expenseCats","expenseSubCats","staff","users","logs","invoices","purchases","returns","recycle","editLog","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance"].forEach(function(k){
+ ["shops","accounts","customers","suppliers","supplierGroups","groups","prodGroups","units","products","incomeCats","expenseCats","expenseSubCats","staff","users","logs","invoices","purchases","returns","recycle","editLog","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance"].forEach(function(k){
   if(!Array.isArray(S[k]))S[k]=Array.isArray(seed[k])?seed[k]:[]});
  if(!S.business||typeof S.business!=="object")S.business=seed.business;
  else S.business=Object.assign({},seed.business,S.business);
@@ -1935,7 +1978,8 @@ function renderInvList(route,kind){
   if(kind==="return")return '<div class="acts">'+b+'</div>';
   if(kind==="recycle"&&can(route,"edit"))b+='<button type="button" class="act" title="RESTORE" aria-label="Restore" onclick="App.invRestore(\''+r.id+'\')">'+ic("undo")+'</button>';
   if(kind!=="recycle"&&canEditInv)b+='<button type="button" class="act wide" title="Update / Edit Invoice" aria-label="Update invoice" onclick="App.invEdit(\''+store+'\',\''+r.id+'\')">'+ic("edit")+'Update</button>';
-  if(kind==="sale"&&(can("returnlist","create")||can(route,"edit")))b+='<button type="button" class="act wide" title="Return Invoice" aria-label="Return invoice" onclick="App.invReturn(\''+r.id+'\')">'+ic("undo")+'Return</button>';
+  if(kind==="sale"&&(can("returnlist","create")||can(route,"edit")))b+='<button type="button" class="act wide" title="Exchange / Partial Return" aria-label="Exchange invoice" onclick="App.invExchange(\''+r.id+'\')">'+ic("swap")+'Exchange</button>';
+  if(kind==="sale"&&(can("returnlist","create")||can(route,"edit")))b+='<button type="button" class="act wide" title="Return whole invoice" aria-label="Return invoice" onclick="App.invReturn(\''+r.id+'\')">'+ic("undo")+'Return</button>';
   if(can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete(\''+store+'\',\''+r.id+'\')">'+ic("trash")+'</button>';
   return '<div class="acts">'+b+'</div>'}
  var shown=pageSlice(route,rows);
@@ -1945,7 +1989,8 @@ function renderInvList(route,kind){
    '<button type="button" class="pillbtn'+((u.per||10)===10&&!u.viewAll?" green":"")+'" onclick="App.setInvPer(\''+route+'\',10)">View 10 Sales</button>'+
    '<button type="button" class="pillbtn" title="All sales PDF" onclick="App.invPdf(\''+route+'\')">View All (PDF)</button></div>'
   :paginateBtns(route,u);
- var body=(kind==="purchase"&&can("supplierstatement","view")?'<div class="toolbar no-print"><div class="sp"></div><a class="btn sm" href="#/supplierstatement">Product Purchase Report</a></div>':"")+
+ var body=(kind==="return"?'<div class="toolbar no-print"><span class="helper">Whole-invoice returns are listed here. For product <b>Exchange</b> or <b>partial return</b>, go to <a href="#/invoicelist"><b>Invoice List</b></a> and click <b>Exchange</b> on the invoice row. Exchange history is in <a href="#/salesreturnreport"><b>Sales Return Report</b></a>.</span></div>':"")+
+  (kind==="purchase"&&can("supplierstatement","view")?'<div class="toolbar no-print"><div class="sp"></div><a class="btn sm" href="#/supplierstatement">Product Purchase Report</a></div>':"")+
   filterHtml(route,filters)+'<div class="toolbar no-print">'+exportRow(route)+'<div class="sp"></div></div>'+pageBtns+
   (rows.length?tableHtml(cols,shown.map(function(r,i){return{cells:[(u.viewAll?0:(u.page-1)*(u.per||10))+i+1,fmtDate(r.date),esc(r.no),
     '<span class="chip">'+esc(shopName(r.shopId))+'</span>',
@@ -2552,7 +2597,7 @@ REPORTS.groupwisesales=prodWiseCfg("Group Wise Sales Report",false,true);
 REPORTS.salesreturnreport={title:"Sales Return Report",icon:"undo",reportTitle:"Sales Return Report",paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:true,
  filters:dateFilters().concat([{k:"qreturn",label:"Search",type:"text",live:true,ph:"Search invoice, customer, product"},
   {k:"customer",label:"Customer",type:"select",ph:"Select Customer",options:custOpts}]),
- cols:["#","Return Date","Invoice Date","Invoice No","Branch","Customer","Product","Qty","Discount","Total Bill","Payment (Refund)","Due"],
+ cols:["#","Return Date","Invoice Date","Invoice No","Type","Branch","Customer","Product","Qty","Discount","Total Bill","Payment (Refund)","Due"],
  rows:function(f){var s=f.__start||monthStart(),e=f.__end||today();if(s>e){var _x=s;s=e;e=_x}
   var rs=scopedRows(S.returns).filter(function(r){var rd=r.returnDate||r.date;
    if(rd<s||rd>e)return false;
@@ -2560,14 +2605,34 @@ REPORTS.salesreturnreport={title:"Sales Return Report",icon:"undo",reportTitle:"
    if(f.qreturn){var hay=[r.no,r.customer,r.contact,shopName(r.shopId),rd,r.date,(r.items||[]).map(function(i){return i.name+" "+(i.code||"")}).join(" ")].join(" ").toLowerCase();
     if(!f.qreturn.toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0}))return false}
    return true}).sort(function(a,b){return String(a.returnDate||a.date).localeCompare(String(b.returnDate||b.date))});
-  var out=[],raw=[],tQty=0;
-  rs.forEach(function(r,i){var q=(r.items||[]).reduce(function(a,x){return a+(+x.qty||0)},0);tQty+=q;
-   var prod=(r.items||[]).map(function(x){return x.name+" × "+(+x.qty||0)}).join(", ");
-   out.push({cells:[i+1,fmtDate(r.returnDate||r.date),fmtDate(r.date),esc(r.no),esc(shopName(r.shopId)),
-    "<b>"+esc(r.customer)+"</b>"+(r.contact?'<div class="meta">Contact Number: '+esc(r.contact)+"</div>":""),
-    esc(prod),num(q),money(r.discount),money(r.totalBill),money(r.payment),money(r.due)]});
-   raw.push([i+1,r.returnDate||r.date,r.date,r.no,shopName(r.shopId),r.customer+(r.contact?" ("+r.contact+")":""),prod,q,+r.discount||0,+r.totalBill||0,+r.payment||0,+r.due||0])});
-  return{rows:out,raw:raw,footer:["","","","","","Total","",num(tQty),money(sum(rs,"discount")),money(sum(rs,"totalBill")),money(sum(rs,"payment")),money(sum(rs,"due"))]}}};
+  var exs=scopedRows(S.exchanges||[]).filter(function(r){
+   if(r.date<s||r.date>e)return false;
+   if(f.customer&&r.customer!==f.customer)return false;
+   if(f.qreturn){var hay=[r.no,r.invoiceNo,r.customer,r.contact,shopName(r.shopId),r.date,(r.returnedItems||[]).concat(r.newItems||[]).map(function(i){return i.name+" "+(i.code||"")}).join(" ")].join(" ").toLowerCase();
+    if(!f.qreturn.toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0}))return false}
+   return true});
+  var all=rs.map(function(r){return{kind:"Return",date:r.returnDate||r.date,r:r}})
+   .concat(exs.map(function(r){return{kind:r.type||"Exchange",date:r.date,r:r}}))
+   .sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
+  var out=[],raw=[],tQty=0,tDisc=0,tBill=0,tPay=0,tDue=0;
+  all.forEach(function(x,i){var r=x.r;
+   if(x.kind==="Return"){var q=(r.items||[]).reduce(function(a,y){return a+(+y.qty||0)},0);tQty+=q;
+    var prod=(r.items||[]).map(function(y){return y.name+" × "+(+y.qty||0)}).join(", ");
+    tDisc+=+r.discount||0;tBill+=+r.totalBill||0;tPay+=+r.payment||0;tDue+=+r.due||0;
+    out.push({cells:[i+1,fmtDate(r.returnDate||r.date),fmtDate(r.date),esc(r.no),'<span class="chip">Return</span>',esc(shopName(r.shopId)),
+     "<b>"+esc(r.customer)+"</b>"+(r.contact?'<div class="meta">Contact Number: '+esc(r.contact)+"</div>":""),
+     esc(prod),num(q),money(r.discount),money(r.totalBill),money(r.payment),money(r.due)]});
+    raw.push([i+1,r.returnDate||r.date,r.date,r.no,"Return",shopName(r.shopId),r.customer+(r.contact?" ("+r.contact+")":""),prod,q,+r.discount||0,+r.totalBill||0,+r.payment||0,+r.due||0])}
+   else{var q2=(r.returnedItems||[]).reduce(function(a,y){return a+(+y.qty||0)},0);tQty+=q2;
+    var prod2=(r.returnedItems||[]).map(function(y){return y.name+" × "+(+y.qty||0)}).join(", ")+
+     ((r.newItems||[]).length?"  →  "+r.newItems.map(function(y){return y.name+" × "+(+y.qty||0)}).join(", "):"");
+    var dueAdj=r2((+r.diff||0)-(+r.cashDiff||0));
+    tBill+=+r.returnedValue||0;tPay+=+r.cashDiff||0;tDue+=dueAdj;
+    out.push({cells:[i+1,fmtDate(r.date),fmtDate(r.invoiceDate||r.date),esc(r.invoiceNo),'<span class="chip">'+esc(x.kind)+'</span>',esc(shopName(r.shopId)),
+     "<b>"+esc(r.customer)+"</b>"+(r.contact?'<div class="meta">Contact Number: '+esc(r.contact)+"</div>":""),
+     esc(prod2),num(q2),money(0),money(r.returnedValue),money(r.cashDiff),money(dueAdj)]});
+    raw.push([i+1,r.date,r.invoiceDate||r.date,r.invoiceNo,x.kind,shopName(r.shopId),r.customer+(r.contact?" ("+r.contact+")":""),prod2,q2,0,+r.returnedValue||0,+r.cashDiff||0,dueAdj])}});
+  return{rows:out,raw:raw,footer:["","","","","","","Total","",num(tQty),money(tDisc),money(tBill),money(tPay),money(tDue)]}}};
 
 function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart",reportTitle:"Supplier Wise Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,pdfOnly:true,wide:true,noBanner:true,
  subHead:function(f){return "Supplier: "+(f.supplier||"All Suppliers")},
@@ -3440,6 +3505,96 @@ function loadZXing(){return new Promise(function(resolve,reject){
  sc.onload=function(){window.ZXingBrowser?resolve(window.ZXingBrowser):reject(new Error("ZXing failed to load"))};
  sc.onerror=function(){reject(new Error("Scanner library failed to load"))};document.head.appendChild(sc)})}
 /* ================= App ================= */
+
+/* ===== EXCHANGE / PARTIAL RETURN =====
+   Net-invoice model: returned qty leaves the invoice, new qty joins it, bill/
+   payment/due/points/stock are recalculated on the same invoice, so dashboard,
+   profit, account ledger, customer due and every report sync automatically.
+   Cash difference is a dated payment entry (extra pay + / refund -). */
+var EXC=null;
+function excInvoice(){return EXC?S.invoices.filter(function(r){return r.id===EXC.id})[0]:null}
+function excTotals(inv,retQtys,newItems){
+ var lineOld=r2((inv.items||[]).reduce(function(a,i){return a+(+i.price||0)*(+i.qty||0)},0));
+ var buyOld=(inv.items||[]).reduce(function(a,i){return a+(+i.buy||0)*(+i.qty||0)},0);
+ var retVal=0,retBuy=0,retQty=0;
+ (inv.items||[]).forEach(function(it,idx){var q=Math.min(+it.qty||0,Math.max(0,+retQtys[idx]||0));
+  retVal+=q*(+it.price||0);retBuy+=q*(+it.buy||0);retQty+=q});
+ var newVal=(newItems||[]).reduce(function(a,i){return a+(+i.price||0)*(+i.qty||0)},0);
+ var newBuy=(newItems||[]).reduce(function(a,i){return a+(+i.buy||0)*(+i.qty||0)},0);
+ var lineNew=r2(lineOld-retVal+newVal);
+ var discNew=lineOld>0?r2((+inv.discount||0)*lineNew/lineOld):0;
+ var buyNet=buyOld-retBuy+newBuy;
+ discNew=Math.min(discNew,Math.max(0,r2(lineNew-buyNet)));
+ var billNew=r2(lineNew-discNew+(+inv.transport||0)+(+inv.vat||0));
+ return{lineOld:lineOld,retVal:r2(retVal),retQty:retQty,newVal:r2(newVal),lineNew:lineNew,
+  discNew:discNew,billOld:+inv.totalBill||0,billNew:billNew,diff:r2(billNew-(+inv.totalBill||0))}}
+function excSettlement(inv,t,mode){
+ var payOld=+inv.payment||0,cashDiff=0;
+ if(mode==="cash")cashDiff=t.diff>0?t.diff:-Math.min(-t.diff,payOld);
+ else if(t.billNew<payOld)cashDiff=-r2(payOld-t.billNew);
+ cashDiff=r2(cashDiff);
+ var payNew=r2(payOld+cashDiff);
+ return{cashDiff:cashDiff,payNew:payNew,dueNew:Math.max(0,r2(t.billNew-payNew))}}
+function excReceiptHtml(rec){
+ var b=S.business||{};
+ function rows(items,sign){return (items||[]).map(function(i){
+  return '<tr><td>'+esc(i.name)+'</td><td>'+money(i.price)+'</td><td>'+num(i.qty)+'</td><td>'+money(sign*(+i.price||0)*(+i.qty||0))+'</td></tr>'}).join("")}
+ var settle=rec.cashDiff>0.004?"Extra Paid":rec.cashDiff<-0.004?"Refund":"Due Adjusted";
+ var settleAmt=Math.abs(rec.cashDiff)>0.004?Math.abs(rec.cashDiff):Math.abs(r2(rec.diff-rec.cashDiff));
+ return '<style>@page{size:auto;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}'+
+ '.exc-rcpt{width:100%;box-sizing:border-box;padding:2vw;font-family:"Hind Siliguri","Noto Sans Bengali",Arial,sans-serif;font-size:3.9vw;font-weight:600;color:#000;line-height:1.35}'+
+ '.exc-rcpt h2{text-align:center;margin:0;font-size:4.7vw;font-weight:900}.exc-rcpt .c{text-align:center}'+
+ '.exc-rcpt table{width:100%;border-collapse:collapse;table-layout:fixed;margin:1vw 0}'+
+ '.exc-rcpt td,.exc-rcpt th{border:.35vw solid #000;padding:.65vw .4vw;overflow:hidden;overflow-wrap:anywhere}'+
+ '.exc-rcpt .sum{display:flex;justify-content:space-between;border-top:.35vw dashed #000;padding:.6vw 0}'+
+ '.exc-rcpt .brand{text-align:center;font-weight:900;border-top:.35vw dashed #000;padding-top:1vw}</style>'+
+ '<div class="exc-rcpt"><h2>'+esc(b.name||"")+'</h2><div class="c">'+esc(b.mobile||"")+'</div>'+
+ '<div class="c"><b>'+esc(rec.type)+' Receipt — '+esc(rec.no)+'</b></div>'+
+ '<div>Invoice: '+esc(rec.invoiceNo)+' · Date: '+esc(fmtDate(rec.date))+'</div>'+
+ '<div>Customer: '+esc(rec.customer)+(rec.contact?" · "+esc(rec.contact):"")+'</div>'+
+ '<div><b>Returned</b></div><table><tr><th>Name</th><th>Rate</th><th>Pcs</th><th>Total</th></tr>'+rows(rec.returnedItems,-1)+'</table>'+
+ ((rec.newItems||[]).length?'<div><b>New Product</b></div><table><tr><th>Name</th><th>Rate</th><th>Pcs</th><th>Total</th></tr>'+rows(rec.newItems,1)+'</table>':"")+
+ '<div class="sum"><span>Returned Value</span><b>'+money(rec.returnedValue)+'</b></div>'+
+ '<div class="sum"><span>New Value</span><b>'+money(rec.newValue)+'</b></div>'+
+ '<div class="sum"><span>Difference</span><b>'+money(rec.diff)+'</b></div>'+
+ '<div class="sum"><span>'+settle+(rec.account?" ("+esc(rec.account)+")":"")+'</span><b>'+money(settleAmt)+'</b></div>'+
+ '<div class="sum"><span>Invoice Total Bill</span><b>'+money(rec.billNew)+'</b></div>'+
+ '<div class="sum"><span>Due</span><b>'+money(rec.dueNew)+'</b></div>'+
+ '<div class="brand">AmarDokan360- 01780960370</div></div>'}
+function excBodyHtml(){
+ var inv=excInvoice();if(!inv)return '<p>Invoice not found</p>';
+ var t=excTotals(inv,EXC.ret,EXC.newItems),st=excSettlement(inv,t,EXC.mode);
+ var retRows=(inv.items||[]).map(function(it,idx){
+  return '<div class="exc-row"><div class="grow"><b>'+esc(it.name)+'</b><div class="meta">Code: '+esc(it.code||"—")+' · Rate ৳'+money(it.price)+' · Sold Qty '+num(it.qty)+'</div></div>'+
+  '<input class="in" type="number" min="0" max="'+(+it.qty||0)+'" step="1" value="'+(EXC.ret[idx]||0)+'" aria-label="Return qty" onchange="App.excRetQty('+idx+',this.value)"></div>'}).join("");
+ var newRows=EXC.newItems.length?EXC.newItems.map(function(it,idx){
+  return '<div class="exc-row"><div class="grow"><b>'+esc(it.name)+'</b><div class="meta">Code: '+esc(it.code||"—")+' · Rate ৳'+money(it.price)+' · Total ৳'+money(it.price*it.qty)+'</div></div>'+
+  '<button type="button" class="act" onclick="App.excNewQty('+idx+',-1)">−</button><b>'+num(it.qty)+'</b>'+
+  '<button type="button" class="act" onclick="App.excNewQty('+idx+',1)">+</button>'+
+  '<button type="button" class="act del" title="Remove" onclick="App.excNewRemove('+idx+')">'+ic("trash")+'</button></div>'}).join("")
+  :'<p class="helper">No new product — this will be a partial return only.</p>';
+ var diffLabel=t.diff>0.004?"Customer pays extra":t.diff<-0.004?"Customer gets back":"No difference";
+ return '<p class="helper" style="margin-top:0">Invoice <b>'+esc(inv.no)+'</b> · '+esc(inv.customer)+' · '+esc(shopName(inv.shopId))+
+  ' · Total Bill ৳'+money(inv.totalBill)+' · Paid ৳'+money(inv.payment)+' · Due ৳'+money(inv.due)+'</p>'+
+  '<div class="exc-grid"><div class="exc-box"><h4>1. Returned Product (qty)</h4>'+retRows+'</div>'+
+  '<div class="exc-box"><h4>2. New Product (exchange)</h4>'+
+  '<input class="in" id="exc-search" placeholder="Search product" autocomplete="off" value="'+esc(EXC.q||"")+'" oninput="App.excSearch(this.value)">'+
+  '<input class="in" id="exc-barcode" placeholder="Scan barcode" autocomplete="off" style="margin-top:8px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.excScan(this.value)}">'+
+  '<div class="exc-results" id="exc-results"></div>'+newRows+'</div></div>'+
+  '<div class="exc-summary">'+
+  '<div class="sumrow"><span class="k">Returned Value</span><span class="v">৳'+money(t.retVal)+'</span></div>'+
+  '<div class="sumrow"><span class="k">New Value</span><span class="v">৳'+money(t.newVal)+'</span></div>'+
+  '<div class="sumrow"><span class="k">Difference</span><span class="v">৳'+money(t.diff)+' ('+diffLabel+')</span></div>'+
+  '<div class="sumrow"><span class="k">New Total Bill</span><span class="v">৳'+money(t.billNew)+'</span></div>'+
+  '<div class="sumrow"><span class="k">Due After</span><span class="v">৳'+money(st.dueNew)+'</span></div>'+
+  '<div class="grid2r" style="margin-top:10px"><div class="field"><label class="fl">Settlement</label>'+
+  '<select class="in" onchange="App.excMode(this.value)"><option value="cash"'+(EXC.mode==="cash"?" selected":"")+'>Cash — pay extra / refund now</option>'+
+  '<option value="due"'+(EXC.mode==="due"?" selected":"")+'>Adjust with Due</option></select></div>'+
+  '<div class="field"><label class="fl">Account</label><select class="in" onchange="App.excAccount(this.value)">'+opts(S.accounts,EXC.account)+'</select></div></div></div>'+
+  '<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+  '<button type="button" class="btn" onclick="App.excSave(false)">Save '+(EXC.newItems.length?"Exchange":"Partial Return")+'</button>'+
+  '<button type="button" class="btn green" onclick="App.excSave(true)">'+ic("print")+' Save + Print</button></div>'}
+
 var App={
  toast:toast,
  go:function(r){location.hash="#/"+r},
@@ -4052,6 +4207,99 @@ var App={
   DRAFT.paymentManual=true;DRAFT.receiveManual=true;
   DRAFT.account=r.account||"Cash";DRAFT.note=r.note||"";DRAFT.challan=r.challan||"";
   location.hash="#/"+(kind==="purchase"?"purchase":"newinvoice")},
+ invExchange:function(id){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");
+  var inv=S.invoices.filter(function(r){return r.id===id})[0];if(!inv)return;
+  EXC={id:id,ret:{},newItems:[],mode:"cash",account:inv.account||"Cash",q:""};
+  openModal("Exchange / Partial Return — "+inv.no,excBodyHtml(),true)},
+ excRender:function(){var b=document.getElementById("modalBody");if(b)b.innerHTML=excBodyHtml()},
+ excRetQty:function(idx,v){var inv=excInvoice();if(!inv)return;
+  var max=+(inv.items[idx]||{}).qty||0;EXC.ret[idx]=Math.min(max,Math.max(0,parseFloat(v)||0));App.excRender()},
+ excMode:function(v){EXC.mode=v;App.excRender()},
+ excAccount:function(v){EXC.account=v},
+ excSearch:function(q){EXC.q=q;var list=document.getElementById("exc-results");if(!list)return;
+  var inv=excInvoice();if(!inv)return;
+  if(!String(q||"").trim()){list.innerHTML="";return}
+  var rows=searchProducts(q,8);
+  list.innerHTML=rows.length?rows.map(function(x){
+   var e=shopEntry(x,inv.shopId),st=e?+e.qty||0:0;
+   return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.excPick('+jsArg(x.code)+')" onclick="App.excPick('+jsArg(x.code)+')">'+
+    '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(inv.shopId))+'</small></span>'+
+    '<span class="dd-right"><span class="dd-price">৳'+money(bestPrice(x,inv.shopId))+'</span><br>'+
+    '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")
+   :'<div class="dd-empty">No product exist with this barcode</div>'},
+ excScan:function(code){code=String(code||"").trim();if(!code)return;
+  var p=findProduct(code);
+  if(!p||String(p.code||"").toLowerCase()!==code.toLowerCase()){toast("No product exist with this barcode");return}
+  App.excPick(p.code)},
+ excPick:function(code){var k="exc|"+code,now=Date.now();
+  if(App._excPickKey===k&&now-(App._excPickAt||0)<600)return;App._excPickKey=k;App._excPickAt=now;
+  var inv=excInvoice();if(!inv)return;
+  var p=findProduct(code);if(!p){toast("No product exist with this barcode");return}
+  var ex=EXC.newItems.filter(function(i){return i.name===p.name})[0];
+  var retBack=(inv.items||[]).reduce(function(a,it,idx){return a+(it.name===p.name?(+EXC.ret[idx]||0):0)},0);
+  var avail=branchStockQty(p,inv.shopId)+retBack;
+  if(avail<=(ex?+ex.qty||0:0)){toast(p.name+" — "+shopName(inv.shopId)+" branch has no stock for this product");return}
+  var entry=shopEntry(p,inv.shopId),disc=discountAmount(p,entry);
+  if(ex)ex.qty++;
+  else EXC.newItems.push({name:p.name,code:p.code,desc:(p.desc||"")+(disc>0?" (Discounted price)":""),
+   price:discountedPrice(p,entry),rate:+p.sell||0,discAmt:disc,sell:p.sell,buy:p.buy,qty:1});
+  EXC.q="";App.excRender();toast("Added: "+p.name)},
+ excNewQty:function(idx,delta){var it=EXC.newItems[idx];if(!it)return;
+  var inv=excInvoice(),p=S.products.filter(function(x){return x.name===it.name})[0];
+  var next=(+it.qty||0)+delta;
+  if(delta>0&&p){var retBack=(inv.items||[]).reduce(function(a,x,i2){return a+(x.name===it.name?(+EXC.ret[i2]||0):0)},0);
+   if(next>branchStockQty(p,inv.shopId)+retBack){toast("Stock available: "+(branchStockQty(p,inv.shopId)+retBack));return}}
+  if(next<1)EXC.newItems.splice(idx,1);else it.qty=next;
+  App.excRender()},
+ excNewRemove:function(idx){EXC.newItems.splice(idx,1);App.excRender()},
+ excSave:function(printIt){var inv=excInvoice();if(!inv)return;
+  var t=excTotals(inv,EXC.ret,EXC.newItems);
+  if(t.retQty<=0){toast("Enter returned product quantity first");return}
+  var remainQty=(inv.items||[]).reduce(function(a,it,idx){return a+Math.max(0,(+it.qty||0)-(+EXC.ret[idx]||0))},0);
+  if(remainQty<=0&&!EXC.newItems.length){toast("All items returning — use the Return button for whole invoice return");return}
+  for(var ni=0;ni<EXC.newItems.length;ni++){var nit=EXC.newItems[ni];
+   var np=S.products.filter(function(x){return x.name===nit.name})[0];
+   var retBack=(inv.items||[]).reduce(function(a,x,i2){return a+(x.name===nit.name?(+EXC.ret[i2]||0):0)},0);
+   if(np&&nit.qty>branchStockQty(np,inv.shopId)+retBack){toast("Low stock: "+nit.name);return}}
+  var st=excSettlement(inv,t,EXC.mode);
+  if(isWalkInCustomer(inv.customer)&&st.dueNew>0.004){toast("Walk-in Customer cannot keep due — choose Cash settlement");return}
+  var returnedItems=[],oldPoint=+inv.pointEarned||0;
+  (inv.items||[]).forEach(function(it,idx){var q=Math.min(+it.qty||0,Math.max(0,+EXC.ret[idx]||0));
+   if(q>0)returnedItems.push(Object.assign({},it,{qty:q}))});
+  var newItems=JSON.parse(JSON.stringify(EXC.newItems));
+  /* stock + counters */
+  returnedItems.forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];
+   if(p){adjustBranchStock(p,it.qty,inv.shopId);p.returnQty=(p.returnQty||0)+(+it.qty||0);
+    p.saleQty=Math.max(0,(p.saleQty||0)-(+it.qty||0))}});
+  newItems.forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];
+   if(p){adjustBranchStock(p,-it.qty,inv.shopId);p.saleQty=(p.saleQty||0)+(+it.qty||0)}});
+  /* net invoice items */
+  var netItems=[];
+  (inv.items||[]).forEach(function(it,idx){var q=(+it.qty||0)-Math.min(+it.qty||0,Math.max(0,+EXC.ret[idx]||0));
+   if(q>0)netItems.push(Object.assign({},it,{qty:q}))});
+  newItems.forEach(function(it){var ex=netItems.filter(function(x){return x.name===it.name&&(+x.price||0)===(+it.price||0)})[0];
+   if(ex)ex.qty=(+ex.qty||0)+(+it.qty||0);else netItems.push(Object.assign({},it))});
+  inv.items=netItems;inv.lineTotal=t.lineNew;inv.discount=t.discNew;
+  inv.totalBill=t.billNew;inv.payment=st.payNew;inv.due=st.dueNew;
+  inv.totalDue=r2((+inv.prevDue||0)+st.dueNew);
+  if(!inv.payments||!inv.payments.length)inv.payments=(+inv.payment||0)-st.cashDiff>0.004?[{date:inv.date,account:inv.account||"Cash",amount:r2(inv.payment-st.cashDiff)}]:[];
+  if(Math.abs(st.cashDiff)>0.004){inv.payments.push({date:today(),account:EXC.account,amount:st.cashDiff,source:"exchange"});
+   adjAccount(EXC.account,st.cashDiff)}
+  inv.pointEarned=Math.floor(Math.max(0,t.billNew)/100);
+  var cust=S.customers.filter(function(x){return x.name===inv.customer})[0];
+  if(cust)cust.point=Math.max(0,(+cust.point||0)-oldPoint+(+inv.pointEarned||0));
+  if(!Array.isArray(S.exchanges))S.exchanges=[];
+  var rec={id:uid("exc"),no:"EXC-"+String(1001+S.exchanges.length),date:today(),
+   invoiceId:inv.id,invoiceNo:inv.no,invoiceDate:inv.date,shopId:inv.shopId,
+   customer:inv.customer,contact:inv.contact||"",type:newItems.length?"Exchange":"Partial Return",
+   returnedItems:returnedItems,newItems:newItems,returnedValue:t.retVal,newValue:t.newVal,
+   diff:t.diff,cashDiff:st.cashDiff,mode:EXC.mode,account:EXC.account,
+   billOld:t.billOld,billNew:t.billNew,dueNew:st.dueNew,user:currentUser().name};
+  S.exchanges.unshift(rec);
+  logActivity("invoice",rec.type,rec.type+" "+rec.no+" — Invoice "+inv.no+", "+inv.customer+
+   ", Returned ৳"+money(t.retVal)+", New ৳"+money(t.newVal)+", Difference ৳"+money(t.diff));
+  EXC=null;closeModal();toast(rec.type+" saved: "+rec.no+" — Difference ৳"+money(t.diff));render(false);
+  if(printIt)printHtml(excReceiptHtml(rec),true)},
  invReturn:function(id){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");confirmModal("Move this invoice to the Return List?",function(){
    var i=S.invoices.findIndex(function(r){return r.id===id});if(i<0)return;
    var r=S.invoices.splice(i,1)[0];r.returnDate=today();r.refundPayments=payHist(r).map(function(h){return{date:today(),account:h.account||r.account||"Cash",amount:+h.amount||0}});S.returns.unshift(r);

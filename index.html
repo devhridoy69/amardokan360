@@ -2718,6 +2718,149 @@ REPORTS.expensecatreport={title:"Expense Categories",icon:"chart",reportTitle:"E
   var keys=Object.keys(map);var total=keys.reduce(function(a,k){return a+map[k]},0);
   return{rows:keys.map(function(k){return{cells:[esc(k),"",money(map[k])]}}),raw:keys.map(function(k){return[k,"",map[k]]}),
    footer:["Total All - Expense","",money(total)]}}};
+
+/* ===== individual customer report (Customer Due row Print / Excel / View) ===== */
+var CUST_RPT={name:"",start:"",end:""};
+function custRangeOk(date,start,end){date=date||"";return (!start||date>=start)&&(!end||date<=end)}
+function customerReportData(name,start,end){
+ var c=S.customers.filter(function(x){return x.name===name})[0];if(!c)return null;
+ if(start&&end&&start>end){var _t=start;start=end;end=_t}
+ var invAll=scopedRows(S.invoices).filter(function(r){return r.customer===name});
+ var retAll=scopedRows(S.returns).filter(function(r){return r.customer===name});
+ var collAll=scopedRows(S.collections).filter(function(r){return r.customer===name});
+ var excAll=scopedRows(S.exchanges||[]).filter(function(r){return r.customer===name});
+ var invs=invAll.filter(function(r){return custRangeOk(r.date,start,end)});
+ var rets=retAll.filter(function(r){return custRangeOk(r.returnDate||r.date,start,end)});
+ var colls=collAll.filter(function(r){return custRangeOk(r.date,start,end)});
+ var excs=excAll.filter(function(r){return custRangeOk(r.date,start,end)});
+ function directPays(rows){var out=[];rows.forEach(function(r){payHist(r).forEach(function(h){
+   if(h.source!=="collection")out.push({date:h.date||r.date,account:h.account||r.account||"Cash",amount:+h.amount||0,no:r.no})})});return out}
+ var directAll=directPays(invAll.concat(retAll));
+ var received=r2(sum(colls,"amount")+directAll.filter(function(h){return custRangeOk(h.date,start,end)})
+   .reduce(function(a,h){return a+h.amount},0));
+ var dueRow=dueRows(false).filter(function(r){return r.c.name===name})[0];
+ var summary={prev:+c.opening||0,sales:r2(sum(invs,"lineTotal")),bill:r2(sum(invs,"totalBill")),
+  received:received,ret:r2(sum(rets,"totalBill")),
+  excRet:r2(excs.reduce(function(a,r){return a+(+r.returnedValue||0)},0)),
+  excNew:r2(excs.reduce(function(a,r){return a+(+r.newValue||0)},0)),
+  excDiff:r2(excs.reduce(function(a,r){return a+(+r.diff||0)},0)),
+  due:dueRow?dueRow.due:customerDue(name),points:customerPointBalance(c),
+  pointEarned:invs.reduce(function(a,r){return a+(+r.pointEarned||0)},0)};
+ /* ledger: balance column is cumulative all-time, so the last row = current due.
+    Returned invoice: bill in, direct payment out, return reversal out, refund in.
+    Exchange diff is already inside the net invoice bill — shown for info, 0 effect. */
+ var ev=[],seq=0;
+ function push(date,type,ref,desc,amount,info){ev.push({date:date||"",seq:seq++,type:type,ref:ref||"",desc:desc||"",amount:r2(amount||0),info:!!info})}
+ if(summary.prev)push("","Previous Due","","Opening previous due",summary.prev);
+ invAll.forEach(function(r){push(r.date,"Sale",r.no,shopName(r.shopId),+r.totalBill||0)});
+ retAll.forEach(function(r){push(r.date,"Sale",r.no,shopName(r.shopId)+" (later returned)",+r.totalBill||0);
+  push(r.returnDate||r.date,"Return",r.no,"Whole invoice return",-(+r.totalBill||0));
+  (r.refundPayments||payHist(r)).forEach(function(h){push(h.date||r.returnDate||r.date,"Refund",r.no,h.account||r.account||"Cash",+h.amount||0)})});
+ directAll.forEach(function(h){push(h.date,"Payment",h.no,h.account,-h.amount)});
+ collAll.forEach(function(r){push(r.date,"Collection","COL-"+String(r.id).slice(-4).toUpperCase(),(r.category||"Collection")+" · "+(r.account||"Cash"),-(+r.amount||0))});
+ excAll.forEach(function(r){push(r.date,r.type||"Exchange",r.no,"Invoice "+r.invoiceNo+" · Returned "+money(r.returnedValue)+" → New "+money(r.newValue)+" · Difference "+money(r.diff)+" (already in invoice bill)",0,true)});
+ ev.sort(function(a,b){return a.date!==b.date?(a.date<b.date?-1:1):a.seq-b.seq});
+ var bal=0;ev.forEach(function(e){bal=r2(bal+e.amount);e.balance=bal});
+ var ledger=ev.filter(function(e){return custRangeOk(e.date,start,end)||(!e.date&&!start)});
+ return{c:c,start:start||"",end:end||"",invs:invs,rets:rets,colls:colls,excs:excs,
+  summary:summary,ledger:ledger,ledgerFinal:bal,
+  pointHistory:scopedRows(S.pointHistory||[]).filter(function(h){return h.customer===name&&custRangeOk(h.date,start,end)})};
+}
+function custReportRangeLabel(d){return (!d.start&&!d.end)?"All dates":
+ "Date: "+(d.start?fmtDate(d.start):"Beginning")+" to "+(d.end?fmtDate(d.end):fmtDate(today()))}
+function custSummaryRows(d){var m=d.summary;return[
+ ["Previous Due",m.prev],["Sales (Line Total)",m.sales],["Total Bill",m.bill],
+ ["Collection / Received",m.received],["Return",m.ret],
+ ["Exchange Returned",m.excRet],["Exchange New",m.excNew],["Exchange Difference",m.excDiff],
+ ["Current Due",m.due],["Loyalty Points",m.points]]}
+function custProfileHtml(d){var c=d.c;
+ var rows=[["Customer",c.name],["Mobile",c.mobile||""],["Address",c.address||""],
+  ["Group",c.group||""],["Email",c.email||""],["Branch",shopName(activeShopId())],
+  ["Generated by",currentUser().name]].map(function(x){
+   return '<tr><td style="width:180px"><b>'+esc(x[0])+'</b></td><td>'+esc(x[1])+'</td></tr>'}).join("");
+ return '<div class="tblwrap"><table class="tbl" style="min-width:0"><tbody>'+rows+'</tbody></table></div>'}
+function custLedgerTable(d){
+ var rows=d.ledger.map(function(e,i){return{cells:[i+1,e.date?fmtDate(e.date):"—",esc(e.type),esc(e.ref),
+  esc(e.desc),e.info?"—":money(e.amount),money(e.balance)]}});
+ return tableHtml(["#","Date","Type","Ref","Details","Amount","Balance (Due)"],rows,
+  ["","","","","Current Due","",money(d.summary.due)])}
+function custReportHtml(d,forPrint){
+ var sumRows=custSummaryRows(d).map(function(x){
+  return '<tr><td><b>'+esc(x[0])+'</b></td><td style="text-align:right">'+
+   (x[0]==="Loyalty Points"?num(x[1]):money(x[1]))+'</td></tr>'}).join("");
+ var invRows=d.invs.map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(shopName(r.shopId)),
+   (r.items||[]).map(function(y){return esc(y.name)+" × "+num(y.qty)}).join(", "),
+   money(r.lineTotal),money(r.discount),money(r.totalBill),money(r.payment),money(r.due),num(r.pointEarned||0)]}});
+ var collRows=d.colls.map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.category||"Collection"),
+   esc(r.account||"Cash"),esc(shopName(r.shopId)),money(r.amount)]}});
+ var retRows=d.rets.map(function(r,i){return{cells:[i+1,fmtDate(r.returnDate||r.date),esc(r.no),
+   (r.items||[]).map(function(y){return esc(y.name)+" × "+num(y.qty)}).join(", "),
+   money(r.totalBill),money((r.refundPayments||payHist(r)).reduce(function(a,h){return a+(+h.amount||0)},0))]}});
+ var excRows=d.excs.map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.invoiceNo),esc(r.type||"Exchange"),
+   (r.returnedItems||[]).map(function(y){return esc(y.name)+" × "+num(y.qty)}).join(", ")+" → "+
+   (r.newItems||[]).map(function(y){return esc(y.name)+" × "+num(y.qty)}).join(", "),
+   money(r.returnedValue),money(r.newValue),money(r.diff),money(r.cashDiff)]}});
+ function sec(title,cols,rows,footer){return '<h2 class="sec" style="margin-top:16px">'+esc(title)+'</h2>'+
+   (rows.length?tableHtml(cols,rows,footer):'<div class="empty">No data in selected date range</div>')}
+ return (forPrint?bizHead("Customer Report — "+d.c.name,custReportRangeLabel(d)):"")+
+  custProfileHtml(d)+
+  '<h2 class="sec" style="margin-top:16px">Summary</h2><div class="tblwrap"><table class="tbl" style="min-width:0"><tbody>'+sumRows+'</tbody></table></div>'+
+  sec("Ledger (Due Statement)",["#","Date","Type","Ref","Details","Amount","Balance (Due)"],
+    d.ledger.map(function(e,i){return{cells:[i+1,e.date?fmtDate(e.date):"—",esc(e.type),esc(e.ref),esc(e.desc),e.info?"—":money(e.amount),money(e.balance)]}}),
+    ["","","","","Current Due","",money(d.summary.due)])+
+  sec("Sales Invoices",["#","Date","Invoice","Branch","Products","Line Total","Discount","Total Bill","Payment","Due","Points"],invRows,
+    ["","","","","Total",money(sum(d.invs,"lineTotal")),money(sum(d.invs,"discount")),money(sum(d.invs,"totalBill")),money(sum(d.invs,"payment")),money(sum(d.invs,"due")),num(d.summary.pointEarned)])+
+  sec("Collections",["#","Date","Category","Account","Branch","Amount"],collRows,
+    ["","","","","Total",money(sum(d.colls,"amount"))])+
+  sec("Returns",["#","Return Date","Invoice","Products","Total Bill","Refund"],retRows,
+    ["","","","Total",money(sum(d.rets,"totalBill")),""])+
+  sec("Exchange / Partial Return",["#","Date","Exchange No","Invoice","Type","Returned → New","Returned Value","New Value","Difference","Cash Diff"],excRows,
+    ["","","","","","Total",money(d.summary.excRet),money(d.summary.excNew),money(d.summary.excDiff),""]);
+}
+function custReportPosData(d){
+ var cols=["Date","Type","Ref","Details","Amount","Balance (Due)"];
+ var raw=[["","Customer",d.c.name,d.c.mobile||"","",""],
+  ["","Previous Due","","",d.summary.prev,""],
+  ["","Total Bill","","",d.summary.bill,""],
+  ["","Collection / Received","","",d.summary.received,""],
+  ["","Return","","",d.summary.ret,""],
+  ["","Loyalty Points","","",d.summary.points,""]]
+  .concat(d.ledger.map(function(e){return[e.date,e.type,e.ref,e.desc,e.info?"":e.amount,e.balance]}));
+ return{title:"Customer Report — "+d.c.name,range:custReportRangeLabel(d),
+  sub:"Generated by: "+currentUser().name+" | Current Due: "+money(d.summary.due),
+  cols:cols,raw:raw,rows:raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),
+  footer:["","","","","Current Due",money(d.summary.due)]}}
+function custReportExcelRows(d){
+ var rows=[["Customer Report",d.c.name],["Mobile",d.c.mobile||""],["Address",d.c.address||""],
+  ["Group",d.c.group||""],["Date Range",custReportRangeLabel(d)],["Generated by",currentUser().name],[]];
+ rows.push(["Summary","Amount"]);
+ custSummaryRows(d).forEach(function(x){rows.push([x[0],x[1]])});
+ rows.push([],["Ledger"],["Date","Type","Ref","Details","Amount","Balance (Due)"]);
+ d.ledger.forEach(function(e){rows.push([e.date,e.type,e.ref,e.desc,e.info?"":e.amount,e.balance])});
+ rows.push([],["Sales Invoices"],["Date","Invoice","Branch","Products","Line Total","Discount","Total Bill","Payment","Due","Points"]);
+ d.invs.forEach(function(r){rows.push([r.date,r.no,shopName(r.shopId),
+  (r.items||[]).map(function(y){return y.name+" x "+y.qty}).join(", "),
+  +r.lineTotal||0,+r.discount||0,+r.totalBill||0,+r.payment||0,+r.due||0,+r.pointEarned||0])});
+ rows.push([],["Collections"],["Date","Category","Account","Branch","Amount"]);
+ d.colls.forEach(function(r){rows.push([r.date,r.category||"",r.account||"",shopName(r.shopId),+r.amount||0])});
+ rows.push([],["Returns"],["Return Date","Invoice","Products","Total Bill","Refund"]);
+ d.rets.forEach(function(r){rows.push([r.returnDate||r.date,r.no,
+  (r.items||[]).map(function(y){return y.name+" x "+y.qty}).join(", "),+r.totalBill||0,
+  (r.refundPayments||payHist(r)).reduce(function(a,h){return a+(+h.amount||0)},0)])});
+ rows.push([],["Exchange / Partial Return"],["Date","Exchange No","Invoice","Type","Returned","New","Returned Value","New Value","Difference","Cash Diff"]);
+ d.excs.forEach(function(r){rows.push([r.date,r.no,r.invoiceNo,r.type||"Exchange",
+  (r.returnedItems||[]).map(function(y){return y.name+" x "+y.qty}).join(", "),
+  (r.newItems||[]).map(function(y){return y.name+" x "+y.qty}).join(", "),
+  +r.returnedValue||0,+r.newValue||0,+r.diff||0,+r.cashDiff||0])});
+ return rows}
+function custActionBtns(name){
+ var b='<div class="acts no-print">';
+ if(can("customerdue","print"))b+='<button type="button" class="pillbtn" title="Print customer report PDF" onclick="App.custPrint('+jsArg(name)+',\'pdf\')">'+ic("print")+'Print</button>'+
+  '<button type="button" class="pillbtn" title="POS print customer report" onclick="App.custPrint('+jsArg(name)+',\'pos\')">POS</button>'+
+  '<button type="button" class="pillbtn green" title="Download customer report Excel" onclick="App.custExcel('+jsArg(name)+')">Excel</button>';
+ b+='<button type="button" class="pillbtn" title="View full customer report" onclick="App.custView('+jsArg(name)+')">'+ic("eye")+'View</button></div>';
+ return b}
+
 function dueRows(onlyToday){
  return S.customers.map(function(c){
   var invs=scopedRows(S.invoices).filter(function(r){return r.customer===c.name&&(!onlyToday||r.date===today())});
@@ -2729,9 +2872,9 @@ function dueRows(onlyToday){
   return{c:c,prev:+c.opening||0,sales:sales,bill:bill,coll:coll+(pay-collRows.reduce(function(a,r){return a+collApplied(r)},0)),ret:ret,due:due};
  }).filter(function(r){return !onlyToday||r.due!==0||r.bill>0});
 }
-function dueReport(title,onlyToday){return{title:title,icon:"users",reportTitle:title,paginate:true,noBanner:true,
+function dueReport(title,onlyToday){return{title:title,icon:"users",reportTitle:title,paginate:true,noBanner:true,printOpts:!onlyToday,
  filters:onlyToday?[{k:"__start",label:"Date",type:"date",def:today()}]:[{k:"group",label:"Group",type:"select",ph:"Select Group",options:function(){return S.groups},plus:"App.addGroupModal()"},{k:"customer",label:"Customer",type:"custsearch",ph:"Search name, phone, group"}],
- cols:["#","Client Name","Mobile","Previous Due","Sales","Total Bill","Collection","Return","Due"],
+ cols:onlyToday?["#","Client Name","Mobile","Previous Due","Sales","Total Bill","Collection","Return","Due"]:["#","Client Name","Mobile","Previous Due","Sales","Total Bill","Collection","Return","Due","Action"],
  rows:function(f){var rs=dueRows(false).filter(function(r){return(!f.group||r.c.group===f.group)&&customerMatch(r.c,f.customer)});
   if(onlyToday){var _d=f.__start||today();rs=S.customers.map(function(c){
     var invs=scopedRows(S.invoices).filter(function(r){return r.customer===c.name});
@@ -2745,9 +2888,11 @@ function dueReport(title,onlyToday){return{title:title,icon:"users",reportTitle:
      ret:sum(scopedRows(S.returns).filter(function(r){return r.customer===c.name&&(r.returnDate||r.date)===_d}),"totalBill"),
      due:r2((+c.opening||0)+bill-pay-unalloc)};
    }).filter(function(r){return(!f.group||r.c.group===f.group)&&customerMatch(r.c,f.customer)&&(r.bill>0||r.due!==0)})}
-  return{rows:rs.map(function(r,i){return{cls:r.due<0?"redrow":"",cells:[i+1,"<b>"+esc(r.c.name)+"</b>"+(r.c.address?'<div class="meta">'+esc(r.c.address)+"</div>":""),esc(r.c.mobile),money(r.prev),money(r.sales),money(r.bill),money(r.coll),money(r.ret),money(r.due)]}}),
-   raw:rs.map(function(r,i){return[i+1,r.c.name,r.c.mobile,r.prev,r.sales,r.bill,r.coll,r.ret,r.due]}),
-   footer:["","","Total",money(rs.reduce(function(a,r){return a+r.prev},0)),money(rs.reduce(function(a,r){return a+r.sales},0)),money(rs.reduce(function(a,r){return a+r.bill},0)),money(rs.reduce(function(a,r){return a+r.coll},0)),money(rs.reduce(function(a,r){return a+r.ret},0)),money(rs.reduce(function(a,r){return a+r.due},0))]}}}}
+  return{rows:rs.map(function(r,i){var cells=[i+1,"<b>"+esc(r.c.name)+"</b>"+(r.c.address?'<div class="meta">'+esc(r.c.address)+"</div>":""),esc(r.c.mobile),money(r.prev),money(r.sales),money(r.bill),money(r.coll),money(r.ret),money(r.due)];
+    if(!onlyToday)cells.push(custActionBtns(r.c.name));
+    return{cls:r.due<0?"redrow":"",cells:cells}}),
+   raw:rs.map(function(r,i){var x=[i+1,r.c.name,r.c.mobile,r.prev,r.sales,r.bill,r.coll,r.ret,r.due];if(!onlyToday)x.push("");return x}),
+   footer:["","","Total",money(rs.reduce(function(a,r){return a+r.prev},0)),money(rs.reduce(function(a,r){return a+r.sales},0)),money(rs.reduce(function(a,r){return a+r.bill},0)),money(rs.reduce(function(a,r){return a+r.coll},0)),money(rs.reduce(function(a,r){return a+r.ret},0)),money(rs.reduce(function(a,r){return a+r.due},0))].concat(onlyToday?[]:[""])}}}}
 REPORTS.customerdue=dueReport("Customer Due Report",false);
 REPORTS.todaysdue=dueReport("Today's Due",true);
 function salesRows(f,monthly){var rs=scopedRows(S.invoices).filter(function(r){
@@ -4027,6 +4172,36 @@ var App={
  reportPrint:function(route,mode){if(!can(route,"print"))return denyPerm(route,"print");var d=LAST_REPORT[route];if(!d){toast("No data to print");return}
   closeModal();printHtml(mode==="pos"?reportPosHtml(d):reportPdfHtml(d),true);
   if(mode!=="pos")toast("PDF ready — choose Save as PDF in the print dialog")},
+ custPrint:function(name,mode){if(!can("customerdue","print"))return denyPerm("customerdue","print");
+  var d=customerReportData(name,CUST_RPT.name===name?CUST_RPT.start:"",CUST_RPT.name===name?CUST_RPT.end:"");
+  if(!d){toast("Customer not found");return}
+  closeModal();
+  if(mode==="pos")printHtml(reportPosHtml(custReportPosData(d)),true);
+  else{printHtml('<style>@page{size:A4 portrait;margin:8mm}.cust-pdf table.tbl{min-width:0!important;width:100%;font-size:10px}.cust-pdf table.tbl th,.cust-pdf table.tbl td{padding:4px 5px;white-space:normal;word-break:break-word}.cust-pdf .tblwrap{overflow:visible}</style><div class="cust-pdf">'+custReportHtml(d,true)+'</div>',true);
+   toast("Customer report PDF ready — choose Save as PDF in the print dialog")}},
+ custExcel:function(name){if(!can("customerdue","print"))return denyPerm("customerdue","print");
+  var d=customerReportData(name,CUST_RPT.name===name?CUST_RPT.start:"",CUST_RPT.name===name?CUST_RPT.end:"");
+  if(!d){toast("Customer not found");return}
+  var csv=custReportExcelRows(d).map(function(r){return r.map(csvCell).join(",")}).join("\n");
+  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));
+  a.download="customer-report-"+String(name).replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"-")+".csv";a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);toast("Customer report Excel (CSV) downloaded")},
+ custView:function(name){if(!can("customerdue","view"))return denyPerm("customerdue","view");
+  if(CUST_RPT.name!==name)CUST_RPT={name:name,start:"",end:""};
+  var d=customerReportData(name,CUST_RPT.start,CUST_RPT.end);
+  if(!d){toast("Customer not found");return}
+  var bar='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px">'+
+   '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(CUST_RPT.start)+'" onchange="App.custRptDate(\'start\',this.value)"></div>'+
+   '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(CUST_RPT.end)+'" onchange="App.custRptDate(\'end\',this.value)"></div>'+
+   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn sm gray" onclick="App.custRptDate(\'clear\',\'\')">All Dates</button></div></div>';
+  var foot='<div class="modalfoot">'+
+   (can("customerdue","print")?'<button type="button" class="btn" onclick="App.custPrint('+jsArg(name)+',\'pdf\')">'+ic("print")+'Print PDF (A4)</button>'+
+    '<button type="button" class="btn" onclick="App.custPrint('+jsArg(name)+',\'pos\')">POS Print (80mm)</button>'+
+    '<button type="button" class="btn green" onclick="App.custExcel('+jsArg(name)+')">Download Excel</button>':"")+
+   '<button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>';
+  openModal("Customer Report — "+name,bar+custReportHtml(d,false)+foot,true)},
+ custRptDate:function(k,v){if(k==="clear"){CUST_RPT.start="";CUST_RPT.end=""}else CUST_RPT[k]=v;
+  if(CUST_RPT.name)App.custView(CUST_RPT.name)},
  invPdf:function(route){if(!can(route,"print"))return denyPerm(route,"print");var d=INV_PDF[route];if(!d||!d.rows.length){toast("No sales to show");return}
   var who=d.kind==="purchase"?"Supplier":"Customer";
   var rows=d.rows.map(function(r,i){var st=r.due>0.004?(r.payment>0.004?"Partial":"Due"):"Paid";

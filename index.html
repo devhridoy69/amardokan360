@@ -1234,6 +1234,71 @@ html[data-theme="dark"] .topdrop a{color:#e8f4f1}
 @media screen and (max-width:400px){
  nav.topnav .tnav>button{font-size:10.5px}
 }
+
+/* ===== responsive system FINAL: one sidebar variable, clean states only =====
+   Modes: >1500 full 264px | 861-1500 icon-only 78px (hamburger = 284px overlay)
+          <=860 off-canvas (hamburger = overlay) | collapsed (>1500) hidden.
+   Header, main and POS bottom bar all derive from --sidebar-w + --gutter,
+   so they can never disagree at any width or browser zoom. */
+@media screen{
+ :root{--sidebar-w:264px;--gutter:24px;--content-x:calc(var(--sidebar-w) + var(--gutter))}
+ html,body{max-width:100%;overflow-x:clip}
+ aside.side{width:var(--sidebar-w);transition:transform .25s ease,width .25s ease,visibility 0s}
+ header.top{left:var(--sidebar-w);right:0;transition:left .25s ease}
+ main{width:100%;min-width:0;padding-left:var(--content-x);padding-right:var(--gutter);transition:padding-left .25s ease}
+ .stickybar{left:var(--content-x);right:var(--gutter);transition:left .25s ease}
+ .card,#content,.grid2>*,.grid2r>*,.grid3>*,.invgrid>*,.paygrid>*,.scanstrip>*{min-width:0}
+ .tblwrap{max-width:100%;overflow-x:auto}
+}
+@media screen and (min-width:1800px){:root{--gutter:36px}}
+@media screen and (min-width:1501px){
+ body.side-collapsed{--sidebar-w:0px}
+ body.side-collapsed aside.side{width:264px;transform:translateX(-110%);visibility:hidden}
+ body.side-open #scrim{display:none!important}
+}
+@media screen and (min-width:861px) and (max-width:1500px){
+ :root{--sidebar-w:78px;--gutter:24px}
+ body.side-collapsed{--sidebar-w:78px}
+ body.side-collapsed aside.side{transform:none;visibility:visible}
+ aside.side.open{width:284px;z-index:90;visibility:visible;transform:none}
+ body.side-open #scrim{display:block!important}
+ /* icon-only: labels/meta/submenu fully hidden, never clipped */
+ body aside.side:not(.open) .slabel,body aside.side:not(.open) .chev,
+ body aside.side:not(.open) .side-meta,body aside.side:not(.open) .brand-logo,
+ body aside.side:not(.open) .submenu{display:none!important}
+ body aside.side:not(.open) .logo-mark{display:grid!important;margin:0 auto}
+ body aside.side:not(.open) .side-head{padding:14px 8px 8px}
+ body aside.side:not(.open) .side-logo{background:transparent;box-shadow:none;padding:0;justify-content:center}
+ body aside.side:not(.open) .side-menu{margin:8px 8px 14px;padding:8px 6px}
+ body aside.side:not(.open) .sitem>button{justify-content:center;padding:12px 6px;gap:0}
+ /* overlay open: full labels + logo */
+ body aside.side.open .slabel,body aside.side.open .chev{display:inline!important}
+ body aside.side.open .side-meta{display:flex!important}
+ body aside.side.open .brand-logo{display:inline-flex!important}
+ body aside.side.open .logo-mark{display:none!important}
+ body aside.side.open .side-logo{background:#fff;box-shadow:0 14px 30px rgba(4,45,52,.20);padding:13px 16px 15px}
+ body aside.side.open .sitem>button{justify-content:flex-start;padding:11px 10px;gap:13px}
+ body aside.side.open .sitem.expanded .submenu{display:block!important}
+}
+@media screen and (max-width:860px){
+ :root{--sidebar-w:0px;--gutter:max(10px,env(safe-area-inset-left,0px))}
+ body.side-collapsed{--sidebar-w:0px}
+ aside.side,aside.side:hover,aside.side.open{width:min(86vw,300px)}
+ aside.side{transform:translateX(-110%);visibility:hidden;z-index:90}
+ aside.side.open{transform:translateX(0);visibility:visible}
+ body.side-open #scrim{display:block!important}
+ body aside.side .slabel,body aside.side .chev{display:inline!important}
+ body aside.side .side-meta{display:flex!important}
+ body aside.side .brand-logo{display:inline-flex!important}
+ body aside.side .logo-mark{display:none!important}
+ body aside.side .side-logo{background:#fff;box-shadow:0 14px 30px rgba(4,45,52,.20);padding:13px 16px 15px}
+ body aside.side .sitem>button{justify-content:flex-start;padding:11px 10px;gap:13px}
+ body aside.side .sitem.expanded .submenu{display:block!important}
+ header.top{left:0}
+ main{padding-left:var(--gutter);padding-right:max(10px,env(safe-area-inset-right,0px))}
+ .stickybar{left:var(--gutter);right:max(10px,env(safe-area-inset-right,0px))}
+}
+@media print{main{padding:0!important}.stickybar{display:none!important}}
 </style>
 </head>
 <body>
@@ -3356,7 +3421,7 @@ var App={
  topToggle:function(e,i){e.stopPropagation();var btn=e.currentTarget;
   if(App._topOpen===i){App._topSuppressed=i;App.topClose()}
   else{App._topSuppressed=-1;App.topShow(i,btn)}},
- sideToggle:function(i){document.getElementById("sitem"+i).classList.toggle("expanded")},
+ sideToggle:function(i){var sb=document.getElementById("sidebar");if(window.innerWidth>860&&window.innerWidth<=1500&&!sb.classList.contains("open")){sb.classList.add("open");document.body.classList.add("side-open")}document.getElementById("sitem"+i).classList.toggle("expanded")},
  cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none"},
  cardClose:function(btn){btn.closest(".card").style.display="none";toast("Card closed — reload the page to show it again")},
  topPos:function(btn){var d=document.getElementById("topDrop");if(!d||!btn)return;var r=btn.getBoundingClientRect();
@@ -4783,7 +4848,8 @@ function render(scroll){
 window.App=App;
 document.getElementById("hamb").addEventListener("click",function(){var sb=document.getElementById("sidebar");
  if(window.innerWidth<=1500){document.body.classList.remove("side-collapsed");sb.classList.toggle("open");document.body.classList.toggle("side-open",sb.classList.contains("open"))}
- else{sb.classList.remove("open");document.body.classList.remove("side-open");document.body.classList.toggle("side-collapsed")}});
+ else{sb.classList.remove("open");document.body.classList.remove("side-open");document.body.classList.toggle("side-collapsed")}
+ this.setAttribute("aria-expanded",sb.classList.contains("open")||document.body.classList.contains("side-collapsed")?"true":"false")});
 (function(){var head=document.querySelector("header.top");
  function syncHead(){if(head)document.documentElement.style.setProperty("--header-h",head.offsetHeight+"px")}
  syncHead();
@@ -4795,6 +4861,9 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
    document.getElementById("sidebar").classList.remove("open");
    document.body.classList.remove("side-open","side-collapsed");
    document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
+   var hb=document.getElementById("hamb");if(hb)hb.setAttribute("aria-expanded","false");
+   var us=document.getElementById("userSwitch");if(us)us.classList.remove("open");
+   if(window.App&&App.topClose)App.topClose();
   }
   lastW=w});
  window.addEventListener("orientationchange",function(){setTimeout(syncHead,80)});

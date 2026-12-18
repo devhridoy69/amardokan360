@@ -388,6 +388,25 @@ table.tbl tfoot td{background:#eaf6f0;color:#124b55}
 .saleswide table.tbl th:nth-child(n+6){text-align:right}
 .saleswide table.tbl tfoot td{font-weight:800}
 @media(max-width:860px){.saleswide table.tbl{min-width:1320px}.saleswide table.tbl th,.saleswide table.tbl td{padding:7px 8px;font-size:13px}}
+/* Stock report: fit all columns inside panel on desktop */
+.stockfit .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.stockfit table.tbl{min-width:0;width:100%;table-layout:fixed;font-size:12.5px}
+.stockfit table.tbl th,.stockfit table.tbl td{padding:7px 6px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;vertical-align:middle}
+.stockfit table.tbl th:nth-child(1){width:3%}.stockfit table.tbl th:nth-child(2){width:11%}
+.stockfit table.tbl th:nth-child(3){width:8%}.stockfit table.tbl th:nth-child(4){width:5%}
+.stockfit table.tbl th:nth-child(5),.stockfit table.tbl th:nth-child(6),.stockfit table.tbl th:nth-child(7),.stockfit table.tbl th:nth-child(8){width:6.5%}
+.stockfit table.tbl th:nth-child(9){width:6%}
+.stockfit table.tbl th:nth-last-child(4){width:7%}.stockfit table.tbl th:nth-last-child(3){width:6%}
+.stockfit table.tbl th:nth-last-child(2){width:7%}.stockfit table.tbl th:nth-last-child(1){width:8%}
+@media(max-width:1100px){.stockfit table.tbl{min-width:980px}}
+@media(max-width:860px){.stockfit table.tbl{min-width:900px}}
+/* POS header actions: keep Default Customer icon clear of Default Account pill */
+.inv-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-left:auto;min-width:0}
+.inv-head-actions>*{flex:0 0 auto}
+.inv-head-actions .iconbtn{width:48px;min-width:48px;height:44px;grid-auto-flow:column;gap:1px;position:relative;z-index:2}
+.inv-head-actions .iconbtn .ic{width:18px;height:18px}
+.inv-head-actions .btn{position:relative;z-index:1;white-space:nowrap}
+@media(max-width:560px){.inv-head-actions{justify-content:flex-start;margin-left:0}.inv-head-actions input.in{width:130px!important}}
 
 table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
 .bizhead{border:1px solid var(--line);border-radius:18px;background:linear-gradient(135deg,#fff,var(--mint2));padding:16px 20px;gap:20px}
@@ -1591,7 +1610,7 @@ function renderCrud(route){
  if(route==="supplier")SUP_PRINT.rows=rows;
  if(route==="newcustomer")CUS_PRINT.rows=rows;
  var list=(c.listTitle?'<h2 class="sec">'+esc(c.listTitle)+'</h2>':"")+filterHtml(route,c.filters)+paginateBtns(route,u)+
-  '<div class="toolbar no-print">'+(c.customerPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.customerPrint()">Print PDF (A4)</button><button type="button" onclick="App.downloadCsv(\'newcustomer\')">Download Excel</button><button type="button" onclick="App.copyTable(\'newcustomer\')">Copy</button></div>':c.supplierPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.supplierPrint(\'pdf\')">Print</button><button type="button" onclick="App.supplierPrint(\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'supplier\')">Download Excel</button><button type="button" onclick="App.copyTable(\'supplier\')">Copy</button></div>':c.export?exportRow(route):"")+'<div class="sp"></div><input class="in" data-q="'+route+'" style="max-width:260px" placeholder="'+esc(c.searchPh||"Search...")+'" value="'+esc(u.q)+'" oninput="App.setQ(\''+route+'\',this.value)"></div>'+
+  '<div class="toolbar no-print">'+(c.customerPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.customerPrint()">Print PDF (A4)</button><button type="button" onclick="App.downloadCsv(\'newcustomer\')">Download Excel</button><button type="button" onclick="App.copyTable(\'newcustomer\')">Copy</button></div>':c.supplierPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.supplierPrint(\'pdf\')">Print</button><button type="button" onclick="App.supplierPrint(\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'supplier\')">Download Excel</button><button type="button" onclick="App.copyTable(\'supplier\')">Copy</button></div>':c.export?exportRow(route):"")+'<div class="sp"></div><input class="in" data-q="'+route+'" style="width:min(300px,100%);max-width:300px;flex:1 1 220px;min-width:min(220px,100%)" placeholder="'+esc(c.searchPh||"Search...")+'" value="'+esc(u.q)+'" oninput="App.setQ(\''+route+'\',this.value)"></div>'+
  tableHtml(c.cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:c.cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}),c.footer?c.footer(rows):null)+
   pagerHtml(route,rows.length,u);
  if(c.layout==="stack")return card(c.title,c.icon,form)+card(c.listTitle||"List","clip",list.replace(/<h2 class="sec">[^<]*<\/h2>/,""));
@@ -1627,7 +1646,7 @@ function renderReport(route){
   (c.biz===false?"":bizHead(c.reportTitle||c.title,range,c.noBanner))+
   (c.subHead?'<div class="repdate" style="text-align:center;font-weight:700;color:var(--deep)">'+esc(c.subHead(u.f))+'</div>':"")+
   (c.export===false?"":'<div class="toolbar no-print">'+printBtns+'<div class="sp"></div></div>')+
- (c.wide?'<div class="saleswide">'+tableHtml(cols,shown,data.footer)+'</div>':tableHtml(cols,shown,data.footer))+
+ (c.wide?'<div class="saleswide">'+tableHtml(cols,shown,data.footer)+'</div>':c.fit?'<div class="stockfit">'+tableHtml(cols,shown,data.footer)+'</div>':tableHtml(cols,shown,data.footer))+
   (c.paginate&&rows.length>(u.per||10)?'<p class="helper no-print">Footer total is the grand total of the full filtered report ('+rows.length+' rows).</p>':"")+
   (c.paginate?pagerHtml(route,rows.length,u):"");
  return card(c.title,c.icon||"chart",body);
@@ -1821,7 +1840,7 @@ function clientDesc(isCust){return{label:"Description",get:function(r){return (i
  raw:function(r){return r.type+" "+r.email+" "+r.mobile+" "+r.address}}}
 function clientAct(route,store){return{label:"Action",get:function(r){return actBtns(route,r.id,'<button type="button" class="act" title="VIEW" onclick="App.viewRow(\''+store+'\',\''+r.id+'\')">'+ic("eye")+'</button>')},raw:function(){return""}}}
 function customerFields(){return[{k:"name",label:"Customer Name",ph:"Customer Name",req:1},{k:"address",label:"Address",ph:"Address"},{k:"mobile",label:"Phone Number",ph:"Phone Number"},{k:"opening",label:"Previous Due",type:"number",def:0,ph:"Previous Due"},{k:"group",label:"Group",type:"select",ph:"Select Group",options:function(){return S.groups},plus:"App.addCustomerGroupModal()",minus:"App.deleteCustomerGroup()"}]}
-CRUD.newcustomer={store:"customers",title:"New Customer",icon:"user",formTitle:"New Customer",listTitle:"Customer List",submit:"Save",export:true,customerPrint:true,searchPh:"Search name, phone, group, address",
+CRUD.newcustomer={store:"customers",title:"New Customer",icon:"user",formTitle:"New Customer",listTitle:"Customer List",submit:"Save",export:true,customerPrint:true,searchPh:"Search customer",
  fields:customerFields(),cols:[SL,
   {label:"Customer Name",get:function(r){return "<b>"+esc(r.name||"")+"</b>"},raw:function(r){return r.name||""}},
   col("Address","address"),col("Phone Number","mobile"),amtCol("Previous Due","opening"),
@@ -2187,7 +2206,7 @@ REPORTS.dailyclosing={title:"Daily Closing Report",icon:"cal",reportTitle:"Daily
   var data=[["Gross Sales",sum(invs,"totalBill")],["Total Invoice",invs.length],["Total Receive",sum(invs,"payment")],["Due Collection",sum(colls,"amount")],["Total Expense",sum(exps,"amount")],["Total Due",sum(invs,"due")],["Closing Balance",sum(invs,"payment")+sum(colls,"amount")-sum(exps,"amount")]];
   return{rows:data.map(function(x){return{cells:[x[0],typeof x[1]==="number"&&x[0]!=="Total Invoice"?money(x[1]):x[1]]}}),raw:data,
    footer:["Closing Balance",money(data[6][1])]}}};
-REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",paginate:true,
+REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",paginate:true,fit:true,
  filters:[{k:"group",label:"Group Name",type:"select",ph:"Select Group",options:function(){return S.prodGroups}},{k:"product",label:"Product Name",type:"select",ph:"Select Product",options:prodOpts}],
  cols:function(){return ["SL","Product Name","Group Name","Unit","Purchase Quantity","Damage Quantity","Sale Quantity","Return Quantity","Stock"].concat(visibleShops().map(function(sh){return sh.name+" Stock"})).concat(["Discount","Alert Quantity","Purchase Price","Stock Value"])},
  rows:function(f){var rs=S.products.filter(function(p){return(!f.group||p.group===f.group)&&(!f.product||p.name===f.product)});
@@ -2239,10 +2258,10 @@ function renderInvForm(kind){
  var party=parties.filter(function(x){return x.name===d.party})[0]||{};
  var due=draftPrevDue();
  var title=sale?"New Invoice — POS Sale":"Product Purchase";
- var head='<div class="row" style="align-items:center"><h1 class="pagetitle" style="margin:0">'+ic(sale?"file":"cart")+title+'</h1><div style="flex:1"></div>'+
-  '<input class="in" type="time" style="width:150px" value="'+new Date().toTimeString().slice(0,5)+'" aria-label="Time">'+
+ var head='<div class="row" style="align-items:center"><h1 class="pagetitle" style="margin:0">'+ic(sale?"file":"cart")+title+'</h1>'+
+  '<div class="inv-head-actions"><input class="in" type="time" style="width:150px" value="'+new Date().toTimeString().slice(0,5)+'" aria-label="Time">'+
   '<button type="button" class="iconbtn" title="Default Customer" aria-label="Default Customer" onclick="App.defaultCustomerModal()">'+ic("user")+ic("plus")+'</button>'+
-  '<button type="button" class="btn gray sm" onclick="App.defaultAccountModal()">'+ic("gear")+' Default Account</button></div>'+
+  '<button type="button" class="btn gray sm" onclick="App.defaultAccountModal()">'+ic("gear")+' Default Account</button></div></div>'+
   '<div class="branchbar" style="margin-top:14px">'+ic("store")+'<b>'+(sale?"POS Branch":"Purchase Branch")+':</b>'+
   (currentUser().role==="Admin"
    ?'<select id="inv-shop" aria-label="Invoice branch" onchange="App.draftBranchChange(this.value)">'+S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===d.shopId}).map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===d.shopId?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select><span>Admin can sell or purchase in any branch</span>'

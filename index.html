@@ -1536,6 +1536,53 @@ html[data-theme="dark"] .exc-box,html[data-theme="dark"] .exc-results{background
 .stat.clickable:hover{transform:translateY(-3px);box-shadow:0 18px 34px rgba(15,95,107,.26);filter:brightness(1.05)}
 .stat.clickable:active{transform:translateY(-1px)}
 .stat.clickable:focus-visible{outline:3px solid #fff;outline-offset:-7px;box-shadow:0 0 0 3px var(--deep),0 18px 34px rgba(15,95,107,.26)}
+
+/* ===== ALIGN FINAL: dashboard date range + shared filter/toolbar rows =====
+   One baseline system: labels share a 20px line, every control is 44px,
+   rows align on the control bottom edge, nothing staggered or clipped. */
+.dashrange{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:10px 12px!important;padding:12px 14px!important}
+.dashrange .qlabel{display:inline-flex!important;align-items:center!important;gap:7px!important;height:44px!important;line-height:44px!important;white-space:nowrap!important;margin:0!important}
+.dashrange .quick{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important}
+.dashrange .quick .pillbtn{height:44px!important;min-height:44px!important;padding:0 18px!important;align-items:center!important;white-space:nowrap!important}
+.dashrange .field{display:flex!important;align-items:center!important;gap:8px!important;margin:0!important;flex:0 1 auto!important;min-width:0!important}
+.dashrange .field label.fl{display:block!important;margin:0!important;line-height:44px!important;white-space:nowrap!important}
+.dashrange .field .in{width:172px!important;height:44px!important;min-height:44px!important;box-sizing:border-box!important}
+.dashrange .helper{display:inline-flex!important;align-items:center!important;height:44px!important;margin:0!important;white-space:nowrap!important}
+.filters{display:flex!important;flex-wrap:wrap!important;align-items:flex-end!important;gap:10px 12px!important;margin:0 0 12px!important}
+.filters .field{position:relative!important;margin:0!important;min-width:min(150px,100%)!important;flex:1 1 150px!important}
+.filters .field:first-child{flex:2 1 260px!important;min-width:min(260px,100%)!important}
+.filters .field.narrow{flex:0 1 170px!important}
+.filters .field:last-child.narrow{flex:0 0 132px!important}
+.filters .field>label.fl{display:block!important;min-height:20px!important;line-height:20px!important;margin:0 0 6px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.filters .field .in{width:100%!important;height:44px!important;min-height:44px!important;box-sizing:border-box!important;text-overflow:ellipsis!important}
+.filters .field .btn{width:100%!important;height:44px!important;min-height:44px!important;white-space:nowrap!important}
+.filters .withplus{display:flex!important;align-items:stretch!important;gap:8px!important}
+.filters .withplus .in{flex:1!important;min-width:0!important}
+.filters .withplus .plusbtn{flex:0 0 44px!important;width:44px!important;height:44px!important;min-height:44px!important;align-self:stretch!important}
+.filters .searchdrop{position:absolute!important;top:calc(100% + 6px)!important;left:0!important;right:0!important;z-index:80!important;margin:0!important;box-shadow:0 18px 36px rgba(15,95,107,.20)!important}
+.toolbar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important;margin:10px 0!important}
+.toolbar .sp{flex:1 1 auto!important;min-width:0!important}
+.toolbar .exportrow{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important}
+.toolbar .exportrow button,.toolbar .pillbtn,.toolbar .btn.sm{height:40px!important;min-height:40px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;white-space:nowrap!important;padding-top:0!important;padding-bottom:0!important}
+.toolbar .in{height:44px!important;min-height:44px!important;box-sizing:border-box!important;text-overflow:ellipsis!important}
+.toolbar .helper{margin:0!important;line-height:1.45!important}
+@media screen and (max-width:900px){
+ .dashrange .quick{flex:1 1 100%!important}
+ .dashrange .field{flex:1 1 240px!important}
+ .dashrange .field .in{flex:1!important;width:auto!important;min-width:0!important}
+ .filters .field,.filters .field.narrow{flex:1 1 160px!important}
+ .filters .field:first-child{flex:1 1 100%!important}
+ .filters .field:last-child.narrow{flex:1 1 160px!important}
+}
+@media screen and (max-width:560px){
+ .dashrange .qlabel{flex:1 1 100%!important;height:auto!important;line-height:1.3!important}
+ .dashrange .quick .pillbtn{flex:1 1 auto!important;padding:0 12px!important}
+ .dashrange .field{flex:1 1 100%!important}
+ .dashrange .helper{height:auto!important;white-space:normal!important}
+ .filters .field,.filters .field.narrow,.filters .field:last-child.narrow{flex:1 1 100%!important}
+ .toolbar .exportrow{flex:1 1 100%!important}
+ .toolbar .exportrow button,.toolbar .pillbtn{flex:1 1 auto!important}
+}
 </style>
 </head>
 <body>

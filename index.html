@@ -1108,6 +1108,7 @@ img,video,canvas,svg{max-width:100%}
  .stickybar{grid-template-columns:1fr}
  .logo-compact .logo360{display:none}
 }
+.searchdrop{border:1px solid var(--line);border-radius:10px;margin-top:6px;overflow:hidden;background:var(--card,#fff)}.searchitem{display:block;width:100%;text-align:left;padding:9px 12px;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;font:inherit}.searchitem:last-child{border-bottom:0}.searchitem:hover{background:var(--mint,#e7f5ef)}
 </style>
 </head>
 <body>
@@ -1289,6 +1290,9 @@ function migrateDemoState(){
  if(!Array.isArray(S.supplierGroups)||!S.supplierGroups.length)S.supplierGroups=[{id:"sg1",name:"Garments"},{id:"sg2",name:"Fabric"},{id:"sg3",name:"Accessories"},{id:"sg4",name:"Other"}];
  (S.suppliers||[]).forEach(function(r){r.company=r.company||r.name||"";r.proprietor=r.proprietor||"";r.group=r.group||r.type||"";if(r.opening==null)r.opening=+r.previousDue||0;r.previousDue=+r.opening||0;if(!r.name)r.name=r.company||r.proprietor});
  S.suppliers.forEach(function(r){if(r.group&&!S.supplierGroups.some(function(g){return g.name===r.group}))S.supplierGroups.push({id:uid("sg"),name:r.group})});
+ if(!Array.isArray(S.groups))S.groups=[];
+ (S.customers||[]).forEach(function(r){r.group=r.group||"";r.address=r.address||"";r.mobile=r.mobile||"";if(r.opening==null)r.opening=+r.previousDue||0;r.previousDue=+r.opening||0;
+  if(r.group&&!S.groups.some(function(g){return g.name===r.group}))S.groups.push({id:uid("g"),name:r.group,desc:""})});
  if(S.business){delete S.business.receiptTemplates;delete S.business.defaultReceiptTemplateId}
  if(S.activeShopId!=="all"&&!shopById(S.activeShopId))S.activeShopId="all";
  if(S.business&&S.business.name==="AmarDokan360"&&S.business.mobile==="01XXX-XXXXXX"){S.business.name="লোকমান সুপার শপ";S.business.mobile="01740717154";S.business.address=""}
@@ -1486,7 +1490,7 @@ function fieldHtml(f,val){
  else if(f.type==="textarea"){inner='<textarea class="in" name="'+f.k+'" placeholder="'+esc(f.ph||"")+'"'+req+'>'+esc(v)+'</textarea>'}
  else if(f.type==="file"){inner='<input class="in" type="file" name="'+f.k+'">'}
  else{inner='<input class="in" type="'+(f.type||"text")+'" name="'+f.k+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'"'+(f.step?' step="'+f.step+'"':"")+(f.min!=null?' min="'+f.min+'"':"")+(f.oninput?' oninput="'+f.oninput+'"':"")+(f.readonly?" readonly":"")+req+'>'}
- if(f.plus)inner='<div class="withplus">'+inner+'<button type="button" class="plusbtn" aria-label="Add" onclick="'+f.plus+'">'+ic("plus")+'</button></div>';
+ if(f.plus||f.minus)inner='<div class="withplus">'+inner+(f.plus?'<button type="button" class="plusbtn" aria-label="Add" title="Add Group" onclick="'+f.plus+'">'+ic("plus")+'</button>':"")+(f.minus?'<button type="button" class="plusbtn" aria-label="Delete Group" title="Delete Group" style="background:#d32f2f" onclick="'+f.minus+'">'+ic("trash")+'</button>':"")+'</div>';
  return '<div class="field"><label class="fl">'+esc(f.label)+star+'</label>'+inner+(f.after||"")+(f.helper?'<div class="helper">'+esc(f.helper)+'</div>':"")+'</div>';
 }
 function tableHtml(cols,rows,footer){
@@ -1512,7 +1516,7 @@ function pagerHtml(route,total,ui){
   '<button type="button" style="border-radius:8px" onclick="App.goPage(\''+route+'\')">Go</button></div>';
 }
 function paginateBtns(route,ui){return '<div class="toolbar no-print"><button type="button" class="pillbtn'+(ui.viewAll?" green":"")+'" onclick="App.setViewAll(\''+route+'\','+(!ui.viewAll)+')">'+(ui.viewAll?"View Less":"View All")+'</button></div>'}
-var UI={};var INV_PDF={};var SUP_PRINT={rows:[]};var SUP_DRAFT=null;
+var UI={};var INV_PDF={};var SUP_PRINT={rows:[]};var SUP_DRAFT=null;var CUS_PRINT={rows:[]};var CUS_DRAFT=null;
 var SP={account:"Cash",date:today(),supplier:"",invoiceId:"",invSearch:"",category:"",group:"",desc:"",amount:"",shopId:"",editId:null,_pending:""};
 function ui(route){if(!UI[route])UI[route]={page:1,viewAll:false,q:"",f:{},editId:null,tab:"Today",per:10};return UI[route]}
 function pageSlice(route,rows){var u=ui(route);if(u.viewAll)return rows;var per=u.per||10;return rows.slice((u.page-1)*per,u.page*per)}
@@ -1531,13 +1535,18 @@ function filterHtml(route,filters){
  return '<div class="filters no-print">'+filters.map(function(f){
   var v=u.f[f.k]!=null?u.f[f.k]:(f.def||"");
   var inner;
-  if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">'+opts(list,v,f.ph||"Select")+'</select>'}
+  if(f.type==="custsearch"){var matches=v?S.customers.filter(function(c){return customerMatch(c,v)}).slice(0,8):[];
+   inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="Search name, phone, group" autocomplete="off" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">'+
+   (v?'<div class="searchdrop">'+(matches.length?matches.map(function(c){return '<button type="button" class="searchitem" onclick="App.setFilter(\''+route+'\',\''+f.k+'\',\''+esc(c.name).replace(/'/g,"\\'")+'\')"><b>'+esc(c.name)+'</b> <span class="meta">'+esc(c.mobile||"")+(c.group?" · "+esc(c.group):"")+'</span></button>'}).join(""):'<div class="searchitem meta">No customer found</div>')+'</div>':"")}
+  else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">'+opts(list,v,f.ph||"Select")+'</select>'}
   else if(f.live)inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">';
   else inner='<input class="in" type="'+(f.type||"text")+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">';
   if(f.plus)inner='<div class="withplus">'+inner+'<button type="button" class="plusbtn" aria-label="Add" onclick="'+f.plus+'">'+ic("plus")+'</button></div>';
   return '<div class="field'+(f.narrow?" narrow":"")+'"><label class="fl">'+esc(f.label)+'</label>'+inner+'</div>'}).join("")+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn sm" onclick="App.rerender()">'+ic("search")+' Search</button></div></div>';
 }
+function customerMatch(c,q){if(!q)return true;var hay=[c.name,c.mobile,c.group,c.address,c.email].join(" ").toLowerCase();
+ return String(q).toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0})}
 function applyFilters(route,rows,filters){
  var u=ui(route);
  return rows.filter(function(r){
@@ -1567,15 +1576,16 @@ function renderCrud(route){
  var canForm=editRow?can(route,"edit"):can(route,"create");
  var form=!canForm?'<div class="empty">'+ic("lock")+' '+(editRow?"Edit":"Create / Add")+' permission required — you can only view the list. Ask Admin for '+esc(pageLabel(route))+' '+(editRow?"Edit":"Create")+' access.</div>'
   :'<form onsubmit="return App.submitCrud(event,\''+route+'\')">'+(c.formTitle?'<h2 class="sec">'+esc(c.formTitle)+(editRow?" (Editing)":"")+'</h2>':"")+
-  crudFields(route,c,editRow).map(function(f){return fieldHtml(f,editRow?editRow[f.k]:(route==="supplier"&&SUP_DRAFT?SUP_DRAFT[f.k]:undefined))}).join("")+
+  crudFields(route,c,editRow).map(function(f){return fieldHtml(f,editRow?editRow[f.k]:(route==="supplier"&&SUP_DRAFT?SUP_DRAFT[f.k]:(route==="newcustomer"&&CUS_DRAFT?CUS_DRAFT[f.k]:undefined)))}) .join("")+
   '<button type="submit" class="btn wide">'+esc(editRow?"Update":(c.submit||"Save"))+'</button>'+
   (editRow?'<button type="button" class="btn gray wide" style="margin-top:9px" onclick="App.cancelEdit(\''+route+'\')">Cancel Edit</button>':"")+'</form>';
  var shown=pageSlice(route,rows);
  var raw=rows.map(function(r,i){return c.raw?c.raw(r,i):c.cols.map(function(col){return col.raw?col.raw(r):""})});
  regTable(route,c.cols.map(function(x){return x.label}),raw);
  if(route==="supplier")SUP_PRINT.rows=rows;
+ if(route==="newcustomer")CUS_PRINT.rows=rows;
  var list=(c.listTitle?'<h2 class="sec">'+esc(c.listTitle)+'</h2>':"")+filterHtml(route,c.filters)+paginateBtns(route,u)+
-  '<div class="toolbar no-print">'+(c.supplierPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.supplierPrint(\'pdf\')">Print</button><button type="button" onclick="App.supplierPrint(\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'supplier\')">Download Excel</button><button type="button" onclick="App.copyTable(\'supplier\')">Copy</button></div>':c.export?exportRow(route):"")+'<div class="sp"></div><input class="in" data-q="'+route+'" style="max-width:260px" placeholder="'+esc(c.searchPh||"Search...")+'" value="'+esc(u.q)+'" oninput="App.setQ(\''+route+'\',this.value)"></div>'+
+  '<div class="toolbar no-print">'+(c.customerPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.customerPrint()">Print PDF (A4)</button><button type="button" onclick="App.downloadCsv(\'newcustomer\')">Download Excel</button><button type="button" onclick="App.copyTable(\'newcustomer\')">Copy</button></div>':c.supplierPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.supplierPrint(\'pdf\')">Print</button><button type="button" onclick="App.supplierPrint(\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'supplier\')">Download Excel</button><button type="button" onclick="App.copyTable(\'supplier\')">Copy</button></div>':c.export?exportRow(route):"")+'<div class="sp"></div><input class="in" data-q="'+route+'" style="max-width:260px" placeholder="'+esc(c.searchPh||"Search...")+'" value="'+esc(u.q)+'" oninput="App.setQ(\''+route+'\',this.value)"></div>'+
  tableHtml(c.cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:c.cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}),c.footer?c.footer(rows):null)+
   pagerHtml(route,rows.length,u);
  if(c.layout==="stack")return card(c.title,c.icon,form)+card(c.listTitle||"List","clip",list.replace(/<h2 class="sec">[^<]*<\/h2>/,""));
@@ -1804,8 +1814,15 @@ function clientFields(isCust){var f=[{k:"name",label:(isCust?"Client":"Supplier"
 function clientDesc(isCust){return{label:"Description",get:function(r){return (isCust?"Client":"Supplier")+" Type: "+esc(r.type||"")+"<br>Email: "+esc(r.email||"")+"<br>Mobile: "+esc(r.mobile||"")+"<br>Address: "+esc(r.address||"")+"<br>ID Card: "+esc(r.idcard||"")+"<br>Previous Due: "+money(r.opening)+(isCust?"<br>Point: "+num(r.point||0):"")},
  raw:function(r){return r.type+" "+r.email+" "+r.mobile+" "+r.address}}}
 function clientAct(route,store){return{label:"Action",get:function(r){return actBtns(route,r.id,'<button type="button" class="act" title="VIEW" onclick="App.viewRow(\''+store+'\',\''+r.id+'\')">'+ic("eye")+'</button>')},raw:function(){return""}}}
-CRUD.newcustomer={store:"customers",title:"Add Client",icon:"user",formTitle:"Add Client",listTitle:"Client List",submit:"Save",export:true,
- fields:clientFields(true),cols:[SL,col("Name","name"),clientDesc(true),clientAct("newcustomer","customers")]};
+function customerFields(){return[{k:"name",label:"Customer Name",ph:"Customer Name",req:1},{k:"address",label:"Address",ph:"Address"},{k:"mobile",label:"Phone Number",ph:"Phone Number"},{k:"opening",label:"Previous Due",type:"number",def:0,ph:"Previous Due"},{k:"group",label:"Group",type:"select",ph:"Select Group",options:function(){return S.groups},plus:"App.addCustomerGroupModal()",minus:"App.deleteCustomerGroup()"}]}
+CRUD.newcustomer={store:"customers",title:"New Customer",icon:"user",formTitle:"New Customer",listTitle:"Customer List",submit:"Save",export:true,customerPrint:true,searchPh:"Search name, phone, group, address",
+ fields:customerFields(),cols:[SL,
+  {label:"Customer Name",get:function(r){return "<b>"+esc(r.name||"")+"</b>"},raw:function(r){return r.name||""}},
+  col("Address","address"),col("Phone Number","mobile"),amtCol("Previous Due","opening"),
+  {label:"Group",get:function(r){return r.group?'<span class="chip">'+esc(r.group)+"</span>":"—"},raw:function(r){return r.group||""}},
+  clientAct("newcustomer","customers")],
+ footer:function(rows){return["","","","Total Previous Due",money(sum(rows,"opening")),"",""]},
+ onSave:function(r){r.previousDue=+r.opening||0;r.group=r.group||""}};
 function supplierFields(){return[{k:"company",label:"Company Name",ph:"Company Name",req:1},{k:"proprietor",label:"Proprietor Name",ph:"Proprietor Name",req:1},{k:"mobile",label:"Phone",ph:"Phone",req:1},{k:"email",label:"Email",type:"email",ph:"Email"},{k:"opening",label:"Previous Due",type:"number",def:0},{k:"address",label:"Address",ph:"Address"},{k:"group",label:"Group",type:"select",ph:"Select Group",options:function(){return S.supplierGroups},plus:"App.addSupplierGroupModal()"}]}
 CRUD.supplier={store:"suppliers",title:"Add New Supplier",icon:"truck",formTitle:"Add New Supplier",listTitle:"Supplier List",submit:"Save",export:true,supplierPrint:true,searchPh:"Search name, company, mobile, group",
  fields:supplierFields(),cols:[SL,
@@ -2024,10 +2041,10 @@ function dueRows(onlyToday){
   return{c:c,prev:+c.opening||0,sales:sales,bill:bill,coll:coll+pay,ret:ret,due:due};
  }).filter(function(r){return !onlyToday||r.due!==0||r.bill>0});
 }
-function dueReport(title,onlyToday){return{title:title,icon:"users",reportTitle:title,paginate:true,
- filters:onlyToday?[{k:"__start",label:"Date",type:"date",def:today()}]:[{k:"group",label:"Group",type:"select",ph:"Select Group",options:function(){return S.groups},plus:"App.addGroupModal()"},{k:"customer",label:"Customer",type:"select",ph:"Select Customer",options:custOpts,plus:"App.addCustomerModal()"}],
+function dueReport(title,onlyToday){return{title:title,icon:"users",reportTitle:title,paginate:true,noBanner:true,
+ filters:onlyToday?[{k:"__start",label:"Date",type:"date",def:today()}]:[{k:"group",label:"Group",type:"select",ph:"Select Group",options:function(){return S.groups},plus:"App.addGroupModal()"},{k:"customer",label:"Customer",type:"custsearch",ph:"Search name, phone, group"}],
  cols:["#","Client Name","Mobile","Previous Due","Sales","Total Bill","Collection","Return","Due"],
- rows:function(f){var rs=dueRows(onlyToday).filter(function(r){return(!f.group||r.c.group===f.group)&&(!f.customer||r.c.name===f.customer)});
+ rows:function(f){var rs=dueRows(onlyToday).filter(function(r){return(!f.group||r.c.group===f.group)&&customerMatch(r.c,f.customer)});
   return{rows:rs.map(function(r,i){return{cls:r.due<0?"redrow":"",cells:[i+1,"<b>"+esc(r.c.name)+"</b>"+(r.c.address?'<div class="meta">'+esc(r.c.address)+"</div>":""),esc(r.c.mobile),money(r.prev),money(r.sales),money(r.bill),money(r.coll),money(r.ret),money(r.due)]}}),
    raw:rs.map(function(r,i){return[i+1,r.c.name,r.c.mobile,r.prev,r.sales,r.bill,r.coll,r.ret,r.due]}),
    footer:["","","Total",money(rs.reduce(function(a,r){return a+r.prev},0)),money(rs.reduce(function(a,r){return a+r.sales},0)),money(rs.reduce(function(a,r){return a+r.bill},0)),money(rs.reduce(function(a,r){return a+r.coll},0)),money(rs.reduce(function(a,r){return a+r.ret},0)),money(rs.reduce(function(a,r){return a+r.due},0))]}}}}
@@ -3025,7 +3042,7 @@ var App={
  doConfirm:function(){var fn=CONFIRM_FN;closeModal();if(fn)fn()},
  submitModal:function(e){e.preventDefault();var c=MODAL_CFG;if(!c)return false;
   var storeRoute={accounts:"newaccount",incomeCats:"incomehead",expenseCats:"expensehead",customers:"newcustomer",suppliers:"supplier",supplierGroups:"supplier",groups:"newgroup",prodGroups:"productgroup",units:"productunit"}[c.store];
-  if(storeRoute&&!can(storeRoute,c.editId?"edit":"create"))return denyPerm(storeRoute,c.editId?"edit":"create"),false;
+  if(storeRoute&&!can(storeRoute,c.editId?"edit":"create")&&!(c.store==="groups"&&CUS_DRAFT&&can("newcustomer","create")))return denyPerm(storeRoute,c.editId?"edit":"create"),false;
   var vals=formValues(e.target,c.fields);
   if(c.editId){var row=S[c.store].filter(function(r){return r.id===c.editId})[0];Object.assign(row,vals);if(c.store==="suppliers"){row.name=row.company||row.proprietor||row.name;row.type=row.group||row.type||"";row.previousDue=+row.opening||0}
    logActivity(routeModule(currentRoute()),"Update",(c.title||"Record")+" updated: "+recName(row));toast("Updated successfully")}
@@ -3039,14 +3056,38 @@ var App={
    if(["accounts","suppliers","expenseCats","supplierGroups"].indexOf(c.store)>=0)SP._pending=""}
   var _retGroup=c.store==="supplierGroups"&&!c.editId&&SUP_DRAFT;
   if(_retGroup)SUP_DRAFT.group=vals.name;
+  var _retCusGroup=c.store==="groups"&&!c.editId&&CUS_DRAFT;
+  if(_retCusGroup)CUS_DRAFT.group=vals.name;
   closeModal();syncDraft();render(false);
   if(_retGroup&&SUP_DRAFT._modal){var _d=Object.assign({},SUP_DRAFT);delete _d._modal;simpleModal("suppliers","Add New Supplier",supplierFields(),null,_d)}
+  if(_retCusGroup&&CUS_DRAFT._modal){var _cd=Object.assign({},CUS_DRAFT);delete _cd._modal;simpleModal("customers","New Customer",customerFields(),null,_cd)}
   return false},
  /* add-modals */
  addAccountModal:function(){if(!can("newaccount","create"))return denyPerm("newaccount","create");simpleModal("accounts","Add Account",CRUD.newaccount.fields)},
  addIncomeCatModal:function(){if(!can("incomehead","create"))return denyPerm("incomehead","create");simpleModal("incomeCats","Add New Income Category",[{k:"name",label:"Name",req:1}])},
  addExpenseCatModal:function(){if(!can("expensehead","create"))return denyPerm("expensehead","create");simpleModal("expenseCats","Add New Expense Category",[{k:"name",label:"Name"}])},
- addCustomerModal:function(){if(!can("newcustomer","create"))return denyPerm("newcustomer","create");simpleModal("customers","Add Client",clientFields(true))},
+ addCustomerModal:function(){if(!can("newcustomer","create"))return denyPerm("newcustomer","create");simpleModal("customers","New Customer",customerFields())},
+ addCustomerGroupModal:function(){if(!can("newcustomer","create")&&!can("newgroup","create"))return denyPerm("newcustomer","create");
+  var inp=document.querySelector('input[name="name"]');CUS_DRAFT=null;
+  var form=inp&&inp.form&&inp.form.querySelector('[name="group"]')?inp.form:null;
+  if(form){CUS_DRAFT={};["name","address","mobile","opening","group"].forEach(function(k){var el=form.querySelector('[name="'+k+'"]');CUS_DRAFT[k]=el?el.value:""});
+   if(MODAL_CFG&&MODAL_CFG.store==="customers")CUS_DRAFT._modal=true}
+  simpleModal("groups","Add Customer Group",[{k:"name",label:"Group Name",ph:"Group Name",req:1}])},
+ deleteCustomerGroup:function(){var sel=document.querySelector('select[name="group"]');var name=sel?sel.value:"";
+  if(!name){toast("Select a group first, then delete");return}
+  confirmModal("Delete group \""+name+"\"? Customers in this group will move to Other.",function(){
+   S.groups=S.groups.filter(function(g){return g.name!==name});
+   if(name!=="Other"&&!S.groups.some(function(g){return g.name==="Other"}))S.groups.push({id:uid("g"),name:"Other",desc:""});
+   S.customers.forEach(function(c){if(c.group===name)c.group=name==="Other"?"":"Other"});
+   var form=sel&&sel.form;if(form){CUS_DRAFT={};["name","address","mobile","opening"].forEach(function(k){var el=form.querySelector('[name="'+k+'"]');CUS_DRAFT[k]=el?el.value:""});CUS_DRAFT.group=name==="Other"?"":"Other"}
+   logActivity("crm","Delete","Customer Group deleted: "+name);toast("Group deleted: "+name);render(false)})},
+ customerPrint:function(){if(!can("newcustomer","print"))return denyPerm("newcustomer","print");var rows=CUS_PRINT.rows||S.customers;
+  var cols=["#","Customer Name","Address","Phone Number","Previous Due","Group"];
+  var raw=rows.map(function(r,i){return[i+1,r.name||"",r.address||"",r.mobile||"",money(r.opening),r.group||""]});
+  var d={title:"Customer List",range:"Date: "+fmtDate(today()),cols:cols,raw:raw,
+   rows:raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),
+   footer:["","","","Total Previous Due",money(sum(rows,"opening")),""]};
+  printHtml(reportPdfHtml(d),true);toast("Print ready — choose printer or Save as PDF in the print dialog")},
  addSupplierModal:function(){if(!can("supplier","create"))return denyPerm("supplier","create");simpleModal("suppliers","Add New Supplier",supplierFields())},
  addSupplierGroupModal:function(){if(!can("supplier","create"))return denyPerm("supplier","create");
   var inp=document.querySelector('input[name="company"]');SUP_DRAFT=null;
@@ -3144,6 +3185,7 @@ var App={
    logActivity(routeModule(route),"Create",c.title+" added: "+recName(vals)+(vals.amount!=null?" — ৳"+money(vals.amount):"")+(route==="newproduct"?" — "+vals._shopNames:""));
    toast(route==="newproduct"?"Product added: "+vals._shopNames:"Saved successfully");delete vals._shopNames}
   if(route==="supplier")SUP_DRAFT=null;
+  if(route==="newcustomer")CUS_DRAFT=null;
   render(false);return false},
  editRow:function(route,id){if(!can(route,"edit"))return denyPerm(route,"edit");ui(route).editId=id;if(currentRoute()!==route){location.hash="#/"+route}else{render(false);window.scrollTo(0,0)}},
  cancelEdit:function(route){ui(route).editId=null;render(false)},

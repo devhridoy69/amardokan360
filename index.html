@@ -1805,7 +1805,7 @@ function filterHtml(route,filters){
   var inner;
   if(f.type==="custsearch"){var matches=v?S.customers.filter(function(c){return customerMatch(c,v)}).slice(0,8):[];
    inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="Search name, phone, group" autocomplete="off" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">'+
-   (v?'<div class="searchdrop">'+(matches.length?matches.map(function(c){return '<button type="button" class="searchitem" onmousedown="event.preventDefault();App.setFilter("+jsArg(route)+","+jsArg(f.k)+","+jsArg(c.name)+")" onclick="App.setFilter("+jsArg(route)+","+jsArg(f.k)+","+jsArg(c.name)+")"><b>'+esc(c.name)+'</b> <span class="meta">'+esc(c.mobile||"")+(c.group?" · "+esc(c.group):"")+'</span></button>'}).join(""):'<div class="searchitem meta">No customer found</div>')+'</div>':"")}
+   (v?'<div class="searchdrop">'+(matches.length?matches.map(function(c){return '<button type="button" class="searchitem" onmousedown="event.preventDefault();App.setFilter('+jsArg(route)+','+jsArg(f.k)+','+jsArg(c.name)+')" onclick="App.setFilter('+jsArg(route)+','+jsArg(f.k)+','+jsArg(c.name)+')"><b>'+esc(c.name)+'</b> <span class="meta">'+esc(c.mobile||"")+(c.group?" · "+esc(c.group):"")+'</span></button>'}).join(""):'<div class="searchitem meta">No customer found</div>')+'</div>':"")}
   else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">'+opts(list,v,f.ph||"Select")+'</select>'}
   else if(f.live)inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">';
   else inner='<input class="in" type="'+(f.type||"text")+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">';
@@ -2897,7 +2897,7 @@ function bcListHtml(u){var hits=bcFiltered(u.bcQuery||""),sel=u.bcSelected||[];
  h+='<label class="bc-row bc-selall"><input type="checkbox" '+(allSel?"checked":"")+' onchange="App.bcSelectAll(this.checked)"> Select All</label>';
  if(!hits.length)h+='<div class="bc-empty">No product found</div>';
  h+=hits.map(function(p){var k=bcKey(p),on=sel.indexOf(k)>-1;
-  return '<label class="bc-row'+(on?" sel":"")+'"><input type="checkbox" '+(on?"checked":"")+' onchange="App.bcToggle("+jsArg(k)+",this.checked)">'+
+  return '<label class="bc-row'+(on?" sel":"")+'"><input type="checkbox" '+(on?"checked":"")+' onchange="App.bcToggle('+jsArg(k)+',this.checked)">'+
    '<span><span class="bc-name">'+esc(p.name)+'</span> <span class="bc-meta">'+esc(p.code||"")+'</span> '+
    '<span class="bc-stock">('+visibleStockQty(p)+')</span> <span class="bc-meta">'+esc(p.group||"")+'</span></span></label>'}).join("");
  return h+'</div>'}
@@ -3741,7 +3741,7 @@ var App={
   var rows=searchProducts(q,8);
   list.innerHTML=rows.length?rows.map(function(x){
    var e=shopEntry(x,shopId),st=e?+e.qty||0:0,bp=bestPrice(x,shopId),disc=discountAmount(x,e);
-   return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.posPick("+jsArg(kind)+","+jsArg(x.code)+")" onclick="App.posPick("+jsArg(kind)+","+jsArg(x.code)+")">'+
+   return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.posPick('+jsArg(kind)+','+jsArg(x.code)+')" onclick="App.posPick('+jsArg(kind)+','+jsArg(x.code)+')">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+(disc>0?" · discount shoho":"")+'</small></span>'+
     '<span class="dd-right"><span class="dd-price">৳'+money(kind==="purchase"?x.buy:bp)+'</span><br>'+
     '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")
@@ -3791,7 +3791,7 @@ var App={
  quickProductModal:function(code,kind){
   if(!can("newproduct","create")){toast("Barcode "+code+" product not found — ask Admin to add the product");return}
   openModal("New Product — Barcode "+code,
-   '<form onsubmit="return App.saveQuickProduct(event,"+jsArg(code)+","+jsArg(kind)+")"><div class="grid2r">'+
+   '<form onsubmit="return App.saveQuickProduct(event,'+jsArg(code)+','+jsArg(kind)+')"><div class="grid2r">'+
    fieldHtml({k:"name",label:"Product Name",req:1,ph:"Product name"})+
    fieldHtml({k:"code",label:"Barcode / Product Code",req:1},code)+
    fieldHtml({k:"buy",label:"Purchase Price",type:"number",req:1,def:0})+
@@ -4156,7 +4156,7 @@ var App={
   var hits=S.products.filter(function(p){var hay=(p.name+" "+(p.code||"")+" "+(p.group||"")).toLowerCase();
    return toks.every(function(t){return hay.indexOf(t)>-1})}).slice(0,20);
   box.innerHTML=hits.length?'<div class="lc-results">'+hits.map(function(p){
-   return '<button type="button" onmousedown="event.preventDefault();App.labelSelect("+jsArg(p.name)+")" onclick="App.labelSelect("+jsArg(p.name)+")"><span><b>'+esc(p.name)+'</b><div class="meta">Code: '+esc(p.code||"—")+'</div></span><span>৳ '+money(bestPrice(p,operatingShopId()))+'</span></button>'}).join("")+'</div>'
+   return '<button type="button" onmousedown="event.preventDefault();App.labelSelect('+jsArg(p.name)+')" onclick="App.labelSelect('+jsArg(p.name)+')"><span><b>'+esc(p.name)+'</b><div class="meta">Code: '+esc(p.code||"—")+'</div></span><span>৳ '+money(bestPrice(p,operatingShopId()))+'</span></button>'}).join("")+'</div>'
    :'<div class="lc-results"><button type="button" disabled>No product found</button></div>'},
  labelSelect:function(name){var u=ui("barcodecustom");u.lcSelected=name;u.lcQuery="";
   var inp=document.getElementById("lc-product");if(inp)inp.value="";
@@ -4235,7 +4235,7 @@ var App={
    return !q||x.name.toLowerCase().indexOf(q)>=0||String(x.code).toLowerCase().indexOf(q)>=0}).slice(0,8);
   list.innerHTML=rows.length?rows.map(function(x){
    var shopText=visibleShops().map(function(sh){var e=shopEntry(x,sh.id);return sh.name+": "+(e?num(e.qty):"—")}).join(" · ");
-   return '<button type="button" class="dditem'+(cur&&x.id===cur.id?" active":"")+'" onmousedown="event.preventDefault();App.msPick("+jsArg(kind)+","+jsArg(x.id)+")" onclick="App.msPick("+jsArg(kind)+","+jsArg(x.id)+")">'+
+   return '<button type="button" class="dditem'+(cur&&x.id===cur.id?" active":"")+'" onmousedown="event.preventDefault();App.msPick('+jsArg(kind)+','+jsArg(x.id)+')" onclick="App.msPick('+jsArg(kind)+','+jsArg(x.id)+')">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopText)+'</small></span>'+
     '<span class="dd-right"><span class="dd-price">৳'+money(x.sell)+'</span><br><span class="stockpill '+(+x.qty>0?"ok":"out")+'">Stock: '+num(x.qty)+'</span></span></button>'}).join("")
    :'<div class="dd-empty">Product not found — search by another name or code</div>';

@@ -498,8 +498,8 @@ table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
 .shopchip .shop-statusrow{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 /* product search dropdown */
 .ddwrap{position:relative}
-.ddlist{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;background:#fff;border:1.5px solid var(--line);border-radius:16px;box-shadow:0 22px 44px rgba(15,60,55,.22);max-height:340px;overflow:auto;padding:6px}
-.dditem{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:transparent;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;transition:background .12s}
+.ddlist{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:90;pointer-events:auto;background:#fff;border:1.5px solid var(--line);border-radius:16px;box-shadow:0 22px 44px rgba(15,60,55,.22);max-height:340px;overflow:auto;padding:6px}
+.dditem{pointer-events:auto;position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:transparent;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;transition:background .12s}
 .dditem:hover,.dditem.active{background:var(--mint)}
 .dditem .dd-ic{width:38px;height:38px;border-radius:11px;background:var(--mint);color:var(--deep);display:grid;place-items:center;flex:0 0 auto}
 .dditem .dd-main{flex:1;min-width:0}
@@ -1701,7 +1701,7 @@ function filterHtml(route,filters){
   var inner;
   if(f.type==="custsearch"){var matches=v?S.customers.filter(function(c){return customerMatch(c,v)}).slice(0,8):[];
    inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="Search name, phone, group" autocomplete="off" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">'+
-   (v?'<div class="searchdrop">'+(matches.length?matches.map(function(c){return '<button type="button" class="searchitem" onclick="App.setFilter("+jsArg(route)+","+jsArg(f.k)+","+jsArg(c.name)+")"><b>'+esc(c.name)+'</b> <span class="meta">'+esc(c.mobile||"")+(c.group?" · "+esc(c.group):"")+'</span></button>'}).join(""):'<div class="searchitem meta">No customer found</div>')+'</div>':"")}
+   (v?'<div class="searchdrop">'+(matches.length?matches.map(function(c){return '<button type="button" class="searchitem" onmousedown="event.preventDefault();App.setFilter("+jsArg(route)+","+jsArg(f.k)+","+jsArg(c.name)+")" onclick="App.setFilter("+jsArg(route)+","+jsArg(f.k)+","+jsArg(c.name)+")"><b>'+esc(c.name)+'</b> <span class="meta">'+esc(c.mobile||"")+(c.group?" · "+esc(c.group):"")+'</span></button>'}).join(""):'<div class="searchitem meta">No customer found</div>')+'</div>':"")}
   else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">'+opts(list,v,f.ph||"Select")+'</select>'}
   else if(f.live)inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" oninput="App.setFilterLive(\''+route+'\',\''+f.k+'\',this.value)">';
   else inner='<input class="in" type="'+(f.type||"text")+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" onchange="App.setFilter(\''+route+'\',\''+f.k+'\',this.value)">';
@@ -3387,7 +3387,7 @@ var App={
    tableHtml(["#","Date","Invoice No","Branch",who,"Total Bill","Payment","Due","Status"],rows,
     ["","","","","Total",money(sum(d.rows,"totalBill")),money(sum(d.rows,"payment")),money(sum(d.rows,"due")),""]),true);
   toast("All sales PDF ready — choose Save as PDF in the print dialog")},
- setFilter:function(r,k,v){ui(r).f[k]=v;ui(r).page=1;render(false)},
+ setFilter:function(r,k,v){clearTimeout(App._ft);clearTimeout(App._qt);ui(r).f[k]=v;ui(r).page=1;render(false)},
  setQ:function(r,v){ui(r).q=v;ui(r).page=1;clearTimeout(App._qt);App._qt=setTimeout(function(){render(false);
    var inp=document.querySelector('[data-q="'+r+'"]')||document.querySelector('input[placeholder="Search..."]');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}},380)},
  closeModal:closeModal,
@@ -3451,7 +3451,7 @@ var App={
   var sup=spSupplier(v);if(sup&&sup.group)SP.group=sup.group;render(false)},
  spInvSearch:function(v){SP.invSearch=v;clearTimeout(App._spt);App._spt=setTimeout(function(){render(false);
    var inp=document.querySelector('[data-spsearch]');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}},300)},
- spInvoiceChange:function(v){SP.invoiceId=v;var inv=spInvoices(SP.supplier).filter(function(r){return r.no===v})[0];
+ spInvoiceChange:function(v){clearTimeout(App._spt);SP.invoiceId=v;var inv=spInvoices(SP.supplier).filter(function(r){return r.no===v})[0];
   if(inv)SP.amount=inv.due;render(false)},
  spPlus:function(kind){SP._pending=kind;
   if(kind==="account")App.addAccountModal();
@@ -3637,13 +3637,13 @@ var App={
   var rows=searchProducts(q,8);
   list.innerHTML=rows.length?rows.map(function(x){
    var e=shopEntry(x,shopId),st=e?+e.qty||0:0,bp=bestPrice(x,shopId),disc=discountAmount(x,e);
-   return '<button type="button" class="dditem" onclick="App.posPick("+jsArg(kind)+","+jsArg(x.code)+")">'+
+   return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.posPick("+jsArg(kind)+","+jsArg(x.code)+")" onclick="App.posPick("+jsArg(kind)+","+jsArg(x.code)+")">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+(disc>0?" · discount shoho":"")+'</small></span>'+
     '<span class="dd-right"><span class="dd-price">৳'+money(kind==="purchase"?x.buy:bp)+'</span><br>'+
     '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")
    :'<div class="dd-empty">Product not found — scan a QR/barcode or add a new product</div>';
   list.hidden=false},
- posPick:function(kind,code){App.msCloseDropdown();App.addItem(kind,code)},
+ posPick:function(kind,code){var k=kind+"|"+code,now=Date.now();if(App._pickKey===k&&now-(App._pickAt||0)<600)return;App._pickKey=k;App._pickAt=now;clearTimeout(App._ft);clearTimeout(App._qt);App.msCloseDropdown();App.addItem(kind,code)},
  posSellProduct:function(id){
   if(!can("newinvoice","create"))return denyPerm("newinvoice","create");
   var p=S.products.filter(function(x){return x.id===id})[0];if(!p)return;
@@ -4052,7 +4052,7 @@ var App={
   var hits=S.products.filter(function(p){var hay=(p.name+" "+(p.code||"")+" "+(p.group||"")).toLowerCase();
    return toks.every(function(t){return hay.indexOf(t)>-1})}).slice(0,20);
   box.innerHTML=hits.length?'<div class="lc-results">'+hits.map(function(p){
-   return '<button type="button" onclick="App.labelSelect("+jsArg(p.name)+")"><span><b>'+esc(p.name)+'</b><div class="meta">Code: '+esc(p.code||"—")+'</div></span><span>৳ '+money(bestPrice(p,operatingShopId()))+'</span></button>'}).join("")+'</div>'
+   return '<button type="button" onmousedown="event.preventDefault();App.labelSelect("+jsArg(p.name)+")" onclick="App.labelSelect("+jsArg(p.name)+")"><span><b>'+esc(p.name)+'</b><div class="meta">Code: '+esc(p.code||"—")+'</div></span><span>৳ '+money(bestPrice(p,operatingShopId()))+'</span></button>'}).join("")+'</div>'
    :'<div class="lc-results"><button type="button" disabled>No product found</button></div>'},
  labelSelect:function(name){var u=ui("barcodecustom");u.lcSelected=name;u.lcQuery="";
   var inp=document.getElementById("lc-product");if(inp)inp.value="";
@@ -4131,12 +4131,12 @@ var App={
    return !q||x.name.toLowerCase().indexOf(q)>=0||String(x.code).toLowerCase().indexOf(q)>=0}).slice(0,8);
   list.innerHTML=rows.length?rows.map(function(x){
    var shopText=visibleShops().map(function(sh){var e=shopEntry(x,sh.id);return sh.name+": "+(e?num(e.qty):"—")}).join(" · ");
-   return '<button type="button" class="dditem'+(cur&&x.id===cur.id?" active":"")+'" onclick="App.msPick(\''+kind+'\',\''+x.id+'\')">'+
+   return '<button type="button" class="dditem'+(cur&&x.id===cur.id?" active":"")+'" onmousedown="event.preventDefault();App.msPick("+jsArg(kind)+","+jsArg(x.id)+")" onclick="App.msPick("+jsArg(kind)+","+jsArg(x.id)+")">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopText)+'</small></span>'+
     '<span class="dd-right"><span class="dd-price">৳'+money(x.sell)+'</span><br><span class="stockpill '+(+x.qty>0?"ok":"out")+'">Stock: '+num(x.qty)+'</span></span></button>'}).join("")
    :'<div class="dd-empty">Product not found — search by another name or code</div>';
   list.hidden=false},
- msPick:function(kind,id){var st=msState(kind);st.productId=id;st.messages=[];if(kind==="stock")st.qty={};render(false)},
+ msPick:function(kind,id){var k="ms|"+kind+"|"+id,now=Date.now();if(App._pickKey===k&&now-(App._pickAt||0)<600)return;App._pickKey=k;App._pickAt=now;clearTimeout(App._ft);clearTimeout(App._qt);var st=msState(kind);st.productId=id;st.messages=[];if(kind==="stock")st.qty={};render(false)},
  msCloseDropdown:function(){document.querySelectorAll(".ddlist").forEach(function(el){el.hidden=true})},
  /* multi-shop */
  msProduct:function(kind,q){var st=msState(kind);q=String(q||"").trim();
@@ -4840,6 +4840,11 @@ document.addEventListener("click",function(e){if(!e.target.closest(".tnav")&&!e.
   if(e.key&&e.key.length===1)buf+=e.key;
  })})();
 document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest(".ddwrap"))App.msCloseDropdown()});
+/* search-select guard: a pending debounce re-render must never replace a result
+   between mousedown and mouseup (that silently eats the click) */
+document.addEventListener("mousedown",function(e){
+ if(e.target.closest&&e.target.closest(".dditem,.searchitem,.lc-results button,.bc-row,select")){
+  clearTimeout(App._ft);clearTimeout(App._qt);clearTimeout(App._spt)}},true);
 document.addEventListener("keydown",function(e){
  var route=currentRoute(),overlay=document.getElementById("overlay");
  if(e.key==="Escape"&&overlay&&overlay.classList.contains("open")){closeModal();return}

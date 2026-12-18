@@ -1614,7 +1614,7 @@ var S={
  staff:[{id:"st1",shopId:"shop-a",name:"Demo Staff 1",empId:"EMP-01",dept:"Sales",desig:"Sales Executive",join:monthStart(),mobile:"01XXX-200001",email:"staff1@example.com",address:"Demo Address",salary:22000,status:"Active"},
   {id:"st2",shopId:"shop-b",name:"Demo Staff 2",empId:"EMP-02",dept:"Accounts",desig:"Accountant",join:monthStart(),mobile:"01XXX-200002",email:"staff2@example.com",address:"Demo Address",salary:28000,status:"Active"}],
  users:[
-  {id:"admin",userId:"admin",name:"Admin",contact:"demo@example.com",role:"Admin",shopId:"all",status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","staff","sms","settings","logs"]},
+  {id:"admin",userId:"admin",name:"Admin",contact:"demo@example.com",role:"Admin",shopId:"all",status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","settings","logs"]},
   {id:"manager001",userId:"manager001",name:"Demo Manager",contact:"01XXX-300001",role:"Manager",shopId:"shop-a",status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","logs"]},
   {id:"user001",userId:"user001",name:"Demo Staff 1",contact:"01XXX-300002",role:"Staff",shopId:"shop-b",status:"Active",passwordSet:true,modules:["dashboard","invoice","product"]}],
  currentUserId:"admin",logs:[],
@@ -1730,8 +1730,6 @@ var MODULES=[
  {key:"crm",label:"CRM",icon:"users",home:"newcustomer",pages:"New Customer, Customer Due, Today's Due, Supplier, Supplier Payment, Customer Group"},
  {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"New Product, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Group / Unit / Damage"},
  {key:"purchase",label:"Purchase",icon:"cart",home:"purchase",pages:"Product Purchase, Purchase Invoice List, Supplier Statement"},
- {key:"staff",label:"Staff",icon:"brief",home:"stafflist",pages:"New Staff, Staff List, Payment, Salary, Attendance"},
- {key:"sms",label:"SMS",icon:"msg",home:"smsclient",pages:"SMS All Client, SMS All Supplier, SMS All Staff"},
  {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, User, Income / Expense Head, Payments Method, Tutorial"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what, search by User ID"}];
 var ROUTE_MODULE={home:"dashboard",
@@ -1740,8 +1738,6 @@ var ROUTE_MODULE={home:"dashboard",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
- newstaff:"staff",stafflist:"staff",staffpayment:"staff",staffpaymentlist:"staff",staffsalary:"staff",staffsalaryreport:"staff",staffattendance:"staff",staffattendancereport:"staff",staffattendancemonthly:"staff",
- smsclient:"sms",smssupplier:"sms",smsstaff:"sms",
  businessinfo:"settings",branches:"settings",users:"settings",incomehead:"settings",paymentsmethod:"settings",expensehead:"settings",expensesubhead:"settings",softwaredownload:"settings",uploadsoftware:"settings",supporttutorial:"settings",logout:"settings",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
@@ -1756,8 +1752,6 @@ var PERM_PAGES={
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vce"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
- staff:[["newstaff","New Staff","vc"],["stafflist","Staff List","vedp"],["staffpayment","Staff Payment","vced"],["staffpaymentlist","Staff Payment List","vdp"],["staffsalary","Staff Salary","vce"],["staffsalaryreport","Staff Salary Report","vp"],["staffattendance","Staff Attendance","vce"],["staffattendancereport","Staff Attendance Report","vp"],["staffattendancemonthly","Staff Attendance Monthly Report","vp"]],
- sms:[["smsclient","SMS All Client","vc"],["smssupplier","SMS All Supplier","vc"],["smsstaff","SMS All Staff","vc"]],
  settings:[["businessinfo","Business Information","ve"],["branches","Shop / Branch","vced"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["paymentsmethod","Payments Method","v"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"],["uploadsoftware","Upload Software","vc"],["supporttutorial","Support Tutorial","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print"};
@@ -1852,8 +1846,6 @@ var SIDE=[
  {label:"Loans",icon:"coins",items:[["Return Loan","returnloan"],["Receive Loan","receiveloan"],["Loan Report","loanreport"],["Customer List","customerlist"]]},
  {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Sales Report","salesreport"],["Product Wise Sales Report","productwisesale"],["Group Wise Sales Report","groupwisesales"],["Sales Return Report","salesreturnreport"],["Return List","returnlist"]]},
  {label:"Product",icon:"box",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"]]},
- {label:"Staff",icon:"brief",items:[["New Staff","newstaff"],["Staff List","stafflist"],["Staff Payment","staffpayment"],["Staff Payment List","staffpaymentlist"],["Staff Salary","staffsalary"],["Staff Salary Report","staffsalaryreport"],["Staff Attendance","staffattendance"],["Staff Attendance Report","staffattendancereport"],["Staff Attendance Monthly Report","staffattendancemonthly"]]},
- {label:"SMS",icon:"msg",items:[["SMS All Client","smsclient"],["SMS All Supplier","smssupplier"],["SMS All Staff","smsstaff"]]},
  {label:"Logs",icon:"history",route:"activitylogs"}
 ];
 function renderShell(){
@@ -2168,7 +2160,7 @@ function renderHome(){
   '<div class="field"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(_pEnd)+'" onchange="App.setDashRange(\'__end\',this.value)"></div>'+
   '<span class="helper">'+esc(_preset==="all"?"Showing all dates":fmtDate(_pStart)+" to "+fmtDate(_pEnd))+'</span></div>';
  var body=_rangeBar+'<div class="tabs" role="tablist">'+tabs.map(function(x){return '<button type="button" class="'+(u.tab===x?"cur":"")+'" onclick="App.setTab(\''+x+'\')">'+x+(x==="Stock Warning"&&warn.length?' <span class="badge">'+warn.length+'</span>':"")+'</button>'}).join("")+'</div>'+
-  '<div class="statgrid">'+cards.map(function(c){return '<div class="stat '+c[2]+'"><div class="lb">'+c[0]+ic("chart")+'</div><div class="vl">'+c[1]+'</div>'+(c[3]&&can("smsclient","view")?'<button type="button" class="ft" style="border:0;color:#fff;cursor:pointer" onclick="App.go(\'smsclient\')">'+c[3]+'</button>':"")+'</div>'}).join("")+'</div>'+
+  '<div class="statgrid">'+cards.map(function(c){return '<div class="stat '+c[2]+'"><div class="lb">'+c[0]+ic("chart")+'</div><div class="vl">'+c[1]+'</div>'+'</div>'}).join("")+'</div>'+
   (u.tab==="Stock Warning"?'<h2 class="sec">Stock Warning</h2>'+tableHtml(["SL","Product Name","Group Name","Stock","Alert Quantity"],warn.map(function(p,i){return{cells:[i+1,esc(p.name),esc(p.group),visibleStockQty(p),p.alert]}})):"");
  var lower='<div class="grid2r"><div><h2 class="sec">Top 10 Customers This Month</h2>'+
  tableHtml(["#","Name","Amount"],topCust.map(function(c,i){return{cells:[i+1,esc(c.name),money(c.amt)]}}))+'</div>'+
@@ -3202,7 +3194,7 @@ function renderBusiness(){
  function f(k,label,type,options,def){return fieldHtml({k:k,label:label,type:type,options:options},b[k]!=null?b[k]:def)}
  var body='<form onsubmit="return App.saveBusiness(event)"><div class="grid2r">'+
   f("name","Business Name")+f("subtitle","Business Subtitle")+f("email","Business Email","email")+f("mobile","Business Mobile")+
-  f("address","Business Address")+f("currency","Currency")+f("sender","SMS Sender ID")+f("stockWarn","Stock Warning Quantity","number")+
+  f("address","Business Address")+f("currency","Currency")+f("stockWarn","Stock Warning Quantity","number")+
   f("backDate","Invoice Back Date","select",["All","Today","7 Days","30 Days"])+f("access","User Access","select",["Admin","Staff"])+
   f("posTheme","Pos Theme","select",["Old","New"])+f("invTextShow","Invoice Text","select",["Show Hide","Show","Hide"])+
   '</div>'+fieldHtml({k:"invText",label:"Invoice Text",type:"textarea"},b.invText)+
@@ -3266,7 +3258,7 @@ function renderLogs(){
   return true});
  regTable("activitylogs",["Date & Time","User ID","User Name","Branch","Module","Action","Details"],
   rows.map(function(l){return[fmtDateTime(l.ts),l.userId,l.userName,shopName(l.shopId),moduleLabel(l.module),l.action,l.details]}));
- var actions=["Create","Update","Delete","Save","Login","Logout","Switch User","Stock Update","Discount","Payment","Return","Print","SMS","Barcode","Settings","Access Change","Draft"];
+ var actions=["Create","Update","Delete","Save","Login","Logout","Switch User","Stock Update","Discount","Payment","Return","Print","Barcode","Settings","Access Change","Draft"];
  var filters='<div class="logfilters no-print">'+
   '<div class="field wide"><label class="fl">Search by User ID / Name</label><input class="in" data-q="activitylogs" placeholder="User ID" value="'+esc(u.q)+'" oninput="App.setQ(\'activitylogs\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">Module</label><select class="in" onchange="App.setLogFilter(\'module\',this.value)"><option value="">All Modules</option>'+
@@ -3554,11 +3546,6 @@ var PAGES={
  stockwarning:renderStockWarning,multishopstock:renderMultiStock,multishopdiscount:renderMultiDiscount,
  purchase:function(){return renderInvForm("purchase")},purchaseinvoicelist:function(){return renderInvList("purchaseinvoicelist","purchase")},
  supplierstatement:renderSupplierStatement,
- newstaff:renderNewStaff,stafflist:renderStaffList,staffpayment:function(){return renderCrud("staffpayment")},
- staffpaymentlist:function(){return renderReport("staffpaymentlist")},staffsalary:renderStaffSalary,
- staffsalaryreport:function(){return renderReport("staffsalaryreport")},staffattendance:renderStaffAttendance,
- staffattendancereport:function(){return renderReport("staffattendancereport")},staffattendancemonthly:renderAttendanceMonthly,
- smsclient:function(){return renderSms("smsclient")},smssupplier:function(){return renderSms("smssupplier")},smsstaff:function(){return renderSms("smsstaff")},
  businessinfo:renderBusiness,branches:renderBranches,users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
  paymentsmethod:renderPayments,expensehead:function(){return renderSimple("expensehead")},
  expensesubhead:function(){return renderSimple("expensesubhead")},softwaredownload:function(){return renderDownload("download")},

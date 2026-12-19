@@ -5,4 +5,4 @@
 # .env and node_modules in the app root are never touched.
 deployment:
   tasks:
-    - DEPLOY_DEST=/home/lokman/amardokan360 /bin/bash deploy/cpanel-deploy.sh
+    - DEPLOY_DEST=$HOME/amardokan360 /bin/bash deploy/cpanel-deploy.sh

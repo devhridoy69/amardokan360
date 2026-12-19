@@ -12,10 +12,10 @@
 set -eu
 
 SRC="${DEPLOY_SRC:-$(cd "$(dirname "$0")/.." && pwd)}"
-DEST="${DEPLOY_DEST:-/home/lokman/amardokan360}"
+DEST="${DEPLOY_DEST:-$HOME/amardokan360}"
 
 case "$DEST" in
-  ""|"/"|"/home"|"/home/lokman"|"$SRC")
+  ""|"/"|"/home"|"$HOME"|"$SRC")
     echo "Refusing unsafe DEPLOY_DEST: $DEST" >&2; exit 1 ;;
 esac
 [ -d "$SRC/backend/src" ] || { echo "backend/src not found in $SRC" >&2; exit 1; }

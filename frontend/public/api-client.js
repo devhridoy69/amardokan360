@@ -1,0 +1,466 @@
+/* AmarDokan360 API client layer.
+   Keeps the approved demo UI/design; when the Node/MariaDB API answers,
+   login + data + writes go through the API. When it does not, the app
+   stays in clear DEMO MODE (localStorage) with a visible badge.
+   Speed: one /api/bootstrap load, products/barcodes cached in memory
+   (demo search/scan is already local + debounced), POS save is
+   optimistic (receipt prints instantly, API syncs behind it). */
+(function () {
+  "use strict";
+  if (!window.App || !window.S) return;
+  var qs = new URLSearchParams(location.search);
+  if (qs.get("api")) try { localStorage.setItem("ad360-api-base", qs.get("api")); } catch (e) {}
+  var BASE = ((window.AD360_CONFIG && window.AD360_CONFIG.apiBase) ||
+    (function () { try { return localStorage.getItem("ad360-api-base") || ""; } catch (e) { return ""; } })()
+  ).replace(/\/$/, "");
+  var TOKEN_KEY = "ad360-api-token";
+  var token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+  var online = false, syncing = 0, refreshTimer = null;
+  var barcodeCache = {}; // code -> product (local, instant scan)
+
+  function badge() {
+    var el = document.getElementById("ad360-mode");
+    if (!el) {
+      el = document.createElement("div"); el.id = "ad360-mode";
+      el.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:9999;padding:5px 12px;" +
+        "border-radius:999px;font:700 11px system-ui;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none";
+      document.body.appendChild(el);
+    }
+    el.textContent = online ? (syncing ? "● LIVE — syncing…" : "● LIVE — MariaDB") : "● DEMO MODE — API offline";
+    el.style.background = online ? "#111" : "#b45309";
+  }
+  function setOnline(v) { online = v; badge(); }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    var ctrl = new AbortController();
+    var t = setTimeout(function () { ctrl.abort(); }, opts.timeout || 8000);
+    try {
+      var res = await fetch(BASE + path, {
+        method: opts.method || "GET",
+        headers: Object.assign({ "Content-Type": "application/json" },
+          token ? { Authorization: "Bearer " + token } : {}),
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+        signal: ctrl.signal,
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        var err = new Error((data.error && data.error.message) || "Request failed");
+        err.status = res.status; throw err;
+      }
+      setOnline(true);
+      return data;
+    } finally { clearTimeout(t); }
+  }
+  var isOffline = function (e) { return !e.status; }; // network/abort, not API error
+
+  /* ---------- mapping API rows -> demo state shapes ---------- */
+  var sid = function (v) { return v == null ? "" : String(v); };
+  var num = function (v) { return Number(v) || 0; };
+  var cap = function (s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); };
+  function mapUser(u) {
+    var role = cap(u.role || "staff");
+    return { id: u.username, userId: u.username, apiId: u.id, name: u.full_name || u.username,
+      contact: u.mobile || "", role: role, status: cap(u.status || "active"),
+      shopId: sid(u.branch_id), shopIds: role === "Admin" ? ["all"] : (u.branch_ids || []).map(sid),
+      permissions: u.permissions || {}, passwordSet: true };
+  }
+  function mapInvoice(r, kind) {
+    return { id: sid(r.id), shopId: sid(r.branch_id), no: r.invoice_no || r.purchase_no,
+      date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
+      customer: r.customer_name || r.supplier_name || "Walk-in Customer",
+      supplier: r.supplier_name || r.customer_name || "",
+      contact: r.customer_mobile || "", address: r.customer_address || "",
+      group: "General", user: r.created_by_name || "", userId: "",
+      items: (r.items || []).map(function (i) {
+        return { name: i.product_name, code: i.barcode || "", price: num(i.price),
+          rate: num(i.rate), discAmt: num(i.discount), sell: num(i.rate),
+          buy: num(i.buy_price), qty: num(i.qty) }; }),
+      prevDue: num(r.previous_due), discount: num(r.discount), transport: num(r.transport),
+      vat: num(r.vat), lineTotal: num(r.subtotal), totalBill: num(r.total_bill != null ? r.total_bill : r.total_amount),
+      payment: num(r.payment), due: num(r.due), totalDue: num(r.due),
+      receive: num(r.receive), change: num(r.change_amount),
+      account: r.account_name || "Cash", note: r.customer_note || "", challan: r.challan_no || "",
+      payments: num(r.payment) > 0 ? [{ date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
+        account: r.account_name || "Cash", amount: num(r.payment) }] : [],
+      pointEarned: num(r.points_earned), status: r.status };
+  }
+  function applyBootstrap(b) {
+    if (b.branches && b.branches.length)
+      S.shops = b.branches.map(function (x) { return { id: sid(x.id), name: x.name,
+        address: x.address || "", mobile: x.mobile || "", status: cap(x.status || "active") }; });
+    if (b.users && b.users.length) {
+      var me = mapUser(b.user);
+      S.users = b.users.map(mapUser);
+      if (!S.users.some(function (u) { return u.id === me.id; })) S.users.unshift(me);
+      else S.users = S.users.map(function (u) { return u.id === me.id ? Object.assign(u, me) : u; });
+    } else if (b.user) S.users = [mapUser(b.user)];
+    if (b.user) {
+      S.currentUserId = b.user.username;
+      S.activeShopId = b.user.role === "admin" ? "all" : sid(b.current_branch_id || (b.user.branches[0] || {}).id);
+    }
+    if (b.products) {
+      S.products = b.products.map(function (p) {
+        var shops = {}, total = 0;
+        (p.stock || []).forEach(function (s) {
+          shops[sid(s.branch_id)] = { qty: num(s.qty), discount: num(s.discount), discountUnit: "৳" };
+          total += num(s.qty); });
+        return { id: sid(p.id), name: p.name, code: p.barcode, group: p.group_name || "General",
+          supplier: p.supplier_name || "", unit: p.unit || "Pcs", alert: num(p.alert_qty),
+          qty: total, purchaseQty: 0, saleQty: 0, damageQty: 0, returnQty: 0,
+          buy: num(p.buy_price), sell: num(p.sell_price), desc: p.description || "",
+          variant: "", shops: shops }; });
+      barcodeCache = {};
+      S.products.forEach(function (p) { barcodeCache[p.code] = p; });
+    }
+    if (b.customers) S.customers = b.customers.map(function (c) {
+      return { id: sid(c.id), name: c.name, group: c.group_name || "General", type: "Retail",
+        email: c.email || "", mobile: c.mobile || "", address: c.address || "", idcard: "",
+        opening: num(c.opening_due), previousDue: num(c.previous_due != null ? c.previous_due : c.opening_due),
+        point: num(c.points) }; });
+    if (b.suppliers) S.suppliers = b.suppliers.map(function (s) {
+      return { id: sid(s.id), name: s.company_name, company: s.company_name,
+        proprietor: s.proprietor_name || "", group: s.group_name || "General",
+        type: s.group_name || "General", email: s.email || "", mobile: s.mobile || "",
+        address: s.address || "", idcard: "", opening: num(s.opening_due),
+        previousDue: num(s.total_due != null ? s.total_due : s.opening_due) }; });
+    if (b.accounts && b.accounts.length) S.accounts = b.accounts.map(function (a) {
+      return { id: sid(a.id), name: a.name, number: a.number || "", balance: num(a.balance),
+        desc: a.type || "", opening: num(a.opening_balance) }; });
+    if (b.invoices) {
+      S.invoices = b.invoices.filter(function (r) { return r.status === "completed"; })
+        .map(function (r) { return mapInvoice(r, "sale"); });
+      S.returns = b.invoices.filter(function (r) { return r.status === "returned"; })
+        .map(function (r) { var m = mapInvoice(r, "sale"); m.returnDate = m.date; return m; });
+      S.recycle = b.invoices.filter(function (r) { return r.status === "deleted"; })
+        .map(function (r) { return mapInvoice(r, "sale"); });
+    }
+    if (b.purchases) S.purchases = b.purchases.map(function (r) { return mapInvoice(r, "purchase"); });
+    if (b.collections) S.collections = b.collections.map(function (c) {
+      return { id: sid(c.id), shopId: sid(c.branch_id), customer: c.customer_name || "",
+        date: String(c.collection_date || "").slice(0, 10), category: c.category || "Due Collection",
+        account: c.account_name || "Cash", amount: num(c.amount), desc: c.note || "" }; });
+    if (b.expenses) S.expenses = b.expenses.map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id), date: String(x.expense_date || "").slice(0, 10),
+        account: x.account_name || "Cash", desc: x.title || x.note || "",
+        amount: num(x.amount), category: x.category || "Business Expense" }; });
+    if (b.supplier_payments) S.supplierPayments = b.supplier_payments.map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id), supplier: x.supplier_name || "",
+        invoiceId: x.purchase_no || "", category: "Supplier Payment", group: "",
+        desc: x.note || "", account: x.account_name || "Cash", amount: num(x.amount),
+        date: String(x.payment_date || "").slice(0, 10) }; });
+    if (b.transfers) S.transfers = b.transfers.map(function (x) {
+      return { id: sid(x.id), date: String(x.transfer_date || "").slice(0, 10),
+        from: x.from_account_name || "", to: x.to_account_name || "",
+        method: x.method || "Cash", amount: num(x.amount), desc: x.note || "", ref: x.reference || "" }; });
+    if (b.drafts) S.drafts = b.drafts.map(function (r) {
+      var m = mapInvoice(r, "sale");
+      return { id: sid(r.id), kind: "sale", party: m.customer, shopId: m.shopId,
+        items: m.items, savedBy: r.created_by_name || "", savedAt: m.date,
+        draft: { kind: "sale", shopId: m.shopId, party: m.customer, account: m.account,
+          items: m.items, discount: m.discount, discUnit: "৳", transport: m.transport,
+          transUnit: "৳", vat: m.vat, vatUnit: "৳", payment: 0, receive: 0, note: m.note } }; });
+    if (b.product_groups && b.product_groups.length)
+      S.prodGroups = b.product_groups.map(function (g) { return { id: sid(g.id), name: g.name }; });
+    if (b.product_units && b.product_units.length)
+      S.units = b.product_units.map(function (g) { return { id: sid(g.id), name: g.name }; });
+    if (b.customer_groups && b.customer_groups.length)
+      S.groups = b.customer_groups.map(function (g) { return { id: sid(g.id), name: g.name, desc: "" }; });
+    if (b.supplier_groups && b.supplier_groups.length)
+      S.supplierGroups = b.supplier_groups.map(function (g, i) { return { id: "sg" + i, name: g.name }; });
+    if (b.stock_updates) S.stockUpdates = b.stock_updates.map(function (x) {
+      return { id: sid(x.id), date: String(x.created_at || "").slice(0, 10),
+        product: x.product_name, code: x.barcode || "", shopId: sid(x.branch_id),
+        qty: num(x.qty_added), newStock: num(x.new_stock), user: x.updated_by || "", userId: "" }; });
+    if (b.discount_updates) S.discountUpdates = b.discount_updates.map(function (x) {
+      return { id: sid(x.id), date: String(x.created_at || "").slice(0, 10),
+        product: x.product_name, code: x.barcode || "", shopId: sid(x.branch_id),
+        discount: num(x.discount), newPrice: num(x.new_price), user: x.updated_by || "", userId: "" }; });
+    if (b.logs) S.logs = b.logs.map(function (l) {
+      return { id: sid(l.id), shopId: sid(l.branch_id), ts: Date.parse(l.created_at) || Date.now(),
+        userId: l.username || "", userName: l.user_name || "", module: "settings",
+        action: l.action || "", details: l.details || "" }; });
+    var st = b.settings || {};
+    if (st.business && typeof st.business === "object") Object.assign(S.business, st.business);
+    if (st.logo) S.business.logo = st.logo;
+    if (b.loyalty) S.business.loyalty = { enabled: !!b.loyalty.enabled,
+      money: num(b.loyalty.money_amount) || 100, points: num(b.loyalty.points) || 1,
+      expiryDays: num(b.loyalty.validity_days), expiryDate: b.loyalty.expiry_date || "" };
+    window.AD360_DASHBOARD = b.dashboard || null;
+  }
+  async function refresh(silent) {
+    if (!token) return false;
+    try {
+      var b = await api("/api/bootstrap");
+      applyBootstrap(b); setOnline(true);
+      if (window.render) render(false);
+      return true;
+    } catch (e) {
+      if (e.status === 401) { token = null; try { localStorage.removeItem(TOKEN_KEY); } catch (x) {} }
+      if (isOffline(e)) setOnline(false);
+      if (!silent && window.toast) toast(e.message);
+      return false;
+    }
+  }
+  function refreshSoon() { // debounce: many writes -> one bootstrap
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(function () { refresh(true); }, 350);
+  }
+  async function sync(label, fn) {
+    if (!online || !token) return;
+    syncing++; badge();
+    try { await fn(); refreshSoon(); }
+    catch (e) {
+      if (isOffline(e)) { setOnline(false); if (window.toast) toast("API offline — saved in DEMO MODE only"); }
+      else if (window.toast) toast(label + " sync failed: " + e.message);
+    } finally { syncing--; badge(); }
+  }
+  var byName = function (list, name) {
+    return (list || []).filter(function (x) { return x.name === name; })[0]; };
+  var apiIdOf = function (list, name) { var r = byName(list, name); return r && /^\d+$/.test(r.id) ? Number(r.id) : null; };
+
+  /* ---------- login: real API first, demo fallback only if offline ---------- */
+  var origLogin = App.login;
+  App.login = async function (e) {
+    e.preventDefault();
+    var fd = new FormData(e.target);
+    var username = String(fd.get("username") || "").trim();
+    var password = String(fd.get("password") || "");
+    try {
+      var r = await api("/api/auth/login", { method: "POST", body: { username: username, password: password } });
+      token = r.token;
+      try { localStorage.setItem(TOKEN_KEY, token); } catch (x) {}
+      setOnline(true);
+      await refresh(true);
+      if (window.startSession) startSession();
+      if (window.toast) toast("Welcome back, " + (r.user.full_name || r.user.username));
+      location.hash = "#/" + (window.firstPermittedRoute ? firstPermittedRoute() : "home");
+      if (window.render) render(false);
+      return false;
+    } catch (err) {
+      if (!isOffline(err)) { if (window.toast) toast(err.message); return false; }
+      setOnline(false);
+      if (window.toast) toast("API offline — DEMO MODE login");
+      return origLogin(e);
+    }
+  };
+  window.addEventListener("hashchange", function () {
+    if (location.hash === "#/logout" && token) {
+      api("/api/auth/logout", { method: "POST", body: {} }).catch(function () {});
+      token = null; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    }
+  });
+
+  /* ---------- POS / purchase: optimistic local, API behind ---------- */
+  var origSaveInvoice = App.saveInvoice;
+  App.saveInvoice = function (kind, mode) {
+    var d = window.DRAFT ? JSON.parse(JSON.stringify(DRAFT)) : null;
+    var before = (kind === "purchase" ? S.purchases : S.invoices).length;
+    var out = origSaveInvoice(kind, mode);
+    var after = (kind === "purchase" ? S.purchases : S.invoices).length;
+    if (!online || !token || !d || after === before && mode !== "draft") return out;
+    if (d.editId && /^\d+$/.test(String(d.editId))) {
+      if (window.toast) toast("Note: invoice edit is local-only (no API update endpoint yet)");
+      return out;
+    }
+    var items = d.items.map(function (i) {
+      var p = byName(S.products, i.name) || barcodeCache[i.code];
+      return { product_id: p && /^\d+$/.test(p.id) ? Number(p.id) : null,
+        qty: num(i.qty), discount: num(i.discAmt),
+        buy_price: num(i.buy), sell_price: num(i.sell) };
+    }).filter(function (i) { return i.product_id; });
+    if (!items.length) return out;
+    sync(kind === "purchase" ? "Purchase" : "Sale", async function () {
+      if (kind === "purchase") {
+        await api("/api/purchases", { method: "POST", body: {
+          branch_id: Number(d.shopId), supplier_id: apiIdOf(S.suppliers, d.party),
+          account_id: apiIdOf(S.accounts, d.account), challan_no: d.challan || undefined,
+          payment: num(d.payment), discount: num(d.discount), transport: num(d.transport),
+          vat: num(d.vat), items: items } });
+      } else {
+        await api("/api/sales", { method: "POST", body: {
+          branch_id: Number(d.shopId), customer_id: apiIdOf(S.customers, d.party),
+          account_id: apiIdOf(S.accounts, d.account),
+          status: mode === "draft" ? "draft" : "completed",
+          discount_value: num(d.discount), discount_unit: d.discUnit === "%" ? "%" : "tk",
+          transport_value: num(d.transport), transport_unit: d.transUnit === "%" ? "%" : "tk",
+          vat: d.vatUnit === "%" ? undefined : num(d.vat),
+          vat_percent: d.vatUnit === "%" ? num(d.vat) : undefined,
+          payment: num(d.payment), receive: num(d.receive), items: items } });
+      }
+    });
+    return out;
+  };
+
+  /* ---------- generic diff-sync for CRUD/admin collections ---------- */
+  var PAYLOADS = {
+    shops: function (r) { return { name: r.name, address: r.address, mobile: r.mobile,
+      status: String(r.status || "Active").toLowerCase() }; },
+    users: function (r) { return { username: r.userId, full_name: r.name, mobile: r.contact,
+      role: String(r.role || "Staff").toLowerCase() === "custom" ? "staff" : String(r.role).toLowerCase(),
+      status: String(r.status || "Active").toLowerCase(),
+      branch_ids: (r.shopIds || []).filter(function (x) { return /^\d+$/.test(x); }).map(Number),
+      permissions: r.permissions || {} }; },
+    products: function (r) { return { name: r.name, barcode: r.code, group_name: r.group,
+      unit: r.unit, description: r.desc, buy_price: num(r.buy), sell_price: num(r.sell),
+      alert_qty: num(r.alert),
+      stocks: Object.keys(r.shops || {}).filter(function (k) { return /^\d+$/.test(k); })
+        .map(function (k) { return { branch_id: Number(k), qty: num(r.shops[k].qty),
+          discount: num(r.shops[k].discount) }; }) }; },
+    customers: function (r) { return { name: r.name, group_name: r.group, email: r.email || null,
+      mobile: r.mobile || null, address: r.address, opening_due: num(r.opening) }; },
+    suppliers: function (r) { return { company_name: r.company || r.name,
+      proprietor_name: r.proprietor, group_name: r.group, email: r.email || null,
+      mobile: r.mobile || null, address: r.address, opening_due: num(r.opening) }; },
+    accounts: function (r) { return { name: r.name, opening_balance: num(r.opening) }; },
+    collections: function (r) { return { customer_id: apiIdOf(S.customers, r.customer),
+      branch_id: /^\d+$/.test(r.shopId) ? Number(r.shopId) : undefined,
+      account_id: apiIdOf(S.accounts, r.account), amount: num(r.amount),
+      category: r.category, note: r.desc, date: r.date }; },
+    expenses: function (r) { return { branch_id: /^\d+$/.test(r.shopId) ? Number(r.shopId) : undefined,
+      account_id: apiIdOf(S.accounts, r.account), title: r.desc || r.category,
+      category: r.category, amount: num(r.amount), date: r.date }; },
+    supplierPayments: function (r) { return { supplier_id: apiIdOf(S.suppliers, r.supplier),
+      branch_id: /^\d+$/.test(r.shopId) ? Number(r.shopId) : undefined,
+      account_id: apiIdOf(S.accounts, r.account), amount: num(r.amount),
+      note: r.desc, date: r.date }; },
+    transfers: function (r) { return { from_account_id: apiIdOf(S.accounts, r.from),
+      to_account_id: apiIdOf(S.accounts, r.to), amount: num(r.amount),
+      method: r.method, note: r.desc, reference: r.ref, date: r.date }; },
+  };
+  var ENDPOINTS = { shops: "/api/branches", users: "/api/users", products: "/api/products",
+    customers: "/api/customers", suppliers: "/api/suppliers", accounts: "/api/accounts",
+    collections: "/api/collections", expenses: "/api/expenses",
+    supplierPayments: "/api/supplier-payments", transfers: "/api/transfers" };
+  var CREATE_ONLY = { collections: 1, expenses: 1, supplierPayments: 1, transfers: 1 };
+  function snapshot() {
+    var snap = {};
+    Object.keys(ENDPOINTS).forEach(function (k) {
+      snap[k] = {}; (S[k] || []).forEach(function (r) { snap[k][r.id] = JSON.stringify(r); }); });
+    return snap;
+  }
+  function diffSync(before, extra) {
+    if (!online || !token) return;
+    Object.keys(ENDPOINTS).forEach(function (k) {
+      var now = {}; (S[k] || []).forEach(function (r) { now[r.id] = r; });
+      Object.keys(now).forEach(function (idKey) {
+        var r = now[idKey], isApi = /^\d+$/.test(idKey) || (k === "users" && r.apiId);
+        if (!before[k][idKey]) { // added
+          sync(k, async function () {
+            var body = PAYLOADS[k](r);
+            if (k === "users") body.password = (extra && extra.password) || "ChangeMe123";
+            await api(ENDPOINTS[k], { method: "POST", body: body }); });
+        } else if (before[k][idKey] !== JSON.stringify(r) && isApi && !CREATE_ONLY[k]) {
+          sync(k, async function () {
+            await api(ENDPOINTS[k] + "/" + (k === "users" ? r.apiId : idKey),
+              { method: "PUT", body: PAYLOADS[k](r) }); });
+        }
+      });
+      Object.keys(before[k]).forEach(function (idKey) {
+        if (!now[idKey] && /^\d+$/.test(idKey) && !CREATE_ONLY[k])
+          sync(k, async function () { await api(ENDPOINTS[k] + "/" + idKey, { method: "DELETE" }); });
+      });
+    });
+  }
+  ["submitCrud", "submitModal", "submitSupplierPayment", "saveBranch", "toggleBranch",
+   "delBranch", "saveUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit",
+   "simpleDel", "deleteCustomerGroup", "saveQuickProduct"].forEach(function (m) {
+    if (typeof App[m] !== "function") return;
+    var orig = App[m];
+    App[m] = function () {
+      var before = snapshot(), extra = {};
+      try { // capture new-user password from the form (never stored in S)
+        if (arguments[0] && arguments[0].target) {
+          var fd = new FormData(arguments[0].target);
+          extra.password = fd.get("password") || fd.get("newPassword") || undefined;
+        } } catch (e) {}
+      var out = orig.apply(this, arguments);
+      // confirm-modal deletes complete later; diff again shortly after
+      setTimeout(function () { diffSync(before, extra); }, 60);
+      setTimeout(function () { diffSync(before, extra); }, 1200);
+      return out;
+    };
+  });
+  /* stock / discount update */
+  ["saveMultiStock", "saveMultiDiscount"].forEach(function (m) {
+    if (typeof App[m] !== "function") return;
+    var orig = App[m];
+    App[m] = function () {
+      var before = JSON.parse(JSON.stringify(S.products));
+      var out = orig.apply(this, arguments);
+      if (online && token) S.products.forEach(function (p) {
+        var old = before.filter(function (x) { return x.id === p.id; })[0];
+        if (!old || !/^\d+$/.test(p.id)) return;
+        Object.keys(p.shops || {}).forEach(function (bid) {
+          if (!/^\d+$/.test(bid)) return;
+          var o = old.shops[bid] || {}, n = p.shops[bid];
+          if (num(o.qty) !== num(n.qty) || num(o.discount) !== num(n.discount))
+            sync("Stock", async function () {
+              await api("/api/products/" + p.id + "/stock", { method: "PUT", body: {
+                branch_id: Number(bid), qty: num(n.qty), discount: num(n.discount) } }); });
+        });
+      });
+      return out;
+    };
+  });
+  /* return / exchange / delete / restore / pay due */
+  function wrapInvoiceAction(m, fn) {
+    if (typeof App[m] !== "function") return;
+    var orig = App[m];
+    App[m] = function () {
+      var args = arguments, out = orig.apply(this, args);
+      setTimeout(function () { if (online && token) fn(args); }, 1200); // after confirm
+      return out;
+    };
+  }
+  wrapInvoiceAction("invReturn", function (a) {
+    if (/^\d+$/.test(String(a[0]))) sync("Return", async function () {
+      await api("/api/invoices/" + a[0] + "/return", { method: "POST", body: {} }); }); });
+  wrapInvoiceAction("invDelete", function (a) {
+    if (a[0] === "invoices" && /^\d+$/.test(String(a[1]))) sync("Delete", async function () {
+      await api("/api/invoices/" + a[1], { method: "DELETE" }); }); });
+  wrapInvoiceAction("invRestore", function (a) {
+    if (/^\d+$/.test(String(a[0]))) sync("Restore", async function () {
+      await api("/api/invoices/" + a[0] + "/restore", { method: "POST", body: {} }); }); });
+  if (typeof App.doPay === "function") {
+    var origDoPay = App.doPay;
+    App.doPay = function (e, store, id) {
+      var amt = 0; try { amt = parseFloat(new FormData(e.target).get("amount")) || 0; } catch (x) {}
+      var inv = (S[store] || []).filter(function (r) { return r.id === id; })[0];
+      var out = origDoPay.apply(this, arguments);
+      if (online && token && amt > 0 && inv) sync("Payment", async function () {
+        if (store === "invoices") await api("/api/collections", { method: "POST", body: {
+          customer_id: apiIdOf(S.customers, inv.customer), branch_id: Number(inv.shopId),
+          account_id: apiIdOf(S.accounts, inv.account), amount: amt } });
+        else await api("/api/supplier-payments", { method: "POST", body: {
+          supplier_id: apiIdOf(S.suppliers, inv.supplier), branch_id: Number(inv.shopId),
+          account_id: apiIdOf(S.accounts, inv.account), amount: amt } }); });
+      return out;
+    };
+  }
+  /* settings / loyalty / logo */
+  [["saveBusiness", "business"], ["saveLoyalty", null]].forEach(function (pair) {
+    if (typeof App[pair[0]] !== "function") return;
+    var orig = App[pair[0]];
+    App[pair[0]] = function () {
+      var out = orig.apply(this, arguments);
+      if (online && token) sync("Settings", async function () {
+        if (pair[1]) await api("/api/settings/business", { method: "PUT", body: { value: S.business } });
+        else await api("/api/settings/loyalty", { method: "PUT", body: {
+          enabled: S.business.loyalty.enabled, money_amount: S.business.loyalty.money,
+          points: S.business.loyalty.points, validity_days: S.business.loyalty.expiryDays,
+          expiry_date: S.business.loyalty.expiryDate || null } }); });
+      return out;
+    };
+  });
+
+  window.AD360 = { api: api, refresh: refresh, get online() { return online; },
+    setApiBase: function (u) { try { localStorage.setItem("ad360-api-base", u); } catch (e) {} location.reload(); } };
+
+  /* boot: health check -> LIVE + bootstrap, else DEMO MODE badge */
+  badge();
+  api("/api/health", { timeout: 4000 }).then(function () {
+    setOnline(true);
+    if (token) refresh(true);
+  }).catch(function () { setOnline(false); });
+})();

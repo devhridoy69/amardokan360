@@ -1,237 +1,345 @@
 'use strict';
-const crypto = require('crypto');
-const { pool } = require('../db');
-const { fail, requireAuth, resolveBranch } = require('../middleware');
-
-const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
-// value with unit: 'tk' = flat amount, '%' = percent of base.
-const amountOf = (value, unit, base) =>
-  round2(unit === '%' ? (base * Number(value || 0)) / 100 : Number(value || 0));
-
-module.exports = async function salesRoutes(app) {
-  app.addHook('preHandler', requireAuth);
-
-  // Next invoice number for display on the POS screen (read-only there).
-  // It is an estimate: with several POS terminals selling at once the
-  // final number is fixed only when the sale is saved.
-  app.get('/sales/next-invoice', async (request, reply) => {
-    const { error } = resolveBranch(request, request.query.branch_id);
-    if (error) return fail(reply, ...error);
-    const [[row]] = await pool.query(
-      'SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM invoices');
-    return { next_invoice_no: `INV-${1000 + Number(row.next_id)}` };
-  });
-
-  /**
-   * POS sale / draft. One transaction:
-   *  - completed: lock branch_stock rows, reject oversell, deduct stock
-   *  - draft: prices recorded, NO stock deduction, no points change
-   * Prices/discounts are read from the database, never trusted from the client.
-   * Bill discount / transport accept flat ৳ or %; VAT accepts %.
-   */
-  app.post('/sales', {
-    schema: { body: { type: 'object', required: ['items'],
-      properties: {
-        branch_id: { type: 'integer' },
-        status: { type: 'string', enum: ['completed', 'draft'] },
-        customer_id: { type: ['integer', 'null'] },
-        customer_name: { type: 'string', maxLength: 120 },
-        customer_mobile: { type: 'string', maxLength: 30 },
-        customer_address: { type: 'string', maxLength: 255 },
-        account: { type: 'string', maxLength: 60 },
-        payment_method: { type: 'string', maxLength: 60 },
-        customer_note: { type: 'string', maxLength: 500 },
-        due_collection_date: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
-        sale_date: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
-        bill_discount: { type: 'number', minimum: 0 },
-        discount_value: { type: 'number', minimum: 0 },
-        discount_unit: { type: 'string', enum: ['tk', '%'] },
-        vat: { type: 'number', minimum: 0 },
-        vat_percent: { type: 'number', minimum: 0 },
-        transport: { type: 'number', minimum: 0 },
-        transport_value: { type: 'number', minimum: 0 },
-        transport_unit: { type: 'string', enum: ['tk', '%'] },
-        points_used: { type: 'integer', minimum: 0 },
-        payment: { type: 'number', minimum: 0 },
-        receive: { type: 'number', minimum: 0 },
-        items: { type: 'array', minItems: 1, items: { type: 'object',
-          required: ['product_id', 'qty'], properties: {
-            product_id: { type: 'integer' }, qty: { type: 'integer', minimum: 1 },
-            description: { type: 'string', maxLength: 255 } } } } } } },
-  }, async (request, reply) => {
-    const { branchId, error } = resolveBranch(request, request.body.branch_id);
-    if (error) return fail(reply, ...error);
-    if (!branchId) return fail(reply, 400, 'BRANCH_REQUIRED', 'Select a branch for this sale');
-    const b = request.body;
-    const isDraft = b.status === 'draft';
-
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
-
-      // Saved customer: identity, points and previous due come from the DB.
-      let customer = null;
-      let previousDue = 0;
-      if (b.customer_id) {
-        const [rows] = await conn.query(
-          'SELECT * FROM customers WHERE id = ? FOR UPDATE', [b.customer_id]);
-        customer = rows[0];
-        if (!customer) {
-          await conn.rollback();
-          return fail(reply, 400, 'CUSTOMER_NOT_FOUND', 'Selected customer not found');
-        }
-        const [[dueRow]] = await conn.query(
-          `SELECT COALESCE(SUM(due),0) AS due FROM invoices
-           WHERE customer_id = ? AND status = 'completed'`, [customer.id]);
-        previousDue = round2(dueRow.due);
-      }
-      const pointsUsed = isDraft ? 0 : (b.points_used || 0);
-      if (pointsUsed > 0 && (!customer || pointsUsed > customer.points)) {
-        await conn.rollback();
-        return fail(reply, 400, 'INSUFFICIENT_POINTS', 'Customer does not have that many points');
-      }
-
-      const lines = [];
-      let subtotal = 0;
-      for (const item of b.items) {
-        const [rows] = await conn.query(
-          `SELECT p.name, p.sell_price, bs.qty, bs.discount
-           FROM products p
-           ${isDraft ? 'LEFT' : ''} JOIN branch_stock bs
-             ON bs.product_id = p.id AND bs.branch_id = ?
-           WHERE p.id = ? ${isDraft ? '' : 'FOR UPDATE'}`,
-          [branchId, item.product_id]);
-        const row = rows[0];
-        if (!row || (!isDraft && row.qty === null)) {
-          await conn.rollback();
-          return fail(reply, 400, 'NOT_IN_BRANCH', 'A product is not available in this branch');
-        }
-        if (!isDraft && row.qty < item.qty) {
-          await conn.rollback();
-          return fail(reply, 400, 'INSUFFICIENT_STOCK',
-            `Not enough stock for ${row.name} (available ${row.qty})`);
-        }
-        const discount = row.discount || 0;
-        const price = Math.max(0, row.sell_price - discount);
-        lines.push({ ...item, name: row.name, rate: row.sell_price,
-                     discount, price, line_total: round2(price * item.qty) });
-        subtotal += price * item.qty;
-        if (!isDraft) {
-          await conn.query(
-            'UPDATE branch_stock SET qty = qty - ? WHERE branch_id = ? AND product_id = ?',
-            [item.qty, branchId, item.product_id]);
-        }
-      }
-      subtotal = round2(subtotal);
-
-      const billDiscount = b.discount_value !== undefined
-        ? amountOf(b.discount_value, b.discount_unit, subtotal)
-        : round2(b.bill_discount || 0);
-      const transport = b.transport_value !== undefined
-        ? amountOf(b.transport_value, b.transport_unit, subtotal)
-        : round2(b.transport || 0);
-      const vat = b.vat_percent !== undefined
-        ? amountOf(b.vat_percent, '%', Math.max(0, subtotal - billDiscount))
-        : round2(b.vat || 0);
-      const totalBill = Math.max(0, round2(
-        subtotal - billDiscount + vat + transport - pointsUsed));
-      const payment = round2(b.payment ?? totalBill);
-      const due = Math.max(0, round2(totalBill - payment));
-      const receive = round2(b.receive || 0);
-      const change = Math.max(0, round2(receive - payment));
-      const pointsEarned = isDraft ? 0 : Math.floor(totalBill / 100);
-      const customerName = customer?.name || b.customer_name || 'Walking Customer';
-      const customerMobile = customer?.mobile || b.customer_mobile || null;
-      const customerAddress = customer?.address || b.customer_address || null;
-
-      const [inv] = await conn.query(
-        `INSERT INTO invoices
-           (invoice_no, branch_id, customer_id, customer_name, customer_mobile,
-            customer_address, created_by, subtotal, discount, vat, transport,
-            total_bill, payment, due, receive, change_amount, points_earned,
-            points_used, previous_due, account, payment_method, customer_note,
-            due_collection_date, sale_date, status)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        // Unique placeholder: a shared 'PENDING' collides on the UNIQUE
-        // invoice_no when several POS terminals sell at the same moment.
-        [`TMP-${crypto.randomBytes(10).toString('hex')}`,
-         branchId, customer?.id || null, customerName, customerMobile,
-         customerAddress, request.user.sub, subtotal, billDiscount,
-         vat, transport, totalBill, payment, due, receive, change, pointsEarned,
-         pointsUsed, previousDue, b.account || 'cash',
-         b.payment_method || 'COD', b.customer_note || null,
-         b.due_collection_date || null, b.sale_date || null,
-         isDraft ? 'draft' : 'completed']);
-      const invoiceNo = `INV-${1000 + inv.insertId}`;
-      await conn.query('UPDATE invoices SET invoice_no = ? WHERE id = ?', [invoiceNo, inv.insertId]);
-
-      for (const l of lines) {
-        await conn.query(
-          `INSERT INTO invoice_items
-             (invoice_id, product_id, product_name, description, rate, discount,
-              price, qty, line_total)
-           VALUES (?,?,?,?,?,?,?,?,?)`,
-          [inv.insertId, l.product_id, l.name, l.description || null, l.rate,
-           l.discount, l.price, l.qty, l.line_total]);
-      }
-      let customerPoints = customer ? customer.points : 0;
-      if (customer && !isDraft) {
-        customerPoints = customer.points - pointsUsed + pointsEarned;
-        await conn.query('UPDATE customers SET points = ? WHERE id = ?',
-          [customerPoints, customer.id]);
-      }
-      await conn.query(
-        'INSERT INTO activity_logs (user_id, branch_id, action, details) VALUES (?,?,?,?)',
-        [request.user.sub, branchId, isDraft ? 'sale_draft' : 'sale', invoiceNo]);
-      await conn.commit();
-
-      reply.code(201);
-      return { invoice: { id: inv.insertId, invoice_no: invoiceNo, branch_id: branchId,
-        status: isDraft ? 'draft' : 'completed',
-        customer_id: customer?.id || null, customer_name: customerName,
-        customer_mobile: customerMobile || '', customer_address: customerAddress || '',
-        subtotal, discount: billDiscount, vat, transport,
-        total_bill: totalBill, payment, due, previous_due: previousDue,
-        total_due: round2(previousDue + due),
-        receive, change_amount: change, points_earned: pointsEarned,
-        points_used: pointsUsed, customer_points: customerPoints,
-        account: b.account || 'cash', payment_method: b.payment_method || 'COD',
-        customer_note: b.customer_note || '',
-        due_collection_date: b.due_collection_date || null,
-        sale_date: b.sale_date || null,
-        items: lines, created_at: new Date().toISOString() } };
-    } catch (e) {
-      await conn.rollback();
-      throw e;
-    } finally { conn.release(); }
-  });
-
-  app.get('/invoices', async (request, reply) => {
-    const { branchId, error } = resolveBranch(request, request.query.branch_id);
-    if (error) return fail(reply, ...error);
-    const limit = Math.min(Number(request.query.limit || 100), 500);
-    const status = ['completed', 'draft', 'returned'].includes(request.query.status)
-      ? request.query.status : null;
-    const where = ['i.status != \'deleted\''];
-    const args = [];
-    if (branchId) { where.push('i.branch_id = ?'); args.push(branchId); }
-    if (status) { where.push('i.status = ?'); args.push(status); }
-    const [rows] = await pool.query(
-      `SELECT i.*, b.name AS branch_name FROM invoices i
-       JOIN branches b ON b.id = i.branch_id
-       WHERE ${where.join(' AND ')} ORDER BY i.id DESC LIMIT ?`,
-      [...args, limit]);
-    return { invoices: rows };
-  });
-
-  app.get('/invoices/:id', async (request, reply) => {
-    const [rows] = await pool.query('SELECT * FROM invoices WHERE id = ?', [request.params.id]);
-    const invoice = rows[0];
-    if (!invoice) return fail(reply, 404, 'NOT_FOUND', 'Invoice not found');
-    const { error } = resolveBranch(request, invoice.branch_id);
-    if (error) return fail(reply, ...error);
-    const [items] = await pool.query(
-      'SELECT * FROM invoice_items WHERE invoice_id = ?', [invoice.id]);
-    return { invoice: { ...invoice, items } };
-  });
+const crypto=require('crypto');
+const {q,one,tx}=require('../db');
+const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
+const {clean,reqId,id,notFound,bad,audit,like,paging,pageOut,dateRange,
+ ledger,customerDue,defaultAccountId}=require('../helpers');
+const {cents,taka}=require('../money');
+const amountOf=(v,unit,baseC)=>unit==='%'?Math.round(baseC*(Number(v)||0)/100):cents(v);
+async function loyalty(conn){
+ const s=await one(`SELECT v FROM settings WHERE k='loyalty'`,[],conn).catch(()=>null);
+ let cfg={enabled:true,money_amount:100,points:1,validity_days:365,expiry_date:null};
+ if(s)try{cfg={...cfg,...JSON.parse(s.v)};}catch{}
+ return cfg;}
+async function buildLines(conn,branchId,items,isDraft){
+ const merged=new Map();
+ for(const it of items){const pid=reqId(it.product_id,'Product');
+  const qty=Number(it.qty);if(!(qty>0)||qty>100000)throw bad('Invalid quantity');
+  const cur=merged.get(pid)||{product_id:pid,qty:0,discount:it.discount,description:it.description};
+  cur.qty+=qty;merged.set(pid,cur);}
+ const lines=[];let subtotalC=0,costC=0;
+ for(const it of [...merged.values()].sort((a,b)=>a.product_id-b.product_id)){
+  const row=await one(`SELECT p.name,p.sell_price,p.buy_price,bs.qty,bs.discount
+   FROM products p ${isDraft?'LEFT':''} JOIN branch_stock bs
+     ON bs.product_id=p.id AND bs.branch_id=?
+   WHERE p.id=? AND p.status='active' ${isDraft?'':'FOR UPDATE'}`,[branchId,it.product_id],conn);
+  if(!row||(!isDraft&&row.qty===null))throw bad('A product is not available in this branch');
+  if(!isDraft&&Number(row.qty)<it.qty)
+   throw bad(`Not enough stock for ${row.name} (available ${row.qty})`);
+  const discount=it.discount!==undefined?Number(it.discount):Number(row.discount||0);
+  const maxDisc=cents(row.sell_price)-cents(row.buy_price);
+  if(cents(discount)<0||cents(discount)>maxDisc)
+   throw bad(`Discount for ${row.name} cannot take price below Purchase Price`);
+  const priceC=cents(row.sell_price)-cents(discount);
+  const lineC=Math.round(priceC*it.qty);
+  lines.push({...it,name:row.name,rate:Number(row.sell_price),discount,
+   price:taka(priceC),buy_price:Number(row.buy_price),line_total:taka(lineC)});
+  subtotalC+=lineC;costC+=Math.round(cents(row.buy_price)*it.qty);}
+ return{lines,subtotalC,costC};}
+async function deductStock(conn,branchId,lines,sign=1){
+ for(const l of lines)await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
+  [sign*l.qty,branchId,l.product_id],conn);}
+async function applyExtraToDue(conn,customerId,extraC,excludeInvoiceId){
+ // Extra payment beyond bill: opening due first, then oldest invoice due.
+ let left=extraC;
+ const cust=await one(`SELECT opening_due FROM customers WHERE id=? FOR UPDATE`,[customerId],conn);
+ const openPay=Math.min(left,cents(cust.opening_due));
+ if(openPay>0){await q(`UPDATE customers SET opening_due=opening_due-? WHERE id=?`,
+   [taka(openPay),customerId],conn);left-=openPay;}
+ if(left>0){const invs=await q(`SELECT id,due FROM invoices WHERE customer_id=?
+   AND status='completed' AND due>0 AND id!=? ORDER BY sale_date,id FOR UPDATE`,
+   [customerId,excludeInvoiceId||0],conn);
+  for(const inv of invs){if(left<=0)break;
+   const pay=Math.min(left,cents(inv.due));
+   await q(`UPDATE invoices SET payment=payment+?,due=due-? WHERE id=?`,
+    [taka(pay),taka(pay),inv.id],conn);left-=pay;}}
+ return extraC-left;}
+module.exports=async app=>{
+ app.addHook('preHandler',requireAuth);
+ app.get('/sales/next-invoice',{preHandler:requirePerm('newinvoice','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);
+  const r=await one(`SELECT COALESCE(MAX(id),0)+1 next_id FROM invoices`);
+  return{next_invoice_no:`INV-${1000+Number(r.next_id)}`};});
+ const saleSchema={body:{type:'object',required:['items'],additionalProperties:true,properties:{
+  branch_id:{type:'integer'},status:{type:'string',enum:['completed','draft']},
+  customer_id:{type:['integer','null']},account_id:{type:['integer','null']},
+  bill_discount:{type:'number',minimum:0},discount_value:{type:'number',minimum:0},
+  discount_unit:{type:'string',enum:['tk','%']},vat:{type:'number',minimum:0},
+  vat_percent:{type:'number',minimum:0,maximum:100},transport:{type:'number',minimum:0},
+  transport_value:{type:'number',minimum:0},transport_unit:{type:'string',enum:['tk','%']},
+  points_used:{type:'integer',minimum:0},payment:{type:'number',minimum:0},
+  receive:{type:'number',minimum:0},
+  items:{type:'array',minItems:1,maxItems:500,items:{type:'object',
+   required:['product_id','qty'],additionalProperties:true,properties:{
+   product_id:{type:'integer'},qty:{type:'number',exclusiveMinimum:0},
+   discount:{type:'number',minimum:0}}}}}}};
+ async function createSale(req,reply){
+  const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+  const b=req.body;const isDraft=b.status==='draft';
+  const saleDate=b.sale_date||new Date().toISOString().slice(0,10);
+  const invoice=await tx(async conn=>{
+   let customer=null,previousDue=0;
+   if(b.customer_id){customer=await one(`SELECT * FROM customers WHERE id=? AND status='active' FOR UPDATE`,
+     [b.customer_id],conn);
+    if(!customer)throw bad('Selected customer not found');
+    previousDue=await customerDue(customer.id,conn);}
+   const pointsUsed=isDraft?0:(b.points_used||0);
+   if(pointsUsed>0&&(!customer||pointsUsed>customer.points))
+    throw bad('Customer does not have that many points');
+   const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,isDraft);
+   let billDiscountC=b.discount_value!==undefined
+    ?amountOf(b.discount_value,b.discount_unit,subtotalC):cents(b.bill_discount||0);
+   billDiscountC=Math.min(billDiscountC,Math.max(0,subtotalC-costC));
+   const transportC=b.transport_value!==undefined
+    ?amountOf(b.transport_value,b.transport_unit,subtotalC):cents(b.transport||0);
+   const vatC=b.vat_percent!==undefined
+    ?amountOf(b.vat_percent,'%',Math.max(0,subtotalC-billDiscountC)):cents(b.vat||0);
+   const totalC=Math.max(0,subtotalC-billDiscountC+vatC+transportC-pointsUsed*100);
+   let paymentC=isDraft?0:cents(b.payment??taka(totalC));
+   const appliedC=Math.min(paymentC,totalC);
+   const dueC=totalC-appliedC;
+   if(dueC>0&&!customer)throw bad('Walking customer cannot keep due — take full payment');
+   if(paymentC>totalC+cents(previousDue))
+    throw bad('Payment cannot exceed Total Bill + Previous Due');
+   const receiveC=cents(b.receive||0);
+   const changeC=Math.max(0,receiveC-paymentC);
+   const loy=await loyalty(conn);
+   const pointsEarned=!isDraft&&customer&&loy.enabled&&loy.money_amount>0
+    ?Math.floor(taka(totalC)/loy.money_amount)*loy.points:0;
+   const accountId=id(b.account_id)||await defaultAccountId(conn);
+   if(!isDraft)await deductStock(conn,branchId,lines,1);
+   const r=await q(`INSERT INTO invoices(invoice_no,branch_id,customer_id,customer_name,
+     customer_mobile,customer_address,created_by,account_id,subtotal,discount,vat,transport,
+     total_bill,cost_total,payment,due,receive,change_amount,points_earned,points_used,
+     previous_due,account,payment_method,customer_note,due_collection_date,sale_date,status)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [`TMP-${crypto.randomBytes(10).toString('hex')}`,branchId,customer?.id||null,
+     customer?.name||clean(b.customer_name,120)||'Walking Customer',
+     customer?.mobile||clean(b.customer_mobile,30),customer?.address||clean(b.customer_address),
+     req.user.id,accountId,taka(subtotalC),taka(billDiscountC),taka(vatC),taka(transportC),
+     taka(totalC),taka(costC),taka(appliedC),taka(dueC),taka(receiveC),taka(changeC),
+     pointsEarned,pointsUsed,previousDue,clean(b.account,60)||'cash',
+     clean(b.payment_method,60)||'COD',clean(b.customer_note,500),
+     b.due_collection_date||null,saleDate,isDraft?'draft':'completed'],conn);
+   const invoiceNo=`INV-${1000+r.insertId}`;
+   await q(`UPDATE invoices SET invoice_no=? WHERE id=?`,[invoiceNo,r.insertId],conn);
+   for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,product_name,
+     description,rate,discount,price,buy_price,qty,line_total) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+    [r.insertId,l.product_id,l.name,clean(l.description),l.rate,l.discount,l.price,
+     l.buy_price,l.qty,l.line_total],conn);
+   let customerPoints=customer?customer.points:0;
+   if(customer&&!isDraft){
+    if(paymentC>totalC)await applyExtraToDue(conn,customer.id,paymentC-totalC,r.insertId);
+    customerPoints=customer.points-pointsUsed+pointsEarned;
+    await q(`UPDATE customers SET points=? WHERE id=?`,[customerPoints,customer.id],conn);
+    if(pointsEarned>0){const exp=loy.expiry_date||(loy.validity_days>0
+      ?new Date(Date.now()+loy.validity_days*864e5).toISOString().slice(0,10):null);
+     await q(`INSERT INTO point_lots(customer_id,invoice_id,points,remaining,expires_at)
+       VALUES(?,?,?,?,?)`,[customer.id,r.insertId,pointsEarned,pointsEarned,exp],conn);
+     await q(`INSERT INTO point_history(customer_id,type,points,balance,source,created_by)
+       VALUES(?,?,?,?,?,?)`,[customer.id,'earned',pointsEarned,customerPoints,invoiceNo,req.user.id],conn);}}
+   if(!isDraft)await ledger(conn,{accountId,branchId,type:'sale',amount:taka(paymentC),
+     refType:'invoice',refId:r.insertId,date:saleDate,userId:req.user.id});
+   return{id:r.insertId,invoice_no:invoiceNo,branch_id:branchId,
+    status:isDraft?'draft':'completed',customer_id:customer?.id||null,
+    customer_name:customer?.name||clean(b.customer_name,120)||'Walking Customer',
+    customer_mobile:customer?.mobile||clean(b.customer_mobile,30)||'',
+    customer_address:customer?.address||clean(b.customer_address)||'',
+    subtotal:taka(subtotalC),discount:taka(billDiscountC),vat:taka(vatC),
+    transport:taka(transportC),total_bill:taka(totalC),payment:taka(paymentC),
+    due:taka(dueC),previous_due:previousDue,
+    total_due:customer?await customerDue(customer.id,conn):taka(dueC),
+    receive:taka(receiveC),change_amount:taka(changeC),points_earned:pointsEarned,
+    points_used:pointsUsed,customer_points:customerPoints,account_id:accountId,
+    account:clean(b.account,60)||'cash',payment_method:clean(b.payment_method,60)||'COD',
+    sale_date:saleDate,items:lines,created_at:new Date().toISOString()};});
+  await audit(req,isDraft?'Sale Draft':'Sale',invoice.invoice_no,branchId);
+  reply.code(201);return{invoice};}
+ app.post('/sales',{preHandler:requirePerm('newinvoice','create'),schema:saleSchema},createSale);
+ app.post('/invoices',{preHandler:requirePerm('newinvoice','create'),schema:saleSchema},createSale);
+ app.get('/invoices',{preHandler:requirePerm('invoicelist','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'i.branch_id');
+  const p=paging(req.query);const where=[scope.sql];const args=[...scope.params];
+  const status=req.query.status;
+  if(status==='all')where.push(`i.status!='deleted'`);
+  else if(['completed','draft','returned','deleted'].includes(status)){
+   where.push('i.status=?');args.push(status);}
+  else where.push(`i.status='completed'`);
+  if(req.query.from||req.query.to){const{from,to}=dateRange(req.query);
+   where.push('i.sale_date BETWEEN ? AND ?');args.push(from,to);}
+  if(id(req.query.user_id)){where.push('i.created_by=?');args.push(id(req.query.user_id));}
+  if(id(req.query.customer_id)){where.push('i.customer_id=?');args.push(id(req.query.customer_id));}
+  if(req.query.search){where.push('(i.invoice_no LIKE ? OR i.customer_name LIKE ? OR i.customer_mobile LIKE ?)');
+   const l=like(req.query.search);args.push(l,l,l);}
+  const total=(await one(`SELECT COUNT(*) c FROM invoices i WHERE ${where.join(' AND ')}`,args)).c;
+  const invoices=await q(`SELECT i.*,b.name branch_name,u.full_name created_by_name
+   FROM invoices i JOIN branches b ON b.id=i.branch_id
+   LEFT JOIN users u ON u.id=i.created_by
+   WHERE ${where.join(' AND ')} ORDER BY i.id DESC LIMIT ? OFFSET ?`,[...args,p.limit,p.offset]);
+  return{invoices,...pageOut(invoices,total,p),data:undefined};});
+ async function getInvoice(req,invoiceId,conn){
+  const inv=await one(`SELECT i.*,b.name branch_name FROM invoices i
+   JOIN branches b ON b.id=i.branch_id WHERE i.id=?`,[invoiceId],conn);
+  if(!inv)throw notFound('Invoice not found');
+  resolveBranch(req,inv.branch_id);return inv;}
+ app.get('/invoices/:id',{preHandler:requirePerm('invoicelist','view')},async req=>{
+  const invoice=await getInvoice(req,reqId(req.params.id,'Invoice'));
+  invoice.items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invoice.id]);
+  invoice.payments=await q(`SELECT * FROM invoice_payments WHERE invoice_id=? ORDER BY id`,[invoice.id]);
+  return{invoice};});
+ app.get('/drafts',{preHandler:requirePerm('draftlist','view')},async req=>{
+  req.query.status='draft';
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
+  const rows=await q(`SELECT * FROM invoices WHERE status='draft' AND ${scope.sql}
+   ORDER BY id DESC LIMIT 200`,scope.params);
+  return{data:rows,drafts:rows};});
+ app.delete('/drafts/:id',{preHandler:requirePerm('draftlist','delete')},async req=>{
+  const inv=await getInvoice(req,reqId(req.params.id,'Draft'));
+  if(inv.status!=='draft')throw bad('Only draft can be deleted here');
+  await q(`DELETE FROM invoices WHERE id=?`,[inv.id]);
+  await audit(req,'Draft Delete',inv.invoice_no,inv.branch_id);return{ok:true};});
+ app.post('/invoices/:id/return',{preHandler:requirePerm('returnlist','edit')},async req=>{
+  const invId=reqId(req.params.id,'Invoice');
+  const out=await tx(async conn=>{
+   const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
+   if(!inv)throw notFound('Invoice not found');
+   resolveBranch(req,inv.branch_id);
+   if(inv.status!=='completed')throw bad('Only completed invoice can be returned');
+   const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invId],conn);
+   for(const it of items){const back=Number(it.qty)-Number(it.returned_qty);
+    if(back>0)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+      VALUES(?,?,?,0) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,
+     [inv.branch_id,it.product_id,back],conn);
+    await q(`UPDATE invoice_items SET returned_qty=qty WHERE id=?`,[it.id],conn);}
+   const refund=Number(inv.payment);
+   await q(`UPDATE invoices SET status='returned',return_date=CURDATE(),
+     returned_amount=total_bill,due=0 WHERE id=?`,[invId],conn);
+   await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,type:'sale_return',
+    amount:-refund,refType:'invoice',refId:invId,userId:req.user.id});
+   if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points-?+?)
+     WHERE id=?`,[inv.points_earned,inv.points_used,inv.customer_id],conn);
+   return{invoice_no:inv.invoice_no,refund,due_cancelled:Number(inv.due)};});
+  await audit(req,'Sale Return',out.invoice_no);return{ok:true,...out};});
+ app.post('/invoices/:id/exchange',{preHandler:requirePerm('returnlist','edit')},async req=>{
+  const invId=reqId(req.params.id,'Invoice');
+  const returned=req.body.returned_items||[];const newItems=req.body.new_items||[];
+  if(!returned.length)throw bad('Select returned product');
+  const out=await tx(async conn=>{
+   const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
+   if(!inv)throw notFound('Invoice not found');
+   resolveBranch(req,inv.branch_id);
+   if(inv.status!=='completed')throw bad('Only completed invoice can be exchanged');
+   let returnedC=0,returnedCostC=0;
+   for(const r of returned){
+    const it=await one(`SELECT * FROM invoice_items WHERE invoice_id=? AND product_id=? FOR UPDATE`,
+     [invId,reqId(r.product_id,'Product')],conn);
+    if(!it)throw bad('Returned product is not in this invoice');
+    const qty=Number(r.qty);const left=Number(it.qty)-Number(it.returned_qty);
+    if(!(qty>0)||qty>left)throw bad(`Return quantity exceeds sold quantity for ${it.product_name}`);
+    returnedC+=Math.round(cents(it.price)*qty);
+    returnedCostC+=Math.round(cents(it.buy_price)*qty);
+    await q(`UPDATE invoice_items SET returned_qty=returned_qty+? WHERE id=?`,[qty,it.id],conn);
+    await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,0)
+      ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,[inv.branch_id,it.product_id,qty],conn);}
+   let newC=0,newCostC=0;let lines=[];
+   if(newItems.length){const built=await buildLines(conn,inv.branch_id,newItems,false);
+    lines=built.lines;newC=built.subtotalC;newCostC=built.costC;
+    await deductStock(conn,inv.branch_id,lines,1);
+    for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,product_name,
+      description,rate,discount,price,buy_price,qty,line_total) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+     [invId,l.product_id,l.name,clean(l.description),l.rate,l.discount,l.price,l.buy_price,l.qty,l.line_total],conn);}
+   const diffC=newC-returnedC;
+   const totalC=cents(inv.total_bill)+diffC;
+   const costC=cents(inv.cost_total)-returnedCostC+newCostC;
+   let paymentC=cents(inv.payment);let refundC=0,extraC=0;
+   if(req.body.settle!=='due'){
+    if(diffC<0){refundC=Math.min(-diffC,paymentC);paymentC-=refundC;}
+    if(diffC>0){extraC=diffC;paymentC+=extraC;}}
+   const dueC=Math.max(0,totalC-paymentC);
+   if(dueC>0&&!inv.customer_id)throw bad('Walking customer cannot keep due');
+   await q(`UPDATE invoices SET total_bill=?,cost_total=?,payment=?,due=?,
+     returned_amount=returned_amount+?,return_date=CURDATE() WHERE id=?`,
+    [taka(totalC),taka(costC),taka(paymentC),taka(dueC),taka(returnedC),invId],conn);
+   if(refundC)await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,
+    type:'exchange_refund',amount:-taka(refundC),refType:'invoice',refId:invId,userId:req.user.id});
+   if(extraC)await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,
+    type:'exchange_payment',amount:taka(extraC),refType:'invoice',refId:invId,userId:req.user.id});
+   return{invoice_no:inv.invoice_no,returned:taka(returnedC),new_value:taka(newC),
+    difference:taka(diffC),refund:taka(refundC),extra_paid:taka(extraC),
+    total_bill:taka(totalC),due:taka(dueC)};});
+  await audit(req,newItems.length?'Exchange':'Partial Return',out.invoice_no);
+  return{ok:true,...out};});
+ app.delete('/invoices/:id',{preHandler:requirePerm('invoicelist','delete')},async req=>{
+  const invId=reqId(req.params.id,'Invoice');
+  await tx(async conn=>{
+   const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
+   if(!inv)throw notFound('Invoice not found');resolveBranch(req,inv.branch_id);
+   if(inv.status==='deleted')throw bad('Invoice already deleted');
+   if(inv.status==='completed'){
+    const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invId],conn);
+    for(const it of items){const back=Number(it.qty)-Number(it.returned_qty);
+     if(back>0)await q(`UPDATE branch_stock SET qty=qty+? WHERE branch_id=? AND product_id=?`,
+      [back,inv.branch_id,it.product_id],conn);}
+    await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,type:'invoice_delete',
+     amount:-Number(inv.payment),refType:'invoice',refId:invId,userId:req.user.id});
+    if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points-?+?) WHERE id=?`,
+     [inv.points_earned,inv.points_used,inv.customer_id],conn);}
+   await q(`UPDATE invoices SET status='deleted' WHERE id=?`,[invId],conn);});
+  await audit(req,'Invoice Delete',String(invId));return{ok:true};});
+ app.post('/invoices/:id/restore',{preHandler:requirePerm('recyclebin','delete')},async req=>{
+  const invId=reqId(req.params.id,'Invoice');
+  await tx(async conn=>{
+   const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
+   if(!inv)throw notFound('Invoice not found');resolveBranch(req,inv.branch_id);
+   if(inv.status!=='deleted')throw bad('Only deleted invoice can be restored');
+   const items=await q(`SELECT ii.*,bs.qty stock FROM invoice_items ii
+     LEFT JOIN branch_stock bs ON bs.branch_id=? AND bs.product_id=ii.product_id
+     WHERE ii.invoice_id=?`,[inv.branch_id,invId],conn);
+   for(const it of items){const need=Number(it.qty)-Number(it.returned_qty);
+    if(need>0&&Number(it.stock||0)<need)throw bad(`Not enough stock to restore ${it.product_name}`);}
+   for(const it of items){const need=Number(it.qty)-Number(it.returned_qty);
+    if(need>0)await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
+     [need,inv.branch_id,it.product_id],conn);}
+   await q(`UPDATE invoices SET status='completed' WHERE id=?`,[invId],conn);
+   await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,type:'invoice_restore',
+    amount:Number(inv.payment),refType:'invoice',refId:invId,userId:req.user.id});});
+  await audit(req,'Invoice Restore',String(invId));return{ok:true};});
+ // Due collection: allocate opening -> oldest invoice, ledger sync.
+ app.post('/collections',{preHandler:requirePerm('collection','create')},async(req,reply)=>{
+  const customerId=reqId(req.body.customer_id,'Customer');
+  const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Collection amount required');
+  const branchId=resolveBranch(req,req.body.branch_id);
+  const date=req.body.date||new Date().toISOString().slice(0,10);
+  const out=await tx(async conn=>{
+   const cust=await one(`SELECT * FROM customers WHERE id=? FOR UPDATE`,[customerId],conn);
+   if(!cust)throw notFound('Customer not found');
+   const due=await customerDue(customerId,conn);
+   if(amountC>cents(due))throw bad(`Collection cannot exceed customer due ${due}`);
+   const accountId=id(req.body.account_id)||await defaultAccountId(conn);
+   const r=await q(`INSERT INTO collections(customer_id,branch_id,account_id,amount,
+     collection_date,note,created_by) VALUES(?,?,?,?,?,?,?)`,
+    [customerId,branchId,accountId,taka(amountC),date,clean(req.body.note),req.user.id],conn);
+   let left=amountC;
+   const openPay=Math.min(left,cents(cust.opening_due));
+   if(openPay>0){await q(`UPDATE customers SET opening_due=opening_due-? WHERE id=?`,
+     [taka(openPay),customerId],conn);left-=openPay;}
+   if(left>0){const invs=await q(`SELECT id,due FROM invoices WHERE customer_id=?
+     AND status='completed' AND due>0 ORDER BY sale_date,id FOR UPDATE`,[customerId],conn);
+    for(const inv of invs){if(left<=0)break;const pay=Math.min(left,cents(inv.due));
+     await q(`UPDATE invoices SET payment=payment+?,due=due-? WHERE id=?`,
+      [taka(pay),taka(pay),inv.id],conn);
+     await q(`INSERT INTO invoice_payments(invoice_id,collection_id,amount) VALUES(?,?,?)`,
+      [inv.id,r.insertId,taka(pay)],conn);left-=pay;}}
+   await ledger(conn,{accountId,branchId,type:'collection',amount:taka(amountC),
+    refType:'collection',refId:r.insertId,date,userId:req.user.id});
+   return{id:r.insertId,amount:taka(amountC),current_due:await customerDue(customerId,conn)};});
+  await audit(req,'Collection',String(customerId),branchId);reply.code(201);return out;});
+ app.get('/collections',{preHandler:requirePerm('collection','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'c.branch_id');
+  const p=paging(req.query);
+  const rows=await q(`SELECT c.*,cu.name customer_name,cu.mobile customer_mobile,
+    u.full_name created_by_name FROM collections c
+    JOIN customers cu ON cu.id=c.customer_id LEFT JOIN users u ON u.id=c.created_by
+    WHERE ${scope.sql} ORDER BY c.id DESC LIMIT ? OFFSET ?`,[...scope.params,p.limit,p.offset]);
+  return{data:rows,collections:rows};});
 };

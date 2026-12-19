@@ -1,109 +1,183 @@
 'use strict';
-const { pool } = require('../db');
-const { fail, requireAuth, requireRole, resolveBranch } = require('../middleware');
-
-module.exports = async function productRoutes(app) {
-  app.addHook('preHandler', requireAuth);
-
-  // List products with per-branch stock/discount.
-  // Admin: all branches (or ?branch_id=). Others: own branch only.
-  app.get('/products', async (request, reply) => {
-    const { branchId, error } = resolveBranch(request, request.query.branch_id);
-    if (error) return fail(reply, ...error);
-    const search = request.query.search ? `%${request.query.search}%` : null;
-    const [products] = await pool.query(
-      `SELECT * FROM products WHERE status='active'
-       ${search ? 'AND (name LIKE ? OR barcode LIKE ?)' : ''} ORDER BY name`,
-      search ? [search, search] : []);
-    const [stock] = branchId
-      ? await pool.query('SELECT * FROM branch_stock WHERE branch_id = ?', [branchId])
-      : await pool.query('SELECT * FROM branch_stock');
-    const byProduct = {};
-    for (const s of stock) (byProduct[s.product_id] ||= []).push(s);
-    return { products: products.map((p) => ({ ...p, stock: byProduct[p.id] || [] })) };
-  });
-
-  // Barcode lookup for POS scanning.
-  app.get('/products/barcode/:code', async (request, reply) => {
-    const { branchId, error } = resolveBranch(request, request.query.branch_id);
-    if (error) return fail(reply, ...error);
-    if (!branchId) return fail(reply, 400, 'BRANCH_REQUIRED', 'Select a branch first');
-    const [rows] = await pool.query(
-      `SELECT p.*, COALESCE(bs.qty,0) AS branch_qty, COALESCE(bs.discount,0) AS branch_discount
-       FROM products p
-       LEFT JOIN branch_stock bs ON bs.product_id = p.id AND bs.branch_id = ?
-       WHERE p.barcode = ? AND p.status='active'`,
-      [branchId, request.params.code]);
-    if (!rows[0]) return fail(reply, 404, 'NOT_FOUND', 'Product not found');
-    return { product: rows[0] };
-  });
-
-  // Create product with stock in one / several / all branches.
-  // body.stocks = [{ branch_id, qty, discount }]
-  app.post('/products', {
-    preHandler: requireRole('admin', 'manager'),
-    schema: { body: { type: 'object', required: ['name', 'barcode', 'stocks'],
-      properties: {
-        name: { type: 'string', minLength: 1 }, barcode: { type: 'string', minLength: 1 },
-        group_name: { type: 'string' }, buy_price: { type: 'number', minimum: 0 },
-        sell_price: { type: 'number', minimum: 0 },
-        stocks: { type: 'array', minItems: 1, items: { type: 'object',
-          required: ['branch_id'], properties: {
-            branch_id: { type: 'integer' }, qty: { type: 'integer', minimum: 0 },
-            discount: { type: 'number', minimum: 0 } } } } } } },
-  }, async (request, reply) => {
-    const b = request.body;
-    let stocks = b.stocks;
-    if (request.user.role !== 'admin') {
-      stocks = stocks.filter((s) => Number(s.branch_id) === Number(request.user.branch_id));
-      if (!stocks.length) return fail(reply, 403, 'FORBIDDEN', 'You can only add stock to your own branch');
-    }
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
-      const [r] = await conn.query(
-        'INSERT INTO products (name, barcode, group_name, buy_price, sell_price) VALUES (?,?,?,?,?)',
-        [b.name, b.barcode, b.group_name || 'General', b.buy_price || 0, b.sell_price || 0]);
-      for (const s of stocks) {
-        await conn.query(
-          'INSERT INTO branch_stock (branch_id, product_id, qty, discount) VALUES (?,?,?,?)',
-          [s.branch_id, r.insertId, s.qty || 0, s.discount || 0]);
-      }
-      await conn.commit();
-      reply.code(201);
-      return { id: r.insertId };
-    } catch (e) {
-      await conn.rollback();
-      if (e.code === 'ER_DUP_ENTRY') return fail(reply, 409, 'DUPLICATE', 'Barcode already exists');
-      throw e;
-    } finally { conn.release(); }
-  });
-
-  app.put('/products/:id', { preHandler: requireRole('admin', 'manager') },
-    async (request, reply) => {
-      const b = request.body || {};
-      const [r] = await pool.query(
-        'UPDATE products SET name=?, group_name=?, buy_price=?, sell_price=? WHERE id=?',
-        [b.name, b.group_name || 'General', b.buy_price || 0, b.sell_price || 0, request.params.id]);
-      if (!r.affectedRows) return fail(reply, 404, 'NOT_FOUND', 'Product not found');
-      return { ok: true };
-    });
-
-  // Set qty/discount for one branch (multi-shop stock & discount screens call this per shop).
-  app.put('/products/:id/stock', { preHandler: requireRole('admin', 'manager') },
-    async (request, reply) => {
-      const { branchId, error } = resolveBranch(request, request.body.branch_id);
-      if (error) return fail(reply, ...error);
-      if (!branchId) return fail(reply, 400, 'BRANCH_REQUIRED', 'Select a branch');
-      await pool.query(
-        `INSERT INTO branch_stock (branch_id, product_id, qty, discount) VALUES (?,?,?,?)
-         ON DUPLICATE KEY UPDATE qty = VALUES(qty), discount = VALUES(discount)`,
-        [branchId, request.params.id, request.body.qty || 0, request.body.discount || 0]);
-      return { ok: true };
-    });
-
-  app.delete('/products/:id', { preHandler: requireRole('admin') }, async (request) => {
-    await pool.query("UPDATE products SET status='inactive' WHERE id=?", [request.params.id]);
-    return { ok: true };
-  });
+const {q,one,tx}=require('../db');
+const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
+const {reqStr,clean,reqId,id,notFound,bad,audit,conflict,like,paging,pageOut,dateRange}=require('../helpers');
+const {cents,taka}=require('../money');
+function checkPrices(buy,sell){if(cents(buy)<0||cents(sell)<cents(buy))
+ throw bad('Sales Price cannot be less than Purchase Price');}
+function checkDiscount(sell,buy,discount){
+ const max=cents(sell)-cents(buy);
+ if(cents(discount)<0||cents(discount)>max)
+  throw bad(`Discount cannot exceed ${taka(max)} (final price cannot go below Purchase Price)`);}
+module.exports=async app=>{
+ app.addHook('preHandler',requireAuth);
+ app.get('/products',{preHandler:requirePerm('newproduct','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const p=paging(req.query);
+  const where=[`p.status='active'`];const args=[];
+  if(req.query.search){where.push('(p.name LIKE ? OR p.barcode LIKE ?)');
+   const l=like(req.query.search);args.push(l,l);}
+  if(req.query.group){where.push('p.group_name=?');args.push(req.query.group);}
+  const scope=branchScope(req,'bs.branch_id');
+  const total=(await one(`SELECT COUNT(*) c FROM products p WHERE ${where.join(' AND ')}`,args)).c;
+  const products=await q(`SELECT p.* FROM products p WHERE ${where.join(' AND ')}
+   ORDER BY p.name LIMIT ? OFFSET ?`,[...args,p.limit,p.offset]);
+  if(products.length){
+   const stock=await q(`SELECT bs.*,b.name branch_name FROM branch_stock bs
+    JOIN branches b ON b.id=bs.branch_id
+    WHERE bs.product_id IN (${products.map(()=>'?').join(',')}) AND ${scope.sql}`,
+    [...products.map(x=>x.id),...scope.params]);
+   const by={};for(const s of stock)(by[s.product_id]||=[]).push(s);
+   for(const pr of products)pr.stock=by[pr.id]||[];}
+  return{products,...pageOut(products,total,p),data:undefined};});
+ app.get('/products/barcode/:code',{preHandler:requirePerm('newinvoice','view')},async req=>{
+  const branchId=resolveBranch(req,req.query.branch_id,{required:true});
+  const product=await one(`SELECT p.*,COALESCE(bs.qty,0) branch_qty,
+    COALESCE(bs.discount,0) branch_discount,
+    p.sell_price-COALESCE(bs.discount,0) final_price
+   FROM products p LEFT JOIN branch_stock bs ON bs.product_id=p.id AND bs.branch_id=?
+   WHERE p.barcode=? AND p.status='active'`,[branchId,clean(req.params.code,64)]);
+  if(!product)throw notFound('No product exist with this barcode');
+  return{product};});
+ app.get('/products/:id',{preHandler:requirePerm('newproduct','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);
+  const product=await one(`SELECT * FROM products WHERE id=?`,[reqId(req.params.id,'Product')]);
+  if(!product)throw notFound('Product not found');
+  const scope=branchScope(req,'bs.branch_id');
+  product.stock=await q(`SELECT bs.*,b.name branch_name FROM branch_stock bs
+   JOIN branches b ON b.id=bs.branch_id WHERE bs.product_id=? AND ${scope.sql}`,
+   [product.id,...scope.params]);
+  return{product};});
+ const body={type:'object',additionalProperties:true,properties:{
+  name:{type:'string',minLength:1,maxLength:180},barcode:{type:'string',minLength:1,maxLength:64},
+  group_name:{type:'string',maxLength:80},unit:{type:'string',maxLength:40},
+  description:{type:['string','null'],maxLength:255},
+  buy_price:{type:'number',minimum:0},sell_price:{type:'number',minimum:0},
+  alert_qty:{type:'number',minimum:0},
+  stocks:{type:'array',items:{type:'object',required:['branch_id'],properties:{
+   branch_id:{type:'integer'},qty:{type:'number',minimum:0},discount:{type:'number',minimum:0}}}}}};
+ app.post('/products',{preHandler:requirePerm('newproduct','create'),schema:{body}},async(req,reply)=>{
+  const b=req.body;checkPrices(b.buy_price||0,b.sell_price||0);
+  const stocks=(b.stocks||[]).filter(s=>{
+   if(req.user.role==='admin')return true;
+   if(!req.user.branch_ids.includes(Number(s.branch_id)))
+    throw bad('You can only add stock to your assigned branch');return true;});
+  for(const s of stocks)checkDiscount(b.sell_price||0,b.buy_price||0,s.discount||0);
+  try{const pid=await tx(async conn=>{
+   const r=await q(`INSERT INTO products(name,barcode,group_name,unit,description,buy_price,sell_price,alert_qty)
+     VALUES(?,?,?,?,?,?,?,?)`,[reqStr(b.name,'Product name',180),reqStr(b.barcode,'Barcode',64),
+     clean(b.group_name,80)||'General',clean(b.unit,40)||'Pcs',clean(b.description),
+     b.buy_price||0,b.sell_price||0,b.alert_qty||0],conn);
+   for(const s of stocks)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+     VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE qty=VALUES(qty),discount=VALUES(discount)`,
+     [s.branch_id,r.insertId,s.qty||0,s.discount||0],conn);
+   return r.insertId;});
+   await audit(req,'Product Create',b.name);reply.code(201);return{id:pid};}
+  catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Barcode already exists');throw e;}});
+ app.put('/products/:id',{preHandler:requirePerm('newproduct','edit'),schema:{body}},async req=>{
+  const pid=reqId(req.params.id,'Product');const b=req.body;
+  const cur=await one(`SELECT * FROM products WHERE id=?`,[pid]);
+  if(!cur)throw notFound('Product not found');
+  const buy=b.buy_price??cur.buy_price,sell=b.sell_price??cur.sell_price;
+  checkPrices(buy,sell);
+  const maxDisc=await one(`SELECT COALESCE(MAX(discount),0) d FROM branch_stock WHERE product_id=?`,[pid]);
+  checkDiscount(sell,buy,maxDisc.d);
+  try{await q(`UPDATE products SET name=?,barcode=?,group_name=?,unit=?,description=?,
+    buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
+   [clean(b.name,180)||cur.name,clean(b.barcode,64)||cur.barcode,
+    clean(b.group_name,80)||cur.group_name,clean(b.unit,40)||cur.unit,
+    clean(b.description),buy,sell,b.alert_qty??cur.alert_qty,pid]);}
+  catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Barcode already exists');throw e;}
+  await audit(req,'Product Update',cur.name);return{ok:true};});
+ app.delete('/products/:id',{preHandler:requirePerm('newproduct','delete')},async req=>{
+  await q(`UPDATE products SET status='inactive' WHERE id=?`,[reqId(req.params.id,'Product')]);
+  await audit(req,'Product Delete',req.params.id);return{ok:true};});
+ // Stock update (set or add) + history stamp. Restock flow uses mode:'add'.
+ app.put('/products/:id/stock',{preHandler:requirePerm('multishopstock','create')},async req=>{
+  const pid=reqId(req.params.id,'Product');
+  const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+  const product=await one(`SELECT * FROM products WHERE id=? AND status='active'`,[pid]);
+  if(!product)throw notFound('Product not found');
+  const qty=Number(req.body.qty||0);if(!(qty>=0))throw bad('Invalid quantity');
+  const discount=req.body.discount;
+  if(discount!==undefined)checkDiscount(product.sell_price,product.buy_price,discount);
+  const out=await tx(async conn=>{
+   const cur=await one(`SELECT qty,discount FROM branch_stock
+     WHERE branch_id=? AND product_id=? FOR UPDATE`,[branchId,pid],conn);
+   const newQty=req.body.mode==='add'?(cur?Number(cur.qty):0)+qty:qty;
+   const newDisc=discount!==undefined?discount:(cur?cur.discount:0);
+   await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,?)
+     ON DUPLICATE KEY UPDATE qty=VALUES(qty),discount=VALUES(discount)`,
+    [branchId,pid,newQty,newDisc],conn);
+   await q(`INSERT INTO stock_updates(branch_id,product_id,qty_added,new_stock,created_by)
+     VALUES(?,?,?,?,?)`,[branchId,pid,req.body.mode==='add'?qty:newQty-(cur?Number(cur.qty):0),
+     newQty,req.user.id],conn);
+   if(discount!==undefined)await q(`INSERT INTO discount_updates
+     (branch_id,product_id,discount,new_price,created_by) VALUES(?,?,?,?,?)`,
+    [branchId,pid,newDisc,taka(cents(product.sell_price)-cents(newDisc)),req.user.id],conn);
+   return{qty:newQty,discount:newDisc};});
+  await audit(req,'Stock Update',`${product.name}: ${out.qty}`,branchId);
+  return{ok:true,...out};});
+ app.post('/products/:id/damage',{preHandler:requirePerm('productdamage','create')},async req=>{
+  const pid=reqId(req.params.id,'Product');
+  const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+  const qty=Number(req.body.qty||0);if(!(qty>0))throw bad('Damage quantity required');
+  const out=await tx(async conn=>{
+   const row=await one(`SELECT p.name,p.buy_price,bs.qty FROM products p
+     JOIN branch_stock bs ON bs.product_id=p.id AND bs.branch_id=?
+     WHERE p.id=? FOR UPDATE`,[branchId,pid],conn);
+   if(!row)throw notFound('Product not available in this branch');
+   if(Number(row.qty)<qty)throw bad('Damage quantity exceeds stock');
+   const loss=taka(Math.round(cents(row.buy_price)*qty));
+   await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,[qty,branchId,pid],conn);
+   const r=await q(`INSERT INTO product_damage(branch_id,product_id,qty,loss_amount,note,created_by,damage_date)
+     VALUES(?,?,?,?,?,?,?)`,[branchId,pid,qty,loss,clean(req.body.note),req.user.id,
+     req.body.date||new Date().toISOString().slice(0,10)],conn);
+   return{id:r.insertId,loss_amount:loss};});
+  await audit(req,'Product Damage',String(pid),branchId);return{ok:true,...out};});
+ for(const [route,table,page]of[['product-groups','product_groups','productgroup'],
+                               ['product-units','product_units','productunit']]){
+  app.get('/'+route,{preHandler:requirePerm(page,'view')},async()=>({data:await q(`SELECT * FROM ${table} ORDER BY name`)}));
+  app.post('/'+route,{preHandler:requirePerm(page,'create')},async(req,reply)=>{
+   try{const r=await q(`INSERT INTO ${table}(name) VALUES(?)`,[reqStr(req.body.name,'Name',80)]);
+    reply.code(201);return{id:r.insertId};}
+   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Already exists');throw e;}});
+  app.delete('/'+route+'/:id',{preHandler:requirePerm(page,'delete')},async req=>{
+   await q(`DELETE FROM ${table} WHERE id=?`,[reqId(req.params.id,'Item')]);return{ok:true};});}
+ app.get('/stock-warning',{preHandler:requirePerm('stockwarning','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'bs.branch_id');
+  const rows=await q(`SELECT p.id,p.name,p.barcode,p.group_name,p.unit,p.alert_qty,
+    bs.branch_id,b.name branch_name,bs.qty stock
+   FROM branch_stock bs JOIN products p ON p.id=bs.product_id
+   JOIN branches b ON b.id=bs.branch_id
+   WHERE p.status='active' AND bs.qty<=p.alert_qty AND ${scope.sql}
+   ORDER BY bs.qty LIMIT 500`,scope.params);
+  return{data:rows};});
+ app.post('/barcode-history',{preHandler:requirePerm('barcode','create')},async(req,reply)=>{
+  const items=Array.isArray(req.body.items)?req.body.items:[req.body];
+  for(const it of items.slice(0,200))
+   await q(`INSERT INTO barcode_history(product_id,product_name,code,qty,size,type,created_by)
+    VALUES(?,?,?,?,?,?,?)`,[id(it.product_id),clean(it.product_name,180),clean(it.code,64),
+    Math.min(10000,Math.max(1,Number(it.qty)||1)),clean(it.size,20),clean(it.type,20),req.user.id]);
+  reply.code(201);return{ok:true};});
+ app.get('/barcode-history',{preHandler:requirePerm('barcode','view')},async req=>{
+  const p=paging(req.query);
+  const rows=await q(`SELECT bh.*,u.full_name printed_by FROM barcode_history bh
+   LEFT JOIN users u ON u.id=bh.created_by ORDER BY bh.id DESC LIMIT ? OFFSET ?`,[p.limit,p.offset]);
+  return{data:rows};});
+ // Datewise/userwise stock & discount update reports
+ for(const [route,table,page]of[['reports/stock-updates','stock_updates','multishopstock'],
+                               ['reports/discount-updates','discount_updates','multishopdiscount']]){
+  app.get('/'+route,{preHandler:requirePerm(page,'view')},async req=>{
+   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'t.branch_id');
+   const {from,to}=dateRange(req.query);const p=paging(req.query);
+   const where=[`DATE(t.created_at) BETWEEN ? AND ?`,scope.sql];const args=[from,to,...scope.params];
+   if(id(req.query.user_id)){where.push('t.created_by=?');args.push(id(req.query.user_id));}
+   const total=(await one(`SELECT COUNT(*) c FROM ${table} t WHERE ${where.join(' AND ')}`,args)).c;
+   const rows=await q(`SELECT t.*,p.name product_name,p.barcode,b.name branch_name,
+     u.full_name updated_by FROM ${table} t
+     JOIN products p ON p.id=t.product_id JOIN branches b ON b.id=t.branch_id
+     LEFT JOIN users u ON u.id=t.created_by
+     WHERE ${where.join(' AND ')} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
+    [...args,p.limit,p.offset]);
+   return{...pageOut(rows,total,p),from,to};});}
 };

@@ -1,0 +1,41 @@
+'use strict';
+// Granular page permissions — same pages/actions as the demo Admin Panel.
+// v=view c=create e=edit d=delete p=print
+const PAGES={
+ dashboard:{home:'vp'},
+ accounts:{collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp'},
+ invoice:{newinvoice:'vce',invoicelist:'vcedp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
+ crm:{newcustomer:'vcedp',customerdue:'vp',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vp',supplierwisesales:'vp'},
+ product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcp',chalanbarcode:'vcp',stockwarning:'vp'},
+ purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
+ settings:{adminpanel:'vced',businessinfo:'ve',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',softwaredownload:'v'},
+ logs:{activitylogs:'vp'}};
+const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print'};
+const ACTIONS=['view','create','edit','delete','print'];
+const ALL={};for(const m of Object.values(PAGES))for(const [page,codes]of Object.entries(m))
+ ALL[page]=codes.split('').map(c=>CODE[c]);
+const clone=o=>JSON.parse(JSON.stringify(o));
+function preset(name){
+ if(name==='all')return clone(ALL);
+ if(name==='clear')return{};
+ if(name==='view'){const o={};for(const p of Object.keys(ALL))o[p]=['view'];return o;}
+ if(name==='manager'){const m=clone(ALL);
+  for(const p of Object.keys(m))m[p]=m[p].filter(a=>a!=='delete');
+  for(const p of['adminpanel','users','incomehead','expensehead','expensesubhead'])delete m[p];
+  m.businessinfo=['view'];m.branches=['view'];return m;}
+ return{home:['view'],collection:['view','create'],newinvoice:['view','create'],
+  invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view'],
+  newproduct:['view'],stock:['view'],barcode:['view','create','print'],
+  multishopstock:['view','create']};}
+// Validate/sanitize a permission map from Admin input. Unknown pages/actions
+// dropped; adminpanel can never be granted to a non-admin.
+function sanitizePerms(input,role){
+ const out={};if(!input||typeof input!=='object')return out;
+ for(const [page,acts]of Object.entries(input)){
+  if(!ALL[page]||!Array.isArray(acts))continue;
+  if(page==='adminpanel'&&role!=='admin')continue;
+  const ok=[...new Set(acts.filter(a=>ALL[page].includes(a)))];
+  if(ok.length)out[page]=ok;}
+ return out;}
+const can=(user,page,action)=>user.role==='admin'||!!(user.permissions?.[page]?.includes(action));
+module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can};

@@ -1,0 +1,232 @@
+'use strict';
+const {q,one}=require('../db');
+const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
+const {id,like,paging,pageOut,dateRange,audit,clean,bad}=require('../helpers');
+module.exports=async app=>{
+ app.addHook('preHandler',requireAuth);
+ const invWhere=(req,alias='i')=>{
+  resolveBranch(req,req.query.branch_id);
+  const scope=branchScope(req,`${alias}.branch_id`);
+  const{from,to}=dateRange(req.query);
+  const where=[`${alias}.status='completed'`,`${alias}.sale_date BETWEEN ? AND ?`,scope.sql];
+  const args=[from,to,...scope.params];
+  if(id(req.query.user_id)){where.push(`${alias}.created_by=?`);args.push(id(req.query.user_id));}
+  if(id(req.query.customer_id)){where.push(`${alias}.customer_id=?`);args.push(id(req.query.customer_id));}
+  return{where:where.join(' AND '),args,from,to};};
+ app.get('/reports/sales',{preHandler:requirePerm('salesreport','view')},async req=>{
+  const{where,args,from,to}=invWhere(req);const p=paging(req.query);
+  const rows=await q(`SELECT i.id,i.invoice_no,i.sale_date,i.customer_name,i.customer_mobile,
+    b.name branch_name,u.full_name created_by_name,ii.product_name,p.barcode product_code,
+    ii.buy_price purchase,ii.qty,ii.returned_qty return_qty,ii.rate,
+    ii.buy_price*ii.qty total_buy_price,ii.discount*ii.qty item_discount,
+    ii.line_total,i.discount invoice_discount,i.transport,i.vat,i.total_bill,i.payment,i.due,
+    i.total_bill-i.cost_total profit
+   FROM invoices i JOIN branches b ON b.id=i.branch_id
+   LEFT JOIN users u ON u.id=i.created_by
+   JOIN invoice_items ii ON ii.invoice_id=i.id
+   JOIN products p ON p.id=ii.product_id
+   WHERE ${where} ORDER BY i.sale_date,i.id LIMIT ? OFFSET ?`,[...args,p.limit,p.offset]);
+  const totals=await one(`SELECT COALESCE(SUM(total_bill),0) total_bill,
+    COALESCE(SUM(payment),0) payment,COALESCE(SUM(due),0) due,
+    COALESCE(SUM(total_bill-cost_total),0) profit,COUNT(*) invoices
+   FROM invoices i WHERE ${where}`,args);
+  return{from,to,data:rows,totals};});
+ app.get('/reports/profit',{preHandler:requirePerm('salesprofit','view')},async req=>{
+  const{where,args,from,to}=invWhere(req);
+  const rows=await q(`SELECT i.sale_date date,COUNT(*) invoices,
+    SUM(i.total_bill) sales,SUM(i.cost_total) cost,
+    SUM(i.total_bill-i.cost_total) profit
+   FROM invoices i WHERE ${where} GROUP BY i.sale_date ORDER BY i.sale_date`,args);
+  const scope=branchScope(req,'branch_id');
+  const damage=await one(`SELECT COALESCE(SUM(loss_amount),0) total FROM product_damage
+   WHERE damage_date BETWEEN ? AND ? AND ${scope.sql}`,[from,to,...scope.params]);
+  const gross=rows.reduce((s,r)=>s+Number(r.profit),0);
+  return{from,to,data:rows,damage_loss:Number(damage.total),net_profit:gross-Number(damage.total)};});
+ app.get('/reports/product-wise',{preHandler:requirePerm('productwisesale','view')},async req=>{
+  const{where,args,from,to}=invWhere(req);
+  const rows=await q(`SELECT p.id product_id,p.name product_name,p.barcode,p.group_name,
+    SUM(ii.qty-ii.returned_qty) qty,SUM(ii.line_total) sales,
+    SUM(ii.buy_price*(ii.qty-ii.returned_qty)) cost,
+    SUM(ii.line_total-ii.buy_price*(ii.qty-ii.returned_qty)) profit
+   FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+   JOIN products p ON p.id=ii.product_id WHERE ${where}
+   GROUP BY p.id ORDER BY sales DESC LIMIT 500`,args);
+  return{from,to,data:rows};});
+ app.get('/reports/group-wise',{preHandler:requirePerm('groupwisesales','view')},async req=>{
+  const{where,args,from,to}=invWhere(req);
+  const rows=await q(`SELECT p.group_name,SUM(ii.qty-ii.returned_qty) qty,
+    SUM(ii.line_total) sales,SUM(ii.line_total-ii.buy_price*(ii.qty-ii.returned_qty)) profit
+   FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+   JOIN products p ON p.id=ii.product_id WHERE ${where}
+   GROUP BY p.group_name ORDER BY sales DESC`,args);
+  return{from,to,data:rows};});
+ app.get('/reports/sales-return',{preHandler:requirePerm('salesreturnreport','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'i.branch_id');
+  const{from,to}=dateRange(req.query);
+  const rows=await q(`SELECT i.id,i.invoice_no,i.sale_date,i.return_date,i.customer_name,
+    b.name branch_name,i.status,i.total_bill,i.payment,i.returned_amount
+   FROM invoices i JOIN branches b ON b.id=i.branch_id
+   WHERE i.return_date BETWEEN ? AND ? AND ${scope.sql}
+     AND (i.status='returned' OR i.returned_amount>0)
+   ORDER BY i.return_date DESC LIMIT 500`,[from,to,...scope.params]);
+  return{from,to,data:rows};});
+ app.get('/reports/stock',{preHandler:requirePerm('stock','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'bs.branch_id');
+  const{from,to}=dateRange(req.query);const p=paging(req.query);
+  const where=[`p.status='active'`,scope.sql];const args=[...scope.params];
+  if(req.query.search){where.push('(p.name LIKE ? OR p.barcode LIKE ?)');
+   const l=like(req.query.search);args.push(l,l);}
+  if(req.query.group){where.push('p.group_name=?');args.push(req.query.group);}
+  const rows=await q(`SELECT p.id,p.name,p.barcode,p.group_name,p.unit,p.buy_price,p.sell_price,
+    p.alert_qty,bs.branch_id,b.name branch_name,bs.qty closing_stock,bs.discount,
+    bs.qty*p.buy_price stock_value,
+    COALESCE((SELECT SUM(pi.qty) FROM purchase_items pi JOIN purchases pu ON pu.id=pi.purchase_id
+      WHERE pi.product_id=p.id AND pu.branch_id=bs.branch_id AND pu.status='completed'
+        AND pu.purchase_date BETWEEN ? AND ?),0) purchase_qty,
+    COALESCE((SELECT SUM(ii.qty-ii.returned_qty) FROM invoice_items ii
+      JOIN invoices i ON i.id=ii.invoice_id
+      WHERE ii.product_id=p.id AND i.branch_id=bs.branch_id AND i.status='completed'
+        AND i.sale_date BETWEEN ? AND ?),0) sale_qty,
+    COALESCE((SELECT SUM(d.qty) FROM product_damage d
+      WHERE d.product_id=p.id AND d.branch_id=bs.branch_id
+        AND d.damage_date BETWEEN ? AND ?),0) damage_qty
+   FROM branch_stock bs JOIN products p ON p.id=bs.product_id
+   JOIN branches b ON b.id=bs.branch_id
+   WHERE ${where.join(' AND ')} ORDER BY p.name LIMIT ? OFFSET ?`,
+   [from,to,from,to,from,to,...args,p.limit,p.offset]);
+  for(const r of rows)r.opening_stock=Number(r.closing_stock)-Number(r.purchase_qty)
+   +Number(r.sale_qty)+Number(r.damage_qty);
+  return{from,to,data:rows};});
+ app.get('/reports/branch-sales',{preHandler:requirePerm('branchsales','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);
+  const{from,to}=dateRange(req.query);
+  const branchFilter=req.branchId?'WHERE b.id=?'
+   :req.user.role!=='admin'&&req.user.branch_ids.length
+    ?`WHERE b.id IN (${req.user.branch_ids.map(()=>'?').join(',')})`:'';
+  const bArgs=req.branchId?[req.branchId]:req.user.role!=='admin'?req.user.branch_ids:[];
+  const rows=await q(`SELECT b.id branch_id,b.name branch_name,
+    (SELECT COUNT(*) FROM invoices i WHERE i.branch_id=b.id AND i.status='completed'
+      AND i.sale_date BETWEEN ? AND ?) invoices,
+    (SELECT COALESCE(SUM(i.total_bill),0) FROM invoices i WHERE i.branch_id=b.id
+      AND i.status='completed' AND i.sale_date BETWEEN ? AND ?) sales,
+    (SELECT COALESCE(SUM(i.discount),0) FROM invoices i WHERE i.branch_id=b.id
+      AND i.status='completed' AND i.sale_date BETWEEN ? AND ?) discount,
+    (SELECT COALESCE(SUM(i.returned_amount),0) FROM invoices i WHERE i.branch_id=b.id
+      AND i.return_date BETWEEN ? AND ?) return_amount,
+    (SELECT COALESCE(SUM(p.total_amount),0) FROM purchases p WHERE p.branch_id=b.id
+      AND p.status='completed' AND p.purchase_date BETWEEN ? AND ?) purchase,
+    (SELECT COALESCE(SUM(i.total_bill-i.cost_total),0) FROM invoices i WHERE i.branch_id=b.id
+      AND i.status='completed' AND i.sale_date BETWEEN ? AND ?) profit,
+    (SELECT COALESCE(SUM(c.amount),0) FROM collections c WHERE c.branch_id=b.id
+      AND c.collection_date BETWEEN ? AND ?) due_receive,
+    (SELECT COALESCE(SUM(sp.amount),0) FROM supplier_payments sp WHERE sp.branch_id=b.id
+      AND sp.payment_date BETWEEN ? AND ?) due_pay
+   FROM branches b ${branchFilter} ORDER BY b.id`,
+   [from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,...bArgs]);
+  for(const r of rows)r.net_sales=Number(r.sales);
+  return{from,to,data:rows};});
+ app.get('/reports/supplier-wise',{preHandler:requirePerm('supplierwisesales','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'bs.branch_id');
+  const rows=await q(`SELECT p.id product_id,p.name product,bs.qty stock,
+    p.buy_price,p.sell_price,bs.qty*p.buy_price total_buy_price,
+    bs.qty*p.sell_price total_sales_price
+   FROM branch_stock bs JOIN products p ON p.id=bs.product_id
+   WHERE p.status='active' AND ${scope.sql} ORDER BY p.name LIMIT 500`,scope.params);
+  return{data:rows};});
+ app.get('/reports/daily-closing',{preHandler:requirePerm('dailyclosing','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
+  const date=req.query.date||new Date().toISOString().slice(0,10);
+  const one1=async(sql,args)=>one(sql,[date,...scope.params,...(args||[])]);
+  const sales=await one1(`SELECT COALESCE(SUM(total_bill),0) sales,
+    COALESCE(SUM(payment),0) received,COALESCE(SUM(due),0) due,COUNT(*) invoices,
+    COALESCE(SUM(total_bill-cost_total),0) profit FROM invoices
+    WHERE status='completed' AND sale_date=? AND ${scope.sql}`);
+  const purchase=await one1(`SELECT COALESCE(SUM(total_amount),0) total,
+    COALESCE(SUM(payment),0) paid FROM purchases
+    WHERE status='completed' AND purchase_date=? AND ${scope.sql}`);
+  const expense=await one1(`SELECT COALESCE(SUM(amount),0) total FROM expenses
+    WHERE status='active' AND expense_date=? AND ${scope.sql}`);
+  const collection=await one1(`SELECT COALESCE(SUM(amount),0) total FROM collections
+    WHERE collection_date=? AND ${scope.sql}`);
+  const supplierPay=await one1(`SELECT COALESCE(SUM(amount),0) total FROM supplier_payments
+    WHERE payment_date=? AND ${scope.sql}`);
+  const cash=await one1(`SELECT COALESCE(SUM(amount),0) net,
+    COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
+    COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
+    FROM cash_ledger WHERE entry_date=? AND ${scope.sql}`);
+  return{date,sales,purchase,expense:Number(expense.total),
+   due_collection:Number(collection.total),supplier_payment:Number(supplierPay.total),cash};});
+ app.get('/reports/monthly-sales',{preHandler:requirePerm('monthlysales','view')},async req=>{
+  const{where,args,from,to}=invWhere(req);
+  const rows=await q(`SELECT DATE_FORMAT(i.sale_date,'%Y-%m') month,COUNT(*) invoices,
+    SUM(i.total_bill) sales,SUM(i.payment) received,SUM(i.due) due,
+    SUM(i.total_bill-i.cost_total) profit
+   FROM invoices i WHERE ${where} GROUP BY month ORDER BY month`,args);
+  return{from,to,data:rows};});
+ // Settings / loyalty / logo
+ app.get('/settings',{preHandler:requirePerm('businessinfo','view')},async()=>{
+  const rows=await q(`SELECT k,v FROM settings`);const out={};
+  for(const r of rows)try{out[r.k]=JSON.parse(r.v);}catch{out[r.k]=r.v;}
+  return{settings:out};});
+ app.put('/settings/:key',{preHandler:requirePerm('businessinfo','edit')},async req=>{
+  const key=clean(req.params.key,80);
+  if(!/^[a-z0-9_]+$/i.test(key))throw bad('Invalid setting key');
+  if(key==='logo'&&req.body?.value){
+   const v=String(req.body.value);
+   if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(v)||v.length>2_800_000)
+    throw bad('Logo must be PNG/JPG/WebP/GIF image under 2 MB');}
+  await q(`INSERT INTO settings(k,v,updated_by) VALUES(?,?,?)
+   ON DUPLICATE KEY UPDATE v=VALUES(v),updated_by=VALUES(updated_by)`,
+   [key,JSON.stringify(req.body?.value??null),req.user.id]);
+  await audit(req,'Settings Update',key);return{ok:true};});
+ app.get('/settings/loyalty',{preHandler:requirePerm('loyaltypoints','view')},async()=>{
+  const s=await one(`SELECT v FROM settings WHERE k='loyalty'`);
+  let cfg={enabled:true,money_amount:100,points:1,validity_days:365,expiry_date:null};
+  if(s)try{cfg={...cfg,...JSON.parse(s.v)};}catch{}
+  const history=await q(`SELECT ph.*,c.name customer_name,u.full_name created_by_name
+   FROM point_history ph JOIN customers c ON c.id=ph.customer_id
+   LEFT JOIN users u ON u.id=ph.created_by ORDER BY ph.id DESC LIMIT 100`);
+  return{loyalty:cfg,history};});
+ app.put('/settings/loyalty',{preHandler:requirePerm('loyaltypoints','edit')},async req=>{
+  const b=req.body||{};
+  const cfg={enabled:b.enabled!==false,
+   money_amount:Math.max(1,Number(b.money_amount)||100),
+   points:Math.max(0,Math.floor(Number(b.points)||1)),
+   validity_days:Math.max(0,Math.floor(Number(b.validity_days??365))),
+   expiry_date:b.expiry_date||null};
+  await q(`INSERT INTO settings(k,v,updated_by) VALUES('loyalty',?,?)
+   ON DUPLICATE KEY UPDATE v=VALUES(v),updated_by=VALUES(updated_by)`,
+   [JSON.stringify(cfg),req.user.id]);
+  await audit(req,'Loyalty Settings',JSON.stringify(cfg));return{ok:true,loyalty:cfg};});
+ app.get('/activity-logs',{preHandler:requirePerm('activitylogs','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'l.branch_id');
+  const p=paging(req.query);const where=[scope.sql];const args=[...scope.params];
+  if(req.query.from||req.query.to){const{from,to}=dateRange(req.query);
+   where.push('DATE(l.created_at) BETWEEN ? AND ?');args.push(from,to);}
+  if(id(req.query.user_id)){where.push('l.user_id=?');args.push(id(req.query.user_id));}
+  if(req.query.search){where.push('(l.action LIKE ? OR l.details LIKE ?)');
+   const l=like(req.query.search);args.push(l,l);}
+  const total=(await one(`SELECT COUNT(*) c FROM activity_logs l WHERE ${where.join(' AND ')}`,args)).c;
+  const rows=await q(`SELECT l.*,u.full_name user_name,u.username,b.name branch_name
+   FROM activity_logs l LEFT JOIN users u ON u.id=l.user_id
+   LEFT JOIN branches b ON b.id=l.branch_id
+   WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT ? OFFSET ?`,[...args,p.limit,p.offset]);
+  return pageOut(rows,total,p);});
+ app.get('/global-search',{preHandler:requirePerm('home','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);
+  const term=clean(req.query.q||req.query.search,100);
+  if(!term)return{data:[]};const l=like(term);
+  const scope=branchScope(req,'i.branch_id');
+  const [invoices,customers,products,suppliers]=await Promise.all([
+   q(`SELECT i.id,i.invoice_no,i.customer_name,i.total_bill,i.due,i.sale_date
+     FROM invoices i WHERE i.status='completed' AND ${scope.sql}
+       AND (i.invoice_no LIKE ? OR i.customer_name LIKE ? OR i.customer_mobile LIKE ?)
+     ORDER BY i.id DESC LIMIT 8`,[...scope.params,l,l,l]),
+   q(`SELECT id,name,mobile FROM customers WHERE status='active'
+     AND (name LIKE ? OR mobile LIKE ?) LIMIT 8`,[l,l]),
+   q(`SELECT id,name,barcode,sell_price FROM products WHERE status='active'
+     AND (name LIKE ? OR barcode LIKE ?) LIMIT 8`,[l,l]),
+   q(`SELECT id,company_name,mobile FROM suppliers WHERE status='active'
+     AND (company_name LIKE ? OR mobile LIKE ?) LIMIT 8`,[l,l])]);
+  return{invoices,customers,products,suppliers};});
+};

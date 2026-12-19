@@ -1,0 +1,49 @@
+'use strict';
+require('dotenv').config();
+const Fastify=require('fastify');
+const cfg=require('./config');const {pingDb}=require('./db');
+const {HttpError}=require('./helpers');
+function buildApp(opts={}){
+ const app=Fastify({logger:opts.logger??{level:process.env.LOG_LEVEL||'info',
+   redact:['req.headers.authorization','req.body.password','req.body.current_password','req.body.new_password']},
+  trustProxy:cfg.trustProxy,bodyLimit:3*1024*1024, // logo data-url headroom
+  connectionTimeout:30000,keepAliveTimeout:65000,requestTimeout:30000,
+  ajv:{customOptions:{removeAdditional:false,coerceTypes:'array'}}});
+ app.register(require('@fastify/helmet'),{contentSecurityPolicy:false,
+  crossOriginResourcePolicy:{policy:'same-site'}});
+ app.register(require('@fastify/cors'),{
+  origin:(origin,cb)=>{
+   if(!origin||cfg.corsOrigins.includes(origin))return cb(null,true);
+   return cb(new Error('CORS origin not allowed'),false);},
+  methods:['GET','POST','PUT','DELETE','OPTIONS'],
+  allowedHeaders:['Content-Type','Authorization'],maxAge:86400});
+ app.register(require('@fastify/compress'),{global:true,threshold:1024});
+ app.register(require('@fastify/rate-limit'),{global:true,max:600,timeWindow:'1 minute',
+  keyGenerator:req=>req.user?`u${req.user.id}`:req.ip,
+  errorResponseBuilder:()=>({error:{code:'RATE_LIMIT',message:'Too many requests, slow down'}})});
+ app.addHook('onSend',async(req,reply)=>{
+  reply.header('Cache-Control','no-store');
+  reply.header('X-Content-Type-Options','nosniff');});
+ app.setErrorHandler((err,req,reply)=>{
+  if(err.validation)return reply.code(400)
+   .send({error:{code:'VALIDATION',message:err.message}});
+  if(err instanceof HttpError)return reply.code(err.status)
+   .send({error:{code:err.code,message:err.message}});
+  if(err.code==='ER_DUP_ENTRY')return reply.code(409)
+   .send({error:{code:'DUPLICATE',message:'Already exists'}});
+  if(err.code&&String(err.code).startsWith('ER_')){
+   req.log.error(err);
+   return reply.code(503).send({error:{code:'DATABASE',message:'Database unavailable'}});}
+  if(err.statusCode===429)return reply.code(429)
+   .send({error:{code:'RATE_LIMIT',message:'Too many requests, slow down'}});
+  req.log.error(err);
+  return reply.code(err.statusCode||500)
+   .send({error:{code:'SERVER_ERROR',message:'Something went wrong'}});});
+ app.setNotFoundHandler((req,reply)=>reply.code(404)
+  .send({error:{code:'NOT_FOUND',message:'Route not found'}}));
+ app.get('/health',async()=>({ok:true,db:await pingDb(),service:'AmarDokan360 API',database:'MariaDB'}));
+ app.get('/api/health',async()=>({ok:true,db:await pingDb(),service:'AmarDokan360 API',database:'MariaDB'}));
+ for(const r of['auth','branches','users','products','customers','sales','accounts','dashboard','reports','bootstrap'])
+  app.register(require(`./routes/${r}`),{prefix:'/api'});
+ return app;}
+module.exports={buildApp};

@@ -1,0 +1,336 @@
+'use strict';
+/* GET /api/bootstrap — one parallel call for frontend first load.
+   Every section is permission-gated (forbidden => [] / null, never 403 for
+   the whole call) and branch-locked via resolveBranch/branchScope, exactly
+   like the individual endpoints. ?branch_id= selects a branch (admin: any,
+   others: assigned only, foreign => 403); omitted = all allowed branches.
+   Also hosts minimal endpoints that had no route/table before:
+   supplier-groups + income/expense heads (settings-backed name lists),
+   GET /transfers, GET /product-damage. */
+const {q,one}=require('../db');
+const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
+const {can}=require('../permissions');
+const {clean,reqStr,notFound,dateRange,audit}=require('../helpers');
+const {cents,taka}=require('../money');
+const parseJson=v=>{if(v==null)return null;
+ if(typeof v!=='string')return v;try{return JSON.parse(v);}catch{return v;}};
+const asArray=v=>{const p=parseJson(v);return Array.isArray(p)?p:[];};
+// Settings keys a non-businessinfo user may still see (receipt/POS needs).
+const SAFE_SETTINGS=['business','business_info','shop','logo','receipt',
+ 'loyalty','default_account_id','vat','currency'];
+const LOYALTY_DEFAULTS={enabled:true,money_amount:100,points:1,
+ validity_days:365,expiry_date:null};
+// Settings-backed name lists (no dedicated table): ['Name',...] JSON.
+async function getNameList(key){
+ const s=await one(`SELECT v FROM settings WHERE k=?`,[key]).catch(()=>null);
+ return s?asArray(s.v).filter(x=>typeof x==='string'&&x):[];}
+async function setNameList(key,list,userId){
+ await q(`INSERT INTO settings(k,v,updated_by) VALUES(?,?,?)
+  ON DUPLICATE KEY UPDATE v=VALUES(v),updated_by=VALUES(updated_by)`,
+  [key,JSON.stringify(list),userId]);}
+const dedupe=list=>{const seen=new Set(),out=[];
+ for(const n of list){const k=n.toLowerCase();
+  if(!seen.has(k)){seen.add(k);out.push(n);}}return out;};
+
+module.exports=async app=>{
+ app.addHook('preHandler',requireAuth);
+ app.get('/bootstrap',async req=>{
+  const branchId=resolveBranch(req,req.query.branch_id);
+  const u=req.user,view=p=>can(u,p,'view');
+  const{from,to}=req.query.from||req.query.to?dateRange(req.query)
+   :{from:new Date().toISOString().slice(0,10),to:new Date().toISOString().slice(0,10)};
+  const sc=col=>branchScope(req,col);
+  // cond ? run query now : resolve empty — all started before Promise.all.
+  const P=(cond,fn,empty=[])=>cond?fn():Promise.resolve(empty);
+  const invStatuses=view('recyclebin')
+   ?`('completed','returned','deleted')`:`('completed','returned')`;
+  const invScope=sc('i.branch_id'),plainScope=sc('branch_id');
+  const canProducts=view('newproduct')||view('newinvoice');
+  const canCustomers=view('customerlist')||view('newcustomer')
+   ||view('customerdue')||view('newinvoice');
+  const canSuppliers=view('supplier')||view('purchase')||view('supplierpayment');
+  const canAccounts=view('newaccount')||view('collection')
+   ||view('expense')||view('statement')||view('newinvoice');
+  const canUsers=u.role==='admin'&&view('users');
+  const dash=view('home');
+  const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
+  const [
+   branches,users,products,stock,customers,suppliers,accounts,
+   invoices,invoiceItems,purchases,purchaseItems,collections,expenses,
+   supplierPayments,transfers,drafts,draftItems,settingsRows,
+   productGroups,productUnits,customerGroups,supplierGroupNames,logs,
+   stockUpdates,discountUpdates,damages,loyaltyHistory,
+   dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
+   dCash,dStock,dBranches,
+  ]=await Promise.all([
+   u.role==='admin'
+    ?q(`SELECT * FROM branches ORDER BY id`)
+    :u.branch_ids.length
+     ?q(`SELECT * FROM branches WHERE id IN (${u.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,u.branch_ids)
+     :Promise.resolve([]),
+   P(canUsers,()=>q(`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,
+     u.branch_id,u.status,u.last_login_at,u.created_at,b.name branch_name,
+     (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids
+     FROM users u LEFT JOIN branches b ON b.id=u.branch_id ORDER BY u.id LIMIT 500`)),
+   P(canProducts,()=>q(`SELECT * FROM products WHERE status='active'
+     ORDER BY name LIMIT 10000`)),
+   P(canProducts,()=>q(`SELECT bs.*,b.name branch_name FROM branch_stock bs
+     JOIN branches b ON b.id=bs.branch_id WHERE ${sc('bs.branch_id').sql}`,
+     sc('bs.branch_id').params)),
+   P(canCustomers,()=>q(`SELECT c.*,
+     c.opening_due+COALESCE((SELECT SUM(i.due) FROM invoices i
+       WHERE i.customer_id=c.id AND i.status='completed'),0) previous_due
+     FROM customers c WHERE c.status='active' ORDER BY c.name LIMIT 10000`)),
+   P(canSuppliers,()=>q(`SELECT s.*,
+     s.opening_due+COALESCE((SELECT SUM(p.due) FROM purchases p
+       WHERE p.supplier_id=s.id AND p.status='completed'),0) total_due
+     FROM suppliers s WHERE s.status='active' ORDER BY s.company_name LIMIT 10000`)),
+   P(canAccounts,()=>q(`SELECT a.*,a.opening_balance+COALESCE(
+     (SELECT SUM(l.amount) FROM cash_ledger l WHERE l.account_id=a.id),0) balance
+     FROM accounts a WHERE a.status='active' ORDER BY a.id`)),
+   P(view('invoicelist'),()=>q(`SELECT i.*,b.name branch_name,
+     u.full_name created_by_name FROM invoices i
+     JOIN branches b ON b.id=i.branch_id LEFT JOIN users u ON u.id=i.created_by
+     WHERE ${invScope.sql} AND i.status IN ${invStatuses}
+     ORDER BY i.id DESC LIMIT 200`,invScope.params)),
+   P(view('invoicelist'),()=>q(`SELECT ii.* FROM invoice_items ii
+     JOIN (SELECT id FROM invoices WHERE ${plainScope.sql}
+       AND status IN ${invStatuses} ORDER BY id DESC LIMIT 200) recent
+       ON recent.id=ii.invoice_id`,plainScope.params)),
+   P(view('purchaseinvoicelist'),()=>q(`SELECT p.*,b.name branch_name,
+     u.full_name created_by_name FROM purchases p
+     JOIN branches b ON b.id=p.branch_id LEFT JOIN users u ON u.id=p.created_by
+     WHERE ${sc('p.branch_id').sql} AND p.status!='deleted'
+     ORDER BY p.id DESC LIMIT 200`,sc('p.branch_id').params)),
+   P(view('purchaseinvoicelist'),()=>q(`SELECT pi.* FROM purchase_items pi
+     JOIN (SELECT id FROM purchases WHERE ${plainScope.sql}
+       AND status!='deleted' ORDER BY id DESC LIMIT 200) recent
+       ON recent.id=pi.purchase_id`,plainScope.params)),
+   P(view('collection'),()=>q(`SELECT c.*,cu.name customer_name,
+     cu.mobile customer_mobile,u.full_name created_by_name FROM collections c
+     JOIN customers cu ON cu.id=c.customer_id
+     LEFT JOIN users u ON u.id=c.created_by
+     WHERE ${sc('c.branch_id').sql} ORDER BY c.id DESC LIMIT 200`,
+     sc('c.branch_id').params)),
+   P(view('expense'),()=>q(`SELECT e.*,b.name branch_name,
+     u.full_name created_by_name FROM expenses e
+     LEFT JOIN branches b ON b.id=e.branch_id
+     LEFT JOIN users u ON u.id=e.created_by
+     WHERE ${sc('e.branch_id').sql} AND e.status='active'
+     ORDER BY e.id DESC LIMIT 200`,sc('e.branch_id').params)),
+   P(view('supplierpayment'),()=>q(`SELECT sp.*,s.company_name supplier_name,
+     u.full_name created_by_name FROM supplier_payments sp
+     JOIN suppliers s ON s.id=sp.supplier_id
+     LEFT JOIN users u ON u.id=sp.created_by
+     WHERE ${sc('sp.branch_id').sql} ORDER BY sp.id DESC LIMIT 200`,
+     sc('sp.branch_id').params)),
+   P(view('transfer'),()=>q(`SELECT t.*,fa.name from_account_name,
+     ta.name to_account_name,u.full_name created_by_name FROM transfers t
+     JOIN accounts fa ON fa.id=t.from_account_id
+     JOIN accounts ta ON ta.id=t.to_account_id
+     LEFT JOIN users u ON u.id=t.created_by
+     WHERE ${sc('t.branch_id').sql} ORDER BY t.id DESC LIMIT 200`,
+     sc('t.branch_id').params)),
+   P(view('draftlist'),()=>q(`SELECT i.*,b.name branch_name FROM invoices i
+     JOIN branches b ON b.id=i.branch_id
+     WHERE i.status='draft' AND ${invScope.sql}
+     ORDER BY i.id DESC LIMIT 200`,invScope.params)),
+   P(view('draftlist'),()=>q(`SELECT ii.* FROM invoice_items ii
+     JOIN (SELECT id FROM invoices WHERE ${plainScope.sql}
+       AND status='draft' ORDER BY id DESC LIMIT 200) recent
+       ON recent.id=ii.invoice_id`,plainScope.params)),
+   q(`SELECT k,v FROM settings`),
+   P(view('productgroup')||view('newproduct'),
+    ()=>q(`SELECT * FROM product_groups ORDER BY name`)),
+   P(view('productunit')||view('newproduct'),
+    ()=>q(`SELECT * FROM product_units ORDER BY name`)),
+   P(view('newgroup')||view('newcustomer')||view('customerlist'),
+    ()=>q(`SELECT * FROM customer_groups ORDER BY name`)),
+   P(canSuppliers,()=>q(`SELECT DISTINCT group_name FROM suppliers
+     WHERE status='active' AND group_name IS NOT NULL AND group_name!=''`)),
+   P(view('activitylogs'),()=>q(`SELECT l.*,u.full_name user_name,u.username,
+     b.name branch_name FROM activity_logs l
+     LEFT JOIN users u ON u.id=l.user_id
+     LEFT JOIN branches b ON b.id=l.branch_id
+     WHERE ${sc('l.branch_id').sql} ORDER BY l.id DESC LIMIT 100`,
+     sc('l.branch_id').params)),
+   P(view('multishopstock'),()=>q(`SELECT t.*,p.name product_name,p.barcode,
+     b.name branch_name,u.full_name updated_by FROM stock_updates t
+     JOIN products p ON p.id=t.product_id JOIN branches b ON b.id=t.branch_id
+     LEFT JOIN users u ON u.id=t.created_by
+     WHERE ${sc('t.branch_id').sql} ORDER BY t.created_at DESC LIMIT 100`,
+     sc('t.branch_id').params)),
+   P(view('multishopdiscount'),()=>q(`SELECT t.*,p.name product_name,p.barcode,
+     b.name branch_name,u.full_name updated_by FROM discount_updates t
+     JOIN products p ON p.id=t.product_id JOIN branches b ON b.id=t.branch_id
+     LEFT JOIN users u ON u.id=t.created_by
+     WHERE ${sc('t.branch_id').sql} ORDER BY t.created_at DESC LIMIT 100`,
+     sc('t.branch_id').params)),
+   P(view('productdamage'),()=>q(`SELECT d.*,p.name product_name,
+     b.name branch_name,u.full_name created_by_name FROM product_damage d
+     JOIN products p ON p.id=d.product_id JOIN branches b ON b.id=d.branch_id
+     LEFT JOIN users u ON u.id=d.created_by
+     WHERE ${sc('d.branch_id').sql} ORDER BY d.id DESC LIMIT 200`,
+     sc('d.branch_id').params)),
+   P(view('loyaltypoints'),()=>q(`SELECT ph.*,c.name customer_name,
+     u.full_name created_by_name FROM point_history ph
+     JOIN customers c ON c.id=ph.customer_id
+     LEFT JOIN users u ON u.id=ph.created_by ORDER BY ph.id DESC LIMIT 100`)),
+   // Dashboard aggregates — same numbers/shape as GET /dashboard.
+   P(dash,()=>one(`SELECT COALESCE(SUM(total_bill),0) sales,
+     COALESCE(SUM(payment),0) received,COALESCE(SUM(due),0) due,COUNT(*) invoices,
+     COALESCE(SUM(total_bill-cost_total),0) profit FROM invoices
+     WHERE status='completed' AND sale_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     [from,to,...dScope.params]),null),
+   P(dash,()=>one(`SELECT COALESCE(SUM(ii.qty-ii.returned_qty),0) qty
+     FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+     WHERE i.status='completed' AND i.sale_date BETWEEN ? AND ? AND ${diScope.sql}`,
+     [from,to,...diScope.params]),null),
+   P(dash,()=>one(`SELECT COALESCE(SUM(total_amount),0) total,
+     COALESCE(SUM(payment),0) paid FROM purchases
+     WHERE status='completed' AND purchase_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     [from,to,...dScope.params]),null),
+   P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) total FROM expenses
+     WHERE status='active' AND expense_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     [from,to,...dScope.params]),null),
+   P(dash,()=>one(`SELECT COALESCE(SUM(loss_amount),0) total FROM product_damage
+     WHERE damage_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     [from,to,...dScope.params]),null),
+   P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) total FROM collections
+     WHERE collection_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     [from,to,...dScope.params]),null),
+   P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) total FROM supplier_payments
+     WHERE payment_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     [from,to,...dScope.params]),null),
+   P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) net,
+     COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
+     COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
+     FROM cash_ledger WHERE entry_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     [from,to,...dScope.params]),null),
+   P(dash,()=>one(`SELECT COALESCE(SUM(bs.qty),0) qty,
+     COALESCE(SUM(bs.qty*p.buy_price),0) value,COUNT(DISTINCT p.id) products,
+     SUM(CASE WHEN bs.qty<=p.alert_qty THEN 1 ELSE 0 END) warnings
+     FROM branch_stock bs JOIN products p ON p.id=bs.product_id
+     WHERE p.status='active' AND ${dsScope.sql}`,dsScope.params),null),
+   P(dash,()=>q(`SELECT b.id,b.name,COALESCE(SUM(i.total_bill),0) today_sales,
+     COUNT(i.id) today_invoices FROM branches b
+     LEFT JOIN invoices i ON i.branch_id=b.id AND i.status='completed'
+       AND i.sale_date BETWEEN ? AND ?
+     ${branchId?'WHERE b.id=?':u.role!=='admin'&&u.branch_ids.length
+       ?`WHERE b.id IN (${u.branch_ids.map(()=>'?').join(',')})`:''}
+     GROUP BY b.id,b.name ORDER BY b.id`,
+     [from,to,...(branchId?[branchId]:u.role!=='admin'?u.branch_ids:[])]),null),
+  ]);
+  // Attach branch stock (+ current-branch convenience fields for POS).
+  const stockBy={};for(const s of stock)(stockBy[s.product_id]||=[]).push(s);
+  for(const p of products){p.stock=stockBy[p.id]||[];
+   if(branchId){const cur=p.stock.find(s=>Number(s.branch_id)===branchId);
+    p.branch_qty=cur?Number(cur.qty):0;
+    p.branch_discount=cur?Number(cur.discount):0;
+    p.final_price=taka(cents(p.sell_price)-cents(p.branch_discount));}}
+  const attach=(rows,items,key)=>{const by={};
+   for(const it of items)(by[it[key]]||=[]).push(it);
+   for(const r of rows)r.items=by[r.id]||[];return rows;};
+  attach(invoices,invoiceItems,'invoice_id');
+  attach(purchases,purchaseItems,'purchase_id');
+  attach(drafts,draftItems,'invoice_id');
+  for(const usr of users)usr.branch_ids=asArray(usr.branch_ids).map(Number);
+  const allSettings={};
+  for(const r of settingsRows)allSettings[r.k]=parseJson(r.v);
+  const settings=view('businessinfo')?allSettings
+   :Object.fromEntries(Object.entries(allSettings)
+     .filter(([k])=>SAFE_SETTINGS.includes(k)));
+  const loyalty={...LOYALTY_DEFAULTS,
+   ...(allSettings.loyalty&&typeof allSettings.loyalty==='object'
+     ?allSettings.loyalty:{})};
+  const nameList=key=>asArray(allSettings[key])
+   .filter(x=>typeof x==='string'&&x).map(name=>({name}));
+  const supplierGroups=canSuppliers?dedupe([
+   ...asArray(allSettings.supplier_groups).filter(x=>typeof x==='string'),
+   ...supplierGroupNames.map(r=>r.group_name)]).sort()
+   .map(name=>({name})):[];
+  const dashboard=dash?{from,to,today:{
+    sales:Number(dSales.sales),received:Number(dSales.received),
+    due:Number(dSales.due),invoices:Number(dSales.invoices),
+    expenses:Number(dExpense.total),
+    profit:taka(cents(dSales.profit)-cents(dDamage.total)),
+    purchase:Number(dPurchase.total),sold_qty:Number(dSold.qty),
+    due_collection:Number(dCollection.total),
+    supplier_payment:Number(dSupplierPay.total),
+    cash_flow:Number(dCash.net),balance:Number(dCash.net)},
+   stock:dStock,branches:dBranches}:null;
+  return{
+   user:{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
+    branch_id:u.branch_id,
+    branches:branches.filter(b=>b.status==='active')
+     .map(b=>({id:b.id,name:b.name})),
+    permissions:u.permissions},
+   current_branch_id:branchId,generated_at:new Date().toISOString(),
+   branches,users,products,customers,suppliers,accounts,dashboard,
+   invoices,purchases,collections,expenses,
+   supplier_payments:supplierPayments,transfers,drafts,
+   settings,loyalty,loyalty_history:loyaltyHistory,
+   product_groups:productGroups,product_units:productUnits,
+   customer_groups:customerGroups,supplier_groups:supplierGroups,
+   income_heads:view('incomehead')?nameList('income_heads'):[],
+   expense_heads:view('expensehead')||view('expense')
+    ?nameList('expense_heads'):[],
+   expense_subheads:view('expensesubhead')||view('expense')
+    ?nameList('expense_subheads'):[],
+   stock_updates:stockUpdates,discount_updates:discountUpdates,
+   damages,logs};});
+
+ // --- Minimal missing endpoints (settings-backed name lists) ---
+ const listRoutes=[
+  ['supplier-groups','supplier_groups','supplier'],
+  ['income-heads','income_heads','incomehead'],
+  ['expense-heads','expense_heads','expensehead'],
+  ['expense-subheads','expense_subheads','expensesubhead']];
+ for(const [route,key,page] of listRoutes){
+  app.get('/'+route,{preHandler:requirePerm(page,'view')},async()=>{
+   let names=await getNameList(key);
+   if(key==='supplier_groups'){ // merge groups already used by suppliers
+    const used=await q(`SELECT DISTINCT group_name FROM suppliers
+     WHERE status='active' AND group_name IS NOT NULL AND group_name!=''`);
+    names=dedupe([...names,...used.map(r=>r.group_name)]).sort();}
+   return{data:names.map(name=>({name}))};});
+  app.post('/'+route,{preHandler:requirePerm(page,'create')},
+   async(req,reply)=>{
+    const name=reqStr(req.body?.name,'Name',80);
+    const list=await getNameList(key);
+    if(!list.some(n=>n.toLowerCase()===name.toLowerCase())){
+     list.push(name);await setNameList(key,list,req.user.id);}
+    await audit(req,'Group/Head Create',`${key}: ${name}`);
+    reply.code(201);return{name};});
+  app.delete('/'+route+'/:name',{preHandler:requirePerm(page,'delete')},
+   async req=>{
+    const name=clean(req.params.name,80);
+    const list=await getNameList(key);
+    const next=list.filter(n=>n.toLowerCase()!==String(name).toLowerCase());
+    if(next.length===list.length&&key!=='supplier_groups')
+     throw notFound('Not found');
+    await setNameList(key,next,req.user.id);
+    if(key==='supplier_groups')await q(`UPDATE suppliers
+     SET group_name='General' WHERE group_name=?`,[name]);
+    await audit(req,'Group/Head Delete',`${key}: ${name}`);
+    return{ok:true};});}
+ app.get('/transfers',{preHandler:requirePerm('transfer','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'t.branch_id');
+  const rows=await q(`SELECT t.*,fa.name from_account_name,
+   ta.name to_account_name,u.full_name created_by_name FROM transfers t
+   JOIN accounts fa ON fa.id=t.from_account_id
+   JOIN accounts ta ON ta.id=t.to_account_id
+   LEFT JOIN users u ON u.id=t.created_by
+   WHERE ${scope.sql} ORDER BY t.id DESC LIMIT 200`,scope.params);
+  return{data:rows,transfers:rows};});
+ app.get('/product-damage',{preHandler:requirePerm('productdamage','view')},
+  async req=>{
+   resolveBranch(req,req.query.branch_id);
+   const scope=branchScope(req,'d.branch_id');
+   const rows=await q(`SELECT d.*,p.name product_name,b.name branch_name,
+    u.full_name created_by_name FROM product_damage d
+    JOIN products p ON p.id=d.product_id JOIN branches b ON b.id=d.branch_id
+    LEFT JOIN users u ON u.id=d.created_by
+    WHERE ${scope.sql} ORDER BY d.id DESC LIMIT 200`,scope.params);
+   return{data:rows,damages:rows};});
+};

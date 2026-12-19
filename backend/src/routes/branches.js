@@ -1,55 +1,43 @@
 'use strict';
-const { pool } = require('../db');
-const { fail, requireAuth, requireRole } = require('../middleware');
-
-module.exports = async function branchRoutes(app) {
-  app.addHook('preHandler', requireAuth);
-
-  app.get('/branches', async (request) => {
-    if (request.user.role === 'admin') {
-      const [rows] = await pool.query('SELECT * FROM branches ORDER BY id');
-      return { branches: rows };
-    }
-    const [rows] = await pool.query('SELECT * FROM branches WHERE id = ?', [request.user.branch_id]);
-    return { branches: rows };
-  });
-
-  const body = { type: 'object', required: ['name'], properties: {
-    name: { type: 'string', minLength: 1 }, address: { type: 'string' },
-    mobile: { type: 'string' }, status: { type: 'string', enum: ['active', 'inactive'] } } };
-
-  app.post('/branches', { preHandler: requireRole('admin'), schema: { body } },
-    async (request, reply) => {
-      const { name, address = null, mobile = null, status = 'active' } = request.body;
-      const [r] = await pool.query(
-        'INSERT INTO branches (name, address, mobile, status) VALUES (?,?,?,?)',
-        [name, address, mobile, status]);
-      reply.code(201);
-      return { id: r.insertId };
-    });
-
-  app.put('/branches/:id', { preHandler: requireRole('admin'), schema: { body } },
-    async (request, reply) => {
-      const { name, address = null, mobile = null, status = 'active' } = request.body;
-      const [r] = await pool.query(
-        'UPDATE branches SET name=?, address=?, mobile=?, status=? WHERE id=?',
-        [name, address, mobile, status, request.params.id]);
-      if (!r.affectedRows) return fail(reply, 404, 'NOT_FOUND', 'Branch not found');
-      return { ok: true };
-    });
-
-  app.delete('/branches/:id', { preHandler: requireRole('admin') },
-    async (request, reply) => {
-      const id = Number(request.params.id);
-      const [[{ c }]] = await pool.query('SELECT COUNT(*) c FROM branches');
-      if (c <= 1) return fail(reply, 400, 'LAST_BRANCH', 'Cannot delete the last branch');
-      const [[{ u }]] = await pool.query('SELECT COUNT(*) u FROM users WHERE branch_id = ?', [id]);
-      if (u > 0) return fail(reply, 400, 'BRANCH_IN_USE', 'Branch has users — set it Inactive instead');
-      try {
-        await pool.query('DELETE FROM branches WHERE id = ?', [id]);
-      } catch {
-        return fail(reply, 400, 'BRANCH_IN_USE', 'Branch has data — set it Inactive instead');
-      }
-      return { ok: true };
-    });
+const {q,one}=require('../db');
+const {requireAuth,requirePerm,adminOnly}=require('../middleware');
+const {reqStr,clean,reqId,notFound,bad,audit,conflict}=require('../helpers');
+const body={type:'object',required:['name'],additionalProperties:false,properties:{
+ name:{type:'string',minLength:1,maxLength:120},code:{type:['string','null'],maxLength:30},
+ address:{type:['string','null'],maxLength:255},mobile:{type:['string','null'],maxLength:30},
+ status:{type:'string',enum:['active','inactive']}}};
+module.exports=async app=>{
+ app.addHook('preHandler',requireAuth);
+ app.get('/branches',async req=>{
+  if(req.user.role==='admin')
+   return{branches:await q(`SELECT * FROM branches ORDER BY id`)};
+  if(!req.user.branch_ids.length)return{branches:[]};
+  return{branches:await q(`SELECT * FROM branches WHERE id IN (${req.user.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,
+   req.user.branch_ids)};});
+ app.post('/branches',{preHandler:[adminOnly,requirePerm('branches','create')],schema:{body}},
+  async(req,reply)=>{const b=req.body;
+   try{const r=await q(`INSERT INTO branches(code,name,address,mobile,status) VALUES(?,?,?,?,?)`,
+     [clean(b.code,30),reqStr(b.name,'Branch name',120),clean(b.address),clean(b.mobile,30),b.status||'active']);
+    await audit(req,'Branch Create',b.name,r.insertId);reply.code(201);
+    return{id:r.insertId,branch:await one(`SELECT * FROM branches WHERE id=?`,[r.insertId])};}
+   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Branch code already exists');throw e;}});
+ app.put('/branches/:id',{preHandler:[adminOnly,requirePerm('branches','edit')],schema:{body}},
+  async req=>{const bid=reqId(req.params.id,'Branch');const b=req.body;
+   try{const r=await q(`UPDATE branches SET code=?,name=?,address=?,mobile=?,status=? WHERE id=?`,
+     [clean(b.code,30),reqStr(b.name,'Branch name',120),clean(b.address),clean(b.mobile,30),b.status||'active',bid]);
+    if(!r.affectedRows)throw notFound('Branch not found');}
+   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Branch code already exists');throw e;}
+   await audit(req,'Branch Update',b.name,bid);
+   return{ok:true,branch:await one(`SELECT * FROM branches WHERE id=?`,[bid])};});
+ app.delete('/branches/:id',{preHandler:[adminOnly,requirePerm('branches','delete')]},
+  async req=>{const bid=reqId(req.params.id,'Branch');
+   const c=await one(`SELECT COUNT(*) c FROM branches`);
+   if(c.c<=1)throw bad('Cannot delete the last branch');
+   const used=await one(`SELECT (SELECT COUNT(*) FROM users WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM invoices WHERE branch_id=?) u`,[bid,bid]);
+   if(used.u>0)throw bad('Branch has users/data — set it Inactive instead');
+   await q(`DELETE FROM user_branches WHERE branch_id=?`,[bid]);
+   await q(`DELETE FROM branch_stock WHERE branch_id=?`,[bid]);
+   await q(`DELETE FROM branches WHERE id=?`,[bid]);
+   await audit(req,'Branch Delete',String(bid),null);return{ok:true};});
 };

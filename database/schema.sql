@@ -1,160 +1,276 @@
--- AmarDokan360 production schema (MariaDB 10.6+ / MySQL 8)
--- Run:  mysql -u root -p < database/schema.sql
--- Then: mysql -u root -p amardokan360 < database/seed.sql
-
-CREATE DATABASE IF NOT EXISTS amardokan360
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- AmarDokan360 production schema — MariaDB 10.6+ ONLY (InnoDB, utf8mb4).
+-- Fresh install:  mariadb -u root -p < database/schema.sql
+--                 mariadb -u root -p amardokan360 < database/seed.sql
+-- Existing DB:    apply database/migrations/2026-12-19-backend-v2.sql instead.
+-- Optimized: composite indexes match API query patterns (branch+date+status,
+-- barcode, mobile, search), DECIMAL money, FK integrity, CHECK guards.
+CREATE DATABASE IF NOT EXISTS amardokan360 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE amardokan360;
+SET NAMES utf8mb4;
 
-CREATE TABLE IF NOT EXISTS branches (
-  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  name        VARCHAR(120) NOT NULL,
-  address     VARCHAR(255) NULL,
-  mobile      VARCHAR(30)  NULL,
-  status      ENUM('active','inactive') NOT NULL DEFAULT 'active',
-  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS branches(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ code VARCHAR(30) NULL UNIQUE, name VARCHAR(120) NOT NULL,
+ address VARCHAR(255) NULL, mobile VARCHAR(30) NULL,
+ status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX idx_branches_status(status)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS users (
-  id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  username      VARCHAR(60)  NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
-  full_name     VARCHAR(120) NOT NULL,
-  role          ENUM('admin','manager','staff') NOT NULL DEFAULT 'staff',
-  -- NULL branch = all branches (admin only). Manager/staff must have a branch.
-  branch_id     BIGINT UNSIGNED NULL,
-  status        ENUM('active','inactive') NOT NULL DEFAULT 'active',
-  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_users_branch FOREIGN KEY (branch_id) REFERENCES branches(id)
-    ON DELETE SET NULL ON UPDATE CASCADE,
-  INDEX idx_users_branch (branch_id)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS users(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ username VARCHAR(60) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL,
+ full_name VARCHAR(120) NOT NULL, email VARCHAR(160) NULL, mobile VARCHAR(30) NULL,
+ role ENUM('admin','manager','staff') NOT NULL DEFAULT 'staff',
+ branch_id BIGINT UNSIGNED NULL,
+ status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+ token_version INT NOT NULL DEFAULT 0,
+ failed_attempts INT NOT NULL DEFAULT 0, locked_until TIMESTAMP NULL,
+ last_login_at TIMESTAMP NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ CONSTRAINT fk_users_branch FOREIGN KEY(branch_id) REFERENCES branches(id) ON DELETE SET NULL,
+ INDEX idx_users_branch_status(branch_id,status)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS products (
-  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  name        VARCHAR(180) NOT NULL,
-  barcode     VARCHAR(64)  NOT NULL UNIQUE,
-  group_name  VARCHAR(80)  NOT NULL DEFAULT 'General',
-  buy_price   DECIMAL(12,2) NOT NULL DEFAULT 0,
-  sell_price  DECIMAL(12,2) NOT NULL DEFAULT 0,
-  status      ENUM('active','inactive') NOT NULL DEFAULT 'active',
-  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_products_name (name)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS user_branches(
+ user_id BIGINT UNSIGNED NOT NULL, branch_id BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY(user_id,branch_id),
+ CONSTRAINT fk_ub_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+ CONSTRAINT fk_ub_branch FOREIGN KEY(branch_id) REFERENCES branches(id) ON DELETE CASCADE,
+ INDEX idx_ub_branch(branch_id)) ENGINE=InnoDB;
 
--- Per-branch stock + discount for each product.
-CREATE TABLE IF NOT EXISTS branch_stock (
-  id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  branch_id  BIGINT UNSIGNED NOT NULL,
-  product_id BIGINT UNSIGNED NOT NULL,
-  qty        INT NOT NULL DEFAULT 0,
-  discount   DECIMAL(12,2) NOT NULL DEFAULT 0,  -- per-unit discount in this branch
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_branch_product (branch_id, product_id),
-  CONSTRAINT fk_bs_branch  FOREIGN KEY (branch_id)  REFERENCES branches(id) ON DELETE CASCADE,
-  CONSTRAINT fk_bs_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
-  INDEX idx_bs_product (product_id)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS user_permissions(
+ user_id BIGINT UNSIGNED NOT NULL, page VARCHAR(60) NOT NULL,
+ actions JSON NOT NULL, PRIMARY KEY(user_id,page),
+ CONSTRAINT fk_up_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS customers (
-  id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  name       VARCHAR(120) NOT NULL,
-  mobile     VARCHAR(30) NULL,
-  address    VARCHAR(255) NULL,
-  points     INT NOT NULL DEFAULT 0,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_customers_mobile (mobile),
-  INDEX idx_customers_name (name)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS product_groups(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL UNIQUE) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS product_units(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(40) NOT NULL UNIQUE) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS invoices (
-  id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  invoice_no     VARCHAR(30) NOT NULL UNIQUE,       -- e.g. INV-1001
-  branch_id      BIGINT UNSIGNED NOT NULL,
-  customer_id    BIGINT UNSIGNED NULL,
-  customer_name  VARCHAR(120) NOT NULL DEFAULT 'Walking Customer',
-  customer_mobile VARCHAR(30) NULL,
-  customer_address VARCHAR(255) NULL,
-  created_by     BIGINT UNSIGNED NULL,
-  subtotal       DECIMAL(12,2) NOT NULL DEFAULT 0,
-  discount       DECIMAL(12,2) NOT NULL DEFAULT 0,  -- bill-level discount
-  vat            DECIMAL(12,2) NOT NULL DEFAULT 0,
-  transport      DECIMAL(12,2) NOT NULL DEFAULT 0,
-  total_bill     DECIMAL(12,2) NOT NULL DEFAULT 0,
-  payment        DECIMAL(12,2) NOT NULL DEFAULT 0,
-  due            DECIMAL(12,2) NOT NULL DEFAULT 0,
-  receive        DECIMAL(12,2) NOT NULL DEFAULT 0,
-  change_amount  DECIMAL(12,2) NOT NULL DEFAULT 0,
-  points_earned  INT NOT NULL DEFAULT 0,
-  points_used    INT NOT NULL DEFAULT 0,   -- 1 point = ৳1 off the bill
-  previous_due   DECIMAL(12,2) NOT NULL DEFAULT 0, -- customer due before this invoice
-  account        VARCHAR(60) NOT NULL DEFAULT 'cash',
-  payment_method VARCHAR(60) NOT NULL DEFAULT 'COD',
-  customer_note  VARCHAR(500) NULL,
-  due_collection_date DATE NULL,
-  sale_date      DATE NULL,               -- business date (created_at = exact time)
-  status         ENUM('completed','draft','returned','deleted') NOT NULL DEFAULT 'completed',
-  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_inv_branch   FOREIGN KEY (branch_id)   REFERENCES branches(id),
-  CONSTRAINT fk_inv_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL,
-  CONSTRAINT fk_inv_user     FOREIGN KEY (created_by)  REFERENCES users(id) ON DELETE SET NULL,
-  INDEX idx_inv_branch_date (branch_id, created_at),
-  INDEX idx_inv_date (created_at)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS products(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ name VARCHAR(180) NOT NULL, barcode VARCHAR(64) NOT NULL UNIQUE,
+ group_name VARCHAR(80) NOT NULL DEFAULT 'General', unit VARCHAR(40) NOT NULL DEFAULT 'Pcs',
+ description VARCHAR(255) NULL,
+ buy_price DECIMAL(12,2) NOT NULL DEFAULT 0, sell_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+ alert_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+ status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ CONSTRAINT chk_product_price CHECK(buy_price>=0 AND sell_price>=buy_price),
+ INDEX idx_products_name(name), INDEX idx_products_group_status(group_name,status),
+ FULLTEXT INDEX ft_products_name(name)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS invoice_items (
-  id           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  invoice_id   BIGINT UNSIGNED NOT NULL,
-  product_id   BIGINT UNSIGNED NOT NULL,
-  product_name VARCHAR(180) NOT NULL,
-  description  VARCHAR(255) NULL,
-  rate         DECIMAL(12,2) NOT NULL,  -- sell price / MRP
-  discount     DECIMAL(12,2) NOT NULL DEFAULT 0, -- per-unit discount applied
-  price        DECIMAL(12,2) NOT NULL,  -- rate - discount
-  qty          INT NOT NULL,
-  line_total   DECIMAL(12,2) NOT NULL,
-  CONSTRAINT fk_ii_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
-  CONSTRAINT fk_ii_product FOREIGN KEY (product_id) REFERENCES products(id),
-  INDEX idx_ii_invoice (invoice_id)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS branch_stock(
+ branch_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ qty DECIMAL(12,3) NOT NULL DEFAULT 0, discount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(branch_id,product_id),
+ CONSTRAINT fk_bs_branch FOREIGN KEY(branch_id) REFERENCES branches(id) ON DELETE CASCADE,
+ CONSTRAINT fk_bs_product FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE,
+ INDEX idx_bs_product(product_id), INDEX idx_bs_branch_qty(branch_id,qty)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS purchases (
-  id           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  branch_id    BIGINT UNSIGNED NOT NULL,
-  supplier_name VARCHAR(120) NULL,
-  total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
-  payment      DECIMAL(12,2) NOT NULL DEFAULT 0,
-  due          DECIMAL(12,2) NOT NULL DEFAULT 0,
-  created_by   BIGINT UNSIGNED NULL,
-  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_pur_branch FOREIGN KEY (branch_id) REFERENCES branches(id),
-  CONSTRAINT fk_pur_user   FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
-  INDEX idx_pur_branch_date (branch_id, created_at)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS stock_updates(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ branch_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ qty_added DECIMAL(12,3) NOT NULL, new_stock DECIMAL(12,3) NOT NULL,
+ created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_su_branch_date(branch_id,created_at), INDEX idx_su_product(product_id),
+ INDEX idx_su_user_date(created_by,created_at)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS discount_updates(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ branch_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ discount DECIMAL(12,2) NOT NULL, new_price DECIMAL(12,2) NOT NULL,
+ created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_du_branch_date(branch_id,created_at), INDEX idx_du_user_date(created_by,created_at)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS product_damage(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ branch_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ qty DECIMAL(12,3) NOT NULL, loss_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ note VARCHAR(255) NULL, created_by BIGINT UNSIGNED NULL,
+ damage_date DATE NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_dmg_branch_date(branch_id,damage_date)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS expenses (
-  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  branch_id   BIGINT UNSIGNED NOT NULL,
-  title       VARCHAR(160) NOT NULL,
-  amount      DECIMAL(12,2) NOT NULL DEFAULT 0,
-  created_by  BIGINT UNSIGNED NULL,
-  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_exp_branch FOREIGN KEY (branch_id) REFERENCES branches(id),
-  CONSTRAINT fk_exp_user   FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
-  INDEX idx_exp_branch_date (branch_id, created_at)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS customer_groups(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL UNIQUE) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS customers(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ name VARCHAR(120) NOT NULL, mobile VARCHAR(30) NULL, email VARCHAR(160) NULL,
+ address VARCHAR(255) NULL, group_name VARCHAR(80) NOT NULL DEFAULT 'General',
+ branch_id BIGINT UNSIGNED NULL, opening_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+ points INT NOT NULL DEFAULT 0,
+ status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX idx_customers_mobile(mobile), INDEX idx_customers_name(name),
+ INDEX idx_customers_group(group_name)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS activity_logs (
-  id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  user_id    BIGINT UNSIGNED NULL,
-  branch_id  BIGINT UNSIGNED NULL,
-  action     VARCHAR(120) NOT NULL,
-  details    VARCHAR(500) NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_log_user   FOREIGN KEY (user_id)   REFERENCES users(id) ON DELETE SET NULL,
-  CONSTRAINT fk_log_branch FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE SET NULL,
-  INDEX idx_log_date (created_at)
-) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS suppliers(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ company_name VARCHAR(160) NOT NULL, proprietor_name VARCHAR(120) NULL,
+ mobile VARCHAR(30) NULL, email VARCHAR(160) NULL, address VARCHAR(255) NULL,
+ group_name VARCHAR(80) NOT NULL DEFAULT 'General',
+ opening_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+ status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX idx_suppliers_mobile(mobile), INDEX idx_suppliers_name(company_name)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS accounts(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ name VARCHAR(100) NOT NULL UNIQUE, type VARCHAR(40) NOT NULL DEFAULT 'cash',
+ opening_balance DECIMAL(14,2) NOT NULL DEFAULT 0,
+ branch_id BIGINT UNSIGNED NULL,
+ status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS invoices(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ invoice_no VARCHAR(30) NOT NULL UNIQUE,
+ branch_id BIGINT UNSIGNED NOT NULL, customer_id BIGINT UNSIGNED NULL,
+ customer_name VARCHAR(120) NOT NULL DEFAULT 'Walking Customer',
+ customer_mobile VARCHAR(30) NULL, customer_address VARCHAR(255) NULL,
+ created_by BIGINT UNSIGNED NULL, account_id BIGINT UNSIGNED NULL,
+ subtotal DECIMAL(12,2) NOT NULL DEFAULT 0, discount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ vat DECIMAL(12,2) NOT NULL DEFAULT 0, transport DECIMAL(12,2) NOT NULL DEFAULT 0,
+ total_bill DECIMAL(12,2) NOT NULL DEFAULT 0, cost_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+ payment DECIMAL(12,2) NOT NULL DEFAULT 0, due DECIMAL(12,2) NOT NULL DEFAULT 0,
+ receive DECIMAL(12,2) NOT NULL DEFAULT 0, change_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ points_earned INT NOT NULL DEFAULT 0, points_used INT NOT NULL DEFAULT 0,
+ previous_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+ account VARCHAR(60) NOT NULL DEFAULT 'cash', payment_method VARCHAR(60) NOT NULL DEFAULT 'COD',
+ customer_note VARCHAR(500) NULL, due_collection_date DATE NULL,
+ sale_date DATE NULL, return_date DATE NULL,
+ returned_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ status ENUM('completed','draft','returned','deleted') NOT NULL DEFAULT 'completed',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ CONSTRAINT fk_inv_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
+ CONSTRAINT fk_inv_customer FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE SET NULL,
+ CONSTRAINT fk_inv_user FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL,
+ CONSTRAINT fk_inv_account FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE SET NULL,
+ INDEX idx_inv_branch_status_date(branch_id,status,sale_date),
+ INDEX idx_inv_customer_status(customer_id,status),
+ INDEX idx_inv_status_date(status,sale_date), INDEX idx_inv_user_date(created_by,sale_date),
+ INDEX idx_inv_mobile(customer_mobile)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS invoice_items(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ invoice_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ product_name VARCHAR(180) NOT NULL, description VARCHAR(255) NULL,
+ rate DECIMAL(12,2) NOT NULL, discount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ price DECIMAL(12,2) NOT NULL, buy_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+ qty DECIMAL(12,3) NOT NULL, returned_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+ line_total DECIMAL(12,2) NOT NULL,
+ CONSTRAINT fk_ii_invoice FOREIGN KEY(invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+ CONSTRAINT fk_ii_product FOREIGN KEY(product_id) REFERENCES products(id),
+ INDEX idx_ii_invoice(invoice_id), INDEX idx_ii_product(product_id)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS collections(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ customer_id BIGINT UNSIGNED NOT NULL, branch_id BIGINT UNSIGNED NULL,
+ account_id BIGINT UNSIGNED NULL, amount DECIMAL(12,2) NOT NULL,
+ collection_date DATE NOT NULL, note VARCHAR(255) NULL,
+ created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_col_customer_date(customer_id,collection_date),
+ INDEX idx_col_branch_date(branch_id,collection_date)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS invoice_payments(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ invoice_id BIGINT UNSIGNED NOT NULL, collection_id BIGINT UNSIGNED NULL,
+ amount DECIMAL(12,2) NOT NULL, kind VARCHAR(30) NOT NULL DEFAULT 'collection',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_ip_invoice(invoice_id), INDEX idx_ip_collection(collection_id)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS purchases(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ purchase_no VARCHAR(30) NULL UNIQUE, branch_id BIGINT UNSIGNED NOT NULL,
+ supplier_id BIGINT UNSIGNED NULL, supplier_name VARCHAR(160) NULL,
+ account_id BIGINT UNSIGNED NULL,
+ subtotal DECIMAL(12,2) NOT NULL DEFAULT 0, discount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ vat DECIMAL(12,2) NOT NULL DEFAULT 0, transport DECIMAL(12,2) NOT NULL DEFAULT 0,
+ total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ payment DECIMAL(12,2) NOT NULL DEFAULT 0, due DECIMAL(12,2) NOT NULL DEFAULT 0,
+ purchase_date DATE NULL, status ENUM('completed','draft','returned','deleted') NOT NULL DEFAULT 'completed',
+ created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ CONSTRAINT fk_pur_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
+ CONSTRAINT fk_pur_supplier FOREIGN KEY(supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL,
+ INDEX idx_pur_branch_status_date(branch_id,status,purchase_date),
+ INDEX idx_pur_supplier_status(supplier_id,status)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS purchase_items(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ purchase_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ product_name VARCHAR(180) NOT NULL, buy_price DECIMAL(12,2) NOT NULL,
+ sell_price DECIMAL(12,2) NOT NULL DEFAULT 0, qty DECIMAL(12,3) NOT NULL,
+ line_total DECIMAL(12,2) NOT NULL,
+ CONSTRAINT fk_pi_purchase FOREIGN KEY(purchase_id) REFERENCES purchases(id) ON DELETE CASCADE,
+ INDEX idx_pi_purchase(purchase_id), INDEX idx_pi_product(product_id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS supplier_payments(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ supplier_id BIGINT UNSIGNED NOT NULL, branch_id BIGINT UNSIGNED NULL,
+ account_id BIGINT UNSIGNED NULL, purchase_id BIGINT UNSIGNED NULL,
+ amount DECIMAL(12,2) NOT NULL, payment_date DATE NOT NULL, note VARCHAR(255) NULL,
+ created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_sp_supplier_date(supplier_id,payment_date),
+ INDEX idx_sp_branch_date(branch_id,payment_date)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS expenses(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ branch_id BIGINT UNSIGNED NULL, account_id BIGINT UNSIGNED NULL,
+ title VARCHAR(160) NOT NULL, category VARCHAR(80) NULL, subcategory VARCHAR(80) NULL,
+ amount DECIMAL(12,2) NOT NULL DEFAULT 0, expense_date DATE NULL,
+ status ENUM('active','deleted') NOT NULL DEFAULT 'active',
+ created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_exp_branch_date(branch_id,expense_date), INDEX idx_exp_cat_date(category,expense_date)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS transfers(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ from_account_id BIGINT UNSIGNED NOT NULL, to_account_id BIGINT UNSIGNED NOT NULL,
+ branch_id BIGINT UNSIGNED NULL, amount DECIMAL(12,2) NOT NULL,
+ transfer_date DATE NOT NULL, note VARCHAR(255) NULL, created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_tr_date(transfer_date)) ENGINE=InnoDB;
+
+-- Single cash ledger: balance/statement/closing all derive from here.
+CREATE TABLE IF NOT EXISTS cash_ledger(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ account_id BIGINT UNSIGNED NOT NULL, branch_id BIGINT UNSIGNED NULL,
+ type VARCHAR(40) NOT NULL, amount DECIMAL(14,2) NOT NULL,
+ ref_type VARCHAR(40) NULL, ref_id BIGINT UNSIGNED NULL,
+ entry_date DATE NOT NULL, created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_ledger_account_date(account_id,entry_date,id),
+ INDEX idx_ledger_branch_date(branch_id,entry_date),
+ INDEX idx_ledger_ref(ref_type,ref_id)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS settings(
+ k VARCHAR(80) PRIMARY KEY, v JSON NOT NULL,
+ updated_by BIGINT UNSIGNED NULL,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS point_lots(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ customer_id BIGINT UNSIGNED NOT NULL, invoice_id BIGINT UNSIGNED NULL,
+ points INT NOT NULL, remaining INT NOT NULL, expires_at DATE NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_lots_customer_exp(customer_id,expires_at)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS point_history(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ customer_id BIGINT UNSIGNED NOT NULL, type VARCHAR(30) NOT NULL,
+ points INT NOT NULL, balance INT NOT NULL, source VARCHAR(120) NULL,
+ created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_ph_customer_date(customer_id,created_at)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS barcode_history(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ product_id BIGINT UNSIGNED NULL, product_name VARCHAR(180) NULL, code VARCHAR(64) NULL,
+ qty INT NOT NULL DEFAULT 1, size VARCHAR(20) NULL, type VARCHAR(20) NULL,
+ created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_bh_date(created_at)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS activity_logs(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT UNSIGNED NULL, branch_id BIGINT UNSIGNED NULL,
+ action VARCHAR(120) NOT NULL, details VARCHAR(500) NULL,
+ ip VARCHAR(64) NULL, meta JSON NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_log_date(created_at), INDEX idx_log_user_date(user_id,created_at),
+ INDEX idx_log_branch_date(branch_id,created_at)) ENGINE=InnoDB;

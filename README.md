@@ -1,38 +1,162 @@
-# AmarDokan360
+# AmarDokan360 — Production App
 
-AmarDokan360 — multi-branch shop / ERP automation software demo.
+Multi-branch supershop software. Branch/POS count flexible (nothing hardcoded).
+Stack: React (Vite) frontend + **Node.js (Fastify) backend + MariaDB only**.
 
-Single-file frontend (`index.html`): Dashboard, POS Invoice, Accounts, CRM, Product, Purchase, Staff, SMS, Settings, branch-wise stock & discount, granular user permissions, activity logs and dark mode.
+> The live single-file demo stays separate in `../amardokan360` — this folder
+> is the production build and does not touch the demo.
 
-## Demo flow
+## Structure
 
-Real-life flow to show a client: **New Product** → scan the product QR/barcode with the camera button (or type the code manually) → name, price, select shop(s), stock quantity → **Save** → product list **POS Sale** button (or Invoice → New Invoice) → scan / type / pick from the dropdown → payment → **Save + POS Print**. Stock deducts from that branch and the invoice appears in the invoice list and dashboard.
+```
+amardokan360-app/
+├── frontend/          Vite + React app
+├── backend/           Fastify API (src/app.js, src/routes/*, test/)
+└── database/
+    ├── schema.sql     MariaDB 10.6+ schema (InnoDB, utf8mb4, FKs, composite indexes)
+    ├── seed.sql       demo branches/products/accounts/settings
+    └── migrations/    existing-DB upgrades
+```
 
-- **Owner Admin:** `admin` — one ID for **All Branches**, or select any single branch from the header. Dashboard, POS, invoice, stock, accounts, users, reports and logs follow the selected branch.
-- **Manager:** `manager001` — locked to **Shop A**.
-- **Staff:** `user001` — locked to **Shop B** with limited permissions.
-- Password is not checked in this frontend demo.
-- **Branches:** Settings → Shop / Branch — add/edit branches, view branch sales, stock, due and users, open a branch or start a POS sale for that branch.
-- **Users:** Settings → User — when creating a Manager/Staff user, select which shop/branch they belong to. They can only see and work in that branch. Admin always has All Branches access.
-- **New Product:** select one shop, several shops, or **All Shops** in the shop picker, with a separate stock quantity per selected shop.
-- **Multi Shop Discount:** search a product (dropdown list appears), select the shops, enter one discount — the same discount is applied to all selected shops in one save. Multi Shop Stock Update uses the same shop picker.
-- **POS scanner:** Invoice → New Invoice. A USB barcode scanner adds the product as soon as it scans; scanning again increases quantity. **Camera Scan** opens the device camera for continuous barcode scanning. Branch stock and branch discount price are applied automatically, and overselling beyond branch stock is blocked.
-- Demo barcodes: `1006` Pran Chips (৳10, branch discount ৳2 → ৳8), `1001` Demo T-Shirt, `1005` Demo Cap.
-- Unknown barcode: Admin/Manager can quick-add the product with branch stock, and it is added straight to the POS cart.
-- Save Sale / Save + POS Print, bill discount, VAT, transport, payment, due and change are included.
+## Run
 
-## Run the demo
+### 1. MariaDB
 
-Open `index.html` in a browser, or deploy as a static site (GitHub Pages / Vercel).
+```bash
+mariadb -u root -p < database/schema.sql
+mariadb -u root -p amardokan360 < database/seed.sql
+mariadb -u root -p -e "CREATE USER 'amardokan'@'localhost' IDENTIFIED BY 'strong-password';
+  GRANT SELECT,INSERT,UPDATE,DELETE ON amardokan360.* TO 'amardokan'@'localhost';
+  FLUSH PRIVILEGES;"
+```
 
-Camera scanning requires a secure context (HTTPS or localhost) and camera permission. USB POS scanners work as keyboard input on the POS page.
+Existing Phase-1 DB: run `database/migrations/2026-12-19-backend-v2.sql`,
+then `database/schema.sql` again (creates only missing tables).
 
-Demo changes are saved in the browser's local storage on that device, so they survive reload. Use **Reset Demo Data** from the user menu to restore the original demo data.
+Recommended MariaDB tuning (my.cnf): `innodb_buffer_pool_size` = 50–70% RAM,
+`max_connections` ≥ pool size × app instances + 20, `innodb_flush_log_at_trx_commit=1`
+(keep for money safety), slow query log on in staging.
 
-Frontend demo only — backend and database are required for permanent, multi-device production data.
+### 2. Backend
 
-## Frontend status
+```bash
+cd backend
+cp .env.example .env   # DB_* + JWT_SECRET (32+ random chars) + CORS_ORIGIN
+npm install
+npm run seed:users     # demo users — CHANGE passwords before production
+npm start              # API :4000, GET /health
+npm test               # unit tests
+npm run test:integration   # needs MariaDB with schema+seed+seed:users
+```
 
-All 76 routes across Dashboard, Accounts, Invoice, CRM, Product, Purchase, Staff, SMS, Settings and Logs were audited as Admin, Manager and Staff: page rendering, button actions, form submissions, row edit/delete actions, POS sale/purchase stock movement, returns, branch/user locking, reports, barcode labels, calculator, login/logout and print flow. UI messages are in standard English, the UI defaults to light (white) mode, and a POS sale opens the thermal receipt with the print dialog automatically.
+### 3. Frontend
 
-Known frontend-demo limits (to be completed with the backend): passwords are not verified, SMS sending, software download/upload, tutorial videos and subscription payment are demo placeholders, and data is stored per-browser in local storage instead of a shared database.
+```bash
+cd frontend && npm install && npm run dev   # :5173, proxies /api to :4000
+```
+
+Demo logins (change before production): `admin/admin123` (all branches),
+`manager1/manager123` (Branch 1), `staff1/staff123` (Branch 2).
+Demo barcode **1006** Pran Chips ৳10 − ৳2 discount = ৳8.
+
+## Backend API (all under `/api`, Bearer JWT)
+
+- **Auth**: `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`,
+  `POST /auth/change-password`
+- **Admin Panel (admin-only)**: `GET/POST/PUT/DELETE /branches`,
+  `GET/POST/PUT/DELETE /users`, `POST /users/:id/reset-password`,
+  `GET /admin/permissions/catalog` — granular page permissions
+  (view/create/edit/delete/print, same pages as demo), multi-branch access,
+  manager/staff presets
+- **Products**: CRUD, `GET /products/barcode/:code`, `PUT /products/:id/stock`
+  (set/add restock + history), damage, groups/units, stock warning,
+  barcode history, stock/discount update reports (datewise + userwise)
+- **POS/Sales**: `POST /sales` (completed/draft, one transaction),
+  `GET /invoices` (search/filter/pagination), view, return, partial
+  return/exchange, delete/recycle/restore, drafts, `POST /collections`
+- **Customers/Suppliers**: CRUD, groups, individual report, customer due report
+- **Purchase/Accounts**: purchases, supplier payments, accounts, expenses,
+  transfers, statement (opening → running → closing from single cash ledger)
+- **Reports**: dashboard (date range), sales, profit, product/group-wise,
+  sales return, stock (opening/purchase/sale/damage/closing), branch sales,
+  monthly sales, daily closing, global search
+- **Settings**: business settings, logo (validated image), loyalty points,
+  activity logs
+
+## Security
+
+- bcrypt (cost 12) passwords, timing-safe unknown-user handling, login
+  lockout (5 fails → 5 min) + IP rate limit, generic error messages
+- JWT HS256 with issuer/audience/expiry + `token_version` revocation;
+  live user/branch/permission load per request — deactivation, permission
+  or password change applies immediately
+- Server-side RBAC + granular permissions + branch-lock on every route;
+  Admin Panel admin-only; last-admin/self-demote guards
+- Helmet headers, CORS exact-origin allowlist, global + login rate limits,
+  JSON-schema validation, body size limit, no-store cache headers,
+  log redaction of passwords/tokens
+- SQL injection: prepared statements everywhere (`execute()`), LIKE escaping;
+  stored-text sanitization; logo upload type/size validation
+- Env secrets only; production refuses weak/missing `JWT_SECRET`/`DB_PASSWORD`;
+  DB app user needs only DML grants; audit log for admin/money actions
+
+## Optimization (fast scan / billing / search)
+
+- MariaDB InnoDB, composite indexes matched to queries (branch+status+date,
+  barcode unique, mobile, customer/supplier due), FULLTEXT product name
+- Tuned connection pool (default 30, bounded queue, keep-alive, query timeout),
+  server-side prepared statements, pagination caps, compression
+- POS sale = one short transaction, stock rows locked in product-id order
+  (deadlock-safe), prices/discounts read from DB, integer-paisa money math
+- Single cash ledger + transactional due/stock sync: dashboard, statement,
+  closing, due and reports always agree; discount can never take final
+  price below purchase price (enforced server-side everywhere)
+
+## Verified 2026-12-19 (local MariaDB 10.11)
+
+- Unit tests 5/5; integration tests **33/33** (auth, lockout, branch-lock,
+  permission block, barcode, POS sale/stock/discount/oversell, due+collection,
+  return, admin branch/user/permission, purchase/supplier due, expense,
+  statement, dashboard, reports, logs)
+- **15 concurrent POS sales: all succeed in 105 ms**, stock exact
+- Latency (inject, local): barcode/dashboard/products/invoices median 1–2 ms
+
+## Deploy needs
+
+- Node.js 20+ host (VPS or cPanel Setup Node.js App) + MariaDB 10.6+
+  (same server or low-latency BDIX/Singapore), HTTPS in front
+  (set `TRUST_PROXY=1` behind a trusted reverse proxy)
+- Real `.env` secrets, change demo passwords, set exact `CORS_ORIGIN`,
+  daily MariaDB backup (`mariadb-dump` cron) + restore test
+- Frontend wiring to the new endpoints beyond Phase-1 pages is the next step;
+  demo `index.html` is untouched by backend work
+
+## Frontend ↔ Backend connection (2026-12-19)
+
+The approved single-file demo UI is the frontend (`frontend/public/app.html`,
+regenerated from the demo by `frontend/scripts/sync-demo.mjs` on every
+dev/build; production `dist/index.html` is that UI). `frontend/public/api-client.js`
+is the API layer, `frontend/public/config.js` sets the API base URL
+(empty = same origin `/api`; or set `apiBase`, `localStorage ad360-api-base`,
+or `?api=https://...`).
+
+- LIVE badge (bottom-right) = Node/MariaDB connected; amber DEMO MODE =
+  API offline, localStorage demo data, nothing is lost silently.
+- Login verifies against the API (bcrypt/JWT); one `GET /api/bootstrap`
+  loads branches/users/products/customers/suppliers/accounts/invoices/
+  purchases/collections/expenses/drafts/settings/dashboard.
+- POS/purchase save is optimistic (receipt prints instantly) and syncs to
+  `POST /api/sales|purchases` behind it; stock/discount, collection,
+  expense, supplier payment, transfer, CRUD, Admin Panel branch/user/
+  permission, return/delete/restore, due payment, settings/loyalty all
+  sync via diff-sync, then a debounced bootstrap refresh.
+- Products/barcodes are cached locally after bootstrap, so scan/search
+  stays instant; reports render from synced state (API report endpoints
+  also exist under `/api/reports/*`).
+- Known limit: editing an existing invoice is local-only (no API update
+  endpoint yet); the UI says so.
+
+Deploy: serve `frontend/dist` + backend behind one HTTPS origin (reverse
+proxy `/api` to Node :4000), or set `config.js` apiBase and add the
+frontend origin to backend `CORS_ORIGIN`. Change demo passwords, set real
+`JWT_SECRET`/DB credentials in backend `.env`.

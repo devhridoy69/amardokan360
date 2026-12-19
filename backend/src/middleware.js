@@ -1,47 +1,54 @@
 'use strict';
-const { verifyToken } = require('./auth');
-
-// Consistent JSON error shape: { error: { code, message } }
-function fail(reply, status, code, message) {
-  return reply.code(status).send({ error: { code, message } });
-}
-
-// preHandler: require a valid Bearer token. Sets request.user.
-async function requireAuth(request, reply) {
-  const header = request.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) return fail(reply, 401, 'UNAUTHORIZED', 'Login required');
-  try {
-    request.user = verifyToken(token);
-  } catch {
-    return fail(reply, 401, 'UNAUTHORIZED', 'Session expired, please login again');
-  }
-}
-
-// preHandler factory: require one of the given roles.
-function requireRole(...roles) {
-  return async (request, reply) => {
-    if (!roles.includes(request.user.role)) {
-      return fail(reply, 403, 'FORBIDDEN', 'Permission required — ask Admin');
-    }
-  };
-}
-
-/**
- * Resolve which branch a request may touch.
- * Admin: ?branch_id / body.branch_id if given, else null = all branches.
- * Manager/staff: always their own branch; asking for another branch is rejected.
- * Returns { branchId } or { error: [status, code, message] }.
- */
-function resolveBranch(request, requested) {
-  const user = request.user;
-  if (user.role === 'admin') {
-    return { branchId: requested ? Number(requested) : null };
-  }
-  if (requested && Number(requested) !== Number(user.branch_id)) {
-    return { error: [403, 'FORBIDDEN', 'You can only access your own branch'] };
-  }
-  return { branchId: Number(user.branch_id) };
-}
-
-module.exports = { fail, requireAuth, requireRole, resolveBranch };
+const {verifyToken}=require('./auth');const {one}=require('./db');
+const {can,preset}=require('./permissions');const {HttpError,forbidden,id}=require('./helpers');
+function fail(reply,status,code,message){return reply.code(status).send({error:{code,message}});}
+// Auth: verify JWT, then load live user + branch access + granular
+// permissions from MariaDB (one indexed query). Deactivation, permission
+// or password change (token_version bump) takes effect immediately.
+async function requireAuth(request,reply){
+ const h=request.headers.authorization||'';
+ const token=h.startsWith('Bearer ')?h.slice(7):null;
+ if(!token)return fail(reply,401,'UNAUTHORIZED','Login required');
+ let payload;try{payload=verifyToken(token);}
+ catch{return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');}
+ let user;
+ try{user=await one(`SELECT u.id,u.username,u.full_name,u.role,u.branch_id,u.status,
+   u.token_version,
+   (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
+   (SELECT JSON_OBJECTAGG(up.page,up.actions) FROM user_permissions up WHERE up.user_id=u.id) perms
+  FROM users u WHERE u.id=?`,[payload.sub]);}
+ catch(e){request.log.error(e);return fail(reply,503,'DATABASE','Database unavailable');}
+ if(!user||user.status!=='active'||Number(payload.tv||0)!==Number(user.token_version||0))
+  return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');
+ const parse=v=>{try{return typeof v==='string'?JSON.parse(v):v;}catch{return null;}};
+ user.branch_ids=(parse(user.branch_ids)||[]).map(Number);
+ if(user.branch_id&&!user.branch_ids.includes(Number(user.branch_id)))
+  user.branch_ids.push(Number(user.branch_id));
+ user.permissions=user.role==='admin'?preset('all'):(parse(user.perms)||{});
+ delete user.perms;request.user=user;}
+function requirePerm(page,action){return async(request,reply)=>{
+ if(!can(request.user,page,action))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
+function requireRole(...roles){return async(request,reply)=>{
+ if(!roles.includes(request.user.role))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
+const adminOnly=requireRole('admin');
+// Branch lock: admin any/all; others only assigned branches. Returns branchId
+// or null=all (admin / multi-branch report). Throws 403 on foreign branch.
+function resolveBranch(request,requested,{required=false}={}){
+ const u=request.user;const req=id(requested);
+ if(requested!=null&&requested!==''&&requested!=='all'&&!req)
+  throw new HttpError(400,'VALIDATION','Invalid branch_id');
+ if(u.role==='admin'){request.branchId=req; 
+  if(required&&!req)throw new HttpError(400,'VALIDATION','branch_id is required');
+  return req;}
+ if(req&&!u.branch_ids.includes(req))throw forbidden('You can only access your assigned branch');
+ const branchId=req||(u.branch_ids.length===1?u.branch_ids[0]:null);
+ if(required&&!branchId)throw new HttpError(400,'VALIDATION','branch_id is required');
+ request.branchId=branchId;return branchId;}
+// SQL fragment + params restricting a branch column to allowed branches.
+function branchScope(request,column='branch_id'){
+ const u=request.user;
+ if(request.branchId)return{sql:`${column}=?`,params:[request.branchId]};
+ if(u.role==='admin')return{sql:'1=1',params:[]};
+ if(!u.branch_ids.length)return{sql:'1=0',params:[]};
+ return{sql:`${column} IN (${u.branch_ids.map(()=>'?').join(',')})`,params:[...u.branch_ids]};}
+module.exports={fail,requireAuth,requirePerm,requireRole,adminOnly,resolveBranch,branchScope};

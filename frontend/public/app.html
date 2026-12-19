@@ -4598,13 +4598,13 @@ function renderServerInfo(){
  var live=!!(window.AD360&&AD360.refreshMetrics);
  var skel="";for(var i=0;i<7;i++)skel+='<div class="srv-skel"></div>';
  var metricsHtml=live?'<div class="srv-grid">'+skel+'</div>':'<p class="helper" style="margin:16px 0 0">Live server statistics are available on the live server after login.</p>';
- return '<div class="srv-hero"><div><h3>'+ic("shield")+' Server Info</h3><p>Live API, database and cPanel statistics · auto-refresh every 4 seconds</p></div>'+
+ return '<div class="srv-hero"><div><h3>'+ic("shield")+' Server Info</h3><p>API, database and cPanel statistics</p></div>'+
   '<div class="srv-pills"><span class="srv-pill"><span class="srv-dot"></span><span data-ad360-api-status>'+esc(apiTxt.replace(/^●\s*/,""))+'</span></span>'+
   '<span class="srv-pill"><span class="srv-dot"></span><span data-ad360-db-status>'+esc(dbTxt.replace(/^●\s*/,""))+'</span></span>'+
   '<span class="srv-pill" data-ad360-secured>'+ic("lock")+' '+esc(secTxt||"Secured connection")+'</span></div></div>'+
   '<div data-ad360-metrics>'+metricsHtml+'</div>'+
-  '<div class="srv-foot"><span class="helper" data-ad360-updated>'+(live?"Loading…":"Demo preview")+'</span>'+
-  '<button type="button" class="btn sm gray" onclick="window.AD360&&(AD360.checkHealth(true),AD360.refreshMetrics&&AD360.refreshMetrics())">↻ Refresh Status</button></div>';
+  '<div class="srv-foot"><span></span>'+
+  '<button type="button" class="btn sm gray" aria-label="Refresh" title="Refresh" onclick="window.AD360&&(AD360.checkHealth(true),AD360.refreshMetrics&&AD360.refreshMetrics())">↻</button></div>';
 }
 function renderLoyaltySettings(){expireLoyaltyPoints();var c=loyaltyCfg();
  var ex720=pointsForBill(720);
@@ -7524,7 +7524,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=d58db3a8f2"></script>
-<script src="/api-client.js?v=d58db3a8f2"></script>
+<script src="/config.js?v=188b2dd2bd"></script>
+<script src="/api-client.js?v=188b2dd2bd"></script>
 </body>
 </html>

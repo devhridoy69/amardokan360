@@ -749,19 +749,22 @@
   function fmtBytes(n){if(n==null||!isFinite(n))return "—";
     var u=["B","KB","MB","GB","TB"],i=0;while(n>=1024&&i<4){n/=1024;i++;}
     return (n>=100?Math.round(n):Math.round(n*10)/10)+" "+u[i];}
-  function metricBar(label,pct,detail,delay){
-    var p=pct==null?null:Math.max(0,Math.min(100,pct));
-    var color=p==null?"#999":p>=90?"#b91c1c":p>=70?"#d97706":"#15803d";
-    return '<div class="srv-card" style="animation-delay:'+(delay||0)+'ms">'+
-      '<div class="srv-top"><span class="srv-label">'+label+'</span><span class="srv-pct" style="color:'+color+'">'+
-      (p==null?"—":(Math.round(p*10)/10)+"%")+'</span></div>'+
-      '<div class="srv-bar"><div class="srv-fill" style="width:'+(p||0)+'%;background:linear-gradient(90deg,'+color+','+color+'cc)"></div></div>'+
-      '<div class="srv-detail">'+detail+'</div></div>';}
+  function metricColor(p){return p==null?"#999":p>=90?"#b91c1c":p>=70?"#d97706":"#15803d";}
+  function buildMetricCards(el){
+    var defs=[["processes","Number of Processes"],["entryProcesses","Entry Processes"],
+      ["physicalMemory","Physical Memory Usage"],["disk","Disk Usage"],["bandwidth","Bandwidth"],
+      ["iops","IOPS"],["io","I/O Usage"]];
+    el.innerHTML='<div class="srv-grid">'+defs.map(function(d,i){
+      return '<div class="srv-card" data-metric="'+d[0]+'" style="animation-delay:'+(i*60)+'ms">'+
+      '<div class="srv-top"><span class="srv-label">'+d[1]+'</span><span class="srv-pct">—</span></div>'+
+      '<div class="srv-bar"><div class="srv-fill" style="width:0%"></div></div>'+
+      '<div class="srv-detail">—</div></div>';}).join("")+
+      '</div><p class="helper" data-ad360-metrics-note style="margin:10px 0 0"></p>';
+  }
   function renderMetrics(m){
-    document.querySelectorAll("[data-ad360-updated]").forEach(function(el){
-      el.textContent="Last updated "+new Date().toLocaleTimeString();});
     document.querySelectorAll("[data-ad360-metrics]").forEach(function(el){
       if(!m){el.innerHTML='<p class="helper" style="margin:14px 0 0">Resource usage unavailable (Admin only)</p>';return;}
+      if(!el.querySelector("[data-metric]"))buildMetricCards(el);
       var src=function(x){return x&&x.source?' · '+x.source:'';};
       var count=function(x){return x&&x.used!=null?
         Math.round(x.used*10)/10+(x.limit?" / "+x.limit:""):"—";};
@@ -769,18 +772,26 @@
         fmtBytes(x.used)+(x.limit?" / "+fmtBytes(x.limit):" used"):"—";};
       var rate=function(x){return x&&x.used!=null?
         fmtBytes(x.used)+"/s"+(x.limit?" / "+fmtBytes(x.limit)+"/s":""):"—";};
-      var i=0,card=function(label,x,val){return metricBar(label,x?x.percent:null,val+src(x||{}),(i++)*60);};
-      el.innerHTML='<div class="srv-grid">'+
-        card("Number of Processes",m.processes,count(m.processes))+
-        card("Entry Processes",m.entryProcesses,count(m.entryProcesses))+
-        card("Physical Memory Usage",m.physicalMemory,bytes(m.physicalMemory))+
-        card("Disk Usage",m.disk,bytes(m.disk))+
-        card("Bandwidth",m.bandwidth,bytes(m.bandwidth))+
-        card("IOPS",m.iops,count(m.iops))+
-        card("I/O Usage",m.io,rate(m.io))+
-        '</div><p class="helper" style="margin:10px 0 0">'+(m.note||m.source||"")+
-        (m.uptimeSec!=null?" · App uptime "+Math.floor(m.uptimeSec/3600)+"h "+Math.floor(m.uptimeSec%3600/60)+"m":"")+
-        " · Live, auto-refresh 4s</p>";});}
+      var vals={processes:count(m.processes),entryProcesses:count(m.entryProcesses),
+        physicalMemory:bytes(m.physicalMemory),disk:bytes(m.disk),bandwidth:bytes(m.bandwidth),
+        iops:count(m.iops),io:rate(m.io)};
+      Object.keys(vals).forEach(function(k){
+        var card=el.querySelector('[data-metric="'+k+'"]');if(!card)return;
+        var x=m[k],p=x&&x.percent!=null?Math.max(0,Math.min(100,x.percent)):null,color=metricColor(p);
+        var pct=card.querySelector(".srv-pct"),fill=card.querySelector(".srv-fill"),detail=card.querySelector(".srv-detail");
+        var pctText=p==null?"—":(Math.round(p*10)/10)+"%";
+        if(pct.textContent!==pctText)pct.textContent=pctText;
+        pct.style.color=color;
+        fill.style.width=(p||0)+"%";
+        fill.style.background="linear-gradient(90deg,"+color+","+color+"cc)";
+        var detailText=vals[k]+src(x||{});
+        if(detail.textContent!==detailText)detail.textContent=detailText;
+      });
+      var note=el.querySelector("[data-ad360-metrics-note]");
+      var noteText=(m.note||m.source||"")+
+        (m.uptimeSec!=null?" · App uptime "+Math.floor(m.uptimeSec/3600)+"h "+Math.floor(m.uptimeSec%3600/60)+"m":"");
+      if(note&&note.textContent!==noteText)note.textContent=noteText;
+    });}
   async function refreshMetrics(){
     if(metricsBusy||!token)return;metricsBusy=true;
     try{renderMetrics(await api("/api/system/metrics",{timeout:6000}));}

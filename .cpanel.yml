@@ -1,0 +1,8 @@
+---
+# cPanel Git Version Control deployment (trial).
+# cPanel runs this after "Deploy HEAD Commit" / pull in the cloned repo.
+# It copies the app into the Node.js application root and restarts it.
+# .env and node_modules in the app root are never touched.
+deployment:
+  tasks:
+    - DEPLOY_DEST=/home/lokman/amardokan360 /bin/bash deploy/cpanel-deploy.sh

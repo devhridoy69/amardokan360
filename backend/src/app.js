@@ -1,6 +1,7 @@
 'use strict';
 require('dotenv').config();
 const Fastify=require('fastify');
+const fs=require('fs');const path=require('path');
 const cfg=require('./config');const {pingDb}=require('./db');
 const {HttpError}=require('./helpers');
 function buildApp(opts={}){
@@ -45,5 +46,23 @@ function buildApp(opts={}){
  app.get('/api/health',async()=>({ok:true,db:await pingDb(),service:'AmarDokan360 API',database:'MariaDB'}));
  for(const r of['auth','branches','users','products','customers','sales','accounts','dashboard','reports','bootstrap'])
   app.register(require(`./routes/${r}`),{prefix:'/api'});
+
+ // Static frontend (same origin): public/ beside app root or backend/
+ const pubDirs=[process.env.PUBLIC_DIR,path.join(__dirname,'../../public'),path.join(__dirname,'../public')].filter(Boolean);
+ const pubDir=pubDirs.find(d=>fs.existsSync(path.join(d,'index.html')));
+ const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
+ function serveStatic(req,reply){
+  if(!pubDir)return reply.code(404).send({error:{code:'NOT_FOUND',message:'Route not found'}});
+  let urlPath=decodeURIComponent((req.raw.url||'/').split('?')[0]);
+  if(urlPath.startsWith('/api/')||urlPath==='/health')return reply.code(404).send({error:{code:'NOT_FOUND',message:'Route not found'}});
+  if(urlPath==='/')urlPath='/index.html';
+  const file=path.normalize(path.join(pubDir,urlPath));
+  if(!file.startsWith(path.normalize(pubDir)))return reply.code(403).send('Forbidden');
+  const target=fs.existsSync(file)&&fs.statSync(file).isFile()?file:path.join(pubDir,'index.html');
+  const ext=path.extname(target).toLowerCase();
+  reply.header('Content-Type',MIME[ext]||'application/octet-stream');
+  reply.header('Cache-Control',ext==='.html'?'no-cache':'public, max-age=86400');
+  return reply.send(fs.createReadStream(target));}
+ app.get('/*',serveStatic);
  return app;}
 module.exports={buildApp};

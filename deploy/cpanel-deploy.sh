@@ -86,7 +86,7 @@ else
   if [ -n "$ACTIVATE" ]; then
     echo "  npm install (nodevenv: $ACTIVATE)"
     # shellcheck disable=SC1090
-    ( . "$ACTIVATE" && cd "$DEST" && npm install --omit=dev --no-audit --no-fund )
+    ( set +u; . "$ACTIVATE"; set -u; cd "$DEST" && npm install --omit=dev --no-audit --no-fund )
   elif command -v npm >/dev/null 2>&1 && [ -n "${DEPLOY_ALLOW_SYSTEM_NPM:-}" ]; then
     echo "  npm install (system npm)"
     ( cd "$DEST" && npm install --omit=dev --no-audit --no-fund )

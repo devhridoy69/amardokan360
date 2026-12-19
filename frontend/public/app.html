@@ -2188,6 +2188,45 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
 }
 @media print{.topnav-arrow{display:none!important}}
 
+
+/* ===== custom branch switcher: icon pill + beautiful dropdown ===== */
+@media screen{
+ #branchSwitch{position:relative;flex:0 0 auto}
+ html body header.top .branchswitch{display:flex!important;align-items:center!important;gap:8px!important;background:#fff!important;border:1px solid var(--line)!important;border-radius:999px!important;padding:4px 12px 4px 4px!important;box-shadow:0 6px 18px rgba(0,0,0,.08)!important;color:var(--ink)!important;font-weight:800!important;cursor:pointer!important;min-height:42px!important;transition:border-color .15s,box-shadow .15s,transform .15s!important}
+ html body header.top .branchswitch:hover:not(:disabled){border-color:var(--acc,#111)!important;box-shadow:0 10px 24px rgba(0,0,0,.13)!important}
+ html body header.top .branchswitch:disabled{cursor:default!important;opacity:1!important}
+ html body header.top .branchswitch .bsw-ic{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--acc,#111),var(--acc2,#2e2e2e));color:#fff;display:grid;place-items:center;flex:0 0 auto}
+ html body header.top .branchswitch .bsw-ic .ic{width:18px;height:18px;display:block!important}
+ html body header.top .branchswitch .bsw-name{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;line-height:1.15;text-align:left}
+ html body header.top .branchswitch .bsw-chev{display:grid;place-items:center;color:var(--mut);transition:transform .18s}
+ html body header.top .branchswitch .bsw-chev .ic{width:15px;height:15px;display:block!important}
+ #branchSwitch.open .branchswitch .bsw-chev{transform:rotate(180deg)}
+ .bsw-drop{position:absolute;top:calc(100% + 10px);right:0;width:262px;max-width:calc(100vw - 24px);background:#fff;border:1px solid var(--line);border-radius:19px;box-shadow:0 28px 60px rgba(0,0,0,.22);padding:8px;z-index:96;opacity:0;visibility:hidden;transform:translateY(-6px) scale(.98);transform-origin:top right;transition:opacity .16s,transform .16s,visibility .16s}
+ #branchSwitch.open .bsw-drop{opacity:1;visibility:visible;transform:none}
+ .bsw-head{margin:5px 10px 7px;font-size:11px;font-weight:900;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+ .bsw-item{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;border:0;border-radius:13px;padding:9px 10px;color:var(--ink);cursor:pointer;min-height:50px;transition:background .13s}
+ .bsw-item:hover,.bsw-item:focus-visible{background:var(--acc-soft,#f1f1f1);outline:none}
+ .bsw-item.cur{background:var(--acc-soft,#f1f1f1)}
+ .bsw-item .bsw-ric{width:36px;height:36px;border-radius:12px;background:var(--acc-soft,#f1f1f1);color:var(--acc-deep,#111);display:grid;place-items:center;flex:0 0 auto}
+ .bsw-item.cur .bsw-ric{background:linear-gradient(135deg,var(--acc,#111),var(--acc2,#2e2e2e));color:#fff}
+ .bsw-item .bsw-ric .ic{width:18px;height:18px}
+ .bsw-item .bsw-txt{flex:1 1 auto;min-width:0}
+ .bsw-item .bsw-txt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .bsw-item .bsw-txt small{display:block;color:var(--mut);font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .bsw-item .bsw-check{width:22px;height:22px;border-radius:50%;background:var(--acc,#111);color:#fff;display:grid;place-items:center;flex:0 0 auto;opacity:0;transform:scale(.7);transition:opacity .14s,transform .14s}
+ .bsw-item.cur .bsw-check{opacity:1;transform:none}
+ .bsw-item .bsw-check .ic{width:13px;height:13px}
+ html[data-theme="dark"] header.top .branchswitch{background:#1c1c1c!important;color:#f5f5f5!important;border-color:#3a3a3a!important}
+ html[data-theme="dark"] .bsw-drop{background:#1c1c1c;border-color:#3a3a3a;box-shadow:0 28px 60px rgba(0,0,0,.55)}
+ html[data-theme="dark"] .bsw-item{color:#f5f5f5}
+ html[data-theme="dark"] .bsw-item:hover,html[data-theme="dark"] .bsw-item:focus-visible,html[data-theme="dark"] .bsw-item.cur{background:#2a2a2a}
+ html[data-theme="dark"]:not([data-color-theme="mono"]) .bsw-item:hover,html[data-theme="dark"]:not([data-color-theme="mono"]) .bsw-item.cur{background:var(--acc)}
+ html[data-theme="dark"]:not([data-color-theme="mono"]) .bsw-item:hover .bsw-txt small,html[data-theme="dark"]:not([data-color-theme="mono"]) .bsw-item.cur .bsw-txt small{color:rgba(255,255,255,.82)}
+ @media screen and (max-width:860px){html body header.top .branchswitch .bsw-name{max-width:104px}}
+ @media screen and (max-width:560px){html body header.top .branchswitch .bsw-name{max-width:76px;font-size:12.5px}html body header.top .branchswitch{padding-right:9px!important}}
+ @media screen and (max-width:420px){html body header.top .branchswitch .bsw-name{display:none}html body header.top .branchswitch{padding:4px 8px 4px 4px!important}}
+}
+@media print{.bsw-drop{display:none!important}}
 </style>
 </head>
 <body>
@@ -2796,9 +2835,12 @@ function renderShell(){
  var branchEl=document.getElementById("branchSwitch");
  if(branchEl){var aShop=activeShopId();
   var allowedShops=userAllowedShops(cu),canSwitch=userAllBranches(cu)||allowedShops.length>1;
-  branchEl.innerHTML='<label class="branchswitch" title="Select a branch">'+ic("store")+'<span>Branch</span><select aria-label="Branch select" onchange="App.setBranch(this.value)"'+(canSwitch?"":" disabled")+'>'+
-   (userAllBranches(cu)?'<option value="all"'+(aShop==="all"?" selected":"")+'>All Branches</option>':"")+
-   allowedShops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(aShop===sh.id?" selected":"")+'>'+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</option>'}).join("")+'</select></label>'}
+  var _bRow=function(id,name,sub){var cur=aShop===id;return '<button type="button" class="bsw-item'+(cur?" cur":"")+'" role="option" aria-selected="'+(cur?"true":"false")+'" onclick="App.branchPick('+jsArg(id)+')"><span class="bsw-ric">'+ic("store")+'</span><span class="bsw-txt"><b>'+esc(name)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':"")+'</span><span class="bsw-check">'+ic("check")+'</span></button>'};
+  branchEl.innerHTML='<button type="button" class="branchswitch" title="Switch branch" aria-haspopup="listbox" aria-expanded="false" aria-label="Branch: '+esc(shopName(aShop))+(canSwitch?". Switch branch":"")+'" onclick="App.branchToggle(event)" onkeydown="App.branchKey(event)"'+(canSwitch?"":" disabled")+'>'+
+   '<span class="bsw-ic">'+ic("store")+'</span><span class="bsw-name">'+esc(shopName(aShop))+'</span>'+(canSwitch?'<span class="bsw-chev">'+ic("chev")+'</span>':"")+'</button>'+
+   (canSwitch?'<div class="bsw-drop" role="listbox" aria-label="Select branch"><div class="bsw-head">Switch Branch</div>'+
+   (userAllBranches(cu)?_bRow("all","All Branches","All branches together"):"")+
+   allowedShops.map(function(sh){return _bRow(sh.id,sh.name+(sh.status==="Inactive"?" (Inactive)":""),sh.address||"")}).join("")+'</div>':"")}
  document.getElementById("userSwitch").innerHTML=
   '<button type="button" class="userbtn" aria-haspopup="true" title="User menu" onclick="App.userMenuToggle(event)"><span class="avatar">'+esc((cu.name||"U").charAt(0).toUpperCase())+'</span><span class="uname">'+esc(cu.name)+'<small>'+esc(cu.userId)+' · '+esc(cu.role)+' · '+esc(userBranchLabel(cu))+'</small></span>'+ic("chev")+'</button>'+
   '<div class="userdrop" role="menu"><h4>'+esc(cu.name)+' · '+esc(cu.role)+'</h4>'+
@@ -5157,14 +5199,14 @@ var PAGES={
 };
 
 /* ================= modal ================= */
-var MODAL_CFG=null,CONFIRM_FN=null;
-function openModal(title,body,wide){
+var MODAL_CFG=null,CONFIRM_FN=null,MODAL_DISMISSIBLE=false;
+function openModal(title,body,wide,opts){MODAL_DISMISSIBLE=!!(opts&&opts.dismissible);
  var box=document.getElementById("modalBox");box.className="modal"+(wide?" wide":"");
  box.innerHTML='<button type="button" class="iconbtn x" aria-label="Close" onclick="App.closeModal()">'+ic("x")+'</button><h3>'+esc(title)+'</h3><div id="modalBody">'+body+'</div>';
  secureInputs(box);
  document.getElementById("overlay").classList.add("open");
 }
-function closeModal(){if(typeof stopScanner==="function")stopScanner();document.getElementById("overlay").classList.remove("open");document.body.classList.remove("printing");MODAL_CFG=null;
+function closeModal(){if(typeof stopScanner==="function")stopScanner();document.getElementById("overlay").classList.remove("open");document.body.classList.remove("printing");MODAL_CFG=null;MODAL_DISMISSIBLE=false;
  if(typeof focusScan==="function")setTimeout(function(){focusScan(false)},60)}
 function confirmModal(msg,fn,label){CONFIRM_FN=fn;openModal("Confirm",'<p>'+esc(msg)+'</p><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button><button type="button" class="btn red" onclick="App.doConfirm()">'+esc(label||"Yes, Delete")+'</button></div>')}
 function formValues(form,fields){var fd=new FormData(form),o={};
@@ -6628,6 +6670,19 @@ var App={
   if(st.messages.some(function(m){return m.type==="success"}))toast("Multi shop discount saved")},
  /* branch control */
  adminTab:function(tab){if(!requireAdmin("Admin Panel"))return;ui("adminpanel").f.tab=tab;render(false)},
+ branchClose:function(){var el=document.getElementById("branchSwitch");if(!el)return;el.classList.remove("open");
+  var b=el.querySelector(".branchswitch");if(b)b.setAttribute("aria-expanded","false")},
+ branchToggle:function(e){if(e)e.stopPropagation();var el=document.getElementById("branchSwitch");if(!el)return;
+  var willOpen=!el.classList.contains("open");
+  if(window.App&&App.topClose)App.topClose();
+  var us=document.getElementById("userSwitch");if(us)us.classList.remove("open");
+  el.classList.toggle("open",willOpen);
+  var b=el.querySelector(".branchswitch");if(b)b.setAttribute("aria-expanded",willOpen?"true":"false");
+  if(willOpen){var cur=el.querySelector(".bsw-item.cur")||el.querySelector(".bsw-item");if(cur)setTimeout(function(){cur.focus()},30)}},
+ branchPick:function(id){App.branchClose();App.setBranch(id)},
+ branchKey:function(e){var el=document.getElementById("branchSwitch");if(!el)return;
+  if(e.key==="Escape"){App.branchClose();return}
+  if((e.key==="ArrowDown"||e.key==="ArrowUp")&&!el.classList.contains("open")){e.preventDefault();App.branchToggle(e)}},
  setBranch:function(id){
   if(!userCanBranch(currentUser(),id)){toast("You do not have access to this branch — your access: "+userBranchLabel(currentUser()));render(false);return}
   S.activeShopId=id;DRAFT=null;
@@ -6706,12 +6761,13 @@ var App={
    location.hash="#/home";location.reload()})},
  /* theme / user menu / user access / logs */
  toggleTheme:function(){THEME=THEME==="dark"?"light":"dark";applyTheme();toast(THEME==="dark"?"Dark mode on":"Light mode on")},
- themePicker:function(){openModal("Color Theme",themePickerHtml())},
+ themePicker:function(){openModal("Color Theme",themePickerHtml(),false,{dismissible:true})},
  setColorTheme:function(id){if(!COLOR_THEMES.some(function(t){return t.id===id}))return;COLOR_THEME=id;applyTheme();
   var mb=document.getElementById("modalBody");if(mb&&document.getElementById("overlay").classList.contains("open"))mb.innerHTML=themePickerHtml();
   if(currentRoute()==="businessinfo")render(false);
   toast("Theme: "+colorThemeName())},
  userMenuToggle:function(e){e.stopPropagation();document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
+  if(App.branchClose)App.branchClose();
   document.getElementById("userSwitch").classList.toggle("open")},
  setPer:function(r,v){ui(r).per=parseInt(v)||10;ui(r).page=1;render(false)},
  setLogFilter:function(k,v){ui("activitylogs").f[k]=v;ui("activitylogs").page=1;render(false)},
@@ -7331,9 +7387,20 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
 })();
 document.getElementById("scrim").addEventListener("click",function(){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")});
 document.getElementById("calcBtn").addEventListener("click",function(){renderCalc();document.getElementById("calc").classList.toggle("open")});
-document.getElementById("overlay").addEventListener("click",function(e){if(e.target===this)closeModal()});
+document.getElementById("overlay").addEventListener("click",function(e){if(e.target===this&&MODAL_DISMISSIBLE)closeModal()});
 document.addEventListener("click",function(e){if(!e.target.closest(".tnav")&&!e.target.closest("#topDrop"))App.topClose();
- if(!e.target.closest(".userswitch")){var us=document.getElementById("userSwitch");if(us)us.classList.remove("open")}});
+ if(!e.target.closest(".userswitch")){var us=document.getElementById("userSwitch");if(us)us.classList.remove("open")}
+ if(!e.target.closest("#branchSwitch")&&window.App&&App.branchClose)App.branchClose()});
+document.addEventListener("keydown",function(e){var el=document.getElementById("branchSwitch");
+ if(!el||!el.classList.contains("open"))return;
+ if(e.key==="Escape"){App.branchClose();var b=el.querySelector(".branchswitch");if(b)b.focus();return}
+ if(e.key!=="ArrowDown"&&e.key!=="ArrowUp"&&e.key!=="Home"&&e.key!=="End")return;
+ var items=Array.prototype.slice.call(el.querySelectorAll(".bsw-item"));if(!items.length)return;
+ e.preventDefault();var i=items.indexOf(document.activeElement);
+ if(e.key==="Home")i=0;else if(e.key==="End")i=items.length-1;
+ else if(e.key==="ArrowDown")i=i<0?0:Math.min(items.length-1,i+1);
+ else i=i<0?items.length-1:Math.max(0,i-1);
+ items[i].focus()});
 /* top-nav hover intent: portal dropdown, hover + click + touch */
 (function(){
  function hoverable(){return window.matchMedia&&window.matchMedia("(hover:hover) and (pointer:fine)").matches}
@@ -7380,7 +7447,7 @@ document.addEventListener("mousedown",function(e){
   clearTimeout(App._ft);clearTimeout(App._qt);clearTimeout(App._spt)}},true);
 document.addEventListener("keydown",function(e){
  var route=currentRoute(),overlay=document.getElementById("overlay");
- if(e.key==="Escape"&&overlay&&overlay.classList.contains("open")){closeModal();return}
+ if(e.key==="Escape"&&overlay&&overlay.classList.contains("open")){if(MODAL_DISMISSIBLE)closeModal();return}
  if(route!=="newinvoice"&&route!=="purchase")return;
  if(overlay&&overlay.classList.contains("open"))return;
  if(e.key==="F2"){e.preventDefault();var inp=document.getElementById("inv-prod")||document.getElementById("inv-barcode");if(inp){inp.focus();inp.select&&inp.select()}}
@@ -7415,7 +7482,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=44fc6bb502"></script>
-<script src="/api-client.js?v=44fc6bb502"></script>
+<script src="/config.js?v=aa0b688c07"></script>
+<script src="/api-client.js?v=aa0b688c07"></script>
 </body>
 </html>

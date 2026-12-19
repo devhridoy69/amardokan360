@@ -761,12 +761,22 @@
   function renderMetrics(m){
     document.querySelectorAll("[data-ad360-metrics]").forEach(function(el){
       if(!m){el.innerHTML='<p class="helper" style="margin:0">Resource usage unavailable (Admin only)</p>';return;}
-      var cpu=m.cpu||{},ram=m.ram||{},st=m.storage||{};
-      var src=function(x){return x.source?' · '+x.source:'';};
+      var src=function(x){return x&&x.source?' · '+x.source:'';};
+      var count=function(x){return x&&x.used!=null?
+        Math.round(x.used*10)/10+(x.limit?" / "+x.limit:""):"—";};
+      var bytes=function(x){return x&&x.used!=null?
+        fmtBytes(x.used)+(x.limit?" / "+fmtBytes(x.limit):" used"):"—";};
+      var rate=function(x){return x&&x.used!=null?
+        fmtBytes(x.used)+"/s"+(x.limit?" / "+fmtBytes(x.limit)+"/s":""):"—";};
+      var card=function(label,x,val){return metricBar(label,x?x.percent:null,val+src(x||{}));};
       el.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap">'+
-        metricBar("CPU",cpu.percent,(cpu.limit?"of "+cpu.limit+"% limit":"of 1 core")+src(cpu))+
-        metricBar("RAM",ram.percent,fmtBytes(ram.used)+(ram.total?" / "+fmtBytes(ram.total):" used")+src(ram))+
-        metricBar("Storage",st.percent,fmtBytes(st.used)+(st.total?" / "+fmtBytes(st.total):" used")+src(st))+
+        card("Number of Processes",m.processes,count(m.processes))+
+        card("Entry Processes",m.entryProcesses,count(m.entryProcesses))+
+        card("Physical Memory Usage",m.physicalMemory,bytes(m.physicalMemory))+
+        card("Disk Usage",m.disk,bytes(m.disk))+
+        card("Bandwidth",m.bandwidth,bytes(m.bandwidth))+
+        card("IOPS",m.iops,count(m.iops))+
+        card("I/O Usage",m.io,rate(m.io))+
         '</div><p class="helper" style="margin:8px 0 0">'+(m.note||m.source||"")+
         (m.uptimeSec!=null?" · App uptime "+Math.floor(m.uptimeSec/3600)+"h "+Math.floor(m.uptimeSec%3600/60)+"m":"")+
         " · Live, auto-refresh 4s</p>";});}

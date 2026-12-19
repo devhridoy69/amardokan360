@@ -46,7 +46,11 @@ function parseLveList(text,uid){
      scope:'account',source:'CloudLinux LVE'}:null,
    ram:memUsed!=null?{used:memUsed,total:memLimit,percent:pct(memUsed,memLimit),
      scope:'account',source:'CloudLinux LVE'}:null,
-   entryProcesses:row.EP!=null?{used:row.EP,limit:row.lEP||null}:null};}
+   entryProcesses:row.EP!=null?{used:row.EP,limit:row.lEP||null,
+     percent:pct(row.EP,row.lEP||null),scope:'account',source:'CloudLinux LVE'}:null,
+   io:row.IO!=null?{used:row.IO*KB,limit:row.lIO>0?row.lIO*KB:null,
+     percent:row.lIO>0?pct(row.IO,row.lIO):null,scope:'account',
+     source:'CloudLinux LVE'}:null};}
  return null;}
 function lveMetrics(debug){const uid=typeof process.getuid==='function'?process.getuid():null;
  const text=readText('/proc/lve/list');
@@ -82,6 +86,42 @@ function cgroupMetrics(debug){
   if(used!=null&&max&&max<1e15)return{cpu:null,ram:{used,total:max,
    percent:pct(used,max),scope:'account',source:'cgroup v1'}};}
  return null;}
+
+/* ---- cgroup io.stat: IOPS + I/O throughput delta (own cgroup) ---- */
+let lastIo=null;
+function cgroupIo(debug){
+ const self=readText('/proc/self/cgroup')||'';let cgPath=null;
+ for(const line of self.split(/\r?\n/)){const parts=line.split(':');
+  if(parts.length>=3&&parts[1]==='')cgPath=parts[2];}
+ if(!cgPath||cgPath==='/')return null;
+ const base=path.join('/sys/fs/cgroup',cgPath);
+ const stat=readText(path.join(base,'io.stat'));if(!stat)return null;
+ let rios=0,wios=0,rbytes=0,wbytes=0,seen=false;
+ for(const line of stat.split(/\r?\n/)){const m={};
+  for(const kv of line.split(/\s+/)){const[a,b]=kv.split('=');if(b!=null)m[a]=num(b);}
+  if(m.rios!=null){rios+=m.rios;wios+=m.wios||0;rbytes+=m.rbytes||0;wbytes+=m.wbytes||0;seen=true;}}
+ if(!seen)return null;
+ const maxTxt=readText(path.join(base,'io.max'))||'';
+ const lim={};for(const kv of maxTxt.split(/\s+/)){const[a,b]=kv.split('=');if(b&&b!=='max')lim[a]=num(b);}
+ const now=Date.now();let iops=null,io=null;
+ if(lastIo){const dt=(now-lastIo.at)/1000;
+  if(dt>0){const ops=((rios+wios)-lastIo.ops)/dt,bytes=((rbytes+wbytes)-lastIo.bytes)/dt;
+   const iopsLim=(lim.riops||0)+(lim.wiops||0)||null;
+   const ioLim=(lim.rbps||0)+(lim.wbps||0)||null;
+   if(ops>=0)iops={used:Math.round(ops*10)/10,limit:iopsLim,percent:pct(ops,iopsLim),
+    scope:'account',source:'cgroup io.stat'};
+   if(bytes>=0)io={used:Math.round(bytes),limit:ioLim,percent:pct(bytes,ioLim),
+    scope:'account',source:'cgroup io.stat'};}}
+ lastIo={ops:rios+wios,bytes:rbytes+wbytes,at:now};
+ debug.cgroupIo={path:cgPath,primed:!iops&&!io};
+ return{iops,io};}
+/* ---- own-uid process count from /proc ---- */
+function processCount(){
+ const uid=typeof process.getuid==='function'?process.getuid():null;if(uid==null)return null;
+ let n=0;try{for(const e of fs.readdirSync('/proc')){if(!/^\d+$/.test(e))continue;
+  const st=readText('/proc/'+e+'/status');if(!st)continue;
+  const m=st.match(/^Uid:\s+(\d+)/m);if(m&&Number(m[1])===uid)n++;}}catch{return null;}
+ return n||null;}
 /* ---- Disk: account home usage (cached), quota limit only from cPanel ---- */
 function dirSize(root,cap){let total=0,files=0;const stack=[root],deadline=Date.now()+2500;
  while(stack.length&&files<cap&&Date.now()<deadline){const d=stack.pop();let ents;
@@ -109,74 +149,97 @@ function uapiOnce(bin,args,debug,label){return new Promise(resolve=>{
      ((r.errors&&r.errors[0])?': '+String(r.errors[0]).slice(0,120):'');return resolve(null);}
    debug[label]='ok';resolve(r.data);}
   catch{debug[label]='JSON parse failed';resolve(null);}});});}
-async function uapi(module,func,debug){
+async function uapi(module,func,debug){return uapiArgs(module,func,[],debug);}
+async function uapiArgs(module,func,extra,debug){
  const bins=['/usr/local/cpanel/bin/uapi','/usr/bin/uapi',
   path.join(os.homedir(),'bin','uapi')];
  const user=os.userInfo().username;
  for(const bin of bins){let exists=false;try{exists=fs.existsSync(bin);}catch{}
   if(!exists)continue;debug.uapiBinary=bin;
-  let data=await uapiOnce(bin,['--output=json',module,func],debug,module);
-  if(data==null)data=await uapiOnce(bin,['--output=json','--user='+user,module,func],
+  let data=await uapiOnce(bin,['--output=json',module,func,...extra],debug,module);
+  if(data==null)data=await uapiOnce(bin,['--output=json','--user='+user,module,func,...extra],
    debug,module+'WithUser');
   if(data!=null)return data;}
  if(!debug.uapiBinary)debug.uapiBinary='not found (CageFS/Passenger may hide it)';
  return null;}
-function parseUapi(usage,quota){
+function parseUapi(usage,quota,stats){
  const rows=Array.isArray(usage)?usage:(usage&&usage.usages)||[];
- const find=(...ids)=>rows.find(r=>ids.includes(String(r.id||'').toLowerCase())||
-  ids.some(id=>String(r.description||r.name||'').toLowerCase().includes(id)));
+ const find=(...ids)=>rows.find(r=>ids.includes(String(r.id||'').toLowerCase()))||
+  rows.find(r=>ids.some(id=>String(r.description||r.name||'').toLowerCase().includes(id)));
  const val=(r,keys)=>{if(!r)return null;for(const k of keys){const v=num(r[k]);if(v!=null)return v;}return null;};
  const out={rowIds:rows.map(r=>r.id).filter(Boolean).slice(0,30)};
- const cpuRow=find('cpu','speed','lve_cpu'),memRow=find('pmem','physical memory','memory'),
-  epRow=find('ep','entry processes');
- if(cpuRow){const used=val(cpuRow,['usage','current','used']);
-  const limit=val(cpuRow,['maximum','limit','max']);
-  if(used!=null)out.cpu={percent:limit?pct(used,limit):used,limit,
-   usedPercentOfCore:used,scope:'account',source:'cPanel UAPI'};}
- if(memRow){const used=val(memRow,['usage','current','used']);
-  const max=val(memRow,['maximum','limit','max']);
-  if(used!=null)out.ram={used:used*MB,total:max?max*MB:null,percent:pct(used,max),
-   scope:'account',source:'cPanel UAPI'};}
- if(epRow)out.entryProcesses={used:val(epRow,['usage','current','used']),
-  limit:val(epRow,['maximum','limit','max'])};
+ const plain=(row,scale)=>{if(!row)return null;
+  const used=val(row,['usage','current','used']),limit=val(row,['maximum','limit','max']);
+  if(used==null)return null;
+  return{used:used*scale,limit:limit&&limit>0?limit*scale:null,
+   percent:limit&&limit>0?pct(used,limit):null,scope:'account',source:'cPanel UAPI'};};
+ out.processes=plain(find('nproc','number of processes'),1);
+ out.entryProcesses=plain(find('ep','entry processes'),1);
+ out.physicalMemory=plain(find('pmem','physical memory'),MB);
+ out.iops=plain(find('iops'),1);
+ const ioRow=find('io','i/o usage','io usage');
+ if(ioRow){const m=plain(ioRow,KB); /* LVE I/O reported in KB/s */
+  if(m){m.unit='bytesPerSec';out.io=m;}}
  const q=Array.isArray(quota)?quota[0]:quota;
  if(q){const used=val(q,['megabytes_used','used','disk_used','megabyte_used']);
   const max=val(q,['megabyte_limit','megabytes_limit','limit','quota','disk_limit']);
-  if(used!=null)out.storage={used:used*MB,total:max&&max>0?max*MB:null,
+  if(used!=null)out.disk={used:used*MB,limit:max&&max>0?max*MB:null,
    percent:max&&max>0?pct(used,max):null,scope:'account',source:'cPanel disk quota'};}
+ /* Bandwidth: StatsBar get_stats rows {id:'bandwidthusage',count,max} (MB) */
+ const srows=Array.isArray(stats)?stats:(stats&&stats.stats)||[];
+ const bw=srows.find(r=>String(r.id||'').toLowerCase().includes('bandwidth'));
+ if(bw){const used=val(bw,['count','usage','used','value']);
+  const max=val(bw,['max','maximum','limit']);
+  if(used!=null)out.bandwidth={used:used*MB,limit:max&&max>0?max*MB:null,
+   percent:max&&max>0?pct(used,max):null,scope:'account',
+   source:'cPanel bandwidth (this month)'};}
+ const diskRow=srows.find(r=>String(r.id||'').toLowerCase().includes('diskusage'));
+ if(!out.disk&&diskRow){const used=val(diskRow,['count','usage','used','value']);
+  const max=val(diskRow,['max','maximum','limit']);
+  if(used!=null)out.disk={used:used*MB,limit:max&&max>0?max*MB:null,
+   percent:max&&max>0?pct(used,max):null,scope:'account',source:'cPanel disk usage'};}
  return out;}
 async function cpanelMetrics(debug){
  if(Date.now()-uapiCache.at<15000&&uapiCache.data){Object.assign(debug,uapiCache.debug||{});
   return uapiCache.data;}
- const[usage,quota]=await Promise.all([
-  uapi('ResourceUsage','get_usages',debug),uapi('Quota','get_quota_info',debug)]);
- const parsed=(usage||quota)?parseUapi(usage,quota):null;
+ const[usage,quota,stats]=await Promise.all([
+  uapi('ResourceUsage','get_usages',debug),uapi('Quota','get_quota_info',debug),
+  uapiArgs('StatsBar','get_stats',['display=bandwidthusage|diskusage'],debug)]);
+ const parsed=(usage||quota||stats)?parseUapi(usage,quota,stats):null;
  if(parsed)debug.uapiRows=parsed.rowIds;
- const data=parsed&&(parsed.cpu||parsed.ram||parsed.storage)?parsed:null;
+ const data=parsed&&Object.keys(parsed).some(k=>k!=='rowIds'&&parsed[k])?parsed:null;
  uapiCache={at:Date.now(),data,debug:{...debug}};return data;}
 async function metrics(){
  if(Date.now()-cache.at<3000&&cache.data)return cache.data;
- const cpu=cpuSample(),mem=process.memoryUsage(),debug={};
- const[cp]=await Promise.all([cpanelMetrics(debug).catch(e=>{
-  debug.uapiError=String(e&&e.message||e).slice(0,120);return null;})]);
- const lve=lveMetrics(debug),cg=cgroupMetrics(debug);
- const pick=k=>(cp&&cp[k])||(lve&&lve[k])||(cg&&cg[k])||null;
+ const mem=process.memoryUsage(),debug={};
+ const cp=await cpanelMetrics(debug).catch(e=>{
+  debug.uapiError=String(e&&e.message||e).slice(0,120);return null;});
+ const lve=lveMetrics(debug),cg=cgroupMetrics(debug),cgIo=cgroupIo(debug);
+ const unavail=why=>({used:null,limit:null,percent:null,scope:'unavailable',source:why});
  const data={};
- data.cpu=pick('cpu')||{percent:cpu.appPercent,limit:null,cores:cpu.cores,load1:cpu.load1,
-  scope:'app process',source:'Node process CPU (server load '+cpu.load1+')'};
- data.ram=pick('ram')||{used:mem.rss,total:null,percent:null,scope:'app process',
-  source:'Node process RSS'};
- data.storage=(cp&&cp.storage)||homeDisk();
- data.entryProcesses=(cp&&cp.entryProcesses)||(lve&&lve.entryProcesses)||null;
- data.ram.processRss=mem.rss;data.uptimeSec=Math.round(process.uptime());
- data.node=process.version;data.sampledAt=new Date().toISOString();
- const account=[data.cpu,data.ram,data.storage].filter(m=>m.scope==='account').length;
- data.source=account===3?'cPanel account':account>0?'Mixed account/app':'App process';
- data.note=account===3?'Live from your cPanel account usage':
+ data.processes=(cp&&cp.processes)||(()=>{const n=processCount();
+  return n!=null?{used:n,limit:null,percent:null,scope:'account',
+   source:'own processes (/proc)'}:unavail('cPanel data unavailable');})();
+ data.entryProcesses=(cp&&cp.entryProcesses)||(lve&&lve.entryProcesses)||
+  unavail('cPanel/LVE data unavailable');
+ data.physicalMemory=(cp&&cp.physicalMemory)||(lve&&lve.ram)||(cg&&cg.ram)||
+  {used:mem.rss,limit:null,percent:null,scope:'app process',source:'Node process RSS'};
+ data.disk=(cp&&cp.disk)||(()=>{const d=homeDisk();
+  return{used:d.used,limit:d.total,percent:d.percent,scope:d.scope,source:d.source};})();
+ data.bandwidth=(cp&&cp.bandwidth)||unavail('cPanel bandwidth data unavailable');
+ data.iops=(cp&&cp.iops)||(cgIo&&cgIo.iops)||unavail('cPanel/cgroup data unavailable');
+ data.io=(cp&&cp.io)||(lve&&lve.io)||(cgIo&&cgIo.io)||
+  unavail('cPanel/LVE/cgroup data unavailable');
+ data.uptimeSec=Math.round(process.uptime());data.node=process.version;
+ data.sampledAt=new Date().toISOString();
+ const keys=['processes','entryProcesses','physicalMemory','disk','bandwidth','iops','io'];
+ const account=keys.filter(k=>data[k].scope==='account').length;
+ data.source=account===7?'cPanel account':'Mixed sources';
+ data.note=account===7?'Live from your cPanel account statistics':
   'Account-level where available; each card shows its source';
  data.debug=debug;
  cache={at:Date.now(),data};return data;}
 module.exports=async app=>{app.addHook('preHandler',requireAuth);
  app.get('/system/metrics',{preHandler:adminOnly,
   config:{rateLimit:{max:60,timeWindow:'1 minute'}}},async()=>metrics());};
-module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,metrics};
+module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,processCount,metrics};

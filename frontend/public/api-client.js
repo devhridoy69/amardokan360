@@ -755,7 +755,7 @@
       ["physicalMemory","Physical Memory Usage"],["disk","Disk Usage"],["bandwidth","Bandwidth"],
       ["iops","IOPS"],["io","I/O Usage"]];
     el.innerHTML='<div class="srv-grid">'+defs.map(function(d,i){
-      return '<div class="srv-card" data-metric="'+d[0]+'" style="animation-delay:'+(i*60)+'ms">'+
+      return '<div class="srv-card" data-metric="'+d[0]+'" >'+
       '<div class="srv-top"><span class="srv-label">'+d[1]+'</span><span class="srv-pct">—</span></div>'+
       '<div class="srv-bar"><div class="srv-fill" style="width:0%"></div></div>'+
       '<div class="srv-detail">—</div></div>';}).join("")+
@@ -779,11 +779,19 @@
         var card=el.querySelector('[data-metric="'+k+'"]');if(!card)return;
         var x=m[k],p=x&&x.percent!=null?Math.max(0,Math.min(100,x.percent)):null,color=metricColor(p);
         var pct=card.querySelector(".srv-pct"),fill=card.querySelector(".srv-fill"),detail=card.querySelector(".srv-detail");
-        var pctText=p==null?"—":(Math.round(p*10)/10)+"%";
-        if(pct.textContent!==pctText)pct.textContent=pctText;
-        pct.style.color=color;
-        fill.style.width=(p||0)+"%";
-        fill.style.background="linear-gradient(90deg,"+color+","+color+"cc)";
+        if(p==null){if(pct.textContent!=="—")pct.textContent="—";card._pctVal=null;}
+        else if(card._pctVal==null){card._pctVal=p;pct.textContent=(Math.round(p*10)/10)+"%";}
+        else if(Math.abs(card._pctVal-p)>0.05){var from=card._pctVal,to=p,t0=performance.now();
+          if(card._pctRaf)cancelAnimationFrame(card._pctRaf);
+          var step=function(now){var t=Math.min(1,(now-t0)/650),e=1-Math.pow(1-t,3);
+            var v=from+(to-from)*e;card._pctVal=v;
+            pct.textContent=(Math.round(v*10)/10)+"%";
+            if(t<1)card._pctRaf=requestAnimationFrame(step);};
+          card._pctRaf=requestAnimationFrame(step);}
+        if(pct.style.color!==color)pct.style.color=color;
+        var w=(p||0)+"%";if(fill.style.width!==w)fill.style.width=w;
+        var bg="linear-gradient(90deg,"+color+","+color+"cc)";
+        if(fill.style.background!==bg)fill.style.background=bg;
         var detailText=vals[k]+src(x||{});
         if(detail.textContent!==detailText)detail.textContent=detailText;
       });

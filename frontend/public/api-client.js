@@ -1,10 +1,14 @@
 /* AmarDokan360 API client layer.
-   Keeps the approved demo UI/design; when the Node/MariaDB API answers,
-   login + data + writes go through the API. When it does not, the app
-   stays in clear DEMO MODE (localStorage) with a visible badge.
+   Keeps the approved demo UI/design; login + data + writes go through
+   the Node/MariaDB API. If the API is DOWN there is NO demo fallback:
+   badge shows API DOWN, login is blocked, and every work action
+   (save/edit/delete/POS sale/...) is blocked with an error + safe
+   exit — nothing changes in local/demo data. Read-only viewing,
+   search and print of already-loaded data still work. A retry button
+   + background health poll detect recovery automatically.
    Speed: one /api/bootstrap load, products/barcodes cached in memory
-   (demo search/scan is already local + debounced), POS save is
-   optimistic (receipt prints instantly, API syncs behind it). */
+   (search/scan is already local + debounced), POS save is optimistic
+   (receipt prints instantly, API syncs behind it). */
 (function () {
   "use strict";
   if (!window.App || !window.S) return;
@@ -15,21 +19,92 @@
   ).replace(/\/$/, "");
   var TOKEN_KEY = "ad360-api-token";
   var token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
-  var online = false, syncing = 0, refreshTimer = null;
+  var online = false, known = false, syncing = 0, refreshTimer = null;
   var barcodeCache = {}; // code -> product (local, instant scan)
+  var lastDownModal = 0, healthTimer = null, checking = false;
 
   function badge() {
     var el = document.getElementById("ad360-mode");
     if (!el) {
       el = document.createElement("div"); el.id = "ad360-mode";
-      el.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:9999;padding:5px 12px;" +
-        "border-radius:999px;font:700 11px system-ui;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none";
+      el.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:9999;padding:5px 8px 5px 12px;" +
+        "border-radius:999px;font:700 11px system-ui;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);" +
+        "display:flex;align-items:center;gap:8px";
+      el.innerHTML = '<span id="ad360-mode-text"></span>' +
+        '<button type="button" id="ad360-retry" style="display:none;border:0;cursor:pointer;' +
+        'background:#fff;color:#b91c1c;font:800 11px system-ui;padding:2px 10px;border-radius:999px">↻ Retry</button>';
       document.body.appendChild(el);
+      document.getElementById("ad360-retry").addEventListener("click", function () { retry(true); });
     }
-    el.textContent = online ? (syncing ? "● LIVE — syncing…" : "● LIVE — MariaDB") : "● DEMO MODE — API offline";
-    el.style.background = online ? "#111" : "#b45309";
+    var txt = document.getElementById("ad360-mode-text");
+    var btn = document.getElementById("ad360-retry");
+    if (!known) { txt.textContent = "● Checking API…"; el.style.background = "#555"; btn.style.display = "none"; }
+    else if (online) {
+      txt.textContent = syncing ? "● LIVE — syncing…" : "● LIVE — MariaDB";
+      el.style.background = "#111"; btn.style.display = "none";
+    } else {
+      txt.textContent = "✕ API DOWN — kaj bondho";
+      el.style.background = "#b91c1c"; btn.style.display = "";
+    }
   }
-  function setOnline(v) { online = v; badge(); }
+  function setOnline(v) {
+    var was = online, wasKnown = known;
+    online = v; known = true; badge();
+    if (wasKnown && !was && v) { // recovery
+      if (window.toast) toast("API back — LIVE MariaDB");
+      if (window.closeModal) closeModal();
+      if (token) refresh(true); // server truth overwrites any stale local state
+    }
+    if (wasKnown && was && !v && window.toast)
+      toast("API DOWN — server connection nai. Kono kaj save hobe na.");
+    scheduleHealth();
+  }
+  function scheduleHealth() { // poll: fast while down, slow while up
+    clearTimeout(healthTimer);
+    healthTimer = setTimeout(function () { checkHealth(false); }, online ? 30000 : 10000);
+  }
+  async function checkHealth(manual) {
+    if (checking) return online;
+    checking = true;
+    try {
+      var h = await api("/api/health", { timeout: 4000 });
+      if (h && h.db === false) throw new Error("MariaDB down");
+      setOnline(true);
+      return true;
+    } catch (e) {
+      setOnline(false);
+      if (manual && window.toast) toast("API DOWN — ekhono connection nai. Server/hosting check koro.");
+      return false;
+    } finally { checking = false; }
+  }
+  function retry(manual) { return checkHealth(manual); }
+  function safeExit() { // logout cleanly, no local data touched
+    token = null; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    if (window.closeModal) closeModal();
+    location.hash = "#/logout";
+    if (window.render) render(false);
+  }
+  function apiDownError() {
+    var now = Date.now();
+    if (now - lastDownModal < 1500) return false; // don't stack modals/toasts
+    lastDownModal = now;
+    if (window.toast) toast("API DOWN — server connection nai, tai ei kajta block kora holo. Kichu save hoy nai.");
+    if (window.openModal) openModal("✕ API DOWN",
+      '<p style="margin:0 0 8px"><b>Server (Node.js / MariaDB) connection nai.</b></p>' +
+      '<p style="margin:0 0 8px">Tai save, edit, delete, POS sale — kono kaj-i ekhon hobe na, ' +
+      'ar local/demo data-teo kichu change hobe na. Sudhu dekha, search ar print cholbe.</p>' +
+      '<p style="margin:0">Connection fire ele nijei LIVE hoye jabe, ba Retry chap dao.</p>' +
+      '<div class="modalfoot">' +
+      '<button type="button" class="btn gray" onclick="AD360.safeExit()">Logout (Safe Exit)</button>' +
+      '<button type="button" class="btn" onclick="AD360.retry(true)">↻ Retry Connection</button></div>');
+    return false;
+  }
+  function guardDown() { // true = blocked
+    if (online) return false;
+    if (!known) { if (window.toast) toast("API connection check hocche — ektu wait koro…"); return true; }
+    apiDownError();
+    return true;
+  }
 
   async function api(path, opts) {
     opts = opts || {};
@@ -46,13 +121,19 @@
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) {
         var err = new Error((data.error && data.error.message) || "Request failed");
-        err.status = res.status; throw err;
+        err.status = res.status;
+        if (res.status >= 502 && res.status <= 504) setOnline(false); // proxy: backend down
+        throw err;
       }
-      setOnline(true);
+      if (path.indexOf("/api/health") === 0 && data.db === false) setOnline(false);
+      else setOnline(true);
       return data;
+    } catch (e) {
+      if (!e.status) setOnline(false); // network/abort/timeout = API down
+      throw e;
     } finally { clearTimeout(t); }
   }
-  var isOffline = function (e) { return !e.status; }; // network/abort, not API error
+  var isOffline = function (e) { return !e.status || (e.status >= 502 && e.status <= 504); };
 
   /* ---------- mapping API rows -> demo state shapes ---------- */
   var sid = function (v) { return v == null ? "" : String(v); };
@@ -207,20 +288,20 @@
     refreshTimer = setTimeout(function () { refresh(true); }, 350);
   }
   async function sync(label, fn) {
-    if (!online || !token) return;
+    if (!online || !token) return false;
     syncing++; badge();
-    try { await fn(); refreshSoon(); }
+    try { await fn(); refreshSoon(); return true; }
     catch (e) {
-      if (isOffline(e)) { setOnline(false); if (window.toast) toast("API offline — saved in DEMO MODE only"); }
+      if (isOffline(e)) { setOnline(false); apiDownError(); }
       else if (window.toast) toast(label + " sync failed: " + e.message);
+      return false;
     } finally { syncing--; badge(); }
   }
   var byName = function (list, name) {
     return (list || []).filter(function (x) { return x.name === name; })[0]; };
   var apiIdOf = function (list, name) { var r = byName(list, name); return r && /^\d+$/.test(r.id) ? Number(r.id) : null; };
 
-  /* ---------- login: real API first, demo fallback only if offline ---------- */
-  var origLogin = App.login;
+  /* ---------- login: real API only — API down = login blocked ---------- */
   App.login = async function (e) {
     e.preventDefault();
     var fd = new FormData(e.target);
@@ -240,8 +321,8 @@
     } catch (err) {
       if (!isOffline(err)) { if (window.toast) toast(err.message); return false; }
       setOnline(false);
-      if (window.toast) toast("API offline — DEMO MODE login");
-      return origLogin(e);
+      apiDownError(); // no demo login — safe exit / retry only
+      return false;
     }
   };
   window.addEventListener("hashchange", function () {
@@ -255,6 +336,7 @@
   var origSaveInvoice = App.saveInvoice;
   App.saveInvoice = function (kind, mode) {
     var d = window.DRAFT ? JSON.parse(JSON.stringify(DRAFT)) : null;
+    var snapS = JSON.stringify(S); // rollback if API drops mid-save
     var before = (kind === "purchase" ? S.purchases : S.invoices).length;
     var out = origSaveInvoice(kind, mode);
     var after = (kind === "purchase" ? S.purchases : S.invoices).length;
@@ -287,6 +369,13 @@
           vat: d.vatUnit === "%" ? undefined : num(d.vat),
           vat_percent: d.vatUnit === "%" ? num(d.vat) : undefined,
           payment: num(d.payment), receive: num(d.receive), items: items } });
+      }
+    }).then(function (ok) {
+      if (!ok && !online) { // API dropped mid-save: undo local change, DB is truth
+        var back = JSON.parse(snapS);
+        Object.keys(S).forEach(function (k) { delete S[k]; });
+        Object.assign(S, back);
+        if (window.render) render(false);
       }
     });
     return out;
@@ -454,13 +543,65 @@
     };
   });
 
-  window.AD360 = { api: api, refresh: refresh, get online() { return online; },
+  /* ---------- API DOWN guard: block every work/mutation action ----------
+     Wrapped last, outside all sync wrappers, so when the API is down the
+     original demo action never runs and local/demo data never changes.
+     Read-only stays open: navigation, search, filters, view, print,
+     export, theme, branch switch (view context). */
+  var MUTATIONS = [
+    // POS / purchase cart + save
+    "saveInvoice", "scanAdd", "scanProductCode", "posPick", "posSellProduct",
+    "addItem", "itemQty", "itemField", "removeItem", "paymentInput",
+    "receiveInput", "paymentAuto", "partyChange", "draftBranchChange",
+    "startScanner", "quickProductModal", "saveQuickProduct", "setPaperSize",
+    // invoice actions
+    "doPay", "payModal", "invEdit", "invExchange", "excSave", "invReturn",
+    "invDelete", "invRestore", "draftOpen", "draftDelete",
+    // CRUD / modal submits + add/edit openers
+    "submitCrud", "submitModal", "submitSupplierPayment", "editRow", "delRow",
+    "simpleAdd", "simpleEdit", "simpleDel", "deleteCustomerGroup",
+    "addAccountModal", "addIncomeCatModal", "addExpenseCatModal",
+    "addCustomerModal", "addCustomerGroupModal", "addSupplierModal",
+    "addSupplierGroupModal", "addGroupModal", "addProdGroupModal",
+    "addUnitModal", "defaultAccountModal", "defaultCustomerModal", "saveDefault",
+    // stock / discount / barcode write
+    "saveMultiStock", "saveMultiDiscount", "createBarcode", "generateLabels",
+    "printLabels", "barcodeReprint",
+    // admin panel: branch / user / permission
+    "branchModal", "saveBranch", "applyBranch", "toggleBranch", "delBranch",
+    "userModal", "saveUser", "applyUser", "toggleUser", "delUser",
+    "resetPasswordModal", "resetPassword", "resetDemo",
+    // settings / misc writes
+    "saveBusiness", "saveLoyalty", "logoPick", "logoReset",
+    "downloadSoftware", "sendSupport",
+    // staff/sms legacy writes (menus removed, guard anyway)
+    "addStaff", "staffAction", "addSalary", "addAttendance", "sendSms",
+    "delStaffPayment",
+    // confirm-dialog execution is always a mutation (delete/return/etc.)
+    "doConfirm",
+  ];
+  MUTATIONS.forEach(function (m) {
+    if (typeof App[m] !== "function") return;
+    var orig = App[m];
+    App[m] = function () {
+      if (guardDown()) {
+        var ev = arguments[0];
+        if (ev && ev.preventDefault) ev.preventDefault();
+        return false;
+      }
+      return orig.apply(this, arguments);
+    };
+  });
+  window.addEventListener("online", function () { checkHealth(false); });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && !online) checkHealth(false);
+  });
+
+  window.AD360 = { api: api, refresh: refresh, retry: retry, safeExit: safeExit,
+    checkHealth: checkHealth, get online() { return online; },
     setApiBase: function (u) { try { localStorage.setItem("ad360-api-base", u); } catch (e) {} location.reload(); } };
 
-  /* boot: health check -> LIVE + bootstrap, else DEMO MODE badge */
+  /* boot: health check -> LIVE + bootstrap, else API DOWN badge + poll */
   badge();
-  api("/api/health", { timeout: 4000 }).then(function () {
-    setOnline(true);
-    if (token) refresh(true);
-  }).catch(function () { setOnline(false); });
+  checkHealth(false).then(function (up) { if (up && token) refresh(true); });
 })();

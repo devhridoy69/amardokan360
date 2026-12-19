@@ -51,7 +51,7 @@ module.exports=async app=>{
   const canSuppliers=view('supplier')||view('purchase')||view('supplierpayment');
   const canAccounts=view('newaccount')||view('collection')
    ||view('expense')||view('statement')||view('newinvoice');
-  const canUsers=u.role==='admin'&&view('users');
+  const canUsers=u.role==='admin'||!!u.can_create_users;
   const dash=view('home');
   const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
   const [
@@ -69,9 +69,12 @@ module.exports=async app=>{
      ?q(`SELECT * FROM branches WHERE id IN (${u.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,u.branch_ids)
      :Promise.resolve([]),
    P(canUsers,()=>q(`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,
-     u.branch_id,u.status,u.last_login_at,u.created_at,b.name branch_name,
-     (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids
-     FROM users u LEFT JOIN branches b ON b.id=u.branch_id ORDER BY u.id LIMIT 500`)),
+     u.branch_id,u.status,u.last_login_at,u.created_at,u.can_create_users,u.created_by,b.name branch_name,
+     (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
+     (SELECT JSON_OBJECTAGG(up.page,up.actions) FROM user_permissions up WHERE up.user_id=u.id) permissions
+     FROM users u LEFT JOIN branches b ON b.id=u.branch_id
+     ${u.role==='admin'?'':'WHERE u.created_by=? OR u.id=?'} ORDER BY u.id LIMIT 500`,
+     u.role==='admin'?[]:[u.id,u.id])),
    P(canProducts,()=>q(`SELECT * FROM products WHERE status='active'
      ORDER BY name LIMIT 10000`)),
    P(canProducts,()=>q(`SELECT bs.*,b.name branch_name FROM branch_stock bs
@@ -266,7 +269,7 @@ module.exports=async app=>{
     branch_id:u.branch_id,
     branches:branches.filter(b=>b.status==='active')
      .map(b=>({id:b.id,name:b.name})),
-    permissions:u.permissions},
+    permissions:u.permissions,can_create_users:u.role==='admin'||!!u.can_create_users},
    current_branch_id:branchId,generated_at:new Date().toISOString(),
    branches,users,products,customers,suppliers,accounts,dashboard,
    invoices,purchases,collections,expenses,

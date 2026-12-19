@@ -2591,7 +2591,7 @@ var ROUTE_MODULE={home:"dashboard",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",stockupdate:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
- businessinfo:"settings",loyaltypoints:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",softwaredownload:"settings",logout:"settings",
+ businessinfo:"settings",loyaltypoints:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",logout:"settings",
  stockcheck:"morefeatures",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
@@ -2606,7 +2606,7 @@ var PERM_PAGES={
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
- settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"]],
+ settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"]],
  morefeatures:[["stockcheck","Stock Check","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print"};
@@ -2645,9 +2645,13 @@ S.users.forEach(migrateUserPerms);
 migrateDemoState();
 initSecuritySession();
 function isAdminOnlyAction(route,action){
- return route==="adminpanel"||((route==="users"||route==="branches")&&action!=="view")}
+ return route==="adminpanel"||(route==="branches"&&action!=="view")||(route==="users"&&action==="delete")}
+function canManageUsers(u){u=u||currentUser();return !!u&&u.status==="Active"&&(u.role==="Admin"||!!u.canCreateUsers)}
+function requireUserManager(label){if(SESSION_AUTH&&canManageUsers())return true;
+ toast("User creation is not allowed for your account — ask Admin");return false}
 function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user||currentUser();if(!u||u.status!=="Active")return false;
  if(u.role==="Admin")return true;
+ if(route==="users"&&u.canCreateUsers&&(action==="view"||action==="create"||action==="edit"))return true;
  if(isAdminOnlyAction(route,action))return false;
  var p=(u.permissions||{})[route];if(p&&p.indexOf(action)>=0)return true;
  if(route==="stockcheck"&&action==="view"){var sp=(u.permissions||{}).stock;return !!sp&&sp.indexOf("view")>=0}
@@ -2658,8 +2662,8 @@ function requireAdmin(actionLabel){if(SESSION_AUTH&&currentUser()&&currentUser()
 function passwordStrength(pw){pw=String(pw||"");var score=0;
  if(pw.length>=8)score++;if(pw.length>=12)score++;if(/[a-z]/.test(pw)&&/[A-Z]/.test(pw))score++;
  if(/\d/.test(pw))score++;if(/[^A-Za-z0-9]/.test(pw))score++;
- return{score:score,label:pw.length<8?"Too short — minimum 8 characters":score<=2?"Weak":score===3?"Medium":"Strong",
-  ok:pw.length>=8&&/[A-Za-z]/.test(pw)&&/\d/.test(pw)}}
+ return{score:score,label:pw.length<10?"Too short — minimum 10 characters":score<=2?"Weak":score===3?"Medium":"Strong",
+  ok:pw.length>=10&&/[a-z]/.test(pw)&&/[A-Z]/.test(pw)&&/\d/.test(pw)}}
 function adminAudit(action,details){logActivity("settings",action,"Admin Panel: "+details)}
 function canAny(route,actions){return actions.some(function(a){return can(route,a)})}
 function denyPerm(route,action){toast("Permission required: "+pageLabel(route)+" — "+actionLabel(route,action)+" access — ask Admin to grant it");return false}
@@ -2752,7 +2756,7 @@ var TOP=[
  {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Group","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Supplier Statement","supplierstatement"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
- {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Software download","softwaredownload"],["Activity Logs","activitylogs"],["Logout","logout"]]}
+ {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Logout","logout"]]}
 ];
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
@@ -2801,6 +2805,7 @@ function renderShell(){
   (canAccessRoute("adminpanel")?'<a href="#/adminpanel">'+ic("shield")+' Admin Panel</a>':"")+
   (canAccessRoute("branches")?'<a href="#/branches">'+ic("store")+' Shop / Branch</a>':"")+
   (canAccessRoute("users")?'<a href="#/users">'+ic("shield")+' User &amp; Permission Access</a>':"")+
+  '<button type="button" onclick="App.changePasswordModal()">'+ic("lock")+' Change Password</button>'+
   '<button type="button" onclick="App.resetDemo()">'+ic("refresh")+' Reset Demo Data</button>'+
   (canAccessRoute("activitylogs")?'<a href="#/activitylogs">'+ic("history")+' Activity Logs</a>':"")+
   '<a href="#/logout">'+ic("lock")+' Logout</a></div>';
@@ -4506,7 +4511,11 @@ function renderBusiness(){
   '<div class="helper">Upload PNG/JPG/WebP/GIF logo (max 2 MB). It is resized automatically and shown in header, sidebar, login, reports and receipt.</div></div>'+
   fieldHtml({k:"favicon",label:"Fav Icon",type:"file"})+'</div>'+
   (can("businessinfo","edit")?'<button type="submit" class="btn wide">Save</button>':'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</form>';
- return card("Business Information","gear",body)+card("Color Theme","grid",themePickerHtml());
+ var conn=(window.AD360&&AD360.statusText)?AD360.statusText():"Demo mode";
+ return card("Business Information","gear",body)+
+  card("Server Connection","shield",'<p class="helper" style="margin:0">Database connection status</p>'+
+  '<p style="margin:8px 0 0"><span class="chip" data-ad360-status>'+esc(conn)+'</span></p>')+
+  card("Color Theme","grid",themePickerHtml());
 }
 
 function renderLoyaltySettings(){expireLoyaltyPoints();var c=loyaltyCfg();
@@ -4564,7 +4573,7 @@ function renderUsers(){
   if(f.status&&r.status!==f.status)return false;
   return true});
  var head='<div class="toolbar">'+(can("users","create")?'<button type="button" class="btn sm" onclick="App.userModal()">'+ic("plus")+' Add User</button>':"")+
-  '<span class="helper">Admin only. Set role, branch access and permissions per module, page and action. Changes apply immediately.</span></div>'+
+  '<span class="helper">'+(currentUser().role==="Admin"?"Admin: sob user manage kora jay.":"Apni shudhu nijer toiri user manage korte parben, nijer permission/branch-er baire kichu dite parben na.")+'</span></div>'+
   '<div class="admin-filters no-print">'+
   '<div class="field"><label class="fl">Search User</label><input class="in" placeholder="Search user" value="'+esc(u.q)+'" oninput="App.setQ(\'users\',this.value)"></div>'+
   '<div class="field"><label class="fl">Branch</label><select class="in" onchange="App.setFilter(\'users\',\'branch\',this.value)"><option value="">All Branches</option>'+
@@ -4578,7 +4587,7 @@ function renderUsers(){
   var mods=r.role==="Admin"?'<span class="chip">All Access</span>':modulesFromPerms(r.permissions).map(function(k){return '<span class="chip">'+esc(moduleLabel(k))+"</span>"}).join("")||'<span class="chip">No access</span>';
   var summary='<div class="meta" style="margin-top:4px"><b>'+permCount(r)+'</b> permissions · <b>'+permModuleCount(r)+'</b> modules</div>';
   return{cells:["<b>"+esc(r.userId)+"</b>",esc(r.name)+(r.contact?'<div class="meta">'+esc(r.contact)+"</div>":""),
-   '<span class="rolepill">'+esc(r.role)+"</span>",'<span class="chip">'+esc(userBranchLabel(r))+'</span>',mods+summary,
+   '<span class="rolepill">'+esc(r.role)+"</span>"+(r.canCreateUsers?'<div class="meta">Can create users</div>':""),'<span class="chip">'+esc(userBranchLabel(r))+'</span>',mods+summary,
    '<span class="statuspill '+(r.status==="Active"?"on":"off")+'">'+esc(r.status)+"</span>",
    '<div class="acts">'+(can("users","edit")?'<button type="button" class="act" title="Edit User & Permissions" aria-label="Edit User & Permissions" onclick="App.userModal('+jsArg(r.id)+')">'+ic("edit")+'</button>'+
    '<button type="button" class="act" title="Reset Password" aria-label="Reset Password" onclick="App.resetPasswordModal('+jsArg(r.id)+')">'+ic("lock")+'</button>'+
@@ -4673,11 +4682,6 @@ function renderAccessDenied(route){
   '<p class="helper">Ask Admin to grant this page permission from Admin Panel &gt; Users &amp; Permissions.</p>'+
   '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/'+firstPermittedRoute()+'">Go to my permitted page</a>'+
   '<a class="btn gray" href="#/logout">Logout / Login</a></div></section>';
-}
-function renderDownload(){
- return card("Software download","download",
-  '<p>Download the latest software version. (Frontend only demo)</p>'+
-  '<button type="button" class="btn" onclick="App.downloadSoftware()">'+ic("download")+' Download Software</button>');
 }
 function renderLogout(){
  return '<div class="loginwrap"><section class="card logincard"><div class="login-logo">'+logoHtml("logo-login")+'</div><h1 class="pagetitle" style="justify-content:center;margin-right:0">AmarDokan360</h1>'+
@@ -5148,7 +5152,7 @@ var PAGES={
  supplierstatement:renderSupplierStatement,
  businessinfo:renderBusiness,loyaltypoints:renderLoyaltySettings,adminpanel:renderAdminPanel,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
  expensehead:function(){return renderSimple("expensehead")},
- expensesubhead:function(){return renderSimple("expensesubhead")},softwaredownload:renderDownload,
+ expensesubhead:function(){return renderSimple("expensesubhead")},
  logout:renderLogout,activitylogs:renderLogs
 };
 
@@ -6713,7 +6717,7 @@ var App={
  setLogFilter:function(k,v){ui("activitylogs").f[k]=v;ui("activitylogs").page=1;render(false)},
  clearLogFilters:function(){var u=ui("activitylogs");u.q="";u.f={};u.page=1;render(false);toast("Log filters cleared")},
  userModal:function(id){
-  if(!requireAdmin(id?"Edit User":"Add User"))return;
+  if(!requireUserManager(id?"Edit User":"Add User"))return;
   if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create");
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
   var perms=r?(r.role==="Admin"?allPerms():(r.permissions||{})):presetPerms("staff");
@@ -6726,7 +6730,8 @@ var App={
     return '<div class="perm-page" data-search="'+esc(search)+'">'+
      '<label class="perm-page-name"><input type="checkbox" class="perm-page-check" data-route="'+route+'" aria-label="'+esc(pg[1])+' all permissions"'+(allOn?" checked":"")+' onchange="App.permPageToggle(this)">'+esc(pg[1])+'</label>'+
      '<div class="perm-actions">'+acts.map(function(a){
-       return '<label class="perm-act-lab"><input type="checkbox" class="perm-act" data-route="'+route+'" data-action="'+a+'" aria-label="'+esc(pg[1])+" "+esc(actionLabel(route,a))+'"'+(mine.indexOf(a)>=0?" checked":"")+' onchange="App.permChanged()">'+esc(actionLabel(route,a))+'</label>'}).join("")+'</div></div>'}).join("");
+       var locked=currentUser().role!=="Admin"&&!can(route,a);
+       return '<label class="perm-act-lab"><input type="checkbox" class="perm-act" data-route="'+route+'" data-action="'+a+'" aria-label="'+esc(pg[1])+" "+esc(actionLabel(route,a))+'"'+(mine.indexOf(a)>=0&&!locked?" checked":"")+(locked?" disabled":"")+' onchange="App.permChanged()">'+esc(actionLabel(route,a))+'</label>'}).join("")+'</div></div>'}).join("");
    return '<section class="perm-mod" data-mod="'+m.key+'"><div class="perm-mod-head">'+
     '<label><input type="checkbox" class="perm-mod-check" data-mod="'+m.key+'" aria-label="'+esc(m.label)+' module all permissions" onchange="App.permModuleToggle(this)"><span class="mic">'+ic(m.icon)+'</span>'+esc(m.label)+'</label>'+
     '<span class="perm-mod-count" data-mod-count="'+m.key+'"></span>'+
@@ -6737,15 +6742,19 @@ var App={
    '<div class="field"><label class="fl">Full Name*</label><input class="in" id="uf-name" aria-label="Full Name" required placeholder="Full name" value="'+esc(r?r.name:"")+'"></div>'+
    '<div class="field"><label class="fl">Mobile / Email</label><input class="in" id="uf-contact" aria-label="Mobile or Email" placeholder="Mobile or email" value="'+esc(r?r.contact||"":"")+'"></div>'+
    '<div class="field"><label class="fl">Role*</label><select class="in" id="uf-role" aria-label="Role" onchange="App.userRoleChange(this.value)">'+
-    ["Admin","Manager","Staff","Custom"].map(function(x){return '<option'+((r?r.role:"Staff")===x?" selected":"")+">"+x+"</option>"}).join("")+'</select><div class="helper">Admin/Manager/Staff applies a preset. Custom keeps your manual checkbox selection. Admin gets everything automatically.</div></div>'+
+    (currentUser().role==="Admin"?["Admin","Manager","Staff","Custom"]:["Manager","Staff","Custom"]).map(function(x){return '<option'+((r?r.role:"Staff")===x?" selected":"")+">"+x+"</option>"}).join("")+'</select><div class="helper">Admin/Manager/Staff applies a preset. Custom keeps your manual checkbox selection. Admin gets everything automatically.</div></div>'+
    '<div class="field"><label class="fl">Branch Access*</label><div class="branch-access" id="uf-branch-access">'+
-    '<label><input type="checkbox" id="uf-all-branches" onchange="App.userAllBranchesToggle(this)"'+(r&&userAllBranches(r)?" checked":"")+'> All Branches</label>'+
-    S.shops.map(function(sh){var checked=r?userCanBranch(r,sh.id):sh.id===operatingShopId();
+    (currentUser().role==="Admin"?'<label><input type="checkbox" id="uf-all-branches" onchange="App.userAllBranchesToggle(this)"'+(r&&userAllBranches(r)?" checked":"")+'> All Branches</label>':"")+
+    S.shops.filter(function(sh){return currentUser().role==="Admin"||userCanBranch(currentUser(),sh.id)}).map(function(sh){var checked=r?userCanBranch(r,sh.id):sh.id===operatingShopId();
       return '<label><input type="checkbox" class="uf-branch" value="'+esc(sh.id)+'" onchange="App.userBranchChanged()"'+(checked?" checked":"")+'> '+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</label>'}).join("")+
     '</div><div class="helper" id="uf-shop-help">Select one branch, multiple branches, or All Branches. User can switch only between assigned branches.</div></div>'+
-   '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"New password (blank = keep current)":"Password")+'" autocomplete="new-password" oninput="App.passwordMeter(this.value)"><div class="pw-meter"><i id="uf-pw-bar"></i></div><div class="helper" id="uf-pw-help">Minimum 8 characters with letters and numbers. Frontend demo — passwords are never shown or saved.</div></div>'+
+   '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"New password (blank = keep current)":"Password")+'" autocomplete="new-password" oninput="App.passwordMeter(this.value)"><div class="pw-meter"><i id="uf-pw-bar"></i></div><div class="helper" id="uf-pw-help">Minimum 10 characters with uppercase, lowercase and a number. Frontend demo — passwords are never shown or saved.</div></div>'+
    '<div class="field"><label class="fl">Status</label><select class="in" id="uf-status" aria-label="Status">'+
-    ["Active","Inactive"].map(function(x){return '<option'+(r&&r.status===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div></div>'+
+    ["Active","Inactive"].map(function(x){return '<option'+(r&&r.status===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div>'+
+   '<div class="field"><label class="fl">Can Create User ID?</label><select class="in" id="uf-can-create" aria-label="Can create user ID">'+
+    '<option value="0"'+(!(r&&r.canCreateUsers)?" selected":"")+'>No</option>'+
+    '<option value="1"'+(r&&r.canCreateUsers?" selected":"")+'>Yes — can create users (only own permissions/branches)</option>'+
+    '</select><div class="helper">Yes হলে এই user নতুন ID বানাতে পারবে, কিন্তু নিজের permission/branch-এর বাইরে কিছু দিতে পারবে না। Admin role শুধু Admin দিতে পারে।</div></div></div>'+
    '<div class="modhead"><h2 class="sec" style="margin:0">'+ic("shield")+' Permission Access — Select Individually*</h2></div>'+
    '<p class="helper">Module &gt; Page &gt; Action — the user can only do what you allow. Module checkbox = whole module, page checkbox = all actions on that page, or tick each action separately. Without View, the page is hidden.</p>'+
    '<div class="perm-tools">'+
@@ -6816,8 +6825,8 @@ var App={
  passwordMeter:function(pw){var st=passwordStrength(pw);
   var bar=document.getElementById("uf-pw-bar"),help=document.getElementById("uf-pw-help");
   if(bar)bar.style.width=(pw?Math.max(12,st.score*20):0)+"%";
-  if(help)help.textContent=pw?("Password strength: "+st.label+" — minimum 8 characters with letters and numbers. Passwords are never shown or saved.")
-   :"Minimum 8 characters with letters and numbers. Frontend demo — passwords are never shown or saved."},
+  if(help)help.textContent=pw?("Password strength: "+st.label+" — minimum 10 characters, uppercase + lowercase + number. Passwords are never shown or saved.")
+   :"Minimum 10 characters with uppercase, lowercase and a number. Frontend demo — passwords are never shown or saved."},
  userRoleChange:function(role){
   var all=document.getElementById("uf-all-branches");
   if(role==="Admin"){if(all){all.checked=true;App.userAllBranchesToggle(all)}App.permPreset("admin")}
@@ -6827,7 +6836,7 @@ var App={
    else if(role==="Staff")App.permPreset("staff");
    /* Custom: keep current manual selection */}},
  saveUser:function(e,id){e.preventDefault();
-  if(!requireAdmin(id?"Edit User":"Add User"))return false;
+  if(!requireUserManager(id?"Edit User":"Add User"))return false;
   if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create"),false;
   var userId=sanitizeText(val("uf-userid"),64),name=sanitizeText(val("uf-name"),200),contact=sanitizeText(val("uf-contact"),200),
       role=val("uf-role"),password=val("uf-password"),status=val("uf-status");
@@ -6853,7 +6862,15 @@ var App={
    toast("This User ID already exists — choose another");return false}
   if(password.length>128){toast("Password is too long — maximum 128 characters");return false}
   if((!id||password)&&!passwordStrength(password).ok){
-   toast("Password must be at least 8 characters with letters and numbers");return false}
+   toast("Password must be at least 10 characters with uppercase, lowercase and a number");return false}
+  var canCreateUsers=val("uf-can-create")==="1";
+  if(currentUser().role!=="Admin"){ /* delegated limit (server also enforces) */
+   if(role==="Admin"){toast("Only Admin can create an Admin user");return false}
+   Object.keys(permissions).forEach(function(rt){
+    permissions[rt]=permissions[rt].filter(function(a){return can(rt,a)});
+    if(!permissions[rt].length)delete permissions[rt]});
+   shopIds=shopIds.filter(function(x){return userCanBranch(currentUser(),x)});
+   if(!shopIds.length){toast("Select at least one branch you have access to");return false}}
   var viewCount=Object.keys(permissions).filter(function(r){return permissions[r].indexOf("view")>=0}).length;
   if(!viewCount){toast("Allow View permission for at least one page");return false}
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
@@ -6866,7 +6883,7 @@ var App={
      S.users.filter(function(u){return u.role==="Admin"&&u.status==="Active"}).length<=1){
    toast("The last active Admin cannot be demoted or deactivated");return false}
   var data={id:id,userId:userId,name:name,contact:contact,role:role,password:password,
-   status:status,shopId:shopId,shopIds:shopIds,permissions:permissions};
+   status:status,shopId:shopId,shopIds:shopIds,permissions:permissions,canCreateUsers:role==="Admin"?false:canCreateUsers};
   var permChanged=r&&JSON.stringify(r.permissions||{})!==JSON.stringify(permissions);
   var branchChanged=r&&JSON.stringify(userShopIds(r))!==JSON.stringify(shopIds);
   var sensitive=!r&&role==="Admin"||r&&r.role!=="Admin"&&role==="Admin"||permChanged||branchChanged||
@@ -6883,7 +6900,7 @@ var App={
    return false}
   return App.applyUser(data)},
  applyUser:function(data){
-  if(!requireAdmin(data.id?"Edit User":"Add User"))return false;
+  if(!requireUserManager(data.id?"Edit User":"Add User"))return false;
   var id=data.id,permissions=data.permissions,role=data.role;
   var modules=modulesFromPerms(permissions);
   var detail=permDetailText(permissions,role);
@@ -6892,7 +6909,7 @@ var App={
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
   if(r){var oldPerms=JSON.stringify(r.permissions||{}),oldRole=r.role,oldStatus=r.status;
    r.name=data.name;r.contact=data.contact;r.role=role;r.shopId=data.shopId;r.shopIds=data.shopIds;
-   r.status=data.status;r.permissions=permissions;r.modules=modules;if(data.password)r.passwordSet=true;
+   r.status=data.status;r.permissions=permissions;r.modules=modules;r.canCreateUsers=!!data.canCreateUsers;if(data.password)r.passwordSet=true;
    adminAudit(oldPerms!==JSON.stringify(permissions)?"Access Change":"Update",
     "User "+r.userId+" ("+data.name+") updated — Role: "+oldRole+" → "+role+
     ", Branch Access: "+branchLabel+", Status: "+oldStatus+" → "+data.status+
@@ -6901,7 +6918,7 @@ var App={
    toast("User updated: "+r.userId+" — "+branchLabel)}
   else{r={id:data.userId,userId:data.userId,name:data.name,contact:data.contact,role:role,
     shopId:data.shopId,shopIds:data.shopIds,status:data.status,passwordSet:true,
-    permissions:permissions,modules:modules};
+    permissions:permissions,modules:modules,canCreateUsers:!!data.canCreateUsers};
    S.users.push(r);
    adminAudit("Create","New user created: "+data.name+" ("+data.userId+") — Role: "+role+
     ", Branch Access: "+branchLabel+", Status: "+data.status+", Permissions: "+count+
@@ -6921,23 +6938,42 @@ var App={
     adminAudit("Update","User status changed: "+r.userId+" ("+r.name+") "+old+" → "+next);
     toast("User "+next+": "+r.userId);render(false)},
    "Yes, "+(next==="Inactive"?"Deactivate":"Activate"))},
- resetPasswordModal:function(id){if(!requireAdmin("Reset Password"))return;
+ changePasswordModal:function(){
+  openModal("Change Password",
+   '<form onsubmit="return App.changePassword(event)">'+
+   '<div class="field"><label class="fl">Current Password*</label>'+
+   '<input class="in" id="cp-current" type="password" required maxlength="128" placeholder="Current password" autocomplete="current-password"></div>'+
+   '<div class="field"><label class="fl">New Password*</label>'+
+   '<input class="in" id="cp-new" type="password" required maxlength="128" placeholder="New password" autocomplete="new-password" oninput="App.passwordMeter(this.value)">'+
+   '<div class="pw-meter"><i id="uf-pw-bar"></i></div>'+
+   '<div class="helper" id="uf-pw-help">Minimum 10 characters, uppercase + lowercase + number. Change করলে সব device থেকে logout হয়ে যাবে।</div></div>'+
+   '<div class="field"><label class="fl">Confirm New Password*</label>'+
+   '<input class="in" id="cp-confirm" type="password" required maxlength="128" placeholder="Confirm new password" autocomplete="new-password"></div>'+
+   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
+   '<button type="submit" class="btn">Change Password</button></div></form>')},
+ changePassword:function(e){e.preventDefault();
+  var cur=val("cp-current"),nw=val("cp-new"),cf=val("cp-confirm");
+  if(!passwordStrength(nw).ok){toast("Password must be at least 10 characters with uppercase, lowercase and a number");return false}
+  if(nw!==cf){toast("Passwords do not match");return false}
+  if(cur===nw){toast("New password must be different from current password");return false}
+  toast("Demo mode — password change API mode-e kaj kore");return false},
+ resetPasswordModal:function(id){if(!requireUserManager("Reset Password"))return;
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
   openModal("Reset Password — "+r.userId,
    '<form onsubmit="return App.resetPassword(event,'+jsArg(id)+')">'+
    '<div class="field"><label class="fl">New Password*</label>'+
    '<input class="in" id="rp-password" type="password" required maxlength="128" placeholder="New password" autocomplete="new-password" oninput="App.passwordMeter(this.value)">'+
    '<div class="pw-meter"><i id="uf-pw-bar"></i></div>'+
-   '<div class="helper" id="uf-pw-help">Minimum 8 characters with letters and numbers. Passwords are never shown or saved in the demo.</div></div>'+
+   '<div class="helper" id="uf-pw-help">Minimum 10 characters with uppercase, lowercase and a number. Passwords are never shown or saved in the demo.</div></div>'+
    '<div class="field"><label class="fl">Confirm New Password*</label>'+
    '<input class="in" id="rp-confirm" type="password" required maxlength="128" placeholder="Confirm new password" autocomplete="new-password"></div>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
    '<button type="submit" class="btn">Reset Password</button></div></form>')},
  resetPassword:function(e,id){e.preventDefault();
-  if(!requireAdmin("Reset Password"))return false;
+  if(!requireUserManager("Reset Password"))return false;
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return false;
   var pw=val("rp-password"),cf=val("rp-confirm");
-  if(!passwordStrength(pw).ok){toast("Password must be at least 8 characters with letters and numbers");return false}
+  if(!passwordStrength(pw).ok){toast("Password must be at least 10 characters with uppercase, lowercase and a number");return false}
   if(pw!==cf){toast("Passwords do not match");return false}
   App._pendingReset={id:id};
   confirmModal("Reset password for "+r.userId+" ("+r.name+")? The old password will stop working in the real system.",
@@ -6958,11 +6994,6 @@ var App={
     S.users=S.users.filter(function(u){return u.id!==id});
     adminAudit("Delete","User deleted: "+r.name+" ("+r.userId+", "+r.role+")");
     toast("User deleted");render(false)})},
- downloadSoftware:function(){if(!can("softwaredownload","view"))return denyPerm("softwaredownload","view");var text="AmarDokan360\nFrontend demo download.\nThe real software file will be here — in the demo this readme downloads instead.\n";
-  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"}));a.download="AmarDokan360-readme.txt";a.click();
-  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
-  logActivity("settings","Settings","Software downloaded (demo readme)");
-  toast("Downloaded (demo readme)")},
  sendSupport:function(){if(!SESSION_AUTH)return denyPerm("home","view");var m=document.getElementById("support-msg");
   if(!m||!m.value.trim()){toast("Write a message first");if(m)m.focus();return}
   logActivity("dashboard","Save","Support message sent");

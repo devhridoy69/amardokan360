@@ -6,7 +6,7 @@ const cfg=require('./config');const {pingDb}=require('./db');const migState=requ
 const {HttpError}=require('./helpers');
 function buildApp(opts={}){
  const app=Fastify({logger:opts.logger??{level:process.env.LOG_LEVEL||'info',
-   redact:['req.headers.authorization','req.body.password','req.body.current_password','req.body.new_password']},
+   redact:['req.headers.authorization','req.headers.cookie','req.body.password','req.body.current_password','req.body.new_password']},
   trustProxy:cfg.trustProxy,bodyLimit:3*1024*1024, // logo data-url headroom
   connectionTimeout:30000,keepAliveTimeout:65000,requestTimeout:30000,
   ajv:{customOptions:{removeAdditional:false,coerceTypes:'array'}}});
@@ -17,7 +17,7 @@ function buildApp(opts={}){
    if(!origin||cfg.corsOrigins.includes(origin))return cb(null,true);
    return cb(new Error('CORS origin not allowed'),false);},
   methods:['GET','POST','PUT','DELETE','OPTIONS'],
-  allowedHeaders:['Content-Type','Authorization'],maxAge:86400});
+  allowedHeaders:['Content-Type','Authorization','X-CSRF-Token'],credentials:true,maxAge:86400});
  app.register(require('@fastify/compress'),{global:true,threshold:1024});
  app.register(require('@fastify/rate-limit'),{global:true,max:600,timeWindow:'1 minute',
   keyGenerator:req=>req.user?`u${req.user.id}`:req.ip,

@@ -1,5 +1,6 @@
 'use strict';
-const {one,q}=require('../db');const {signToken,checkPassword,hashPassword}=require('../auth');
+const {one,q}=require('../db');const {signToken,checkPassword,hashPassword,passwordError}=require('../auth');
+const {issueSession,clearSession,rotateSession,revokeSession,revokeAllSessions}=require('../session');
 const {requireAuth}=require('../middleware');const {preset}=require('../permissions');
 const {bad,audit,clean}=require('../helpers');const cfg=require('../config');
 async function publicUser(u){
@@ -12,7 +13,7 @@ async function publicUser(u){
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    permissions[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;}
  return{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
-  branch_id:u.branch_id,branches,permissions};}
+  branch_id:u.branch_id,branches,permissions,can_create_users:u.role==='admin'||!!u.can_create_users};}
 module.exports=async app=>{
  app.post('/auth/login',{schema:{body:{type:'object',required:['username','password'],
    additionalProperties:false,properties:{username:{type:'string',minLength:1,maxLength:60},
@@ -32,19 +33,33 @@ module.exports=async app=>{
    return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'Invalid User ID or password'}});}
   await q(`UPDATE users SET failed_attempts=0,locked_until=NULL,last_login_at=NOW() WHERE id=?`,[u.id]);
   req.user={id:u.id};await audit(req,'Login',u.username,u.branch_id);
-  return{token:signToken(u),user:await publicUser(u)};});
+  const csrf=await issueSession(req,reply,u);
+  return{token:signToken(u),csrf,user:await publicUser(u)};});
+ app.post('/auth/refresh',{config:{rateLimit:{max:60,timeWindow:'5 minutes'}}},async(req,reply)=>{
+  const r=await rotateSession(req,reply);
+  if(!r){await clearSession(req,reply);
+   return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'Session expired, please login again'}});}
+  const u=await one(`SELECT * FROM users WHERE id=?`,[r.user.id]);
+  return{token:signToken(u),csrf:r.csrf,user:await publicUser(u)};});
  app.get('/auth/me',{preHandler:requireAuth},async req=>({user:await publicUser(req.user)}));
- app.post('/auth/logout',{preHandler:requireAuth},async req=>{
+ app.post('/auth/logout',{preHandler:requireAuth},async(req,reply)=>{
+  await revokeSession(req);await clearSession(req,reply);
   await audit(req,'Logout',req.user.username);return{ok:true};});
- app.post('/auth/change-password',{preHandler:requireAuth,schema:{body:{type:'object',
+ app.post('/auth/change-password',{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:'15 minutes'}},schema:{body:{type:'object',
    required:['current_password','new_password'],additionalProperties:false,properties:{
    current_password:{type:'string',maxLength:128},
-   new_password:{type:'string',minLength:8,maxLength:128}}}}},async req=>{
+   new_password:{type:'string',minLength:10,maxLength:128}}}}},async(req,reply)=>{
   const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
   if(!await checkPassword(req.body.current_password,u.password_hash))
    throw bad('Current password is wrong');
-  await q(`UPDATE users SET password_hash=?,token_version=token_version+1 WHERE id=?`,
+  if(req.body.current_password===req.body.new_password)
+   throw bad('New password must be different from current password');
+  const pwErr=passwordError(req.body.new_password,req.user.username);
+  if(pwErr)throw bad(pwErr);
+  await q(`UPDATE users SET password_hash=?,token_version=token_version+1,
+    failed_attempts=0,locked_until=NULL WHERE id=?`,
    [await hashPassword(req.body.new_password),req.user.id]);
+  await revokeAllSessions(req.user.id);await clearSession(req,reply);
   await audit(req,'Password Change',req.user.username);
   return{ok:true,message:'Password changed. Please login again.'};});
 };

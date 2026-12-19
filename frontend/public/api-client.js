@@ -17,8 +17,14 @@
   var BASE = ((window.AD360_CONFIG && window.AD360_CONFIG.apiBase) ||
     (function () { try { return localStorage.getItem("ad360-api-base") || ""; } catch (e) { return ""; } })()
   ).replace(/\/$/, "");
-  var TOKEN_KEY = "ad360-api-token";
-  var token = null; try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+  /* Security: access token memory-only (never localStorage — XSS cannot
+     steal it); session lives in httpOnly refresh cookie + CSRF token. */
+  var token = null, csrf = null;
+  try { localStorage.removeItem("ad360-api-token"); } catch (e) {}
+  function csrfFromCookie() {
+    var m = document.cookie.match(/(?:^|; )ad360_csrf=([^;]*)/);
+    return m ? decodeURIComponent(m[1]) : csrf;
+  }
   var online = false, known = false, syncing = 0, refreshTimer = null;
   var barcodeCache = {}; // code -> product (local, instant scan)
   var lastDownModal = 0, healthTimer = null, checking = false;
@@ -66,12 +72,15 @@
     }
     var txt = document.getElementById("ad360-mode-text");
     var btn = document.getElementById("ad360-retry");
-    if (!known) { txt.textContent = "● Checking API…"; el.style.background = "#555"; btn.style.display = "none"; }
-    else if (online) {
-      txt.textContent = syncing ? "● LIVE — syncing…" : "● LIVE — MariaDB";
-      el.style.background = "#111"; btn.style.display = "none";
-    } else {
-      txt.textContent = "✕ API DOWN — kaj bondho";
+    var status = !known ? "● Checking API…" :
+      online ? (syncing ? "● LIVE — syncing…" : "● LIVE — MariaDB") :
+      "✕ API DOWN — kaj bondho";
+    document.querySelectorAll("[data-ad360-status]").forEach(function (x) {
+      x.textContent = status; });
+    if (online || !known) { el.style.display = "none"; } // LIVE badge: Settings only
+    else {
+      el.style.display = "flex";
+      txt.textContent = status;
       el.style.background = "#b91c1c"; btn.style.display = "";
     }
   }
@@ -108,7 +117,7 @@
   function retry(manual) { return checkHealth(manual); }
   function forceLogin() { // clean session -> login screen, never blank shell
     token = null; bootLoaded = false;
-    try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    csrf = null;
     if (window.closeModal) closeModal();
     bootHide();
     if (window.markLoggedOut) markLoggedOut();
@@ -138,18 +147,41 @@
     return true;
   }
 
+  var refreshing = null;
+  function tryRefresh() {
+    if (refreshing) return refreshing;
+    refreshing = fetch(BASE + "/api/auth/refresh", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json",
+        "X-CSRF-Token": csrfFromCookie() || "" },
+      body: "{}",
+    }).then(async function (res) {
+      if (!res.ok) throw new Error("refresh failed");
+      var d = await res.json();
+      token = d.token; csrf = d.csrf || csrfFromCookie();
+      return true;
+    }).catch(function () { token = null; return false; })
+      .finally(function () { refreshing = null; });
+    return refreshing;
+  }
   async function api(path, opts) {
     opts = opts || {};
     var ctrl = new AbortController();
     var t = setTimeout(function () { ctrl.abort(); }, opts.timeout || 8000);
     try {
       var res = await fetch(BASE + path, {
-        method: opts.method || "GET",
-        headers: Object.assign({ "Content-Type": "application/json" },
+        method: opts.method || "GET", credentials: "same-origin",
+        headers: Object.assign({ "Content-Type": "application/json",
+            "X-CSRF-Token": csrfFromCookie() || "" },
           token ? { Authorization: "Bearer " + token } : {}),
         body: opts.body ? JSON.stringify(opts.body) : undefined,
         signal: ctrl.signal,
       });
+      if (res.status === 401 && token && !opts._retried &&
+          path.indexOf("/api/auth/") !== 0) {
+        if (await tryRefresh())
+          return api(path, Object.assign({}, opts, { _retried: true }));
+      }
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) {
         var err = new Error((data.error && data.error.message) || "Request failed");
@@ -176,7 +208,11 @@
     return { id: u.username, userId: u.username, apiId: u.id, name: u.full_name || u.username,
       contact: u.mobile || "", role: role, status: cap(u.status || "active"),
       shopId: sid(u.branch_id), shopIds: role === "Admin" ? ["all"] : (u.branch_ids || []).map(sid),
-      permissions: u.permissions || {}, passwordSet: true };
+      permissions: (function(){var p=u.permissions;
+        if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){p={}}}
+        return p||{};})(),
+      canCreateUsers: role === "Admin" || !!u.can_create_users,
+      createdBy: u.created_by, passwordSet: true };
   }
   function mapInvoice(r, kind) {
     return { id: sid(r.id), shopId: sid(r.branch_id), no: r.invoice_no || r.purchase_no,
@@ -354,8 +390,7 @@
     var password = String(fd.get("password") || "");
     try {
       var r = await api("/api/auth/login", { method: "POST", body: { username: username, password: password } });
-      token = r.token;
-      try { localStorage.setItem(TOKEN_KEY, token); } catch (x) {}
+      token = r.token; csrf = r.csrf || csrfFromCookie();
       setOnline(true);
       await refresh(true);
       if (window.startSession) startSession();
@@ -440,7 +475,7 @@
       role: String(r.role || "Staff").toLowerCase() === "custom" ? "staff" : String(r.role).toLowerCase(),
       status: String(r.status || "Active").toLowerCase(),
       branch_ids: (r.shopIds || []).filter(function (x) { return /^\d+$/.test(x); }).map(Number),
-      permissions: r.permissions || {} }; },
+      permissions: r.permissions || {}, can_create_users: !!r.canCreateUsers }; },
     products: function (r) { return { name: r.name, barcode: r.code, group_name: r.group,
       unit: r.unit, description: r.desc, buy_price: num(r.buy), sell_price: num(r.sell),
       alert_qty: num(r.alert),
@@ -488,7 +523,7 @@
         if (!before[k][idKey]) { // added
           sync(k, async function () {
             var body = PAYLOADS[k](r);
-            if (k === "users") body.password = (extra && extra.password) || "ChangeMe123";
+            if (k === "users" && extra && extra.password) body.password = extra.password;
             await api(ENDPOINTS[k], { method: "POST", body: body }); });
         } else if (before[k][idKey] !== JSON.stringify(r) && isApi && !CREATE_ONLY[k]) {
           sync(k, async function () {
@@ -510,7 +545,9 @@
     App[m] = function () {
       var before = snapshot(), extra = {};
       try { // capture new-user password from the form (never stored in S)
-        if (arguments[0] && arguments[0].target) {
+        var pwEl = document.getElementById("uf-password");
+        if (pwEl && pwEl.value) extra.password = pwEl.value;
+        else if (arguments[0] && arguments[0].target) {
           var fd = new FormData(arguments[0].target);
           extra.password = fd.get("password") || fd.get("newPassword") || undefined;
         } } catch (e) {}
@@ -594,6 +631,39 @@
     };
   });
 
+  /* ---------- password change (own) + reset (admin/delegated) ---------- */
+  App.changePassword = async function (e) {
+    e.preventDefault();
+    if (guardDown()) return false;
+    var cur = document.getElementById("cp-current").value;
+    var nw = document.getElementById("cp-new").value;
+    var cf = document.getElementById("cp-confirm").value;
+    if (nw !== cf) { toast("Passwords do not match"); return false; }
+    try {
+      await api("/api/auth/change-password", { method: "POST",
+        body: { current_password: cur, new_password: nw } });
+      toast("Password changed — sob device theke logout. Abar login koro.");
+      forceLogin();
+    } catch (err) { toast(err.message); }
+    return false;
+  };
+  App.resetPassword = async function (e, id) {
+    e.preventDefault();
+    if (guardDown()) return false;
+    var pw = document.getElementById("rp-password").value;
+    var cf = document.getElementById("rp-confirm").value;
+    if (pw !== cf) { toast("Passwords do not match"); return false; }
+    var u = S.users.filter(function (x) { return x.id === id; })[0];
+    if (!u || !u.apiId) { toast("User not found"); return false; }
+    try {
+      await api("/api/users/" + u.apiId + "/reset-password",
+        { method: "POST", body: { password: pw } });
+      toast("Password reset: " + u.userId + " — user ke abar login korte hobe");
+      if (window.closeModal) closeModal();
+    } catch (err) { toast(err.message); }
+    return false;
+  };
+
   /* ---------- API DOWN guard: block every work/mutation action ----------
      Wrapped last, outside all sync wrappers, so when the API is down the
      original demo action never runs and local/demo data never changes.
@@ -621,10 +691,10 @@
     // admin panel: branch / user / permission
     "branchModal", "saveBranch", "applyBranch", "toggleBranch", "delBranch",
     "userModal", "saveUser", "applyUser", "toggleUser", "delUser",
-    "resetPasswordModal", "resetPassword", "resetDemo",
+    "resetPasswordModal", "resetPassword", "changePasswordModal", "changePassword", "resetDemo",
     // settings / misc writes
     "saveBusiness", "saveLoyalty", "logoPick", "logoReset",
-    "downloadSoftware", "sendSupport",
+    "sendSupport",
     // staff/sms legacy writes (menus removed, guard anyway)
     "addStaff", "staffAction", "addSalary", "addAttendance", "sendSms",
     "delStaffPayment",
@@ -650,17 +720,21 @@
 
   window.AD360 = { api: api, refresh: refresh, retry: retry, safeExit: safeExit,
     checkHealth: checkHealth, get online() { return online; },
+    statusText: function () { return !known ? "● Checking API…" :
+      online ? "● LIVE — MariaDB" : "✕ API DOWN — kaj bondho"; },
     setApiBase: function (u) { try { localStorage.setItem("ad360-api-base", u); } catch (e) {} location.reload(); } };
 
   /* boot: health check -> LIVE + bootstrap, else API DOWN badge + poll */
   badge();
   var loggedOutFlag = false;
   try { loggedOutFlag = sessionStorage.getItem("ad360-logged-out") === "1"; } catch (e) {}
-  if (token && !loggedOutFlag) bootLoading("Loading data…");
-  else forceLogin(); // API mode + no token / logged out = login (no demo dashboard)
-  checkHealth(false).then(function (up) {
+  if (!loggedOutFlag) bootLoading("Loading data…");
+  else forceLogin();
+  checkHealth(false).then(async function (up) {
+    if (loggedOutFlag) { bootHide(); return; }
+    if (up && !token) await tryRefresh(); // httpOnly cookie session restore
     if (up && token) refresh(true);
-    else if (!up && token && !bootLoaded) bootError();
-    else bootHide();
+    else if (!up && csrfFromCookie() && !bootLoaded) bootError();
+    else { forceLogin(); bootHide(); }
   });
 })();

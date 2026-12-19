@@ -8,7 +8,7 @@ const PAGES={
  crm:{newcustomer:'vcedp',customerdue:'vp',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vp',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcp',chalanbarcode:'vcp',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
- settings:{adminpanel:'vced',businessinfo:'ve',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',softwaredownload:'v'},
+ settings:{adminpanel:'vced',businessinfo:'ve',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
  morefeatures:{stockcheck:'v'},
  logs:{activitylogs:'vp'}};
 const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print'};
@@ -39,4 +39,12 @@ function sanitizePerms(input,role){
   if(ok.length)out[page]=ok;}
  return out;}
 const can=(user,page,action)=>user.role==='admin'||!!(user.permissions?.[page]?.includes(action));
-module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can};
+// Delegated creation limit: a non-admin creator may only grant a subset of
+// their own permissions. Returns list of excess "page:action" (empty = ok).
+function excessPerms(grant,own){
+ const out=[];
+ for(const [page,acts] of Object.entries(grant||{}))
+  for(const a of acts||[])
+   if(!(own&&own[page]&&own[page].includes(a)))out.push(page+':'+a);
+ return out;}
+module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms};

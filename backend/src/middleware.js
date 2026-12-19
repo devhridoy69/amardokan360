@@ -13,7 +13,7 @@ async function requireAuth(request,reply){
  catch{return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');}
  let user;
  try{user=await one(`SELECT u.id,u.username,u.full_name,u.role,u.branch_id,u.status,
-   u.token_version,
+   u.token_version,u.can_create_users,u.created_by,
    (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
    (SELECT JSON_OBJECTAGG(up.page,up.actions) FROM user_permissions up WHERE up.user_id=u.id) perms
   FROM users u WHERE u.id=?`,[payload.sub]);}

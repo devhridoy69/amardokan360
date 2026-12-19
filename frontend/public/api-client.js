@@ -783,7 +783,7 @@
         else if(card._pctVal==null){card._pctVal=p;pct.textContent=(Math.round(p*10)/10)+"%";}
         else if(Math.abs(card._pctVal-p)>0.05){var from=card._pctVal,to=p,t0=performance.now();
           if(card._pctRaf)cancelAnimationFrame(card._pctRaf);
-          var step=function(now){var t=Math.min(1,(now-t0)/650),e=1-Math.pow(1-t,3);
+          var step=function(now){var t=Math.min(1,(now-t0)/450),e=1-Math.pow(1-t,3);
             var v=from+(to-from)*e;card._pctVal=v;
             pct.textContent=(Math.round(v*10)/10)+"%";
             if(t<1)card._pctRaf=requestAnimationFrame(step);};
@@ -808,7 +808,7 @@
   function metricsTick(){
     var el=document.querySelector("[data-ad360-metrics]");
     if(el&&!document.hidden&&location.hash.indexOf("serverinfo")>=0)refreshMetrics();}
-  metricsTimer=setInterval(metricsTick,4000);
+  metricsTimer=setInterval(metricsTick,1000);
   document.addEventListener("visibilitychange",metricsTick);
   window.addEventListener("hashchange",function(){setTimeout(metricsTick,50);});
 

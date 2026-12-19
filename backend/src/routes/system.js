@@ -10,7 +10,7 @@ const os=require('os');const fs=require('fs');const path=require('path');
 const {execFile}=require('child_process');
 const {requireAuth,adminOnly}=require('../middleware');
 const MB=1024*1024,KB=1024;
-let cache={at:0,data:null},diskCache={at:0,data:null},uapiCache={at:0,data:null,debug:null};
+let cache={at:0,data:null},metricsInFlight=null,diskCache={at:0,data:null},uapiCache={at:0,data:null,debug:null};
 let lastCpu=null,lastLveCpu=null,lastCgCpu=null;
 const pct=(u,t)=>t>0&&u!=null?Math.round(u/t*1000)/10:null;
 const num=v=>{if(v==null||v===''||v==='max'||v==='unlimited')return null;
@@ -230,7 +230,7 @@ function parseUapi(usage,quota,stats){
  if(!out.disk)out.disk=statsMetric(diskRow,'cPanel disk usage');
  return out;}
 async function cpanelMetrics(debug){
- if(Date.now()-uapiCache.at<15000&&uapiCache.data){Object.assign(debug,uapiCache.debug||{});
+ if(Date.now()-uapiCache.at<5000&&uapiCache.data){Object.assign(debug,uapiCache.debug||{});
   return uapiCache.data;}
  debug.bandwidthAttempts=[];
  const[usage,quota,stats]=await Promise.all([
@@ -270,25 +270,42 @@ async function cpanelMetrics(debug){
  const data=parsed&&Object.keys(parsed).some(k=>k!=='rowIds'&&parsed[k])?parsed:null;
  uapiCache={at:Date.now(),data,debug:{...debug}};return data;}
 async function metrics(){
- if(Date.now()-cache.at<3000&&cache.data)return cache.data;
+ if(Date.now()-cache.at<800&&cache.data)return cache.data;
+ if(metricsInFlight)return metricsInFlight;
+ metricsInFlight=computeMetrics().finally(()=>{metricsInFlight=null;});
+ return metricsInFlight;}
+async function computeMetrics(){
  const mem=process.memoryUsage(),debug={};
  const cp=await cpanelMetrics(debug).catch(e=>{
   debug.uapiError=String(e&&e.message||e).slice(0,120);return null;});
  const lve=lveMetrics(debug),cg=cgroupMetrics(debug),cgIo=cgroupIo(debug);
  const unavail=why=>({used:null,limit:null,percent:null,scope:'unavailable',source:why});
  const data={};
- data.processes=(cp&&cp.processes)||(()=>{const n=processCount();
+ /* Live overlay: local readings refresh every second; cPanel UAPI (5s cache)
+    supplies limits + disk/bandwidth. Digit truly moves each poll. */
+ const live=(cpM,liveUsed,src)=>cpM&&liveUsed!=null?
+  {used:liveUsed,limit:cpM.limit,percent:pct(liveUsed,cpM.limit),
+   scope:'account',source:src+' · cPanel limit'}:null;
+ data.processes=live(cp&&cp.processes,processCount(),'live count (/proc)')||
+  (cp&&cp.processes)||(()=>{const n=processCount();
   return n!=null?{used:n,limit:null,percent:null,scope:'account',
    source:'own processes (/proc)'}:unavail('cPanel data unavailable');})();
- data.entryProcesses=(cp&&cp.entryProcesses)||(lve&&lve.entryProcesses)||
+ data.entryProcesses=live(cp&&cp.entryProcesses,lve&&lve.entryProcesses&&lve.entryProcesses.used,'CloudLinux LVE')||
+  (cp&&cp.entryProcesses)||(lve&&lve.entryProcesses)||
   unavail('cPanel/LVE data unavailable');
- data.physicalMemory=(cp&&cp.physicalMemory)||(lve&&lve.ram)||(cg&&cg.ram)||
+ const liveMem=(lve&&lve.ram&&lve.ram.used)||(cg&&cg.ram&&cg.ram.used)||mem.rss;
+ data.physicalMemory=live(cp&&cp.physicalMemory,liveMem,
+   (lve&&lve.ram)?'CloudLinux LVE':(cg&&cg.ram)?'cgroup':'Node process RSS')||
+  (cp&&cp.physicalMemory)||(lve&&lve.ram)||(cg&&cg.ram)||
   {used:mem.rss,limit:null,percent:null,scope:'app process',source:'Node process RSS'};
  data.disk=(cp&&cp.disk)||(()=>{const d=homeDisk();
   return{used:d.used,limit:d.total,percent:d.percent,scope:d.scope,source:d.source};})();
  data.bandwidth=(cp&&cp.bandwidth)||unavail('cPanel bandwidth data unavailable');
- data.iops=(cp&&cp.iops)||(cgIo&&cgIo.iops)||unavail('cPanel/cgroup data unavailable');
- data.io=(cp&&cp.io)||(lve&&lve.io)||(cgIo&&cgIo.io)||
+ data.iops=live(cp&&cp.iops,cgIo&&cgIo.iops&&cgIo.iops.used,'cgroup io.stat')||
+  (cp&&cp.iops)||(cgIo&&cgIo.iops)||unavail('cPanel/cgroup data unavailable');
+ data.io=live(cp&&cp.io,(lve&&lve.io&&lve.io.used)||(cgIo&&cgIo.io&&cgIo.io.used),
+   (lve&&lve.io)?'CloudLinux LVE':'cgroup io.stat')||
+  (cp&&cp.io)||(lve&&lve.io)||(cgIo&&cgIo.io)||
   unavail('cPanel/LVE/cgroup data unavailable');
  data.uptimeSec=Math.round(process.uptime());data.node=process.version;
  data.sampledAt=new Date().toISOString();
@@ -301,5 +318,5 @@ async function metrics(){
  cache={at:Date.now(),data};return data;}
 module.exports=async app=>{app.addHook('preHandler',requireAuth);
  app.get('/system/metrics',{preHandler:adminOnly,
-  config:{rateLimit:{max:60,timeWindow:'1 minute'}}},async()=>metrics());};
+  config:{rateLimit:{max:180,timeWindow:'1 minute'}}},async()=>metrics());};
 module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,parseHumanBytes,parseBandwidthQuery,parseStatsBandwidth,processCount,metrics};

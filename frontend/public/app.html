@@ -2227,6 +2227,20 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
  @media screen and (max-width:420px){html body header.top .branchswitch .bsw-name{display:none}html body header.top .branchswitch{padding:4px 8px 4px 4px!important}}
 }
 @media print{.bsw-drop{display:none!important}}
+
+/* ===== sidebar single-active guard =====
+   .active = category containing the current route (only ONE).
+   .expanded = accordion open. Expanded-but-not-current must NOT reuse
+   the active gradient, otherwise two categories look selected at once. */
+@media screen{
+ html body aside#sidebar.side .sitem.expanded:not(.active)>button{background:rgba(255,255,255,.14)!important;color:#fff!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)!important}
+ html body aside#sidebar.side .sitem.expanded:not(.active)>button:hover{background:rgba(255,255,255,.22)!important;color:#fff!important}
+ html body aside#sidebar.side .sitem.expanded:not(.active)>button .slabel,html body aside#sidebar.side .sitem.expanded:not(.active)>button .ic,html body aside#sidebar.side .sitem.expanded:not(.active)>button .chev{color:#fff!important}
+ html body aside#sidebar.side .sitem.active>button{background:#fff!important;color:#111!important;box-shadow:0 10px 22px rgba(0,0,0,.30)!important}
+ html body aside#sidebar.side .sitem.active>button .slabel,html body aside#sidebar.side .sitem.active>button .ic,html body aside#sidebar.side .sitem.active>button .chev{color:#111!important}
+ html:not([data-color-theme="mono"]) body aside#sidebar.side .sitem.active>button{background:linear-gradient(90deg,var(--acc),var(--acc2))!important;color:#fff!important}
+ html:not([data-color-theme="mono"]) body aside#sidebar.side .sitem.active>button .slabel,html:not([data-color-theme="mono"]) body aside#sidebar.side .sitem.active>button .ic,html:not([data-color-theme="mono"]) body aside#sidebar.side .sitem.active>button .chev{color:#fff!important}
+}
 </style>
 </head>
 <body>
@@ -7481,7 +7495,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=e4cc3832fe"></script>
-<script src="/api-client.js?v=e4cc3832fe"></script>
+<script src="/config.js?v=188a022eb0"></script>
+<script src="/api-client.js?v=188a022eb0"></script>
 </body>
 </html>

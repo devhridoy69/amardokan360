@@ -2026,6 +2026,25 @@ html[data-theme="dark"] .globalsearch input,html[data-theme="dark"] .globalsearc
  html[data-theme="dark"] .shopchip:has(input[type=checkbox]:focus-visible){outline-color:rgba(255,255,255,.45)!important}
 }
 @media screen{table.tbl{border-color:#e7e7e7!important}.side-logo,aside.side .side-logo,body aside.side .side-logo,html body aside#sidebar.side:not(.open) .side-logo{box-shadow:0 14px 30px rgba(0,0,0,.35)!important}html[data-theme="dark"] table.tbl{border-color:#2e2e2e!important}}
+
+/* POS/purchase bottom bar: Total Product pill beside Total amount */
+@media screen{
+ .stickybar .productbar{flex:0 1 292px;width:292px;min-width:238px;height:36px;align-items:stretch}
+ .stickybar .productbar span,.stickybar .productbar b{display:flex;align-items:center;padding:0 12px;white-space:nowrap}
+ .stickybar .productbar b{justify-content:flex-end;font-size:14px}
+}
+@media screen and (max-width:980px){
+ .stickybar .productbar{flex:1 1 260px;width:auto;min-width:min(238px,100%)}
+}
+@media screen and (max-width:860px){
+ .stickybar .totalbar,.stickybar .productbar{grid-column:auto;width:100%;min-width:0;height:36px}
+ .stickybar .productbar span,.stickybar .productbar b{padding:0 9px}
+ .stickybar .productbar b{font-size:13px}
+}
+@media screen and (max-width:480px){
+ .stickybar .productbar span,.stickybar .productbar b{padding:0 6px;font-size:11.5px}
+ .stickybar .totalbar span,.stickybar .totalbar b{padding:0 8px}
+}
 </style>
 </head>
 <body>
@@ -2156,6 +2175,8 @@ function searchProducts(q,limit){q=String(q||"").trim().toLowerCase();var rows=p
  return exact.concat(starts,has).slice(0,limit||8)}
 function money(n){n=+n||0;return n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
 function num(n){return (+n||0).toLocaleString("en-IN")}
+function cartProductSummary(items){var qty=(items||[]).reduce(function(a,i){return a+Math.max(0,+i.qty||0)},0),count=(items||[]).length;
+ return{qty:qty,items:count,text:num(qty)+" Pcs ("+num(count)+" "+(count===1?"Item":"Items")+")"}}
 function iso(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function today(){return iso()}
 function monthStart(){var d=new Date();return iso(new Date(d.getFullYear(),d.getMonth(),1))}
@@ -3942,6 +3963,7 @@ function renderInvForm(kind){
   (can(listRoute,"print")?'<button type="button" class="btn green" onclick="App.saveInvoice('+jsArg(kind)+',\'print\')">'+(sale?"Save + POS Print":"Save and Print")+'</button>':"")+
   '<button type="button" class="btn" onclick="App.saveInvoice('+jsArg(kind)+',\'draft\')">Save as Draft</button>'+(sale?'<label style="display:flex;align-items:center;gap:6px;font-weight:700">Paper Size <select class="in" style="width:auto" onchange="App.setPaperSize(this.value)">'+["58mm","80mm","A5","A4"].map(function(z){return '<option value="'+z+'"'+(((S.business.paperSize||"80mm")===z)?" selected":"")+'>'+z+'</option>'}).join("")+'</select></label>':"")
   :'<span class="helper" style="margin:0">'+ic("lock")+' '+(d.editId?"Edit":"Create")+' permission required — saving is disabled.</span>')+
+  '<div class="totalbar productbar" aria-label="Total Product"><span>Total Product</span><b id="sum-productbar">'+cartProductSummary(d.items).text+'</b></div>'+
   '<div class="totalbar"><span>Total</span><b id="sum-totalbar">৳ 0.00</b></div></div>';
  return '<section class="card"><div class="card-tools"><button type="button" aria-label="Collapse" onclick="App.cardMin(this)">'+ic("minus")+'</button><button type="button" aria-label="Close" onclick="App.cardClose(this)">'+ic("x")+'</button></div><div class="card-body">'+
   head+top+scan+items+'<div class="invgrid"><div>'+left+'</div><div>'+summary+'</div></div>'+bar+'</div></section>';
@@ -5571,7 +5593,7 @@ var App={
   setText("sum-line",money(t.line));setText("sum-itemdisc",money(t.itemDisc||0));setText("sum-disc",money(t.disc));setText("sum-trans",money(t.trans));
   setText("sum-vat",money(t.vat));setText("sum-bill",money(t.bill));setText("sum-pay",money(t.enteredPayment));
   setText("sum-prev",money(t.prevDue));setText("sum-currentdue",money(t.currentDue));
-  setText("sum-due",money(t.totalDue));setText("sum-totalbar","৳ "+money(t.bill));setText("sum-point",num(pointsForBill(t.bill)));
+  setText("sum-due",money(t.totalDue));setText("sum-totalbar","৳ "+money(t.bill));setText("sum-productbar",t.productText);setText("sum-point",num(pointsForBill(t.bill)));
   var prow=document.getElementById("sum-prevrow");if(prow)prow.style.color=t.prevDue>0?"#d32f2f":"";
   var pay=document.getElementById("inv-payment");
   if(pay&&!DRAFT.paymentManual)pay.value=Math.round(t.enteredPayment*100)/100;
@@ -6415,8 +6437,9 @@ function calcDraft(){if(!DRAFT)return null;syncDraftLight();
  var receive=+DRAFT.receive||0;
  var currentDue=Math.max(0,bill-appliedPayment);
  var totalDue=sale?Math.max(0,prevDue+bill-appliedPayment):Math.max(0,prevDue+currentDue);
- var change=Math.max(0,receive-appliedPayment);
+ var change=Math.max(0,receive-appliedPayment),cart=cartProductSummary(DRAFT.items);
  return{line:line,itemDisc:itemDisc,disc:disc,trans:trans,vat:vat,bill:bill,prevDue:prevDue,
+  totalQty:cart.qty,itemCount:cart.items,productText:cart.text,
   enteredPayment:enteredPayment,payment:appliedPayment,receive:receive,change:change,
   currentDue:currentDue,totalDue:totalDue,due:currentDue}}
 function syncDraftLight(){if(!document.getElementById("inv-discount"))return;

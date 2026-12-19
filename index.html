@@ -2045,6 +2045,23 @@ html[data-theme="dark"] .globalsearch input,html[data-theme="dark"] .globalsearc
  .stickybar .productbar span,.stickybar .productbar b{padding:0 6px;font-size:11.5px}
  .stickybar .totalbar span,.stickybar .totalbar b{padding:0 8px}
 }
+
+/* ===== Admin Panel (black & white) ===== */
+.admin-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.admin-tabs button{border:1.5px solid #111;background:#fff;color:#111;border-radius:999px;padding:9px 16px;font-weight:800;cursor:pointer}
+.admin-tabs button.on{background:#111;color:#fff}
+.admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.admin-stat{border:1.5px solid #ddd;border-radius:16px;padding:14px;background:#fff;color:#111}
+.admin-stat small{display:block;color:#666;font-weight:700}.admin-stat b{font-size:26px}
+.admin-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.branch-access{border:1.5px solid #ddd;border-radius:14px;padding:12px;background:#fff}
+.branch-access label{display:flex;gap:8px;align-items:center;padding:6px 4px;font-weight:700;color:#111;cursor:pointer}
+.branch-access input{width:19px;height:19px;accent-color:#111}
+.pw-meter{height:8px;background:#e5e5e5;border-radius:99px;overflow:hidden;margin-top:6px}
+.pw-meter i{display:block;height:100%;width:0;background:#111;transition:width .2s}
+html[data-theme="dark"] .admin-tabs button,html[data-theme="dark"] .admin-stat,html[data-theme="dark"] .branch-access{background:#171717;color:#f5f5f5;border-color:#444}
+html[data-theme="dark"] .admin-tabs button.on{background:#fff;color:#111}
+html[data-theme="dark"] .branch-access label{color:#f5f5f5}
 </style>
 </head>
 <body>
@@ -2213,9 +2230,9 @@ var S={
  staff:[{id:"st1",shopId:"shop-a",name:"Demo Staff 1",empId:"EMP-01",dept:"Sales",desig:"Sales Executive",join:monthStart(),mobile:"01XXX-200001",email:"staff1@example.com",address:"Demo Address",salary:22000,status:"Active"},
   {id:"st2",shopId:"shop-b",name:"Demo Staff 2",empId:"EMP-02",dept:"Accounts",desig:"Accountant",join:monthStart(),mobile:"01XXX-200002",email:"staff2@example.com",address:"Demo Address",salary:28000,status:"Active"}],
  users:[
-  {id:"admin",userId:"admin",name:"Admin",contact:"demo@example.com",role:"Admin",shopId:"all",status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","settings","logs"]},
-  {id:"manager001",userId:"manager001",name:"Demo Manager",contact:"01XXX-300001",role:"Manager",shopId:"shop-a",status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","logs"]},
-  {id:"user001",userId:"user001",name:"Demo Staff 1",contact:"01XXX-300002",role:"Staff",shopId:"shop-b",status:"Active",passwordSet:true,modules:["dashboard","invoice","product"]}],
+  {id:"admin",userId:"admin",name:"Admin",contact:"demo@example.com",role:"Admin",shopId:"all",shopIds:["all"],status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","settings","logs"]},
+  {id:"manager001",userId:"manager001",name:"Demo Manager",contact:"01XXX-300001",role:"Manager",shopId:"shop-a",shopIds:["shop-a"],status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","logs"]},
+  {id:"user001",userId:"user001",name:"Demo Staff 1",contact:"01XXX-300002",role:"Staff",shopId:"shop-b",shopIds:["shop-b"],status:"Active",passwordSet:true,modules:["dashboard","invoice","product"]}],
  currentUserId:"admin",logs:[],
  invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
@@ -2264,13 +2281,27 @@ function discountedPrice(p,entry){return Math.max(0,(+p.sell||0)-discountAmount(
 function shopById(id){return S.shops.filter(function(sh){return sh.id===id})[0]||null}
 function shopName(id){if(id==="all")return "All Branches";var sh=shopById(id);return sh?sh.name:"—"}
 function isAdminUser(u){return (u||currentUser()).role==="Admin"}
-function userShopId(u){u=u||currentUser();if(!u)return S.shops.length?S.shops[0].id:"";if(u.role==="Admin")return "all";return shopById(u.shopId)?u.shopId:(S.shops.length?S.shops[0].id:"")}
-function activeShopId(){var u=currentUser();if(!u||u.role!=="Admin")return userShopId(u);if(S.activeShopId==="all"||shopById(S.activeShopId))return S.activeShopId;return "all"}
+function userShopIds(u){u=u||currentUser();if(!u)return[];if(u.role==="Admin")return["all"];
+ var ids=Array.isArray(u.shopIds)?u.shopIds.filter(function(id){return id==="all"||shopById(id)}):[];
+ if(!ids.length&&shopById(u.shopId))ids=[u.shopId];
+ if(!ids.length&&S.shops.length)ids=[S.shops[0].id];return ids}
+function userAllBranches(u){u=u||currentUser();if(!u)return false;if(u.role==="Admin")return true;
+ var ids=userShopIds(u);return ids.indexOf("all")>=0||S.shops.every(function(sh){return ids.indexOf(sh.id)>=0})}
+function userCanBranch(u,id){u=u||currentUser();if(!u)return false;if(id==="all")return userAllBranches(u);
+ return userAllBranches(u)||userShopIds(u).indexOf(id)>=0}
+function userAllowedShops(u){u=u||currentUser();return userAllBranches(u)?S.shops.slice():S.shops.filter(function(sh){return userShopIds(u).indexOf(sh.id)>=0})}
+function userShopId(u){u=u||currentUser();if(!u)return S.shops.length?S.shops[0].id:"";if(u.role==="Admin")return "all";
+ var ids=userShopIds(u).filter(function(id){return shopById(id)});return ids[0]||(S.shops.length?S.shops[0].id:"")}
+function activeShopId(){var u=currentUser();if(!u)return "all";
+ if(S.activeShopId==="all"&&userAllBranches(u))return "all";
+ if(shopById(S.activeShopId)&&userCanBranch(u,S.activeShopId))return S.activeShopId;
+ return userAllBranches(u)&&u.role==="Admin"?"all":userShopId(u)}
 function operatingShopId(){var a=activeShopId();if(a!=="all")return a;var first=S.shops.filter(function(sh){return sh.status!=="Inactive"})[0]||S.shops[0];return first?first.id:""}
 function visibleShops(){var a=activeShopId();return a==="all"?S.shops.slice():S.shops.filter(function(sh){return sh.id===a})}
 function scopedRows(rows){var a=activeShopId();if(a==="all")return rows.slice();return rows.filter(function(r){return (r.shopId||operatingShopId())===a})}
 function branchRows(rows,shopId){return rows.filter(function(r){return (r.shopId||"shop-a")===shopId})}
-function userBranchLabel(u){return u.role==="Admin"?"All Branches":shopName(userShopId(u))}
+function userBranchLabel(u){if(!u)return "—";if(userAllBranches(u))return "All Branches";
+ return userAllowedShops(u).map(function(sh){return sh.name}).join(", ")||"—"}
 function branchStockQty(p,shopId){var e=shopEntry(p,shopId);return e?+e.qty||0:0}
 function visibleStockQty(p){return visibleShops().reduce(function(a,sh){return a+branchStockQty(p,sh.id)},0)}
 function bestPrice(p,shopId){ensureShops(p);if(shopId&&shopId!=="all"){var e=p.shops[shopId];return e?discountedPrice(p,e):(+p.sell||0)}var prices=visibleShops().map(function(sh){var e=p.shops[sh.id];return e&&+e.qty>0?discountedPrice(p,e):null}).filter(function(x){return x!=null});return prices.length?Math.min.apply(null,prices):(+p.sell||0)}
@@ -2407,7 +2438,7 @@ var ROUTE_MODULE={home:"dashboard",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
- businessinfo:"settings",loyaltypoints:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",softwaredownload:"settings",logout:"settings",
+ businessinfo:"settings",loyaltypoints:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",softwaredownload:"settings",logout:"settings",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
 function routeModule(route){return ROUTE_MODULE[route]||"dashboard"}
@@ -2421,7 +2452,7 @@ var PERM_PAGES={
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
- settings:[["businessinfo","Business Information","ve"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"]],
+ settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["softwaredownload","Software download","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print"};
 function permPage(route){for(var k in PERM_PAGES){var f=PERM_PAGES[k].filter(function(p){return p[0]===route})[0];if(f)return{module:k,route:f[0],label:f[1],actions:f[2].split("").map(function(c){return PERM_CODE[c]})}}return null}
@@ -2437,7 +2468,7 @@ function presetPerms(name){
  if(name==="view"){var o={};Object.keys(allPerms()).forEach(function(r){o[r]=["view"]});return o}
  if(name==="manager"){var m=allPerms();
   Object.keys(m).forEach(function(r){m[r]=m[r].filter(function(a){return a!=="delete"})});
-  ["users","incomehead","expensehead","expensesubhead"].forEach(function(r){delete m[r]});
+  ["adminpanel","users","incomehead","expensehead","expensesubhead"].forEach(function(r){delete m[r]});
   m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],collection:["view","create"],newinvoice:["view","create"],invoicelist:["view","print"],
@@ -2445,18 +2476,33 @@ function presetPerms(name){
   barcode:["view","create","print"],multishopstock:["view","create"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
 function migrateUserPerms(u){
+ if(u.role==="Admin"){u.shopId="all";u.shopIds=["all"]}
+ else{u.shopIds=userShopIds(u);u.shopId=userShopId(u)}
  if(u.role==="Admin")u.permissions=allPerms();
  else if(!u.permissions){
   if(u.id==="manager001")u.permissions=presetPerms("manager");
   else if(u.id==="user001")u.permissions=presetPerms("staff");
   else{var o={},all=allPerms();(u.modules||[]).forEach(function(k){(PERM_PAGES[k]||[]).forEach(function(p){o[p[0]]=all[p[0]].slice()})});u.permissions=o}}
+ if(u.role!=="Admin"&&u.permissions)delete u.permissions.adminpanel;
  u.modules=modulesFromPerms(u.permissions)}
 loadDemoState();
 S.users.forEach(migrateUserPerms);
 migrateDemoState();
 initSecuritySession();
-function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user||currentUser();if(!u)return false;if(u.role==="Admin")return true;
+function isAdminOnlyAction(route,action){
+ return route==="adminpanel"||((route==="users"||route==="branches")&&action!=="view")}
+function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user||currentUser();if(!u||u.status!=="Active")return false;
+ if(u.role==="Admin")return true;
+ if(isAdminOnlyAction(route,action))return false;
  var p=(u.permissions||{})[route];return !!p&&p.indexOf(action)>=0}
+function requireAdmin(actionLabel){if(SESSION_AUTH&&currentUser()&&currentUser().role==="Admin"&&currentUser().status==="Active")return true;
+ toast("Admin only — "+(actionLabel||"this action")+" is restricted to Admin");return false}
+function passwordStrength(pw){pw=String(pw||"");var score=0;
+ if(pw.length>=8)score++;if(pw.length>=12)score++;if(/[a-z]/.test(pw)&&/[A-Z]/.test(pw))score++;
+ if(/\d/.test(pw))score++;if(/[^A-Za-z0-9]/.test(pw))score++;
+ return{score:score,label:pw.length<8?"Too short — minimum 8 characters":score<=2?"Weak":score===3?"Medium":"Strong",
+  ok:pw.length>=8&&/[A-Za-z]/.test(pw)&&/\d/.test(pw)}}
+function adminAudit(action,details){logActivity("settings",action,"Admin Panel: "+details)}
 function canAny(route,actions){return actions.some(function(a){return can(route,a)})}
 function denyPerm(route,action){toast("Permission required: "+pageLabel(route)+" — "+actionLabel(route,action)+" access — ask Admin to grant it");return false}
 /* ===== session security: explicit logout gate (frontend demo only) ===== */
@@ -2526,7 +2572,7 @@ var TOP=[
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Multi Shop Discount","multishopdiscount"],["Product Group","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Supplier Statement","supplierstatement"]]},
- {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Software download","softwaredownload"],["Activity Logs","activitylogs"],["Logout","logout"]]}
+ {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Software download","softwaredownload"],["Activity Logs","activitylogs"],["Logout","logout"]]}
 ];
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
@@ -2535,7 +2581,8 @@ var SIDE=[
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Group","newgroup"]]},
  {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Daily Closing","dailyclosing"]]},
- {label:"Logs",icon:"history",route:"activitylogs"}
+ {label:"Logs",icon:"history",route:"activitylogs"},
+ {label:"Admin",icon:"shield",items:[["Admin Panel","adminpanel"],["Shop / Branch","branches"],["User & Permission","users"]]}
 ];
 /* sidebar accordion: exactly ONE category open at a time */
 var SIDE_OPEN=null,SIDE_ROUTE=null;
@@ -2563,12 +2610,14 @@ function renderShell(){
  var cu=currentUser();
  var branchEl=document.getElementById("branchSwitch");
  if(branchEl){var aShop=activeShopId();
-  branchEl.innerHTML='<label class="branchswitch" title="Select a branch">'+ic("store")+'<span>Branch</span><select aria-label="Branch select" onchange="App.setBranch(this.value)"'+(cu.role==="Admin"?"":" disabled")+'>'+
-   (cu.role==="Admin"?'<option value="all"'+(aShop==="all"?" selected":"")+'>All Branches</option>':"")+
-   S.shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(aShop===sh.id?" selected":"")+'>'+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</option>'}).join("")+'</select></label>'}
+  var allowedShops=userAllowedShops(cu),canSwitch=userAllBranches(cu)||allowedShops.length>1;
+  branchEl.innerHTML='<label class="branchswitch" title="Select a branch">'+ic("store")+'<span>Branch</span><select aria-label="Branch select" onchange="App.setBranch(this.value)"'+(canSwitch?"":" disabled")+'>'+
+   (userAllBranches(cu)?'<option value="all"'+(aShop==="all"?" selected":"")+'>All Branches</option>':"")+
+   allowedShops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(aShop===sh.id?" selected":"")+'>'+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</option>'}).join("")+'</select></label>'}
  document.getElementById("userSwitch").innerHTML=
   '<button type="button" class="userbtn" aria-haspopup="true" title="User menu" onclick="App.userMenuToggle(event)"><span class="avatar">'+esc((cu.name||"U").charAt(0).toUpperCase())+'</span><span class="uname">'+esc(cu.name)+'<small>'+esc(cu.userId)+' · '+esc(cu.role)+' · '+esc(userBranchLabel(cu))+'</small></span>'+ic("chev")+'</button>'+
   '<div class="userdrop" role="menu"><h4>'+esc(cu.name)+' · '+esc(cu.role)+'</h4>'+
+  (canAccessRoute("adminpanel")?'<a href="#/adminpanel">'+ic("shield")+' Admin Panel</a>':"")+
   (canAccessRoute("branches")?'<a href="#/branches">'+ic("store")+' Shop / Branch</a>':"")+
   (canAccessRoute("users")?'<a href="#/users">'+ic("shield")+' User &amp; Permission Access</a>':"")+
   '<button type="button" onclick="App.resetDemo()">'+ic("refresh")+' Reset Demo Data</button>'+
@@ -2605,8 +2654,9 @@ function opts(list,val,ph){var h=ph?'<option value="">'+esc(ph)+'</option>':"";r
 function fieldHtml(f,val){
  var v=val!=null?val:(f.def!=null?f.def:"");var req=f.req?" required":"";var star=f.req?"*":"";
  var inner="";
- if(f.type==="branch"){var shops=currentUser().role==="Admin"?S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===v}):visibleShops();
-  inner='<select class="in" name="'+esc(f.k)+'"'+req+(currentUser().role==="Admin"?"":" disabled")+'>'+shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===v?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select>'+(currentUser().role==="Admin"?"":'<input type="hidden" name="'+f.k+'" value="'+esc(v)+'">')}
+ if(f.type==="branch"){var shops=userAllowedShops().filter(function(sh){return sh.status!=="Inactive"||sh.id===v});
+  var lockBranch=shops.length<=1;
+  inner='<select class="in" name="'+esc(f.k)+'"'+req+(lockBranch?" disabled":"")+'>'+shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===v?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select>'+(lockBranch?'<input type="hidden" name="'+f.k+'" value="'+esc(v)+'">':"")}
  else if(f.type==="shopmulti"){return shopMultiFieldHtml(f)}
  else if(f.type==="code"){inner='<div class="withplus"><input class="in" name="'+esc(f.k)+'" value="'+esc(v)+'" placeholder="Product Code" autocomplete="off" maxlength="120">'+
   '<button type="button" class="plusbtn" title="QR / Barcode Scan" aria-label="QR / Barcode Scan" onclick="App.scanProductCode()">'+ic("camera")+'</button></div>'}
@@ -2918,7 +2968,7 @@ function renderHome(){
     var inv=branchRows(S.invoices,sh.id),invToday=inv.filter(function(r){return r.date===t});
     var exp=branchRows(S.expenses,sh.id).filter(function(r){return r.date===t});
     var stock=S.products.reduce(function(a,p){return a+branchStockQty(p,sh.id)},0);
-    var users=S.users.filter(function(x){return x.role!=="Admin"&&x.shopId===sh.id}).length;
+    var users=S.users.filter(function(x){return x.role!=="Admin"&&userCanBranch(x,sh.id)}).length;
     return '<div class="branchcard"><h3>'+ic("store")+' '+esc(sh.name)+'</h3><div class="meta">'+esc(sh.address||"")+(sh.mobile?" · "+esc(sh.mobile):"")+'</div>'+
      '<div class="branchstats"><div><small>Today Sales</small><b>৳ '+money(sum(invToday,"totalBill"))+'</b></div><div><small>Today Invoice</small><b>'+num(invToday.length)+'</b></div>'+
      '<div><small>Stock Qty</small><b>'+num(stock)+'</b></div><div><small>Branch Users</small><b>'+num(users)+'</b></div>'+
@@ -3139,7 +3189,7 @@ function renderSupplierPayment(){
    '<button type="button" class="plusbtn" aria-label="Add" onclick="App.spPlus('+jsArg(plusKind)+')">'+ic("plus")+'</button></div></div>'}
  var form=!canForm?'<div class="empty">'+ic("lock")+' '+(editRow?"Edit":"Create / Add")+' permission required — you can only view the list.</div>'
  :'<form onsubmit="return App.submitSupplierPayment(event)"><h2 class="sec">Supplier Payment'+(editRow?" (Editing)":"")+'</h2>'+
-  (currentUser().role==="Admin"?fieldHtml({k:"shopId",label:"Shop / Branch",type:"branch",req:1},SP.shopId):"")+
+  (userAllowedShops().length>1?fieldHtml({k:"shopId",label:"Shop / Branch",type:"branch",req:1},SP.shopId):"")+
   selField("Select Account","account",S.accounts,SP.account,"","account","App.spSet('account',this.value)")+
   '<div class="field"><label class="fl">Date</label><input class="in" type="date" name="date" value="'+esc(SP.date)+'" required onchange="App.spSet(\'date\',this.value)"></div>'+
   selField("Supplier","supplier",S.suppliers,SP.supplier,"Select Supplier","supplier","App.spSupplierChange(this.value)")+
@@ -3891,7 +3941,7 @@ function draftPrevDue(){if(!DRAFT)return 0;
 function renderInvForm(kind){
  if(!DRAFT||DRAFT.kind!==kind)DRAFT=newDraft(kind);
  var d=DRAFT,sale=kind==="sale";
- if(!shopById(d.shopId)||(currentUser().role!=="Admin"&&d.shopId!==userShopId()))d.shopId=operatingShopId();
+ if(!shopById(d.shopId)||!userCanBranch(currentUser(),d.shopId))d.shopId=operatingShopId();
  var parties=sale?S.customers:S.suppliers;
  var party=parties.filter(function(x){return x.name===d.party})[0]||{};
  var due=draftPrevDue();
@@ -3902,8 +3952,8 @@ function renderInvForm(kind){
   '<button type="button" class="btn gray sm" onclick="App.defaultAccountModal()">'+ic("gear")+' Default Account</button>'+
   (sale&&can("invoicelist","print")?'<button type="button" class="btn gray sm" title="Reprint last invoice (F8)" onclick="App.lastInvoicePrint()">'+ic("print")+' Last Invoice</button>':"")+'</div></div>'+
   '<div class="branchbar" style="margin-top:14px">'+ic("store")+'<b>'+(sale?"POS Branch":"Purchase Branch")+':</b>'+
-  (currentUser().role==="Admin"
-   ?'<select id="inv-shop" aria-label="Invoice branch" onchange="App.draftBranchChange(this.value)">'+S.shops.filter(function(sh){return sh.status!=="Inactive"||sh.id===d.shopId}).map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===d.shopId?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select><span>Admin can sell or purchase in any branch</span>'
+  (userAllowedShops().length>1
+   ?'<select id="inv-shop" aria-label="Invoice branch" onchange="App.draftBranchChange(this.value)">'+userAllowedShops().filter(function(sh){return sh.status!=="Inactive"||sh.id===d.shopId}).map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===d.shopId?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select><span>Select from your assigned branches</span>'
    :'<b>'+esc(shopName(d.shopId))+'</b><span>Your branch</span>')+
   '<span class="sp"></span><span>Stock, discount and invoice apply to this branch</span></div>';
  var top='<div class="row inv-toprow"><div class="grow inv-col inv-party-col"><label class="fl">'+(sale?"Customer":"Supplier")+'</label>'+
@@ -4305,35 +4355,98 @@ function renderBranches(){
   var inv=branchRows(S.invoices,sh.id),invToday=inv.filter(function(r){return r.date===t});
   var stock=S.products.reduce(function(a,p){return a+branchStockQty(p,sh.id)},0);
   var stockVal=S.products.reduce(function(a,p){return a+branchStockQty(p,sh.id)*p.buy},0);
-  var users=S.users.filter(function(x){return x.role!=="Admin"&&x.shopId===sh.id});
+  var users=S.users.filter(function(x){return x.role!=="Admin"&&userCanBranch(x,sh.id)});
   return '<div class="branchcard"><h3>'+ic("store")+' '+esc(sh.name)+' <span class="statuspill '+(sh.status==="Inactive"?"off":"on")+'">'+esc(sh.status||"Active")+'</span></h3>'+
    '<div class="meta">'+esc(sh.address||"No address")+(sh.mobile?" · "+esc(sh.mobile):"")+'</div>'+
    '<div class="branchstats"><div><small>Today Sales</small><b>৳ '+money(sum(invToday,"totalBill"))+'</b></div><div><small>Total Invoice</small><b>'+num(inv.length)+'</b></div>'+
    '<div><small>Stock Qty</small><b>'+num(stock)+'</b></div><div><small>Stock Value</small><b>৳ '+money(stockVal)+'</b></div>'+
    '<div><small>Branch Users</small><b>'+num(users.length)+'</b></div><div><small>Total Due</small><b>৳ '+money(Math.max(0,sum(inv,"due")-branchRows(S.collections,sh.id).reduce(function(a,r){return a+collUnalloc(r)},0)))+'</b></div></div>'+
-   (users.length?'<div class="meta" style="margin-bottom:10px">Users: '+users.map(function(u){return esc(u.name)+" ("+esc(u.userId)+", "+esc(u.role)+")"}).join(", ")+'</div>':'<div class="meta" style="margin-bottom:10px">No users in this branch yet — create one from Settings &gt; User and select this branch.</div>')+
+   (users.length?'<div class="meta" style="margin-bottom:10px">Users: '+users.map(function(u){return esc(u.name)+" ("+esc(u.userId)+", "+esc(u.role)+")"}).join(", ")+'</div>':'<div class="meta" style="margin-bottom:10px">No users in this branch yet — create one from Admin Panel &gt; Users and select this branch.</div>')+
    '<div class="toolbar" style="margin:0">'+
    (currentUser().role==="Admin"?'<button type="button" class="btn sm" onclick="App.openBranch('+jsArg(sh.id)+',\'home\')">View Branch</button><button type="button" class="btn sm green" onclick="App.openBranch('+jsArg(sh.id)+',\'newinvoice\')">'+ic("camera")+' POS Sale</button>':"")+
    (can("branches","edit")?'<button type="button" class="btn sm gray" onclick="App.branchModal('+jsArg(sh.id)+')">'+ic("edit")+' Edit</button>':"")+
+   (can("branches","edit")?'<button type="button" class="btn sm gray" onclick="App.toggleBranch('+jsArg(sh.id)+')">'+(sh.status==="Inactive"?"Activate":"Deactivate")+'</button>':"")+
    (can("branches","delete")?'<button type="button" class="btn sm gray" onclick="App.delBranch('+jsArg(sh.id)+')">'+ic("trash")+' Delete</button>':"")+
    '</div></div>'}).join("")+'</div>';
  return card("Shop / Branch Management","store",head+cards);
 }
 function renderUsers(){
- var u=ui("users");var visibleUsers=activeShopId()==="all"?S.users.slice():S.users.filter(function(x){return x.role==="Admin"||x.shopId===activeShopId()});var rows=applyFilters("users",visibleUsers,null);
+ var u=ui("users"),f=u.f||{};
+ var visibleUsers=S.users.filter(function(x){
+  return currentUser().role==="Admin"||x.id===currentUser().id||userCanBranch(x,activeShopId())});
+ var rows=visibleUsers.filter(function(r){
+  if(u.q){var hay=(r.userId+" "+r.name+" "+(r.contact||"")+" "+r.role+" "+r.status+" "+userBranchLabel(r)).toLowerCase();
+   if(!u.q.toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0}))return false}
+  if(f.branch&&!userCanBranch(r,f.branch))return false;
+  if(f.role&&r.role!==f.role)return false;
+  if(f.status&&r.status!==f.status)return false;
+  return true});
  var head='<div class="toolbar">'+(can("users","create")?'<button type="button" class="btn sm" onclick="App.userModal()">'+ic("plus")+' Add User</button>':"")+
-  '<span class="helper">Create a user and set permissions per module, page and action (View / Create / Edit / Delete / Print).</span>'+
-  '<div class="sp"></div><input class="in" style="max-width:240px" placeholder="Search..." value="'+esc(u.q)+'" oninput="App.setQ(\'users\',this.value)"></div>';
- var body=head+'<div class="userwrap">'+tableHtml(["User ID","Name","Role","Shop / Branch","Permission Access","Status","Action"],rows.map(function(r){
+  '<span class="helper">Admin only. Set role, branch access and permissions per module, page and action. Changes apply immediately.</span></div>'+
+  '<div class="admin-filters no-print">'+
+  '<div class="field"><label class="fl">Search User</label><input class="in" placeholder="Search user" value="'+esc(u.q)+'" oninput="App.setQ(\'users\',this.value)"></div>'+
+  '<div class="field"><label class="fl">Branch</label><select class="in" onchange="App.setFilter(\'users\',\'branch\',this.value)"><option value="">All Branches</option>'+
+   S.shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(f.branch===sh.id?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select></div>'+
+  '<div class="field"><label class="fl">Role</label><select class="in" onchange="App.setFilter(\'users\',\'role\',this.value)"><option value="">All Roles</option>'+
+   ["Admin","Manager","Staff","Custom"].map(function(x){return '<option'+(f.role===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div>'+
+  '<div class="field"><label class="fl">Status</label><select class="in" onchange="App.setFilter(\'users\',\'status\',this.value)"><option value="">All Status</option>'+
+   ["Active","Inactive"].map(function(x){return '<option'+(f.status===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div>'+
+  '<div class="field"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearFilters(\'users\')">Clear Filter</button></div></div>';
+ var body=head+'<div class="userwrap">'+tableHtml(["User ID","Name","Role","Branch Access","Permission Access","Status","Action"],rows.map(function(r){
   var mods=r.role==="Admin"?'<span class="chip">All Access</span>':modulesFromPerms(r.permissions).map(function(k){return '<span class="chip">'+esc(moduleLabel(k))+"</span>"}).join("")||'<span class="chip">No access</span>';
   var summary='<div class="meta" style="margin-top:4px"><b>'+permCount(r)+'</b> permissions · <b>'+permModuleCount(r)+'</b> modules</div>';
   return{cells:["<b>"+esc(r.userId)+"</b>",esc(r.name)+(r.contact?'<div class="meta">'+esc(r.contact)+"</div>":""),
    '<span class="rolepill">'+esc(r.role)+"</span>",'<span class="chip">'+esc(userBranchLabel(r))+'</span>',mods+summary,
    '<span class="statuspill '+(r.status==="Active"?"on":"off")+'">'+esc(r.status)+"</span>",
    '<div class="acts">'+(can("users","edit")?'<button type="button" class="act" title="Edit User & Permissions" aria-label="Edit User & Permissions" onclick="App.userModal('+jsArg(r.id)+')">'+ic("edit")+'</button>'+
-   '<button type="button" class="act" title="Permission Access" aria-label="Permission Access" onclick="App.userModal('+jsArg(r.id)+')">'+ic("lock")+'</button>':"")+
-   (can("users","delete")?'<button type="button" class="act del" title="Delete User" aria-label="Delete User" onclick="App.delUser('+jsArg(r.id)+')">'+ic("trash")+'</button>':"")+'</div>']}}))+"</div>";
+   '<button type="button" class="act" title="Reset Password" aria-label="Reset Password" onclick="App.resetPasswordModal('+jsArg(r.id)+')">'+ic("lock")+'</button>'+
+   '<button type="button" class="act" title="'+(r.status==="Active"?"Deactivate User":"Activate User")+'" aria-label="'+(r.status==="Active"?"Deactivate User":"Activate User")+'" onclick="App.toggleUser('+jsArg(r.id)+')">'+ic(r.status==="Active"?"x":"check")+'</button>':"")+
+   (can("users","delete")?'<button type="button" class="act del" title="Delete User" aria-label="Delete User" onclick="App.delUser('+jsArg(r.id)+')">'+ic("trash")+'</button>':"")+'</div>']}}))+"</div>"+
+  (rows.length?"":'<div class="empty">No user found for this filter.</div>');
  return card("User & Permission Access","shield",body);
+}
+function adminAuditRows(){
+ return S.logs.filter(function(l){
+  return l.module==="settings"||/Admin Panel|User |Branch |Permission|Access Change/i.test(l.details||"")})}
+function renderAdminPanel(){
+ if(!requireAdmin("Admin Panel"))return renderAccessDenied("adminpanel");
+ var u=ui("adminpanel"),tab=(u.f&&u.f.tab)||"overview";
+ var tabs=[["overview","Overview"],["branches","Branches"],["users","Users & Permissions"],["audit","Audit Log"]];
+ var tabHtml='<div class="admin-tabs no-print">'+tabs.map(function(t){
+  return '<button type="button" class="'+(tab===t[0]?"on":"")+'" onclick="App.adminTab('+jsArg(t[0])+')">'+esc(t[1])+'</button>'}).join("")+'</div>';
+ var body="";
+ if(tab==="branches")body=renderBranches();
+ else if(tab==="users")body=renderUsers();
+ else if(tab==="audit"){
+  var q=(u.q||"").toLowerCase();
+  var rows=adminAuditRows().filter(function(l){
+   return !q||(l.userId+" "+l.userName+" "+l.action+" "+l.details).toLowerCase().indexOf(q)>=0}).slice(0,100);
+  body=card("Admin Audit Log","history",
+   '<div class="toolbar no-print"><span class="helper">Every branch, user, permission, password and status change is recorded here.</span>'+
+   '<div class="sp"></div><input class="in" style="max-width:260px" placeholder="Search audit log" value="'+esc(u.q)+'" oninput="App.setQ(\'adminpanel\',this.value)"></div>'+
+   tableHtml(["Date & Time","Admin / User","Action","Details"],rows.map(function(l){
+    return{cells:[fmtDateTime(l.ts),"<b>"+esc(l.userId)+"</b><div class=\"meta\">"+esc(l.userName)+"</div>",
+     esc(l.action),esc(l.details)]}}))+
+   (rows.length?"":'<div class="empty">No admin change recorded yet.</div>'))}
+ else{
+  var activeBranches=S.shops.filter(function(sh){return sh.status!=="Inactive"}).length;
+  var activeUsers=S.users.filter(function(x){return x.status==="Active"}).length;
+  var stats=[["Branches",S.shops.length,activeBranches+" active"],
+   ["Users",S.users.length,activeUsers+" active"],
+   ["Admins",S.users.filter(function(x){return x.role==="Admin"}).length,"full access"],
+   ["Managers",S.users.filter(function(x){return x.role==="Manager"}).length,"preset / custom"],
+   ["Staff / Custom",S.users.filter(function(x){return x.role==="Staff"||x.role==="Custom"}).length,"limited access"]];
+  var recent=adminAuditRows().slice(0,8);
+  body='<div class="admin-stats">'+stats.map(function(x){
+    return '<div class="admin-stat"><small>'+esc(x[0])+'</small><b>'+num(x[1])+'</b><div class="meta">'+esc(x[2])+'</div></div>'}).join("")+'</div>'+
+   '<div class="toolbar"><button type="button" class="btn" onclick="App.branchModal()">'+ic("plus")+' Open New Branch</button>'+
+   '<button type="button" class="btn" onclick="App.userModal()">'+ic("plus")+' Add New User</button>'+
+   '<button type="button" class="btn gray" onclick="App.adminTab(\'audit\')">'+ic("history")+' View Audit Log</button></div>'+
+   '<p class="helper">Admin Panel is Admin-only. Branch names update everywhere immediately. Permission changes apply immediately on the next screen/action check.</p>'+
+   card("Recent Admin Changes","history",recent.length?tableHtml(["Date & Time","User","Action","Details"],
+    recent.map(function(l){return{cells:[fmtDateTime(l.ts),esc(l.userId),esc(l.action),esc(l.details)]}}))
+    :'<div class="empty">No admin change recorded yet.</div>')}
+ return card("Admin Panel","shield",tabHtml+body);
 }
 function renderLogs(){
  var u=ui("activitylogs");
@@ -4375,7 +4488,7 @@ function renderAccessDenied(route){
  return '<section class="card denied"><div class="lockwrap">'+ic("lock")+'</div>'+
   '<h1 class="pagetitle">Access Denied</h1>'+
   '<p><b>'+esc(mod)+' &gt; '+esc(pageLabel(route))+'</b> — View permission is not available for your user (<b>'+esc(currentUser().userId)+'</b>).</p>'+
-  '<p class="helper">Ask Admin to grant this page permission from Settings &gt; User.</p>'+
+  '<p class="helper">Ask Admin to grant this page permission from Admin Panel &gt; Users &amp; Permissions.</p>'+
   '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/'+firstPermittedRoute()+'">Go to my permitted page</a>'+
   '<a class="btn gray" href="#/logout">Logout / Login</a></div></section>';
 }
@@ -4799,7 +4912,7 @@ var PAGES={
  stockwarning:renderStockWarning,multishopstock:renderMultiStock,multishopdiscount:renderMultiDiscount,
  purchase:function(){return renderInvForm("purchase")},purchaseinvoicelist:function(){return renderInvList("purchaseinvoicelist","purchase")},
  supplierstatement:renderSupplierStatement,
- businessinfo:renderBusiness,loyaltypoints:renderLoyaltySettings,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
+ businessinfo:renderBusiness,loyaltypoints:renderLoyaltySettings,adminpanel:renderAdminPanel,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
  expensehead:function(){return renderSimple("expensehead")},
  expensesubhead:function(){return renderSimple("expensesubhead")},softwaredownload:renderDownload,
  logout:renderLogout,activitylogs:renderLogs
@@ -5171,7 +5284,7 @@ var App={
   var fd=new FormData(e.target);
   SP.account=fd.get("account")||SP.account;SP.date=fd.get("date")||SP.date;
   if(fd.get("shopId"))SP.shopId=fd.get("shopId");
-  if(currentUser().role!=="Admin")SP.shopId=userShopId();
+  if(!userCanBranch(currentUser(),SP.shopId))SP.shopId=operatingShopId();
   var amount=parseFloat(SP.amount)||0;
   if(!SP.supplier){toast("Select a supplier first");return false}
   if(!(amount>0)){toast("Enter a valid amount");return false}
@@ -5231,7 +5344,7 @@ var App={
  submitCrud:function(e,route){e.preventDefault();var c=CRUD[route],u=ui(route);
   if(!can(route,u.editId?"edit":"create"))return denyPerm(route,u.editId?"edit":"create"),false;
   var vals=formValues(e.target,crudFields(route,c,u.editId?S[c.store].filter(function(r){return r.id===u.editId})[0]:null));
-  if(vals.shopId&&currentUser().role!=="Admin")vals.shopId=userShopId();
+  if(vals.shopId&&!userCanBranch(currentUser(),vals.shopId))vals.shopId=operatingShopId();
   var _amtRoutes=["collection","expense","transfer","staffpayment"];
   if(_amtRoutes.indexOf(route)>=0&&!(+vals.amount>0)){toast("Amount must be above 0");return false}
   if(route==="collection"&&vals.customer){
@@ -5256,7 +5369,7 @@ var App={
   if(route==="newproduct"&&vals.code&&S.products.some(function(r){return r.id!==u.editId&&String(r.code).trim().toLowerCase()===String(vals.code).trim().toLowerCase()})){
    toast("Product code already exists: "+vals.code+" — enter a different code or leave it empty");return false}
   if(route==="newproduct"){
-   if(currentUser().role!=="Admin")vals.shopIds=[userShopId()];
+   vals.shopIds=(vals.shopIds||[]).filter(function(id){return userCanBranch(currentUser(),id)});if(!vals.shopIds.length)vals.shopIds=[operatingShopId()];
    vals.shopIds=(vals.shopIds||[]).filter(function(id){return shopById(id)});
    if(!vals.shopIds.length){toast("Select at least one shop for this product");return false}
    var _discErr=discountError(vals.sell,vals.buy,vals.discountAmount);
@@ -5524,7 +5637,7 @@ var App={
   logActivity("product","Create","New product from POS scan: "+name+" ("+newCode+") — "+shopName(DRAFT.shopId)+" stock "+qty);
   closeModal();App.addItem(kind,newCode);return false},
  draftBranchChange:function(id){syncDraft();
-  if(currentUser().role!=="Admin"||!shopById(id))return;
+  if(!userCanBranch(currentUser(),id)||!shopById(id)){toast("You do not have access to this branch");return}
   DRAFT.shopId=id;
   if(DRAFT.kind==="sale")DRAFT.items.forEach(function(it){
    var p=S.products.filter(function(x){return x.name===it.name})[0];if(!p)return;
@@ -5622,7 +5735,7 @@ var App={
    toast("Draft saved — see Invoice > Draft List");return}
   if(!d.items.length){toast("Add a product first");return}
   if(!shopById(d.shopId)){toast("Select a branch");return}
-  if(currentUser().role!=="Admin"&&d.shopId!==userShopId()){toast("You can only work in the "+shopName(userShopId())+" branch");return}
+  if(!userCanBranch(currentUser(),d.shopId)){toast("You can only work in your assigned branches: "+userBranchLabel(currentUser()));return}
   if(kind==="sale"){
    var oldRec=d.editId?S.invoices.filter(function(r){return r.id===d.editId})[0]:null;
    var _need={};d.items.forEach(function(x){_need[x.name]=(_need[x.name]||0)+(+x.qty||0)});
@@ -6013,7 +6126,7 @@ var App={
   printHtml(labelsPrintHtml(labels,u.showCo!==false,u.showPrice!==false,sizeKey),true)},
  /* staff */
  addStaff:function(e){e.preventDefault();if(!can("newstaff","create"))return denyPerm("newstaff","create"),false;var fields=[{k:"shopId"},{k:"name"},{k:"empId"},{k:"dept"},{k:"desig"},{k:"join"},{k:"mobile"},{k:"email"},{k:"address"},{k:"salary",type:"number"},{k:"status"}];
-  var v=formValues(e.target,fields);if(currentUser().role!=="Admin")v.shopId=userShopId();v.id=uid("st");S.staff.push(v);
+  var v=formValues(e.target,fields);if(!userCanBranch(currentUser(),v.shopId))v.shopId=operatingShopId();v.id=uid("st");S.staff.push(v);
   logActivity("staff","Create","New staff added: "+v.name+" ("+v.empId+") — "+v.desig+" — "+shopName(v.shopId));
   toast("Staff added");location.hash="#/stafflist";return false},
  staffAction:function(sel,id){var v=sel.value;sel.value="";if(!v)return;
@@ -6131,19 +6244,17 @@ var App={
   render(false);
   if(st.messages.some(function(m){return m.type==="success"}))toast("Multi shop discount saved")},
  /* branch control */
+ adminTab:function(tab){if(!requireAdmin("Admin Panel"))return;ui("adminpanel").f.tab=tab;render(false)},
  setBranch:function(id){
-  if(currentUser().role!=="Admin"){toast("You are locked to the "+shopName(userShopId())+" branch");render(false);return}
-  if(id!=="all"&&!shopById(id))return;
+  if(!userCanBranch(currentUser(),id)){toast("You do not have access to this branch — your access: "+userBranchLabel(currentUser()));render(false);return}
   S.activeShopId=id;DRAFT=null;
-  logActivity("settings","Update","Admin branch view change: "+shopName(id));
   toast("Now viewing: "+shopName(id));render(false)},
  openBranch:function(id,route){
-  if(currentUser().role!=="Admin"){toast("Only Admin can switch branches");return}
-  if(!shopById(id))return;
+  if(!userCanBranch(currentUser(),id)){toast("You do not have access to this branch");return}
   S.activeShopId=id;DRAFT=null;
-  logActivity("settings","Update","Admin opened branch: "+shopName(id));
   location.hash="#/"+(route||"home");render(false)},
  branchModal:function(id){
+  if(!requireAdmin(id?"Edit Branch":"Open Branch"))return;
   if(id?!can("branches","edit"):!can("branches","create"))return denyPerm("branches",id?"edit":"create");
   var r=id?shopById(id):null;
   openModal(r?"Edit Branch — "+r.name:"Add Branch / Shop",
@@ -6155,12 +6266,24 @@ var App={
    '</div><p class="helper">After adding a branch, set product stock and discounts for it from Multi Shop Stock / Discount. The branch can also be selected when creating users.</p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button><button type="submit" class="btn">'+(r?"Update Branch":"Add Branch")+'</button></div></form>')},
  saveBranch:function(e,id){e.preventDefault();
+  if(!requireAdmin(id?"Edit Branch":"Open Branch"))return false;
   if(id?!can("branches","edit"):!can("branches","create"))return denyPerm("branches",id?"edit":"create"),false;
   var fd=new FormData(e.target),name=String(fd.get("name")||"").trim();
   if(!name){toast("Enter a branch name");return false}
   if(S.shops.some(function(sh){return sh.id!==id&&sh.name.toLowerCase()===name.toLowerCase()})){toast("A branch with this name already exists");return false}
-  var vals={name:name,mobile:String(fd.get("mobile")||"").trim(),address:String(fd.get("address")||"").trim(),status:fd.get("status")||"Active"};
-  if(id){var r=shopById(id);var oldName=r.name;Object.assign(r,vals);
+  var vals={name:sanitizeText(name,200),mobile:sanitizeText(fd.get("mobile"),40),address:sanitizeText(fd.get("address"),500),status:fd.get("status")==="Inactive"?"Inactive":"Active"};
+  if(vals.mobile&&!/^[+0-9][0-9\s-]{5,19}$/.test(vals.mobile)){toast("Enter a valid branch mobile number");return false}
+  var existing=id?shopById(id):null;
+  if(existing&&(existing.name!==vals.name||(existing.status||"Active")!==vals.status)&&!App._branchConfirmed){
+   App._pendingBranch={id:id,vals:vals};
+   confirmModal("Branch change confirm: "+existing.name+" → "+vals.name+", Status: "+vals.status+". Branch name will update everywhere immediately. Continue?",
+    function(){App._branchConfirmed=true;App.applyBranch(App._pendingBranch.id,App._pendingBranch.vals);App._branchConfirmed=false},
+    "Yes, Update Branch");return false}
+  return App.applyBranch(id,vals)},
+ applyBranch:function(id,vals){
+  if(!requireAdmin(id?"Edit Branch":"Open Branch"))return false;
+  var name=vals.name;
+  if(id){var r=shopById(id);if(!r)return false;var oldName=r.name,oldStatus=r.status||"Active";Object.assign(r,vals);
    if(oldName&&oldName!==name){
     /* rename cascade: stored branch-name strings follow the new name;
        everything else renders live from shopId via shopName() */
@@ -6169,22 +6292,32 @@ var App={
     Object.keys(UI).forEach(function(k){var ff=UI[k]&&UI[k].f;
      if(ff&&ff.branch===oldName)ff.branch=id});
    }
-   logActivity("settings","Update","Branch updated: "+name+" ("+vals.status+")");toast("Branch updated: "+name)}
+   adminAudit("Update","Branch updated: "+oldName+" → "+name+", Status: "+oldStatus+" → "+vals.status);toast("Branch updated: "+name)}
   else{var nid="shop-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+Math.random().toString(36).slice(2,6);
    S.shops.push(Object.assign({id:nid},vals));MS.stock.selected[nid]=true;MS.discount.selected[nid]=true;S.products.forEach(function(p){ensureShops(p);if(!p.shops[nid])p.shops[nid]={qty:0,discount:0,discountUnit:"৳"}});
-   logActivity("settings","Create","New branch added: "+name);toast("Branch added: "+name)}
+   adminAudit("Create","New branch opened: "+name+" ("+vals.status+")");toast("Branch added: "+name)}
   closeModal();render(false);return false},
- delBranch:function(id){if(!can("branches","delete"))return denyPerm("branches","delete");
+ toggleBranch:function(id){if(!requireAdmin("Branch status change"))return;
+  var r=shopById(id);if(!r)return;
+  var next=r.status==="Inactive"?"Active":"Inactive";
+  if(next==="Inactive"&&S.shops.filter(function(sh){return sh.status!=="Inactive"}).length<=1){
+   toast("The last active branch cannot be deactivated");return}
+  confirmModal("Branch "+r.name+" — "+(next==="Inactive"?"deactivate":"activate")+"? Users assigned to this branch will "+(next==="Inactive"?"lose operating access until activated":"get access again")+".",
+   function(){var old=r.status||"Active";r.status=next;
+    adminAudit("Update","Branch status changed: "+r.name+" "+old+" → "+next);
+    toast("Branch "+next+": "+r.name);render(false)},"Yes, "+(next==="Inactive"?"Deactivate":"Activate"))},
+ delBranch:function(id){if(!requireAdmin("Delete Branch"))return;
+  if(!can("branches","delete"))return denyPerm("branches","delete");
   var r=shopById(id);if(!r)return;
   if(S.shops.length<=1){toast("The last branch cannot be deleted");return}
-  var users=S.users.filter(function(u){return u.shopId===id}).length;
+  var users=S.users.filter(function(u){return u.role!=="Admin"&&userCanBranch(u,id)}).length;
   var data=["invoices","purchases","returns","recycle","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","staff"].reduce(function(a,k){return a+branchRows(S[k]||[],id).length},0)+S.products.reduce(function(a,p){return a+(branchStockQty(p,id)>0?1:0)},0);
   if(users||data){toast("This branch has "+users+" users and "+data+" records — set it Inactive instead of deleting");return}
   confirmModal("Branch "+r.name+" — delete?",function(){
    S.shops=S.shops.filter(function(sh){return sh.id!==id});
    S.products.forEach(function(p){if(p.shops)delete p.shops[id];syncProductQty(p)});
    if(S.activeShopId===id)S.activeShopId="all";
-   logActivity("settings","Delete","Branch deleted: "+r.name);toast("Branch deleted");render(false)})},
+   adminAudit("Delete","Branch deleted: "+r.name);toast("Branch deleted");render(false)})},
  resetDemo:function(){if(!SESSION_AUTH||currentUser().role!=="Admin"){toast("Only Admin can reset demo data");return}confirmModal("Reset demo data to the original state? Demo changes saved in this browser will be erased.",function(){
    try{localStorage.removeItem(DEMO_KEY)}catch(e){}
    location.hash="#/home";location.reload()})},
@@ -6196,6 +6329,7 @@ var App={
  setLogFilter:function(k,v){ui("activitylogs").f[k]=v;ui("activitylogs").page=1;render(false)},
  clearLogFilters:function(){var u=ui("activitylogs");u.q="";u.f={};u.page=1;render(false);toast("Log filters cleared")},
  userModal:function(id){
+  if(!requireAdmin(id?"Edit User":"Add User"))return;
   if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create");
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
   var perms=r?(r.role==="Admin"?allPerms():(r.permissions||{})):presetPerms("staff");
@@ -6219,22 +6353,25 @@ var App={
    '<div class="field"><label class="fl">Full Name*</label><input class="in" id="uf-name" aria-label="Full Name" required placeholder="Full name" value="'+esc(r?r.name:"")+'"></div>'+
    '<div class="field"><label class="fl">Mobile / Email</label><input class="in" id="uf-contact" aria-label="Mobile or Email" placeholder="Mobile or email" value="'+esc(r?r.contact||"":"")+'"></div>'+
    '<div class="field"><label class="fl">Role*</label><select class="in" id="uf-role" aria-label="Role" onchange="App.userRoleChange(this.value)">'+
-    ["Admin","Manager","Staff"].map(function(x){return '<option'+((r?r.role:"Staff")===x?" selected":"")+">"+x+"</option>"}).join("")+'</select><div class="helper">Role only applies a preset — final permissions follow the checkboxes below. Admin gets everything automatically.</div></div>'+
-   '<div class="field"><label class="fl">Shop / Branch*</label><select class="in" id="uf-shop" aria-label="Shop or Branch" required>'+
-    '<option value="all"'+((r?r.role:"Staff")==="Admin"?" selected":"")+'>All Branches (Owner Admin)</option>'+
-    S.shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(r&&r.shopId===sh.id?" selected":"")+'>'+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</option>'}).join("")+
-    '</select><div class="helper" id="uf-shop-help">Manager/Staff can only see and work in their selected branch. Admin has All Branches access.</div></div>'+
-   '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"New password (blank = keep current)":"Password")+'" autocomplete="new-password"><div class="helper">Frontend demo — passwords are never shown or saved.</div></div>'+
+    ["Admin","Manager","Staff","Custom"].map(function(x){return '<option'+((r?r.role:"Staff")===x?" selected":"")+">"+x+"</option>"}).join("")+'</select><div class="helper">Admin/Manager/Staff applies a preset. Custom keeps your manual checkbox selection. Admin gets everything automatically.</div></div>'+
+   '<div class="field"><label class="fl">Branch Access*</label><div class="branch-access" id="uf-branch-access">'+
+    '<label><input type="checkbox" id="uf-all-branches" onchange="App.userAllBranchesToggle(this)"'+(r&&userAllBranches(r)?" checked":"")+'> All Branches</label>'+
+    S.shops.map(function(sh){var checked=r?userCanBranch(r,sh.id):sh.id===operatingShopId();
+      return '<label><input type="checkbox" class="uf-branch" value="'+esc(sh.id)+'" onchange="App.userBranchChanged()"'+(checked?" checked":"")+'> '+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</label>'}).join("")+
+    '</div><div class="helper" id="uf-shop-help">Select one branch, multiple branches, or All Branches. User can switch only between assigned branches.</div></div>'+
+   '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"New password (blank = keep current)":"Password")+'" autocomplete="new-password" oninput="App.passwordMeter(this.value)"><div class="pw-meter"><i id="uf-pw-bar"></i></div><div class="helper" id="uf-pw-help">Minimum 8 characters with letters and numbers. Frontend demo — passwords are never shown or saved.</div></div>'+
    '<div class="field"><label class="fl">Status</label><select class="in" id="uf-status" aria-label="Status">'+
     ["Active","Inactive"].map(function(x){return '<option'+(r&&r.status===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div></div>'+
    '<div class="modhead"><h2 class="sec" style="margin:0">'+ic("shield")+' Permission Access — Select Individually*</h2></div>'+
    '<p class="helper">Module &gt; Page &gt; Action — the user can only do what you allow. Module checkbox = whole module, page checkbox = all actions on that page, or tick each action separately. Without View, the page is hidden.</p>'+
    '<div class="perm-tools">'+
-   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'all\')">All Access</button>'+
-   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'view\')">View Only</button>'+
+   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'admin\')">Admin</button>'+
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'manager\')">Manager</button>'+
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'staff\')">Staff</button>'+
-   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'clear\')">Clear All</button>'+
+   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'custom\')">Custom</button>'+
+   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'all\')">Select All</button>'+
+   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'clear\')">Select None</button>'+
+   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'view\')">View Only</button>'+
    '<input class="in" id="perm-search" aria-label="Search permissions" placeholder="Search permission" oninput="App.permSearch(this.value)">'+
    '<span class="perm-count" id="perm-count"></span></div>'+
    '<div class="perm-panel" id="perm-panel">'+matrix+'</div>'+
@@ -6242,7 +6379,7 @@ var App={
    '<button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
    '<button type="submit" class="btn">'+(r?"Update User":"Create User")+'</button></div></form>';
   openModal(r?"Edit User — "+r.userId:"Add New User",body,true);
-  App.userRoleChange(r?r.role:"Staff");
+  if(r&&userAllBranches(r)){var _all=document.getElementById("uf-all-branches");if(_all)App.userAllBranchesToggle(_all)}
   App.permChanged()},
  permCollapse:function(btn){var sec=btn.closest(".perm-mod");if(sec)sec.classList.toggle("closed")},
  permSearch:function(q){q=String(q||"").trim().toLowerCase();
@@ -6278,63 +6415,165 @@ var App={
   var sec=cb.closest(".perm-mod");
   if(sec)sec.querySelectorAll(".perm-act").forEach(function(a){a.checked=cb.checked});
   App.permChanged()},
- permPreset:function(name){var perms=presetPerms(name);
+ permPreset:function(name){
+  if(name==="custom"){toast("Custom permissions — tick module, page and action individually");return}
+  var perms=presetPerms(name==="admin"?"all":name);
   document.querySelectorAll(".perm-act").forEach(function(cb){
    var acts=perms[cb.getAttribute("data-route")]||[];
    cb.checked=acts.indexOf(cb.getAttribute("data-action"))>=0});
   App.permChanged();
   toast(name==="clear"?"All permissions cleared":"Preset applied: "+name+" — you can now change them individually")},
+ userAllBranchesToggle:function(cb){
+  document.querySelectorAll(".uf-branch").forEach(function(x){x.checked=cb.checked;x.disabled=cb.checked})},
+ userBranchChanged:function(){
+  var boxes=[].slice.call(document.querySelectorAll(".uf-branch"));
+  var all=document.getElementById("uf-all-branches");
+  if(all)all.checked=boxes.length>0&&boxes.every(function(x){return x.checked})},
+ passwordMeter:function(pw){var st=passwordStrength(pw);
+  var bar=document.getElementById("uf-pw-bar"),help=document.getElementById("uf-pw-help");
+  if(bar)bar.style.width=(pw?Math.max(12,st.score*20):0)+"%";
+  if(help)help.textContent=pw?("Password strength: "+st.label+" — minimum 8 characters with letters and numbers. Passwords are never shown or saved.")
+   :"Minimum 8 characters with letters and numbers. Frontend demo — passwords are never shown or saved."},
  userRoleChange:function(role){
-  var sel=document.getElementById("uf-shop");
-  if(sel){if(role==="Admin"){sel.value="all";sel.disabled=true}else{sel.disabled=false;if(sel.value==="all")sel.value=operatingShopId()}}
-  if(role==="Admin")App.permPreset("all")},
+  var all=document.getElementById("uf-all-branches");
+  if(role==="Admin"){if(all){all.checked=true;App.userAllBranchesToggle(all)}App.permPreset("admin")}
+  else{
+   document.querySelectorAll(".uf-branch").forEach(function(x){x.disabled=false});
+   if(role==="Manager")App.permPreset("manager");
+   else if(role==="Staff")App.permPreset("staff");
+   /* Custom: keep current manual selection */}},
  saveUser:function(e,id){e.preventDefault();
+  if(!requireAdmin(id?"Edit User":"Add User"))return false;
   if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create"),false;
   var userId=sanitizeText(val("uf-userid"),64),name=sanitizeText(val("uf-name"),200),contact=sanitizeText(val("uf-contact"),200),
-      role=val("uf-role"),password=val("uf-password"),status=val("uf-status"),shopId=role==="Admin"?"all":val("uf-shop");
+      role=val("uf-role"),password=val("uf-password"),status=val("uf-status");
+  if(["Admin","Manager","Staff","Custom"].indexOf(role)<0)role="Custom";
+  if(status!=="Inactive")status="Active";
+  var allBranches=role==="Admin"||!!(document.getElementById("uf-all-branches")||{}).checked;
+  var shopIds=allBranches?["all"]:[].slice.call(document.querySelectorAll(".uf-branch:checked"))
+   .map(function(cb){return cb.value}).filter(function(x){return shopById(x)});
+  var shopId=allBranches?"all":shopIds[0];
   var permissions={};
   document.querySelectorAll(".perm-act:checked").forEach(function(cb){
    var route=cb.getAttribute("data-route");
    if(!permissions[route])permissions[route]=[];
    permissions[route].push(cb.getAttribute("data-action"))});
   if(role==="Admin")permissions=allPerms();
+  else delete permissions.adminpanel;
   if(!userId){toast("Enter a User ID");return false}
   if(!/^[A-Za-z0-9_.-]+$/.test(userId)){toast("User ID can only contain letters, numbers, _ . -");return false}
   if(!name){toast("Enter the full name");return false}
-  if(role!=="Admin"&&!shopById(shopId)){toast("Select which shop / branch this user belongs to");return false}
-  if(S.users.some(function(u){return u.userId.toLowerCase()===userId.toLowerCase()&&u.id!==id})){toast("This User ID already exists — choose another");return false}
+  if(contact&&contact.indexOf("@")>=0&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)){toast("Enter a valid email or mobile number");return false}
+  if(!shopIds.length){toast("Select at least one branch for this user");return false}
+  if(S.users.some(function(u){return u.userId.toLowerCase()===userId.toLowerCase()&&u.id!==id})){
+   toast("This User ID already exists — choose another");return false}
   if(password.length>128){toast("Password is too long — maximum 128 characters");return false}
-  if(!id&&password.length<4){toast("Password must be at least 4 characters");return false}
-  if(id&&password&&password.length<4){toast("New password must be at least 4 characters");return false}
+  if((!id||password)&&!passwordStrength(password).ok){
+   toast("Password must be at least 8 characters with letters and numbers");return false}
   var viewCount=Object.keys(permissions).filter(function(r){return permissions[r].indexOf("view")>=0}).length;
   if(!viewCount){toast("Allow View permission for at least one page");return false}
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
+  if(id&&!r){toast("User not found");return false}
+  /* self / last-admin / escalation guards */
   if(r&&r.id===S.currentUserId){
    if(status!=="Active"){toast("You cannot deactivate your own account");return false}
-   if(role!=="Admin"&&!(permissions.users&&permissions.users.indexOf("view")>=0&&permissions.users.indexOf("edit")>=0)){
-    toast("You cannot remove your own User & Permission Access (View + Edit)");return false}}
-  if(r&&r.role==="Admin"&&role!=="Admin"&&S.users.filter(function(u){return u.role==="Admin"&&u.status==="Active"}).length<=1){
-   toast("The last Admin role cannot be changed");return false}
+   if(r.role==="Admin"&&role!=="Admin"){toast("You cannot demote your own Admin account");return false}}
+  if(r&&r.role==="Admin"&&(role!=="Admin"||status!=="Active")&&
+     S.users.filter(function(u){return u.role==="Admin"&&u.status==="Active"}).length<=1){
+   toast("The last active Admin cannot be demoted or deactivated");return false}
+  var data={id:id,userId:userId,name:name,contact:contact,role:role,password:password,
+   status:status,shopId:shopId,shopIds:shopIds,permissions:permissions};
+  var permChanged=r&&JSON.stringify(r.permissions||{})!==JSON.stringify(permissions);
+  var branchChanged=r&&JSON.stringify(userShopIds(r))!==JSON.stringify(shopIds);
+  var sensitive=!r&&role==="Admin"||r&&r.role!=="Admin"&&role==="Admin"||permChanged||branchChanged||
+   r&&r.status!==status||!!password;
+  if(sensitive){
+   App._pendingUser=data;
+   var branchLabel=allBranches?"All Branches":shopIds.map(shopName).join(", ");
+   confirmModal((r?"Update":"Create")+" user "+userId+" ("+name+") — Role: "+role+
+    ", Branch Access: "+branchLabel+", Status: "+status+
+    (permChanged?", permissions will change and apply immediately":"")+
+    (password?", password will be reset":"")+". Continue?",
+    function(){App.applyUser(App._pendingUser)},
+    r?"Yes, Update User":"Yes, Create User");
+   return false}
+  return App.applyUser(data)},
+ applyUser:function(data){
+  if(!requireAdmin(data.id?"Edit User":"Add User"))return false;
+  var id=data.id,permissions=data.permissions,role=data.role;
   var modules=modulesFromPerms(permissions);
   var detail=permDetailText(permissions,role);
   var count=Object.keys(permissions).reduce(function(a,k){return a+permissions[k].length},0);
-  if(r){var oldPerms=JSON.stringify(r.permissions||{});
-   r.name=name;r.contact=contact;r.role=role;r.shopId=shopId;r.status=status;r.permissions=permissions;r.modules=modules;if(password)r.passwordSet=true;
-   logActivity("settings",oldPerms!==JSON.stringify(permissions)?"Access Change":"Update",
-    "User "+r.userId+" ("+name+") updated — Role: "+role+", Branch: "+shopName(shopId)+", Status: "+status+", Permissions: "+count+" permissions, "+modules.length+" modules. Details: "+detail);
-   toast("User updated: "+r.userId+" — "+shopName(shopId))}
-  else{r={id:userId,userId:userId,name:name,contact:contact,role:role,shopId:shopId,status:status,passwordSet:true,permissions:permissions,modules:modules};
+  var branchLabel=data.shopIds.indexOf("all")>=0?"All Branches":data.shopIds.map(shopName).join(", ");
+  var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
+  if(r){var oldPerms=JSON.stringify(r.permissions||{}),oldRole=r.role,oldStatus=r.status;
+   r.name=data.name;r.contact=data.contact;r.role=role;r.shopId=data.shopId;r.shopIds=data.shopIds;
+   r.status=data.status;r.permissions=permissions;r.modules=modules;if(data.password)r.passwordSet=true;
+   adminAudit(oldPerms!==JSON.stringify(permissions)?"Access Change":"Update",
+    "User "+r.userId+" ("+data.name+") updated — Role: "+oldRole+" → "+role+
+    ", Branch Access: "+branchLabel+", Status: "+oldStatus+" → "+data.status+
+    (data.password?", Password reset":"")+", Permissions: "+count+" permissions, "+modules.length+
+    " modules. Details: "+detail);
+   toast("User updated: "+r.userId+" — "+branchLabel)}
+  else{r={id:data.userId,userId:data.userId,name:data.name,contact:data.contact,role:role,
+    shopId:data.shopId,shopIds:data.shopIds,status:data.status,passwordSet:true,
+    permissions:permissions,modules:modules};
    S.users.push(r);
-   logActivity("settings","Create","New user created: "+name+" ("+userId+") — Role: "+role+", Branch: "+shopName(shopId)+", Permissions: "+count+" permissions, "+modules.length+" modules. Details: "+detail);
-   toast("User created: "+userId+" — "+shopName(shopId))}
-  closeModal();render(false);return false},
- delUser:function(id){if(!can("users","delete"))return denyPerm("users","delete");var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
-  if(r.id===S.currentUserId){toast("You cannot delete your own account — switch to another user first");return}
-  if(r.role==="Admin"&&S.users.filter(function(u){return u.role==="Admin"}).length<=1){toast("The last Admin cannot be deleted");return}
-  confirmModal("User "+r.userId+" ("+r.name+") — delete?",function(){
-   S.users=S.users.filter(function(u){return u.id!==id});
-   logActivity("settings","Delete","User deleted: "+r.name+" ("+r.userId+")");
-   toast("User deleted");render(false)})},
+   adminAudit("Create","New user created: "+data.name+" ("+data.userId+") — Role: "+role+
+    ", Branch Access: "+branchLabel+", Status: "+data.status+", Permissions: "+count+
+    " permissions, "+modules.length+" modules. Details: "+detail);
+   toast("User created: "+data.userId+" — "+branchLabel)}
+  App._pendingUser=null;closeModal();render(false);return false},
+ toggleUser:function(id){if(!requireAdmin("User status change"))return;
+  var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
+  var next=r.status==="Active"?"Inactive":"Active";
+  if(next==="Inactive"&&r.id===S.currentUserId){toast("You cannot deactivate your own account");return}
+  if(next==="Inactive"&&r.role==="Admin"&&
+     S.users.filter(function(u){return u.role==="Admin"&&u.status==="Active"}).length<=1){
+   toast("The last active Admin cannot be deactivated");return}
+  confirmModal("User "+r.userId+" ("+r.name+", "+r.role+") — "+(next==="Inactive"?"deactivate":"activate")+
+   "? "+(next==="Inactive"?"This user will not be able to log in.":"This user will be able to log in again."),
+   function(){var old=r.status;r.status=next;
+    adminAudit("Update","User status changed: "+r.userId+" ("+r.name+") "+old+" → "+next);
+    toast("User "+next+": "+r.userId);render(false)},
+   "Yes, "+(next==="Inactive"?"Deactivate":"Activate"))},
+ resetPasswordModal:function(id){if(!requireAdmin("Reset Password"))return;
+  var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
+  openModal("Reset Password — "+r.userId,
+   '<form onsubmit="return App.resetPassword(event,'+jsArg(id)+')">'+
+   '<div class="field"><label class="fl">New Password*</label>'+
+   '<input class="in" id="rp-password" type="password" required maxlength="128" placeholder="New password" autocomplete="new-password" oninput="App.passwordMeter(this.value)">'+
+   '<div class="pw-meter"><i id="uf-pw-bar"></i></div>'+
+   '<div class="helper" id="uf-pw-help">Minimum 8 characters with letters and numbers. Passwords are never shown or saved in the demo.</div></div>'+
+   '<div class="field"><label class="fl">Confirm New Password*</label>'+
+   '<input class="in" id="rp-confirm" type="password" required maxlength="128" placeholder="Confirm new password" autocomplete="new-password"></div>'+
+   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
+   '<button type="submit" class="btn">Reset Password</button></div></form>')},
+ resetPassword:function(e,id){e.preventDefault();
+  if(!requireAdmin("Reset Password"))return false;
+  var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return false;
+  var pw=val("rp-password"),cf=val("rp-confirm");
+  if(!passwordStrength(pw).ok){toast("Password must be at least 8 characters with letters and numbers");return false}
+  if(pw!==cf){toast("Passwords do not match");return false}
+  App._pendingReset={id:id};
+  confirmModal("Reset password for "+r.userId+" ("+r.name+")? The old password will stop working in the real system.",
+   function(){var u=S.users.filter(function(x){return x.id===App._pendingReset.id})[0];if(!u)return;
+    u.passwordSet=true;u.passwordResetAt=Date.now();
+    adminAudit("Access Change","Password reset for user "+u.userId+" ("+u.name+")");
+    toast("Password reset: "+u.userId);closeModal();render(false)},
+   "Yes, Reset Password");
+  return false},
+ delUser:function(id){if(!requireAdmin("Delete User"))return;
+  if(!can("users","delete"))return denyPerm("users","delete");
+  var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
+  if(r.id===S.currentUserId){toast("You cannot delete your own account");return}
+  if(r.role==="Admin"&&S.users.filter(function(u){return u.role==="Admin"&&u.status==="Active"}).length<=1){
+   toast("The last active Admin cannot be deleted");return}
+  confirmModal("User "+r.userId+" ("+r.name+", "+r.role+", "+userBranchLabel(r)+") — delete? This cannot be undone.",
+   function(){
+    S.users=S.users.filter(function(u){return u.id!==id});
+    adminAudit("Delete","User deleted: "+r.name+" ("+r.userId+", "+r.role+")");
+    toast("User deleted");render(false)})},
  downloadSoftware:function(){if(!can("softwaredownload","view"))return denyPerm("softwaredownload","view");var text="AmarDokan360\nFrontend demo download.\nThe real software file will be here — in the demo this readme downloads instead.\n";
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"}));a.download="AmarDokan360-readme.txt";a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
@@ -6611,6 +6850,12 @@ function render(scroll){
  document.title="AmarDokan360";
  if(route==="logout"&&LAST_ROUTE&&LAST_ROUTE!=="logout"&&SESSION_AUTH){
   logActivity("settings","Logout",currentUser().name+" ("+currentUser().userId+") logged out");markLoggedOut()}
+ if(SESSION_AUTH){
+  var _cu=currentUser(),_sess=null;
+  try{_sess=JSON.parse(sessionStore("ad360-session")||"null")}catch(e){}
+  if(!_cu||_cu.status!=="Active"||sessionStore("ad360-logged-out")==="1"||
+     (_sess&&_sess.userId&&_sess.userId!==S.currentUserId)){
+   markLoggedOut();route="logout"}}
  if(!SESSION_AUTH)route="logout";
  if(LAST_ROUTE!==route){Object.keys(UI).forEach(function(r){var x=UI[r];if(x.f)delete x.f.psearch;x.bcQuery="";x.lcQuery=""});
   ["newproduct","stock","stockwarning","productgroup","productunit","productdamage"].forEach(function(r){if(UI[r])UI[r].q=""})}

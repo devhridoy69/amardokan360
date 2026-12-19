@@ -26,6 +26,7 @@
     return m ? decodeURIComponent(m[1]) : csrf;
   }
   var online = false, known = false, syncing = 0, refreshTimer = null;
+  var apiOnline = false, dbOnline = false;
   var barcodeCache = {}; // code -> product (local, instant scan)
   var lastDownModal = 0, healthTimer = null, checking = false;
 
@@ -57,6 +58,19 @@
   }
   function bootHide(){var el=document.getElementById("ad360-boot");if(el)el.style.display="none";}
 
+  function statusInfo() {
+    var secured = location.protocol === "https:" ||
+      location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    return {
+      known: known, online: online, apiOnline: apiOnline, dbOnline: dbOnline,
+      secured: secured,
+      apiText: !known ? "● Checking API…" : apiOnline ?
+        (syncing ? "● API is online — syncing…" : "● API is online") : "✕ API is offline",
+      dbText: !known ? "● Checking database…" : dbOnline ?
+        "● Database is online" : "✕ Database is offline",
+      securedText: secured ? "Secured connection" : "Connection is not secured",
+    };
+  }
   function badge() {
     var el = document.getElementById("ad360-mode");
     if (!el) {
@@ -73,10 +87,22 @@
     var txt = document.getElementById("ad360-mode-text");
     var btn = document.getElementById("ad360-retry");
     var status = !known ? "● Checking API…" :
-      online ? (syncing ? "● LIVE — syncing…" : "● LIVE — MariaDB") :
-      "✕ API DOWN — kaj bondho";
+      online ? (syncing ? "● API is online — syncing…" : "● API is online") :
+      "✕ API is offline — kaj bondho";
+    var st = statusInfo();
     document.querySelectorAll("[data-ad360-status]").forEach(function (x) {
       x.textContent = status; });
+    document.querySelectorAll("[data-ad360-api-status]").forEach(function (x) {
+      x.textContent = st.apiText;
+      x.style.color = st.apiOnline ? "#15803d" : (known ? "#b91c1c" : "");
+      x.style.fontWeight = "800"; });
+    document.querySelectorAll("[data-ad360-db-status]").forEach(function (x) {
+      x.textContent = st.dbText;
+      x.style.color = st.dbOnline ? "#15803d" : (known ? "#b91c1c" : "");
+      x.style.fontWeight = "800"; });
+    document.querySelectorAll("[data-ad360-secured]").forEach(function (x) {
+      x.lastChild.textContent = " " + st.securedText;
+      x.style.color = st.secured ? "#15803d" : "#b91c1c"; });
     if (online || !known) { el.style.display = "none"; } // LIVE badge: Settings only
     else {
       el.style.display = "flex";
@@ -88,7 +114,7 @@
     var was = online, wasKnown = known;
     online = v; known = true; badge();
     if (wasKnown && !was && v) { // recovery
-      if (window.toast) toast("API back — LIVE MariaDB");
+      if (window.toast) toast("API and database are online");
       if (window.closeModal) closeModal();
       if (token) refresh(true); // server truth overwrites any stale local state
     }
@@ -105,10 +131,14 @@
     checking = true;
     try {
       var h = await api("/api/health", { timeout: 4000 });
-      if (h && h.db === false) throw new Error("MariaDB down");
+      apiOnline = true;
+      dbOnline = !!(h && h.db !== false);
+      if (!dbOnline) { setOnline(false); if (manual && window.toast) toast("API is online, but database is offline."); return false; }
       setOnline(true);
       return true;
     } catch (e) {
+      if (!apiOnline || !dbOnline) { /* keep partial state from health response */ }
+      if (!(e && e.message === "MariaDB down")) { apiOnline = false; dbOnline = false; }
       setOnline(false);
       if (manual && window.toast) toast("API DOWN — ekhono connection nai. Server/hosting check koro.");
       return false;
@@ -713,15 +743,53 @@
       return orig.apply(this, arguments);
     };
   });
+
+  /* ---------- live server metrics (Settings, admin) ---------- */
+  var metricsTimer=null,metricsBusy=false;
+  function fmtBytes(n){if(n==null||!isFinite(n))return "—";
+    var u=["B","KB","MB","GB","TB"],i=0;while(n>=1024&&i<4){n/=1024;i++;}
+    return (n>=100?Math.round(n):Math.round(n*10)/10)+" "+u[i];}
+  function metricBar(label,pct,detail){
+    var p=pct==null?null:Math.max(0,Math.min(100,pct));
+    var color=p==null?"#999":p>=90?"#b91c1c":p>=70?"#d97706":"#15803d";
+    return '<div style="flex:1 1 160px;min-width:150px;border:1px solid rgba(0,0,0,.12);border-radius:14px;padding:12px">'+
+      '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px"><span>'+label+'</span><span>'+
+      (p==null?"—":p+"%")+'</span></div>'+
+      '<div style="height:8px;background:rgba(0,0,0,.1);border-radius:99px;margin:8px 0;overflow:hidden">'+
+      '<div style="height:100%;width:'+(p||0)+'%;background:'+color+';border-radius:99px;transition:width .5s"></div></div>'+
+      '<div style="font-size:12px;opacity:.75">'+detail+'</div></div>';}
+  function renderMetrics(m){
+    document.querySelectorAll("[data-ad360-metrics]").forEach(function(el){
+      if(!m){el.innerHTML='<p class="helper" style="margin:0">Resource usage unavailable (Admin only)</p>';return;}
+      var cpu=m.cpu||{},ram=m.ram||{},st=m.storage||{};
+      el.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap">'+
+        metricBar("CPU",cpu.percent,(cpu.limit?"Limit "+cpu.limit+"%":(cpu.cores?cpu.cores+" cores":""))+(cpu.load1!=null?" · Load "+cpu.load1:""))+
+        metricBar("RAM",ram.percent,fmtBytes(ram.used)+" / "+fmtBytes(ram.total)+(ram.processRss?" · App "+fmtBytes(ram.processRss):""))+
+        metricBar("Storage",st.percent,fmtBytes(st.used)+" / "+fmtBytes(st.total))+
+        '</div><p class="helper" style="margin:8px 0 0">'+(m.note||m.source||"")+
+        (m.uptimeSec!=null?" · App uptime "+Math.floor(m.uptimeSec/3600)+"h "+Math.floor(m.uptimeSec%3600/60)+"m":"")+
+        " · Live, auto-refresh 4s</p>";});}
+  async function refreshMetrics(){
+    if(metricsBusy||!token)return;metricsBusy=true;
+    try{renderMetrics(await api("/api/system/metrics",{timeout:6000}));}
+    catch(e){if(e.status===403)renderMetrics(null);}
+    finally{metricsBusy=false;}}
+  function metricsTick(){
+    var el=document.querySelector("[data-ad360-metrics]");
+    if(el&&!document.hidden&&location.hash.indexOf("businessinfo")>=0)refreshMetrics();}
+  metricsTimer=setInterval(metricsTick,4000);
+  document.addEventListener("visibilitychange",metricsTick);
+
   window.addEventListener("online", function () { checkHealth(false); });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && !online) checkHealth(false);
   });
 
   window.AD360 = { api: api, refresh: refresh, retry: retry, safeExit: safeExit,
-    checkHealth: checkHealth, get online() { return online; },
-    statusText: function () { return !known ? "● Checking API…" :
-      online ? "● LIVE — MariaDB" : "✕ API DOWN — kaj bondho"; },
+    checkHealth: checkHealth, refreshMetrics: refreshMetrics, get online() { return online; },
+    status: statusInfo,
+    statusText: function () { var st = statusInfo();
+      return st.apiText + " · " + st.dbText; },
     setApiBase: function (u) { try { localStorage.setItem("ad360-api-base", u); } catch (e) {} location.reload(); } };
 
   /* boot: health check -> LIVE + bootstrap, else API DOWN badge + poll */

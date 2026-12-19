@@ -4553,10 +4553,14 @@ function renderBusiness(){
   '<div class="helper">Upload PNG/JPG/WebP/GIF logo (max 2 MB). It is resized automatically and shown in header, sidebar, login, reports and receipt.</div></div>'+
   fieldHtml({k:"favicon",label:"Fav Icon",type:"file"})+'</div>'+
   (can("businessinfo","edit")?'<button type="submit" class="btn wide">Save</button>':'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</form>';
- var conn=(window.AD360&&AD360.statusText)?AD360.statusText():"Demo mode";
+ var st=(window.AD360&&AD360.status)?AD360.status():null;
+ var apiTxt=st?st.apiText:"● Checking API…", dbTxt=st?st.dbText:"● Checking database…", secTxt=st?st.securedText:"";
  return card("Business Information","gear",body)+
-  card("Server Connection","shield",'<p class="helper" style="margin:0">Database connection status</p>'+
-  '<p style="margin:8px 0 0"><span class="chip" data-ad360-status>'+esc(conn)+'</span></p>')+
+  card("Server Information","shield",'<p class="helper" style="margin:0">Live API and database sync status</p>'+
+  '<p style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap"><span class="chip" data-ad360-api-status>'+esc(apiTxt)+'</span>'+
+  '<span class="chip" data-ad360-db-status>'+esc(dbTxt)+'</span></p>'+
+  '<p class="helper" style="margin:10px 0 0" data-ad360-secured>'+ic("lock")+' '+esc(secTxt)+'</p>'+
+  '<div data-ad360-metrics style="margin-top:14px"><p class="helper" style="margin:0">Loading CPU / RAM / Storage…</p></div>'+'<p style="margin:10px 0 0"><button type="button" class="btn sm gray" onclick="window.AD360&&(AD360.checkHealth(true),AD360.refreshMetrics&&AD360.refreshMetrics())">↻ Refresh Status</button></p>')+
   card("Color Theme","grid",themePickerHtml());
 }
 
@@ -7482,7 +7486,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=aa0b688c07"></script>
-<script src="/api-client.js?v=aa0b688c07"></script>
+<script src="/config.js?v=fc1c05ee0e"></script>
+<script src="/api-client.js?v=fc1c05ee0e"></script>
 </body>
 </html>

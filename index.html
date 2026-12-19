@@ -2813,8 +2813,6 @@ var SIDE=[
 var SIDE_OPEN=null,SIDE_ROUTE=null;
 function sideGroupForRoute(r){for(var i=0;i<SIDE.length;i++){var m=SIDE[i];
  if(m.items&&m.items.some(function(it){return it[1]===r}))return i}return -1}
-function sideFirstRoute(m){var items=(m.items||[]).filter(function(it){return canAccessRoute(it[1])});
- return items.length?items[0][1]:null}
 function applySideState(){document.querySelectorAll('.sitem[id^="sitem"]').forEach(function(el){
  var idx=parseInt(el.id.replace("sitem",""),10),open=SIDE_OPEN===idx;
  el.classList.toggle("expanded",open);
@@ -2861,7 +2859,7 @@ function renderShell(){
  var cur=currentRoute();
  if(SIDE_ROUTE!==cur){SIDE_OPEN=sideGroupForRoute(cur);SIDE_ROUTE=cur}
  document.getElementById("sidebar").innerHTML=
-  '<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+logoMarkHtml()+'</div><div class="side-meta"><span class="dayspill">365 Days remaining</span><span class="side-admin">'+esc(cu.name)+' ('+esc(cu.userId)+') · '+esc(shopName(activeShopId()))+'</span></div></div>'+
+  '<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+logoMarkHtml()+'</div><div class="side-meta"><span class="side-admin">'+esc(cu.name)+' ('+esc(cu.userId)+') · '+esc(shopName(activeShopId()))+'</span></div></div>'+
   '<div class="side-menu">'+SIDE.map(function(m,i){
    if(!m.items){if(!canAccessRoute(m.route))return "";
     return '<div class="sitem'+(cur===m.route?" active":"")+'"><button type="button" title="'+esc(m.label)+'" onclick="App.sideGo('+jsArg(m.route)+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span></button></div>'}
@@ -5424,17 +5422,13 @@ var App={
   else nav.scrollLeft+=amount;
   setTimeout(function(){App.topNavSync()},380)},
  sideToggle:function(i){var sb=document.getElementById("sidebar"),m=SIDE[i];if(!m||!m.items)return;
-  var cur=currentRoute(),has=m.items.some(function(it){return it[1]===cur}),first=sideFirstRoute(m);
+  /* Category header only expands/collapses the accordion (single-open).
+     Navigation happens only when a submodule link is clicked (sidePick). */
   var rail=window.innerWidth>860&&window.innerWidth<=1280;
-  if(rail&&!sb.classList.contains("open")){/* icon rail: open overlay, switch to ONLY this category, go direct to its module */
+  if(rail&&!sb.classList.contains("open")){/* icon rail: open overlay showing ONLY this category */
    sb.classList.add("open");document.body.classList.add("side-open");
-   SIDE_OPEN=i;applySideState();
-   if(!has&&first)location.hash="#/"+first;
-   return}
-  if(SIDE_OPEN===i&&has){SIDE_OPEN=-1;applySideState();return}/* same open category: collapse */
-  SIDE_OPEN=i;applySideState();/* switch: others collapse */
-  if(!has&&first){location.hash="#/"+first;
-   if(window.innerWidth<=860){sb.classList.remove("open");document.body.classList.remove("side-open")}}},
+   SIDE_OPEN=i;applySideState();return}
+  SIDE_OPEN=SIDE_OPEN===i?-1:i;applySideState()},
  sidePick:function(i){SIDE_OPEN=i;applySideState();
   if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}},
  sideGo:function(r){SIDE_OPEN=-1;applySideState();

@@ -15,6 +15,35 @@ let lastCpu=null,lastLveCpu=null,lastCgCpu=null;
 const pct=(u,t)=>t>0&&u!=null?Math.round(u/t*1000)/10:null;
 const num=v=>{if(v==null||v===''||v==='max'||v==='unlimited')return null;
  const n=Number(String(v).replace(/[% ,]/g,''));return Number.isFinite(n)?n:null;};
+/* cPanel StatsBar human sizes: "6.73 GB", "350 GB", "512 MB", "unlimited" */
+function parseHumanBytes(v){if(v==null)return null;const t=String(v).trim().toLowerCase();
+ if(!t||t==='unlimited'||t==='infinity'||t==='max'||t==='∞')return null;
+ const m=t.match(/^([\d.,]+)\s*(b|bytes?|kb|mb|gb|tb|kib|mib|gib|tib)?$/);if(!m)return null;
+ const n=Number(m[1].replace(/,/g,''));if(!Number.isFinite(n))return null;
+ const mult={b:1,byte:1,bytes:1,kb:KB,kib:KB,mb:MB,mib:MB,gb:MB*1024,gib:MB*1024,
+  tb:MB*1024*1024,tib:MB*1024*1024}[m[2]||'b'];return n*mult;}
+/* Bandwidth::query grouping=year_month -> {<epoch>:{...}|bytes} nested shapes */
+function parseBandwidthQuery(data,now=new Date()){
+ if(!data||typeof data!=='object')return null;
+ const monthStart=Math.floor(new Date(now.getFullYear(),now.getMonth(),1).getTime()/1000);
+ let best=null;
+ const walk=(o,keyEpoch)=>{if(o==null)return;
+  if(typeof o==='number'||typeof o==='string'){const n=num(o);
+   if(n!=null&&keyEpoch!=null&&keyEpoch>=monthStart)best=(best||0)+n;return;}
+  if(Array.isArray(o)){o.forEach(x=>walk(x,keyEpoch));return;}
+  for(const[k,v]of Object.entries(o)){const e=/^\d{9,}$/.test(k)?Number(k):keyEpoch;
+   walk(v,e);}};
+ walk(data,null);return best;}
+/* Stats::get_bandwidth -> [{bytes,domain,protocol,month_start}] */
+function parseStatsBandwidth(data,now=new Date()){
+ const rows=Array.isArray(data)?data:(data&&data.data)||[];if(!rows.length)return null;
+ const ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+ let total=0,seen=false;
+ for(const r of rows){const b=num(r.bytes);if(b==null)continue;
+  const ms=String(r.month_start||r.month||'');
+  if(ms&&!ms.startsWith(ym)&&num(ms)<Math.floor(new Date(now.getFullYear(),now.getMonth(),1).getTime()/1000))continue;
+  total+=b;seen=true;}
+ return seen?total:null;}
 function cpuSample(){const cpus=os.cpus();let idle=0,total=0;
  for(const c of cpus){for(const k in c.times)total+=c.times[k];idle+=c.times.idle;}
  const now={idle,total,at:Date.now(),proc:process.cpuUsage()};let percent=null,appPercent=null;
@@ -149,16 +178,16 @@ function uapiOnce(bin,args,debug,label){return new Promise(resolve=>{
      ((r.errors&&r.errors[0])?': '+String(r.errors[0]).slice(0,120):'');return resolve(null);}
    debug[label]='ok';resolve(r.data);}
   catch{debug[label]='JSON parse failed';resolve(null);}});});}
-async function uapi(module,func,debug){return uapiArgs(module,func,[],debug);}
-async function uapiArgs(module,func,extra,debug){
+async function uapi(module,func,debug,label){return uapiArgs(module,func,[],debug,label);}
+async function uapiArgs(module,func,extra,debug,label){label=label||module;
  const bins=['/usr/local/cpanel/bin/uapi','/usr/bin/uapi',
   path.join(os.homedir(),'bin','uapi')];
  const user=os.userInfo().username;
  for(const bin of bins){let exists=false;try{exists=fs.existsSync(bin);}catch{}
   if(!exists)continue;debug.uapiBinary=bin;
-  let data=await uapiOnce(bin,['--output=json',module,func,...extra],debug,module);
+  let data=await uapiOnce(bin,['--output=json',module,func,...extra],debug,label);
   if(data==null)data=await uapiOnce(bin,['--output=json','--user='+user,module,func,...extra],
-   debug,module+'WithUser');
+   debug,label+'WithUser');
   if(data!=null)return data;}
  if(!debug.uapiBinary)debug.uapiBinary='not found (CageFS/Passenger may hide it)';
  return null;}
@@ -187,25 +216,56 @@ function parseUapi(usage,quota,stats){
    percent:max&&max>0?pct(used,max):null,scope:'account',source:'cPanel disk quota'};}
  /* Bandwidth: StatsBar get_stats rows {id:'bandwidthusage',count,max} (MB) */
  const srows=Array.isArray(stats)?stats:(stats&&stats.stats)||[];
+ const statsMetric=(row,source)=>{if(!row)return null;
+  /* _count/_max are raw MB; count/max are human ("6.73 GB"/"350 GB") */
+  let used=val(row,['_count']);used=used!=null?used*MB:parseHumanBytes(row.count??row.usage??row.used??row.value);
+  let limit=val(row,['_max']);limit=limit!=null&&limit>0?limit*MB:parseHumanBytes(row.max??row.maximum??row.limit);
+  if(used==null)return null;
+  return{used,limit:limit&&limit>0?limit:null,
+   percent:limit&&limit>0?pct(used,limit):null,scope:'account',source};};
  const bw=srows.find(r=>String(r.id||'').toLowerCase().includes('bandwidth'));
- if(bw){const used=val(bw,['count','usage','used','value']);
-  const max=val(bw,['max','maximum','limit']);
-  if(used!=null)out.bandwidth={used:used*MB,limit:max&&max>0?max*MB:null,
-   percent:max&&max>0?pct(used,max):null,scope:'account',
-   source:'cPanel bandwidth (this month)'};}
+ out.bandwidth=statsMetric(bw,'cPanel bandwidth (this month)');
+ out.statsRowIds=srows.map(r=>r.id).filter(Boolean);
  const diskRow=srows.find(r=>String(r.id||'').toLowerCase().includes('diskusage'));
- if(!out.disk&&diskRow){const used=val(diskRow,['count','usage','used','value']);
-  const max=val(diskRow,['max','maximum','limit']);
-  if(used!=null)out.disk={used:used*MB,limit:max&&max>0?max*MB:null,
-   percent:max&&max>0?pct(used,max):null,scope:'account',source:'cPanel disk usage'};}
+ if(!out.disk)out.disk=statsMetric(diskRow,'cPanel disk usage');
  return out;}
 async function cpanelMetrics(debug){
  if(Date.now()-uapiCache.at<15000&&uapiCache.data){Object.assign(debug,uapiCache.debug||{});
   return uapiCache.data;}
+ debug.bandwidthAttempts=[];
  const[usage,quota,stats]=await Promise.all([
   uapi('ResourceUsage','get_usages',debug),uapi('Quota','get_quota_info',debug),
-  uapiArgs('StatsBar','get_stats',['display=bandwidthusage|diskusage'],debug)]);
- const parsed=(usage||quota||stats)?parseUapi(usage,quota,stats):null;
+  uapiArgs('StatsBar','get_stats',['display=bandwidthusage%7Cdiskusage'],debug,'StatsBar')]);
+ let parsed=(usage||quota||stats)?parseUapi(usage,quota,stats):null;
+ debug.bandwidthAttempts.push('StatsBar encoded: '+(parsed&&parsed.bandwidth?'ok':
+  'no bandwidth row '+(debug.StatsBar||debug.StatsBarWithUser||'')));
+ if(parsed)debug.statsRows=parsed.statsRowIds;
+ if(!parsed||!parsed.bandwidth){
+  const single=await uapiArgs('StatsBar','get_stats',['display=bandwidthusage'],debug,'StatsBarBw');
+  const p2=single?parseUapi(null,null,single):null;
+  debug.bandwidthAttempts.push('StatsBar bandwidthusage only: '+
+   (p2&&p2.bandwidth?'ok':'no bandwidth row '+(debug.StatsBarBw||'')));
+  if(p2&&p2.bandwidth){parsed=parsed||p2;parsed.bandwidth=p2.bandwidth;}}
+ if(!parsed||!parsed.bandwidth){
+  const q=await uapiArgs('Bandwidth','query',
+   ['grouping=year_month','protocols=http%7Cimap%7Csmtp%7Cpop3%7Cftp'],debug,'BandwidthQuery');
+  const bytes=q!=null?parseBandwidthQuery(q):null;
+  debug.bandwidthAttempts.push('Bandwidth::query: '+(bytes!=null?'ok':'no current-month bytes'));
+  if(bytes!=null){parsed=parsed||{rowIds:[]};
+   parsed.bandwidth={used:bytes,limit:null,percent:null,scope:'account',
+    source:'cPanel bandwidth (this month)'};}}
+ if(!parsed||!parsed.bandwidth){
+  const sb=await uapi('Stats','get_bandwidth',debug,'StatsBandwidth');
+  const bytes=sb!=null?parseStatsBandwidth(sb):null;
+  debug.bandwidthAttempts.push('Stats::get_bandwidth: '+(bytes!=null?'ok':'no rows'));
+  if(bytes!=null){parsed=parsed||{rowIds:[]};
+   parsed.bandwidth={used:bytes,limit:null,percent:null,scope:'account',
+    source:'cPanel bandwidth (this month)'};}}
+ if(parsed&&parsed.bandwidth&&!parsed.bandwidth.limit){
+  const envGb=num(process.env.BANDWIDTH_LIMIT_GB);
+  if(envGb>0){parsed.bandwidth.limit=envGb*1024*MB;
+   parsed.bandwidth.percent=pct(parsed.bandwidth.used,parsed.bandwidth.limit);
+   parsed.bandwidth.source+=' · plan limit';}}
  if(parsed)debug.uapiRows=parsed.rowIds;
  const data=parsed&&Object.keys(parsed).some(k=>k!=='rowIds'&&parsed[k])?parsed:null;
  uapiCache={at:Date.now(),data,debug:{...debug}};return data;}
@@ -242,4 +302,4 @@ async function metrics(){
 module.exports=async app=>{app.addHook('preHandler',requireAuth);
  app.get('/system/metrics',{preHandler:adminOnly,
   config:{rateLimit:{max:60,timeWindow:'1 minute'}}},async()=>metrics());};
-module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,processCount,metrics};
+module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,parseHumanBytes,parseBandwidthQuery,parseStatsBandwidth,processCount,metrics};

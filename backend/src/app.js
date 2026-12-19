@@ -66,7 +66,8 @@ function buildApp(opts={}){
   const target=fs.existsSync(file)&&fs.statSync(file).isFile()?file:path.join(pubDir,'index.html');
   const ext=path.extname(target).toLowerCase();
   reply.header('Content-Type',MIME[ext]||'application/octet-stream');
-  reply.header('Cache-Control',ext==='.html'?'no-cache':'public, max-age=86400');
+  const versioned=(req.raw.url||'').includes('?v=');
+  reply.header('Cache-Control',versioned?'public, max-age=31536000, immutable':(ext==='.html'||ext==='.js')?'no-cache':'public, max-age=86400');
   return reply.send(fs.createReadStream(target));}
  app.get('/*',serveStatic);
  return app;}

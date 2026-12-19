@@ -23,6 +23,34 @@
   var barcodeCache = {}; // code -> product (local, instant scan)
   var lastDownModal = 0, healthTimer = null, checking = false;
 
+
+  /* ---------- boot loading overlay: never hang blank ---------- */
+  var bootLoaded=false;
+  function bootOverlay(html){
+    var el=document.getElementById("ad360-boot");
+    if(!el){el=document.createElement("div");el.id="ad360-boot";
+      el.style.cssText="position:fixed;inset:0;z-index:10000;background:rgba(250,250,250,.92);display:flex;align-items:center;justify-content:center;font-family:system-ui";
+      document.body.appendChild(el);}
+    el.innerHTML='<div style="text-align:center;padding:24px;max-width:340px">'+html+'</div>';
+    el.style.display="flex"; return el;
+  }
+  function bootLoading(msg){
+    bootOverlay('<div style="width:38px;height:38px;margin:0 auto 14px;border:4px solid #ddd;border-top-color:#111;border-radius:50%;animation:ad360spin .8s linear infinite"></div>'+
+      '<style>@keyframes ad360spin{to{transform:rotate(360deg)}}</style>'+
+      '<div style="font-weight:800;font-size:16px;color:#111">AmarDokan360</div>'+
+      '<div style="color:#555;margin-top:6px;font-size:13px">'+(msg||"Loading data…")+'</div>');
+  }
+  function bootError(){
+    var el=bootOverlay('<div style="font-weight:800;font-size:16px;color:#b91c1c">✕ API DOWN — kaj bondho</div>'+
+      '<div style="color:#555;margin:8px 0 16px;font-size:13px">Server theke data load hocche na. Internet/hosting check kore Retry dao.</div>'+
+      '<button type="button" id="ad360-boot-retry" style="border:0;cursor:pointer;background:#111;color:#fff;font:800 13px system-ui;padding:10px 22px;border-radius:999px">↻ Retry</button>');
+    document.getElementById("ad360-boot-retry").addEventListener("click",function(){
+      bootLoading("Abar try hocche…");
+      checkHealth(true).then(function(up){ if(up&&token) refresh(false); else if(!token) bootHide(); else bootError(); });
+    });
+  }
+  function bootHide(){var el=document.getElementById("ad360-boot");if(el)el.style.display="none";}
+
   function badge() {
     var el = document.getElementById("ad360-mode");
     if (!el) {
@@ -78,12 +106,16 @@
     } finally { checking = false; }
   }
   function retry(manual) { return checkHealth(manual); }
-  function safeExit() { // logout cleanly, no local data touched
-    token = null; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  function forceLogin() { // clean session -> login screen, never blank shell
+    token = null; bootLoaded = false;
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
     if (window.closeModal) closeModal();
-    location.hash = "#/logout";
+    bootHide();
+    if (window.markLoggedOut) markLoggedOut();
+    if (location.hash !== "#/logout") location.hash = "#/logout";
     if (window.render) render(false);
   }
+  function safeExit() { forceLogin(); }
   function apiDownError() {
     var now = Date.now();
     if (now - lastDownModal < 1500) return false; // don't stack modals/toasts
@@ -151,7 +183,7 @@
       date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
       customer: r.customer_name || r.supplier_name || "Walk-in Customer",
       supplier: r.supplier_name || r.customer_name || "",
-      contact: r.customer_mobile || "", address: r.customer_address || "",
+      contact: r.customer_mobile || r.supplier_mobile || "", address: r.customer_address || r.supplier_address || "",
       group: "General", user: r.created_by_name || "", userId: "",
       items: (r.items || []).map(function (i) {
         return { name: i.product_name, code: i.barcode || "", price: num(i.price),
@@ -161,7 +193,8 @@
       vat: num(r.vat), lineTotal: num(r.subtotal), totalBill: num(r.total_bill != null ? r.total_bill : r.total_amount),
       payment: num(r.payment), due: num(r.due), totalDue: num(r.due),
       receive: num(r.receive), change: num(r.change_amount),
-      account: r.account_name || "Cash", note: r.customer_note || "", challan: r.challan_no || "",
+      account: r.account_name || "Cash", category: r.expense_category || "",
+      note: r.customer_note || r.supplier_note || "", dueDate: String(r.due_collection_date || "").slice(0,10), challan: r.challan_no || "",
       payments: num(r.payment) > 0 ? [{ date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
         account: r.account_name || "Cash", amount: num(r.payment) }] : [],
       pointEarned: num(r.points_earned), status: r.status };
@@ -190,6 +223,8 @@
           supplier: p.supplier_name || "", unit: p.unit || "Pcs", alert: num(p.alert_qty),
           qty: total, purchaseQty: 0, saleQty: 0, damageQty: 0, returnQty: 0,
           buy: num(p.buy_price), sell: num(p.sell_price), desc: p.description || "",
+          discountAmount: Object.keys(shops).reduce(function (a, k) {
+            return Math.max(a, num(shops[k].discount)); }, 0),
           variant: "", shops: shops }; });
       barcodeCache = {};
       S.products.forEach(function (p) { barcodeCache[p.code] = p; });
@@ -271,17 +306,27 @@
   }
   async function refresh(silent) {
     if (!token) return false;
-    try {
-      var b = await api("/api/bootstrap");
-      applyBootstrap(b); setOnline(true);
-      if (window.render) render(false);
-      return true;
-    } catch (e) {
-      if (e.status === 401) { token = null; try { localStorage.removeItem(TOKEN_KEY); } catch (x) {} }
-      if (isOffline(e)) setOnline(false);
-      if (!silent && window.toast) toast(e.message);
-      return false;
+    if (!bootLoaded) bootLoading("Loading data…");
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        var b = await api("/api/bootstrap", { timeout: 15000 });
+        applyBootstrap(b); setOnline(true); bootLoaded = true; bootHide();
+        if (window.render) render(false);
+        return true;
+      } catch (e) {
+        if (e.status === 401) { forceLogin(); return false; } // stale/expired token -> login
+        if (isOffline(e) && attempt === 0) { // cold start / slow host: one auto-retry
+          if (!bootLoaded) bootLoading("Server slow — abar try hocche…");
+          await new Promise(function (r) { setTimeout(r, 1500); });
+          continue;
+        }
+        if (isOffline(e)) setOnline(false);
+        if (!bootLoaded) bootError(); // clear error + Retry, never blank hang
+        else if (!silent && window.toast) toast(e.message);
+        return false;
+      }
     }
+    return false;
   }
   function refreshSoon() { // debounce: many writes -> one bootstrap
     clearTimeout(refreshTimer);
@@ -327,8 +372,9 @@
   };
   window.addEventListener("hashchange", function () {
     if (location.hash === "#/logout" && token) {
+      var t = token;
       api("/api/auth/logout", { method: "POST", body: {} }).catch(function () {});
-      token = null; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+      if (token === t) forceLogin();
     }
   });
 
@@ -345,20 +391,25 @@
       if (window.toast) toast("Note: invoice edit is local-only (no API update endpoint yet)");
       return out;
     }
+    var rec = (kind === "purchase" ? S.purchases : S.invoices)[0] || {};
     var items = d.items.map(function (i) {
       var p = byName(S.products, i.name) || barcodeCache[i.code];
       return { product_id: p && /^\d+$/.test(p.id) ? Number(p.id) : null,
         qty: num(i.qty), discount: num(i.discAmt),
-        buy_price: num(i.buy), sell_price: num(i.sell) };
+        buy_price: kind === "purchase" ? num(i.price) : num(i.buy),
+        sell_price: num(i.sell) };
     }).filter(function (i) { return i.product_id; });
     if (!items.length) return out;
     sync(kind === "purchase" ? "Purchase" : "Sale", async function () {
       if (kind === "purchase") {
         await api("/api/purchases", { method: "POST", body: {
           branch_id: Number(d.shopId), supplier_id: apiIdOf(S.suppliers, d.party),
+          supplier_name: d.party,
           account_id: apiIdOf(S.accounts, d.account), challan_no: d.challan || undefined,
-          payment: num(d.payment), discount: num(d.discount), transport: num(d.transport),
-          vat: num(d.vat), items: items } });
+          purchase_date: d.date || rec.date, supplier_note: d.note || undefined,
+          due_collection_date: d.dueDate || undefined, expense_category: d.category || undefined,
+          payment: num(rec.payment), discount: num(rec.discount), transport: num(rec.transport),
+          vat: num(rec.vat), items: items } });
       } else {
         await api("/api/sales", { method: "POST", body: {
           branch_id: Number(d.shopId), customer_id: apiIdOf(S.customers, d.party),
@@ -452,7 +503,7 @@
     });
   }
   ["submitCrud", "submitModal", "submitSupplierPayment", "saveBranch", "toggleBranch",
-   "delBranch", "saveUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit",
+   "delBranch", "saveUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit", "doConfirm",
    "simpleDel", "deleteCustomerGroup", "saveQuickProduct"].forEach(function (m) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
@@ -471,7 +522,7 @@
     };
   });
   /* stock / discount update */
-  ["saveMultiStock", "saveMultiDiscount"].forEach(function (m) {
+  ["saveMultiStock", "saveMultiDiscount", "saveStockUpdate"].forEach(function (m) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
     App[m] = function () {
@@ -565,7 +616,7 @@
     "addSupplierGroupModal", "addGroupModal", "addProdGroupModal",
     "addUnitModal", "defaultAccountModal", "defaultCustomerModal", "saveDefault",
     // stock / discount / barcode write
-    "saveMultiStock", "saveMultiDiscount", "createBarcode", "generateLabels",
+    "saveMultiStock", "saveMultiDiscount", "saveStockUpdate", "createBarcode", "generateLabels",
     "printLabels", "barcodeReprint",
     // admin panel: branch / user / permission
     "branchModal", "saveBranch", "applyBranch", "toggleBranch", "delBranch",
@@ -603,5 +654,13 @@
 
   /* boot: health check -> LIVE + bootstrap, else API DOWN badge + poll */
   badge();
-  checkHealth(false).then(function (up) { if (up && token) refresh(true); });
+  var loggedOutFlag = false;
+  try { loggedOutFlag = sessionStorage.getItem("ad360-logged-out") === "1"; } catch (e) {}
+  if (token && !loggedOutFlag) bootLoading("Loading data…");
+  else forceLogin(); // API mode + no token / logged out = login (no demo dashboard)
+  checkHealth(false).then(function (up) {
+    if (up && token) refresh(true);
+    else if (!up && token && !bootLoaded) bootError();
+    else bootHide();
+  });
 })();

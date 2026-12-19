@@ -102,7 +102,9 @@ module.exports=async app=>{
      JOIN branches b ON b.id=p.branch_id LEFT JOIN users u ON u.id=p.created_by
      WHERE ${sc('p.branch_id').sql} AND p.status!='deleted'
      ORDER BY p.id DESC LIMIT 200`,sc('p.branch_id').params)),
-   P(view('purchaseinvoicelist'),()=>q(`SELECT pi.* FROM purchase_items pi
+   P(view('purchaseinvoicelist'),()=>q(`SELECT pi.*,pr.barcode,pi.buy_price price,
+     pi.sell_price rate FROM purchase_items pi
+     LEFT JOIN products pr ON pr.id=pi.product_id
      JOIN (SELECT id FROM purchases WHERE ${plainScope.sql}
        AND status!='deleted' ORDER BY id DESC LIMIT 200) recent
        ON recent.id=pi.purchase_id`,plainScope.params)),

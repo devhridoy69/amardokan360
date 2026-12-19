@@ -52,7 +52,8 @@ if [ -f "$SRC/index.html" ] && grep -q 'AmarDokan360' "$SRC/index.html"; then
     "$SRC/index.html" > "$DEST/public/index.html"
   if ! grep -q 'api-client.js' "$DEST/public/index.html"; then
     # Insert config + api-client before the last </body>
-    awk '/<\/body>/ && !done {print "<script src=\"/config.js\"></script>"; print "<script src=\"/api-client.js\"></script>"; done=1} {print}' \
+    VER=$( (cat "$DEST/public/api-client.js" "$DEST/public/config.js" 2>/dev/null; date +%s) | sha1sum 2>/dev/null | cut -c1-10); [ -n "$VER" ] || VER=$(date +%s)
+    awk -v v="$VER" '/<\/body>/ && !done {print "<script src=\"/config.js?v=" v "\"></script>"; print "<script src=\"/api-client.js?v=" v "\"></script>"; done=1} {print}' \
       "$DEST/public/index.html" > "$DEST/public/.index.tmp"
     mv "$DEST/public/.index.tmp" "$DEST/public/index.html"
   fi

@@ -11,7 +11,7 @@ module.exports=async app=>{
  app.post('/purchases',{preHandler:requirePerm('purchase','create')},async(req,reply)=>{
   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
   const b=req.body;if(!Array.isArray(b.items)||!b.items.length)throw bad('Purchase items required');
-  const date=b.purchase_date||new Date().toISOString().slice(0,10);
+  const date=/^\d{4}-\d{2}-\d{2}$/.test(b.purchase_date||'')?b.purchase_date:new Date().toISOString().slice(0,10);
   const out=await tx(async conn=>{
    let supplier=null;
    if(b.supplier_id){supplier=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,[b.supplier_id],conn);
@@ -35,15 +35,22 @@ module.exports=async app=>{
    const appliedC=Math.min(paymentC,totalC);const dueC=totalC-appliedC;
    if(dueC>0&&!supplier)throw bad('Select supplier for due purchase');
    const accountId=id(b.account_id)||await defaultAccountId(conn);
-   const r=await q(`INSERT INTO purchases(purchase_no,branch_id,supplier_id,supplier_name,
+   const prevDue=supplier?await supplierDue(supplier.id,conn):0;
+   const dueDate=/^\d{4}-\d{2}-\d{2}$/.test(b.due_collection_date||'')?b.due_collection_date:null;
+   const r=await q(`INSERT INTO purchases(purchase_no,challan_no,supplier_note,
+     due_collection_date,expense_category,previous_due,branch_id,supplier_id,supplier_name,
      account_id,subtotal,discount,vat,transport,total_amount,payment,due,purchase_date,status,created_by)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [`TMP-${crypto.randomBytes(8).toString('hex')}`,branchId,supplier?.id||null,
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [`TMP-${crypto.randomBytes(8).toString('hex')}`,clean(b.challan_no,40)||null,
+     clean(b.supplier_note,255)||null,dueDate,clean(b.expense_category,80)||null,prevDue,
+     branchId,supplier?.id||null,
      supplier?.company_name||clean(b.supplier_name,160),accountId,taka(subtotalC),
      taka(discountC),b.vat||0,b.transport||0,taka(totalC),taka(appliedC),taka(dueC),
      date,'completed',req.user.id],conn);
    const purchaseNo=`PUR-${1000+r.insertId}`;
-   await q(`UPDATE purchases SET purchase_no=? WHERE id=?`,[purchaseNo,r.insertId],conn);
+   const challanNo=clean(b.challan_no,40)||`CH-${1000+r.insertId}`;
+   await q(`UPDATE purchases SET purchase_no=?,challan_no=? WHERE id=?`,
+     [purchaseNo,challanNo,r.insertId],conn);
    for(const l of lines){
     await q(`INSERT INTO purchase_items(purchase_id,product_id,product_name,buy_price,sell_price,qty,line_total)
       VALUES(?,?,?,?,?,?,?)`,[r.insertId,l.product_id,l.name,l.buy_price,l.sell_price,l.qty,l.line_total],conn);
@@ -64,7 +71,7 @@ module.exports=async app=>{
        [taka(pay),taka(pay),o.id],conn);left-=pay;}}}
    await ledger(conn,{accountId,branchId,type:'purchase',amount:-taka(paymentC),
     refType:'purchase',refId:r.insertId,date,userId:req.user.id});
-   return{id:r.insertId,purchase_no:purchaseNo,total_amount:taka(totalC),
+   return{id:r.insertId,purchase_no:purchaseNo,challan_no:challanNo,previous_due:prevDue,total_amount:taka(totalC),
     payment:taka(paymentC),due:taka(dueC),items:lines};});
   await audit(req,'Purchase',out.purchase_no,branchId);reply.code(201);return{ok:true,...out};});
  app.get('/purchases',{preHandler:requirePerm('purchaseinvoicelist','view')},async req=>{

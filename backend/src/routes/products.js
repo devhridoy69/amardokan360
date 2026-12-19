@@ -62,6 +62,31 @@ module.exports=async app=>{
    if(!req.user.branch_ids.includes(Number(s.branch_id)))
     throw bad('You can only add stock to your assigned branch');return true;});
   for(const s of stocks)checkDiscount(b.sell_price||0,b.buy_price||0,s.discount||0);
+  // Duplicate name/barcode: product exists in another branch — merge by
+  // ADDING entered stock to selected branches instead of hard 409.
+  const exist=await one(`SELECT * FROM products WHERE status='active' AND
+    (LOWER(name)=LOWER(?) OR barcode=?) ORDER BY (barcode=?) DESC LIMIT 1`,
+    [clean(b.name,180),clean(b.barcode,64),clean(b.barcode,64)]);
+  if(exist){
+   const buy=b.buy_price??exist.buy_price,sell=b.sell_price??exist.sell_price;
+   checkPrices(buy,sell);
+   for(const s of stocks)checkDiscount(sell,buy,s.discount||0);
+   await tx(async conn=>{
+    await q(`UPDATE products SET group_name=?,unit=?,description=?,buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
+     [clean(b.group_name,80)||exist.group_name,clean(b.unit,40)||exist.unit,
+      clean(b.description),buy,sell,b.alert_qty??exist.alert_qty,exist.id],conn);
+    for(const s of stocks){
+     const cur=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
+      [s.branch_id,exist.id],conn);
+     const newQty=(cur?Number(cur.qty):0)+Number(s.qty||0);
+     await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,?)
+      ON DUPLICATE KEY UPDATE qty=VALUES(qty),discount=VALUES(discount)`,
+      [s.branch_id,exist.id,newQty,s.discount||0],conn);
+     await q(`INSERT INTO stock_updates(branch_id,product_id,qty_added,new_stock,created_by)
+      VALUES(?,?,?,?,?)`,[s.branch_id,exist.id,Number(s.qty||0),newQty,req.user.id],conn);
+    }});
+   await audit(req,'Product Stock Merge',exist.name);
+   return{id:exist.id,merged:true};}
   try{const pid=await tx(async conn=>{
    const r=await q(`INSERT INTO products(name,barcode,group_name,unit,description,buy_price,sell_price,alert_qty)
      VALUES(?,?,?,?,?,?,?,?)`,[reqStr(b.name,'Product name',180),reqStr(b.barcode,'Barcode',64),
@@ -81,11 +106,36 @@ module.exports=async app=>{
   checkPrices(buy,sell);
   const maxDisc=await one(`SELECT COALESCE(MAX(discount),0) d FROM branch_stock WHERE product_id=?`,[pid]);
   checkDiscount(sell,buy,maxDisc.d);
-  try{await q(`UPDATE products SET name=?,barcode=?,group_name=?,unit=?,description=?,
+  const stocks=(b.stocks||[]).filter(s=>{
+   if(req.user.role==='admin')return true;
+   if(!req.user.branch_ids.includes(Number(s.branch_id)))
+    throw bad('You can only add stock to your assigned branch');return true;});
+  for(const s of stocks)checkDiscount(sell,buy,s.discount||0);
+  try{await tx(async conn=>{
+   await q(`UPDATE products SET name=?,barcode=?,group_name=?,unit=?,description=?,
     buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
    [clean(b.name,180)||cur.name,clean(b.barcode,64)||cur.barcode,
     clean(b.group_name,80)||cur.group_name,clean(b.unit,40)||cur.unit,
-    clean(b.description),buy,sell,b.alert_qty??cur.alert_qty,pid]);}
+    clean(b.description),buy,sell,b.alert_qty??cur.alert_qty,pid],conn);
+   for(const s of stocks){
+    const curStock=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
+     [s.branch_id,pid],conn);
+    const newQty=Number(s.qty||0);
+    await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,?)
+     ON DUPLICATE KEY UPDATE qty=VALUES(qty),discount=VALUES(discount)`,
+     [s.branch_id,pid,newQty,s.discount||0],conn);
+    if(!curStock||Number(curStock.qty)!==newQty)
+     await q(`INSERT INTO stock_updates(branch_id,product_id,qty_added,new_stock,created_by)
+      VALUES(?,?,?,?,?)`,[s.branch_id,pid,newQty-(curStock?Number(curStock.qty):0),newQty,req.user.id],conn);
+   }
+   // Unselected branch in edit: remove availability only when it holds no
+   // stock — a branch with qty>0 is never silently deleted.
+   if(Array.isArray(b.stocks)&&req.user.role==='admin'){
+    const keep=stocks.map(s=>Number(s.branch_id));
+    await q(`DELETE FROM branch_stock WHERE product_id=? AND qty<=0
+     ${keep.length?`AND branch_id NOT IN (${keep.map(()=>'?').join(',')})`:''}`,
+     [pid,...keep],conn);
+   }});}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Barcode already exists');throw e;}
   await audit(req,'Product Update',cur.name);return{ok:true};});
  app.delete('/products/:id',{preHandler:requirePerm('newproduct','delete')},async req=>{

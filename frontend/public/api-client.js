@@ -93,16 +93,16 @@
     document.querySelectorAll("[data-ad360-status]").forEach(function (x) {
       x.textContent = status; });
     document.querySelectorAll("[data-ad360-api-status]").forEach(function (x) {
-      x.textContent = st.apiText;
-      x.style.color = st.apiOnline ? "#15803d" : (known ? "#b91c1c" : "");
+      x.textContent = st.apiText.replace(/^●\s*/,"");
+      x.style.color = st.apiOnline ? "" : (known ? "#b91c1c" : "");
       x.style.fontWeight = "800"; });
     document.querySelectorAll("[data-ad360-db-status]").forEach(function (x) {
-      x.textContent = st.dbText;
-      x.style.color = st.dbOnline ? "#15803d" : (known ? "#b91c1c" : "");
+      x.textContent = st.dbText.replace(/^●\s*/,"");
+      x.style.color = st.dbOnline ? "" : (known ? "#b91c1c" : "");
       x.style.fontWeight = "800"; });
     document.querySelectorAll("[data-ad360-secured]").forEach(function (x) {
       x.lastChild.textContent = " " + st.securedText;
-      x.style.color = st.secured ? "#15803d" : "#b91c1c"; });
+      x.style.color = st.secured ? "" : "#fecaca"; });
     if (online || !known) { el.style.display = "none"; } // LIVE badge: Settings only
     else {
       el.style.display = "flex";
@@ -749,18 +749,19 @@
   function fmtBytes(n){if(n==null||!isFinite(n))return "—";
     var u=["B","KB","MB","GB","TB"],i=0;while(n>=1024&&i<4){n/=1024;i++;}
     return (n>=100?Math.round(n):Math.round(n*10)/10)+" "+u[i];}
-  function metricBar(label,pct,detail){
+  function metricBar(label,pct,detail,delay){
     var p=pct==null?null:Math.max(0,Math.min(100,pct));
     var color=p==null?"#999":p>=90?"#b91c1c":p>=70?"#d97706":"#15803d";
-    return '<div style="flex:1 1 160px;min-width:150px;border:1px solid rgba(0,0,0,.12);border-radius:14px;padding:12px">'+
-      '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px"><span>'+label+'</span><span>'+
-      (p==null?"—":p+"%")+'</span></div>'+
-      '<div style="height:8px;background:rgba(0,0,0,.1);border-radius:99px;margin:8px 0;overflow:hidden">'+
-      '<div style="height:100%;width:'+(p||0)+'%;background:'+color+';border-radius:99px;transition:width .5s"></div></div>'+
-      '<div style="font-size:12px;opacity:.75">'+detail+'</div></div>';}
+    return '<div class="srv-card" style="animation-delay:'+(delay||0)+'ms">'+
+      '<div class="srv-top"><span class="srv-label">'+label+'</span><span class="srv-pct" style="color:'+color+'">'+
+      (p==null?"—":(Math.round(p*10)/10)+"%")+'</span></div>'+
+      '<div class="srv-bar"><div class="srv-fill" style="width:'+(p||0)+'%;background:linear-gradient(90deg,'+color+','+color+'cc)"></div></div>'+
+      '<div class="srv-detail">'+detail+'</div></div>';}
   function renderMetrics(m){
+    document.querySelectorAll("[data-ad360-updated]").forEach(function(el){
+      el.textContent="Last updated "+new Date().toLocaleTimeString();});
     document.querySelectorAll("[data-ad360-metrics]").forEach(function(el){
-      if(!m){el.innerHTML='<p class="helper" style="margin:0">Resource usage unavailable (Admin only)</p>';return;}
+      if(!m){el.innerHTML='<p class="helper" style="margin:14px 0 0">Resource usage unavailable (Admin only)</p>';return;}
       var src=function(x){return x&&x.source?' · '+x.source:'';};
       var count=function(x){return x&&x.used!=null?
         Math.round(x.used*10)/10+(x.limit?" / "+x.limit:""):"—";};
@@ -768,8 +769,8 @@
         fmtBytes(x.used)+(x.limit?" / "+fmtBytes(x.limit):" used"):"—";};
       var rate=function(x){return x&&x.used!=null?
         fmtBytes(x.used)+"/s"+(x.limit?" / "+fmtBytes(x.limit)+"/s":""):"—";};
-      var card=function(label,x,val){return metricBar(label,x?x.percent:null,val+src(x||{}));};
-      el.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap">'+
+      var i=0,card=function(label,x,val){return metricBar(label,x?x.percent:null,val+src(x||{}),(i++)*60);};
+      el.innerHTML='<div class="srv-grid">'+
         card("Number of Processes",m.processes,count(m.processes))+
         card("Entry Processes",m.entryProcesses,count(m.entryProcesses))+
         card("Physical Memory Usage",m.physicalMemory,bytes(m.physicalMemory))+
@@ -777,7 +778,7 @@
         card("Bandwidth",m.bandwidth,bytes(m.bandwidth))+
         card("IOPS",m.iops,count(m.iops))+
         card("I/O Usage",m.io,rate(m.io))+
-        '</div><p class="helper" style="margin:8px 0 0">'+(m.note||m.source||"")+
+        '</div><p class="helper" style="margin:10px 0 0">'+(m.note||m.source||"")+
         (m.uptimeSec!=null?" · App uptime "+Math.floor(m.uptimeSec/3600)+"h "+Math.floor(m.uptimeSec%3600/60)+"m":"")+
         " · Live, auto-refresh 4s</p>";});}
   async function refreshMetrics(){
@@ -787,9 +788,10 @@
     finally{metricsBusy=false;}}
   function metricsTick(){
     var el=document.querySelector("[data-ad360-metrics]");
-    if(el&&!document.hidden&&location.hash.indexOf("businessinfo")>=0)refreshMetrics();}
+    if(el&&!document.hidden&&location.hash.indexOf("serverinfo")>=0)refreshMetrics();}
   metricsTimer=setInterval(metricsTick,4000);
   document.addEventListener("visibilitychange",metricsTick);
+  window.addEventListener("hashchange",function(){setTimeout(metricsTick,50);});
 
   window.addEventListener("online", function () { checkHealth(false); });
   document.addEventListener("visibilitychange", function () {

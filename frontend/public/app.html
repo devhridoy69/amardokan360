@@ -656,6 +656,27 @@ table.tbl{min-width:0}
 .modcheck summary{cursor:pointer;color:var(--mut);font-size:12.5px;font-weight:600;min-height:26px}
 .modcheck details p{margin:5px 0 2px;color:var(--mut);font-size:12.5px;line-height:1.55}
 .chip{display:inline-flex;align-items:center;gap:4px;background:var(--mint);color:var(--deep);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin:2px 3px 2px 0;white-space:nowrap}
+.srv-hero{background:linear-gradient(120deg,var(--side1,#111),var(--acc,#111));color:#fff;border-radius:20px;padding:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;box-shadow:0 14px 34px rgba(0,0,0,.16)}
+.srv-hero h3{margin:0;font-size:22px}.srv-hero p{margin:4px 0 0;opacity:.85;font-size:13px}
+.srv-pills{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.srv-pill{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:7px 13px;font-size:13px;font-weight:800;backdrop-filter:blur(4px)}
+.srv-dot{width:9px;height:9px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 0 rgba(74,222,128,.7);animation:srvPulse 1.8s infinite}
+@keyframes srvPulse{70%{box-shadow:0 0 0 8px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}
+.srv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:14px;margin-top:16px}
+.srv-card{border:1px solid var(--line);border-radius:18px;padding:16px;background:var(--card,#fff);transition:transform .25s,box-shadow .25s;animation:srvIn .45s both}
+.srv-card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(0,0,0,.10)}
+@keyframes srvIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.srv-card .srv-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.srv-card .srv-label{font-weight:800;font-size:13px;color:var(--mut)}
+.srv-card .srv-pct{font-weight:900;font-size:26px;line-height:1}
+.srv-bar{height:10px;background:rgba(127,127,127,.18);border-radius:99px;margin:12px 0 10px;overflow:hidden}
+.srv-fill{height:100%;border-radius:99px;transition:width .8s cubic-bezier(.22,1,.36,1)}
+.srv-detail{font-size:12.5px;opacity:.78;word-break:break-word}
+.srv-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:16px}
+.srv-skel{height:118px;border-radius:18px;background:linear-gradient(100deg,rgba(127,127,127,.12) 40%,rgba(127,127,127,.25) 50%,rgba(127,127,127,.12) 60%);background-size:200% 100%;animation:srvShim 1.3s infinite}
+@keyframes srvShim{to{background-position:-200% 0}}
+@media(max-width:560px){.srv-grid{grid-template-columns:1fr 1fr;gap:10px}.srv-card{padding:12px}.srv-card .srv-pct{font-size:20px}.srv-hero{padding:16px}}
+@media(max-width:380px){.srv-grid{grid-template-columns:1fr}}
 .statuspill{display:inline-flex;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800;white-space:nowrap}
 .statuspill.on{background:#e2f5e8;color:#14713c}.statuspill.off{background:#fdecec;color:#9b3434}
 .rolepill{display:inline-flex;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800;background:#e4f2f5;color:var(--deep);white-space:nowrap}
@@ -2635,7 +2656,7 @@ var MODULES=[
  {key:"crm",label:"CRM",icon:"users",home:"newcustomer",pages:"New Customer, Customer Due, Today's Due, Supplier, Supplier Payment, Customer Group"},
  {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"New Product, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Group / Unit / Damage"},
  {key:"purchase",label:"Purchase",icon:"cart",home:"purchase",pages:"Product Purchase, Purchase Invoice List, Supplier Statement"},
- {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, Loyalty Point Settings, User, Income / Expense Head"},
+ {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, Server Info, Loyalty Point Settings, User, Income / Expense Head"},
  {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check — scan by phone camera or USB scanner"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what, search by User ID"}];
 var ROUTE_MODULE={home:"dashboard",
@@ -2644,7 +2665,7 @@ var ROUTE_MODULE={home:"dashboard",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",stockupdate:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
- businessinfo:"settings",loyaltypoints:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",logout:"settings",
+ businessinfo:"settings",serverinfo:"settings",loyaltypoints:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",logout:"settings",
  stockcheck:"morefeatures",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
@@ -2659,7 +2680,7 @@ var PERM_PAGES={
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
- settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"]],
+ settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"]],
  morefeatures:[["stockcheck","Stock Check","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print"};
@@ -2676,7 +2697,7 @@ function presetPerms(name){
  if(name==="view"){var o={};Object.keys(allPerms()).forEach(function(r){o[r]=["view"]});return o}
  if(name==="manager"){var m=allPerms();
   Object.keys(m).forEach(function(r){m[r]=m[r].filter(function(a){return a!=="delete"})});
-  ["adminpanel","users","incomehead","expensehead","expensesubhead"].forEach(function(r){delete m[r]});
+  ["adminpanel","serverinfo","users","incomehead","expensehead","expensesubhead"].forEach(function(r){delete m[r]});
   m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],collection:["view","create"],newinvoice:["view","create"],invoicelist:["view","print"],
@@ -2691,14 +2712,14 @@ function migrateUserPerms(u){
   if(u.id==="manager001")u.permissions=presetPerms("manager");
   else if(u.id==="user001")u.permissions=presetPerms("staff");
   else{var o={},all=allPerms();(u.modules||[]).forEach(function(k){(PERM_PAGES[k]||[]).forEach(function(p){o[p[0]]=all[p[0]].slice()})});u.permissions=o}}
- if(u.role!=="Admin"&&u.permissions)delete u.permissions.adminpanel;
+ if(u.role!=="Admin"&&u.permissions){delete u.permissions.adminpanel;delete u.permissions.serverinfo}
  u.modules=modulesFromPerms(u.permissions)}
 loadDemoState();
 S.users.forEach(migrateUserPerms);
 migrateDemoState();
 initSecuritySession();
 function isAdminOnlyAction(route,action){
- return route==="adminpanel"||(route==="branches"&&action!=="view")||(route==="users"&&action==="delete")}
+ return route==="adminpanel"||route==="serverinfo"||(route==="branches"&&action!=="view")||(route==="users"&&action==="delete")}
 function canManageUsers(u){u=u||currentUser();return !!u&&u.status==="Active"&&(u.role==="Admin"||!!u.canCreateUsers)}
 function requireUserManager(label){if(SESSION_AUTH&&canManageUsers())return true;
  toast("User creation is not allowed for your account — ask Admin");return false}
@@ -2809,7 +2830,7 @@ var TOP=[
  {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Group","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Supplier Statement","supplierstatement"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
- {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Logout","logout"]]}
+ {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Server Info","serverinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Logout","logout"]]}
 ];
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
@@ -2819,7 +2840,7 @@ var SIDE=[
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Group","newgroup"]]},
  {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Daily Closing","dailyclosing"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
- {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Loyalty Point Settings","loyaltypoints"],["Branch Sales Report","branchsales"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"]]},
+ {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Server Info","serverinfo"],["Loyalty Point Settings","loyaltypoints"],["Branch Sales Report","branchsales"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"]]},
  {label:"Logs",icon:"history",route:"activitylogs"},
  {label:"Admin",icon:"shield",items:[["Admin Panel","adminpanel"],["Shop / Branch","branches"],["User & Permission","users"]]}
 ];
@@ -4566,17 +4587,25 @@ function renderBusiness(){
   '<div class="helper">Upload PNG/JPG/WebP/GIF logo (max 2 MB). It is resized automatically and shown in header, sidebar, login, reports and receipt.</div></div>'+
   fieldHtml({k:"favicon",label:"Fav Icon",type:"file"})+'</div>'+
   (can("businessinfo","edit")?'<button type="submit" class="btn wide">Save</button>':'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</form>';
- var st=(window.AD360&&AD360.status)?AD360.status():null;
- var apiTxt=st?st.apiText:"● Checking API…", dbTxt=st?st.dbText:"● Checking database…", secTxt=st?st.securedText:"";
  return card("Business Information","gear",body)+
-  card("Server Information","shield",'<p class="helper" style="margin:0">Live API and database sync status</p>'+
-  '<p style="margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap"><span class="chip" data-ad360-api-status>'+esc(apiTxt)+'</span>'+
-  '<span class="chip" data-ad360-db-status>'+esc(dbTxt)+'</span></p>'+
-  '<p class="helper" style="margin:10px 0 0" data-ad360-secured>'+ic("lock")+' '+esc(secTxt)+'</p>'+
-  '<div data-ad360-metrics style="margin-top:14px"><p class="helper" style="margin:0">Loading cPanel statistics…</p></div>'+'<p style="margin:10px 0 0"><button type="button" class="btn sm gray" onclick="window.AD360&&(AD360.checkHealth(true),AD360.refreshMetrics&&AD360.refreshMetrics())">↻ Refresh Status</button></p>')+
+  (can("serverinfo","view")?card("Server Info","shield",'<p class="helper" style="margin:0">Live API, database and cPanel statistics moved to Settings → Server Info.</p><p style="margin:10px 0 0"><button type="button" class="btn sm" onclick="location.hash=&quot;#/serverinfo&quot;">Open Server Info</button></p>'):"")+
   card("Color Theme","grid",themePickerHtml());
 }
 
+function renderServerInfo(){
+ var st=(window.AD360&&AD360.status)?AD360.status():null;
+ var apiTxt=st?st.apiText:"● Checking API…", dbTxt=st?st.dbText:"● Checking database…", secTxt=st?st.securedText:"";
+ var live=!!(window.AD360&&AD360.refreshMetrics);
+ var skel="";for(var i=0;i<7;i++)skel+='<div class="srv-skel"></div>';
+ var metricsHtml=live?'<div class="srv-grid">'+skel+'</div>':'<p class="helper" style="margin:16px 0 0">Live server statistics are available on the live server after login.</p>';
+ return '<div class="srv-hero"><div><h3>'+ic("shield")+' Server Info</h3><p>Live API, database and cPanel statistics · auto-refresh every 4 seconds</p></div>'+
+  '<div class="srv-pills"><span class="srv-pill"><span class="srv-dot"></span><span data-ad360-api-status>'+esc(apiTxt.replace(/^●\s*/,""))+'</span></span>'+
+  '<span class="srv-pill"><span class="srv-dot"></span><span data-ad360-db-status>'+esc(dbTxt.replace(/^●\s*/,""))+'</span></span>'+
+  '<span class="srv-pill" data-ad360-secured>'+ic("lock")+' '+esc(secTxt||"Secured connection")+'</span></div></div>'+
+  '<div data-ad360-metrics>'+metricsHtml+'</div>'+
+  '<div class="srv-foot"><span class="helper" data-ad360-updated>'+(live?"Loading…":"Demo preview")+'</span>'+
+  '<button type="button" class="btn sm gray" onclick="window.AD360&&(AD360.checkHealth(true),AD360.refreshMetrics&&AD360.refreshMetrics())">↻ Refresh Status</button></div>';
+}
 function renderLoyaltySettings(){expireLoyaltyPoints();var c=loyaltyCfg();
  var ex720=pointsForBill(720);
  var body='<form onsubmit="return App.saveLoyalty(event)"><div class="grid2r">'+
@@ -5209,7 +5238,7 @@ var PAGES={
  stockwarning:renderStockWarning,multishopstock:renderMultiStock,stockupdate:renderStockUpdate,multishopdiscount:renderMultiDiscount,stockcheck:renderStockCheck,
  purchase:function(){return renderInvForm("purchase")},purchaseinvoicelist:function(){return renderInvList("purchaseinvoicelist","purchase")},
  supplierstatement:renderSupplierStatement,
- businessinfo:renderBusiness,loyaltypoints:renderLoyaltySettings,adminpanel:renderAdminPanel,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
+ businessinfo:renderBusiness,serverinfo:renderServerInfo,loyaltypoints:renderLoyaltySettings,adminpanel:renderAdminPanel,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
  expensehead:function(){return renderSimple("expensehead")},
  expensesubhead:function(){return renderSimple("expensesubhead")},
  logout:renderLogout,activitylogs:renderLogs
@@ -7495,7 +7524,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=188a022eb0"></script>
-<script src="/api-client.js?v=188a022eb0"></script>
+<script src="/config.js?v=d58db3a8f2"></script>
+<script src="/api-client.js?v=d58db3a8f2"></script>
 </body>
 </html>

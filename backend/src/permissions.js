@@ -8,7 +8,7 @@ const PAGES={
  crm:{newcustomer:'vcedp',customerdue:'vp',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vp',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcp',chalanbarcode:'vcp',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
- settings:{adminpanel:'vced',businessinfo:'ve',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
+ settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
  morefeatures:{stockcheck:'v'},
  logs:{activitylogs:'vp'}};
 const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print'};
@@ -22,7 +22,7 @@ function preset(name){
  if(name==='view'){const o={};for(const p of Object.keys(ALL))o[p]=['view'];return o;}
  if(name==='manager'){const m=clone(ALL);
   for(const p of Object.keys(m))m[p]=m[p].filter(a=>a!=='delete');
-  for(const p of['adminpanel','users','incomehead','expensehead','expensesubhead'])delete m[p];
+  for(const p of['adminpanel','serverinfo','users','incomehead','expensehead','expensesubhead'])delete m[p];
   m.businessinfo=['view'];m.branches=['view'];return m;}
  return{home:['view'],collection:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view'],
@@ -34,7 +34,7 @@ function sanitizePerms(input,role){
  const out={};if(!input||typeof input!=='object')return out;
  for(const [page,acts]of Object.entries(input)){
   if(!ALL[page]||!Array.isArray(acts))continue;
-  if(page==='adminpanel'&&role!=='admin')continue;
+  if((page==='adminpanel'||page==='serverinfo')&&role!=='admin')continue;
   const ok=[...new Set(acts.filter(a=>ALL[page].includes(a)))];
   if(ok.length)out[page]=ok;}
  return out;}

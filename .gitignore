@@ -2,3 +2,6 @@ node_modules/
 dist/
 .env
 *.log
+
+# cPanel Passenger handler (generated per server, blocks Git deploy if untracked)
+.htaccess

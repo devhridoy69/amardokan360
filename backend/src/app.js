@@ -2,7 +2,7 @@
 require('dotenv').config();
 const Fastify=require('fastify');
 const fs=require('fs');const path=require('path');
-const cfg=require('./config');const {pingDb}=require('./db');
+const cfg=require('./config');const {pingDb}=require('./db');const migState=require('./migrate').state;
 const {HttpError}=require('./helpers');
 function buildApp(opts={}){
  const app=Fastify({logger:opts.logger??{level:process.env.LOG_LEVEL||'info',
@@ -42,8 +42,13 @@ function buildApp(opts={}){
    .send({error:{code:'SERVER_ERROR',message:'Something went wrong'}});});
  app.setNotFoundHandler((req,reply)=>reply.code(404)
   .send({error:{code:'NOT_FOUND',message:'Route not found'}}));
- app.get('/health',async()=>({ok:true,db:await pingDb(),service:'AmarDokan360 API',database:'MariaDB'}));
- app.get('/api/health',async()=>({ok:true,db:await pingDb(),service:'AmarDokan360 API',database:'MariaDB'}));
+ const health=async()=>({ok:!migState.failed,db:!migState.failed&&await pingDb(),
+  migration:migState.failed?'failed':(migState.done?'ok':'pending'),
+  service:'AmarDokan360 API',database:'MariaDB'});
+ app.get('/health',health);app.get('/api/health',health);
+ app.addHook('onRequest',async(req,reply)=>{ // fail safe: no writes on broken schema
+  if(migState.failed&&req.url.startsWith('/api/')&&!req.url.startsWith('/api/health'))
+   return reply.code(503).send({error:{code:'API_DOWN',message:'Database migration failed — API down, contact admin'}});});
  for(const r of['auth','branches','users','products','customers','sales','accounts','dashboard','reports','bootstrap'])
   app.register(require(`./routes/${r}`),{prefix:'/api'});
 

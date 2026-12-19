@@ -1,0 +1,119 @@
+'use strict';
+// Auto-migration: on startup, before listen.
+// Fresh DB  -> schema.sql + seed.sql + demo users, current migrations marked applied.
+// Existing  -> pending database/migrations/*.sql in filename order, once each.
+// Tracked in schema_migrations; GET_LOCK prevents concurrent runners (Passenger
+// may start several workers). DDL in MariaDB implicit-commits, so each file is
+// wrapped in a transaction where possible but must itself be idempotent
+// (ADD COLUMN IF NOT EXISTS etc.) — a crash mid-file is retried next start.
+// On failure state.failed=true: app still listens, /api/health db:false and
+// all /api/* return 503 so the frontend shows API DOWN (safe exit, no writes).
+const fs=require('fs');const path=require('path');const crypto=require('crypto');
+const mysql=require('mysql2/promise');
+const cfg=require('./config');
+const state={done:false,failed:false,error:null,applied:[]};
+
+function databaseDir(){
+ const candidates=[process.env.DATABASE_DIR,
+  path.join(__dirname,'../../database'), // repo: backend/src -> database/
+  path.join(__dirname,'../database'),    // cPanel: src/ -> database/
+  path.join(process.cwd(),'database')].filter(Boolean);
+ return candidates.find(d=>fs.existsSync(path.join(d,'schema.sql')))||null;
+}
+// cPanel DB name differs (lokman_amardokan360): never CREATE/USE a hardcoded DB.
+function cleanSql(sql){
+ return sql.replace(/^\s*CREATE DATABASE[^;]*;/gim,'')
+           .replace(/^\s*USE\s+`?[\w]+`?\s*;/gim,'');
+}
+const checksum=s=>crypto.createHash('sha256').update(s).digest('hex').slice(0,16);
+
+async function runFile(conn,dir,file,log){
+ const sql=cleanSql(fs.readFileSync(path.join(dir,file),'utf8'));
+ log.info(`migration: applying ${file}`);
+ try{await conn.beginTransaction();await conn.query(sql);await conn.commit();}
+ catch(e){try{await conn.rollback();}catch{} throw e;}
+ await conn.execute(
+  'INSERT INTO schema_migrations(name,checksum) VALUES(?,?) ON DUPLICATE KEY UPDATE checksum=VALUES(checksum),applied_at=CURRENT_TIMESTAMP',
+  [file,checksum(sql)]);
+ state.applied.push(file);
+}
+
+async function seedUsersIfEmpty(conn,log){
+ const [[{n}]]=await conn.query('SELECT COUNT(*) n FROM users');
+ if(n>0)return;
+ const {hashPassword}=require('./auth');const {preset}=require('./permissions');
+ const username=process.env.ADMIN_USERNAME||'admin';
+ const password=process.env.ADMIN_PASSWORD||'admin123';
+ if(!process.env.ADMIN_PASSWORD)
+  log.warn('migration: seeded demo admin/admin123 — CHANGE password before production');
+ const users=[[username,password,'Owner Admin','admin',null,null],
+  ['manager1','manager123','Demo Manager','manager',1,'manager'],
+  ['staff1','staff123','Demo Staff','staff',2,'staff']];
+ for(const [u,p,name,role,branchId,presetName]of users){
+  const hash=await hashPassword(p);
+  const [r]=await conn.execute(
+   'INSERT INTO users(username,password_hash,full_name,role,branch_id) VALUES(?,?,?,?,?)',
+   [u,hash,name,role,branchId]);
+  if(branchId)await conn.execute(
+   'INSERT IGNORE INTO user_branches(user_id,branch_id) VALUES(?,?)',[r.insertId,branchId]);
+  if(presetName)for(const [page,acts]of Object.entries(preset(presetName)))
+   await conn.execute('INSERT INTO user_permissions(user_id,page,actions) VALUES(?,?,?)',
+    [r.insertId,page,JSON.stringify(acts)]);
+ }
+ log.info('migration: demo users seeded');
+}
+
+async function migrate(log=console){
+ if(process.env.AUTO_MIGRATE==='0'){log.info('migration: AUTO_MIGRATE=0, skipped');state.done=true;return state;}
+ const dir=databaseDir();
+ if(!dir)throw new Error('database/ folder not found (set DATABASE_DIR)');
+ const conn=await mysql.createConnection({...cfg.db,multipleStatements:true,
+  charset:'utf8mb4',connectTimeout:10000});
+ try{
+  const [[lock]]=await conn.query("SELECT GET_LOCK('amardokan360_migrate',30) ok");
+  if(!lock||lock.ok!==1)throw new Error('migration lock timeout (another worker migrating)');
+  try{
+   await conn.query(`CREATE TABLE IF NOT EXISTS schema_migrations(
+     name VARCHAR(190) PRIMARY KEY, checksum VARCHAR(32) NULL,
+     applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB`);
+   const [doneRows]=await conn.query('SELECT name,checksum FROM schema_migrations');
+   const done=new Map(doneRows.map(r=>[r.name,r.checksum]));
+   const migDir=path.join(dir,'migrations');
+   const migrations=fs.existsSync(migDir)
+     ?fs.readdirSync(migDir).filter(f=>f.endsWith('.sql')).sort():[];
+   const [[{n:tables}]]=await conn.query(
+     `SELECT COUNT(*) n FROM information_schema.tables
+      WHERE table_schema=DATABASE() AND table_name='branches'`);
+   if(!tables){ // fresh DB
+     await runFile(conn,dir,'schema.sql',log);
+     if(process.env.SEED_DEMO!=='0')await runFile(conn,dir,'seed.sql',log);
+     // schema.sql already includes every current migration: mark, don't rerun.
+     for(const f of migrations)if(!done.has(f)){
+       const sql=cleanSql(fs.readFileSync(path.join(migDir,f),'utf8'));
+       await conn.execute('INSERT IGNORE INTO schema_migrations(name,checksum) VALUES(?,?)',
+         [f,checksum(sql)]);}
+     await seedUsersIfEmpty(conn,log);
+   }else{
+     for(const f of migrations){
+       if(done.has(f)){
+         const sql=cleanSql(fs.readFileSync(path.join(migDir,f),'utf8'));
+         if(done.get(f)&&done.get(f)!==checksum(sql))
+           log.warn(`migration: ${f} changed after apply — create a NEW migration file instead`);
+         continue;}
+       await runFile(conn,migDir,f,log);
+     }
+     await seedUsersIfEmpty(conn,log);
+   }
+   state.done=true;
+   log.info(state.applied.length
+     ?`migration: applied ${state.applied.join(', ')}`
+     :'migration: database up to date');
+   return state;
+  }finally{await conn.query("SELECT RELEASE_LOCK('amardokan360_migrate')").catch(()=>{});}
+ }catch(e){
+  state.failed=true;state.error=e.message;
+  log.error(`migration FAILED: ${e.message} — API DOWN mode (503) until fixed`);
+  return state;
+ }finally{await conn.end().catch(()=>{});}
+}
+module.exports={migrate,state,databaseDir};

@@ -1,8 +1,9 @@
 'use strict';
 const {buildApp}=require('./app');const cfg=require('./config');
-const {pingDb,pool}=require('./db');
+const {pingDb,pool}=require('./db');const {migrate}=require('./migrate');
 const app=buildApp();
 async function start(){
+ await migrate(app.log); // auto-migration before listen; failure = API DOWN 503
  await app.listen({port:cfg.port,host:cfg.host});
  if(!(await pingDb()))
   app.log.warn('MariaDB not reachable yet — check .env. API stays up; /health reports db:false.');

@@ -10,9 +10,10 @@ restart. `.env` and `node_modules` in the app root are never touched.
 
 1. **Database** (done 2026-12-19): MySQL database
    `lokman_amardokan360`, user `lokman_ad360`, ALL PRIVILEGES.
-   Import `database/schema.sql` then `database/seed.sql` in phpMyAdmin,
-   then run `npm run seed:users` in the app root (change demo
-   passwords before real use).
+   Nothing to import: on first start the app auto-migrates —
+   fresh DB gets `database/schema.sql` + `seed.sql` + demo users
+   (admin/admin123 — change before real use, or set
+   `ADMIN_USERNAME`/`ADMIN_PASSWORD` env; `SEED_DEMO=0` skips demo data).
 2. **Clone**: cPanel → Git Version Control → Create → clone
    `https://github.com/devhridoy69/amardokan360.git`
    (repo is public; path e.g. `/home/lokman/repositories/amardokan360`).
@@ -40,8 +41,13 @@ restart. `.env` and `node_modules` in the app root are never touched.
 
 Push to GitHub `main`, then cPanel → Git Version Control → Manage →
 Pull or Deploy → **Update from Remote** + **Deploy HEAD Commit**.
-Database migrations in `database/migrations/` are **not** auto-run —
-import new ones manually in phpMyAdmin.
+**Auto migration:** new module/option = add one file
+`database/migrations/YYYY-MM-DD-name.sql` (idempotent:
+`ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS`) and push.
+On restart the app runs pending migrations in order, tracks them in
+`schema_migrations`, never reruns. If a migration fails the API goes
+DOWN (503, frontend shows API DOWN) until fixed — no half-broken writes.
+Never edit an applied migration; add a new file. `AUTO_MIGRATE=0` disables.
 
 ## What deploy copies
 

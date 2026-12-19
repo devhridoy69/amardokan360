@@ -762,10 +762,11 @@
     document.querySelectorAll("[data-ad360-metrics]").forEach(function(el){
       if(!m){el.innerHTML='<p class="helper" style="margin:0">Resource usage unavailable (Admin only)</p>';return;}
       var cpu=m.cpu||{},ram=m.ram||{},st=m.storage||{};
+      var src=function(x){return x.source?' · '+x.source:'';};
       el.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap">'+
-        metricBar("CPU",cpu.percent,(cpu.limit?"Limit "+cpu.limit+"%":(cpu.cores?cpu.cores+" cores":""))+(cpu.load1!=null?" · Load "+cpu.load1:""))+
-        metricBar("RAM",ram.percent,fmtBytes(ram.used)+" / "+fmtBytes(ram.total)+(ram.processRss?" · App "+fmtBytes(ram.processRss):""))+
-        metricBar("Storage",st.percent,fmtBytes(st.used)+" / "+fmtBytes(st.total))+
+        metricBar("CPU",cpu.percent,(cpu.limit?"of "+cpu.limit+"% limit":"of 1 core")+src(cpu))+
+        metricBar("RAM",ram.percent,fmtBytes(ram.used)+(ram.total?" / "+fmtBytes(ram.total):" used")+src(ram))+
+        metricBar("Storage",st.percent,fmtBytes(st.used)+(st.total?" / "+fmtBytes(st.total):" used")+src(st))+
         '</div><p class="helper" style="margin:8px 0 0">'+(m.note||m.source||"")+
         (m.uptimeSec!=null?" · App uptime "+Math.floor(m.uptimeSec/3600)+"h "+Math.floor(m.uptimeSec%3600/60)+"m":"")+
         " · Live, auto-refresh 4s</p>";});}

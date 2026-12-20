@@ -2247,6 +2247,19 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
 }
 @media print{.bsw-drop{display:none!important}}
 
+/* ===== mobile header dropdowns: viewport-centered, never clipped =====
+   Branch pill sits mid-header on phones, so a right-anchored dropdown
+   spills off the left edge. On small screens every header dropdown is
+   fixed + horizontally centered with a 12px gutter on both sides.
+   Desktop (>860px) keeps the anchored behaviour untouched. */
+@media screen and (max-width:860px){
+ html body #branchSwitch .bsw-drop{position:fixed;left:50%;right:auto;top:calc(var(--header-h,72px) + 8px);width:min(320px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - var(--header-h,72px) - 24px);overflow-y:auto;transform:translate(-50%,-6px) scale(.98);transform-origin:top center}
+ html body #branchSwitch.open .bsw-drop{transform:translate(-50%,0)}
+ html body .userswitch .userdrop{position:fixed;left:50%;right:auto;top:calc(var(--header-h,72px) + 8px);width:min(320px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - var(--header-h,72px) - 24px);overflow-y:auto;transform:translateX(-50%)}
+ html body .topdrop{left:50%!important;right:auto!important;width:min(320px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px);transform:translateX(-50%)}
+ html body .globalsearch .gsdrop{position:fixed;left:50%;right:auto;top:calc(var(--header-h,72px) + 8px);width:min(380px,calc(100vw - 24px));max-width:calc(100vw - 24px);transform:translateX(-50%)}
+}
+
 /* ===== sidebar single-active guard =====
    .active = category containing the current route (only ONE).
    .expanded = accordion open. Expanded-but-not-current must NOT reuse
@@ -7522,7 +7535,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=b50ee003a3"></script>
-<script src="/api-client.js?v=b50ee003a3"></script>
+<script src="/config.js?v=d93d256fb3"></script>
+<script src="/api-client.js?v=d93d256fb3"></script>
 </body>
 </html>

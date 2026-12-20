@@ -2298,7 +2298,7 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
 .loginwrap::before{width:520px;height:520px;left:-180px;top:-220px;background:radial-gradient(circle,var(--acc-soft),transparent 68%);opacity:.9}
 .loginwrap::after{width:460px;height:460px;right:-170px;bottom:-230px;background:radial-gradient(circle,var(--acc-soft),transparent 68%);opacity:.75}
 .loginshell{position:relative;z-index:1;width:min(980px,100%);display:grid;grid-template-columns:1.05fr .95fr;overflow:hidden;border:1px solid var(--line);border-radius:30px;background:var(--card,#fff);box-shadow:0 30px 80px rgba(0,0,0,.16)}
-.loginhero{position:relative;padding:46px 42px;color:#fff;background:linear-gradient(150deg,var(--acc-deep),var(--acc) 58%,var(--acc2));display:flex;flex-direction:column;justify-content:space-between;gap:34px;overflow:hidden}
+.loginhero{position:relative;padding:46px 42px;color:#fff;background:linear-gradient(150deg,var(--acc-deep),var(--acc) 58%,var(--acc2));display:flex;flex-direction:column;justify-content:center;gap:34px;overflow:hidden}
 .loginhero::after{content:"";position:absolute;width:360px;height:360px;border:1px solid rgba(255,255,255,.22);border-radius:50%;right:-150px;bottom:-170px;box-shadow:0 0 0 54px rgba(255,255,255,.05),0 0 0 118px rgba(255,255,255,.035)}
 .loginhero .login-logo{justify-content:flex-start;margin:0;position:relative;z-index:1}
 .loginhero .brand-logo,.loginhero .logo-line1,.loginhero .logo-line2{color:#fff}
@@ -2307,9 +2307,6 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
 .loginhero .brand-logo-img{background:#fff;border-radius:18px;padding:10px 14px}
 .loginhero h1{position:relative;z-index:1;margin:0;font-size:clamp(30px,4vw,46px);line-height:1.08;letter-spacing:-.035em}
 .loginhero p{position:relative;z-index:1;margin:14px 0 0;max-width:420px;color:rgba(255,255,255,.86);font-size:16px;line-height:1.65}
-.loginpoints{position:relative;z-index:1;display:grid;gap:12px}
-.loginpoints span{display:flex;align-items:center;gap:10px;font-weight:700;color:rgba(255,255,255,.94)}
-.loginpoints i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);font-style:normal}
 .logincard{width:auto;padding:46px 42px;text-align:left;box-shadow:none;border:0;border-radius:0;background:transparent}
 .logincard h2{margin:0;font-size:30px;letter-spacing:-.03em;color:var(--ink)}
 .logincard .loginsub{margin:8px 0 28px;color:var(--mut);line-height:1.55}
@@ -2335,9 +2332,14 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
 html[data-theme="dark"] .loginshell{background:#10262d;border-color:var(--line)}
 html[data-theme="dark"] .loginerror{background:#3d2226;border-color:#7f1d1d;color:#fecaca}
 html[data-theme="dark"] .capsnote{color:#fbbf24}
-@media(max-width:820px){.loginshell{grid-template-columns:1fr;max-width:520px}.loginhero{padding:30px 28px 26px;gap:22px}.loginhero p{font-size:15px}.loginpoints{display:none}.logincard{padding:32px 28px}.logo-login{font-size:38px}.logo-login .logo-line2{font-size:48px}}
+@media(max-width:820px){.loginshell{grid-template-columns:1fr;max-width:520px}.loginhero{padding:30px 28px 26px;gap:22px}.loginhero p{font-size:15px}.logincard{padding:32px 28px}.logo-login{font-size:38px}.logo-login .logo-line2{font-size:48px}}
 @media(max-width:480px){.loginwrap{padding:16px 10px}.loginshell{border-radius:24px}.loginhero{padding:26px 22px}.logincard{padding:28px 22px}.logincard h2{font-size:26px}}
 @media(prefers-reduced-motion:reduce){.loginspin{animation-duration:1.6s}}
+/* logged-out login: full-screen clean, no app shell */
+body.login-page header.top,body.login-page aside.side,body.login-page #scrim,body.login-page #topDrop,body.login-page .calcbtn,body.login-page .calc,body.login-page .weare,body.login-page>.stickybar{display:none!important}
+body.login-page main{margin:0!important;padding:0!important;max-width:none!important;width:100%}
+body.login-page .loginwrap{min-height:100dvh;padding:28px 20px;box-sizing:border-box}
+@media(max-width:480px){body.login-page .loginwrap{padding:16px 10px}}
 </style>
 </head>
 <body>
@@ -2964,6 +2966,8 @@ function applySideState(){document.querySelectorAll('.sitem[id^="sitem"]').forEa
  el.classList.toggle("expanded",open);
  var b=el.querySelector("button");if(b)b.setAttribute("aria-expanded",open?"true":"false")})}
 function renderShell(){
+ document.body.classList.toggle("login-page",!SESSION_AUTH);
+ if(!SESSION_AUTH)document.body.classList.remove("side-open");
  applyLogoEverywhere();
  document.getElementById("hamb").innerHTML=ic("menu");
  var _gs=document.getElementById("globalSearchWrap");
@@ -2973,7 +2977,7 @@ function renderShell(){
  if(!SESSION_AUTH){var _gs2=document.getElementById("globalSearchWrap");if(_gs2)_gs2.innerHTML="";
   ["topnav","branchSwitch","userSwitch"].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML=""});
   var _cb=document.getElementById("calcBtn");if(_cb)_cb.style.display="none";
-  document.getElementById("sidebar").innerHTML='<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+logoMarkHtml()+'</div></div>';
+  document.getElementById("sidebar").innerHTML="";
   return}
  var _cb2=document.getElementById("calcBtn");if(_cb2)_cb2.style.display="";
  var cu=currentUser();
@@ -4908,7 +4912,7 @@ function renderAccessDenied(route){
 }
 function renderLogout(){
  var expired=false;try{expired=sessionStorage.getItem("ad360-session-expired")==="1"}catch(e){}
- return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+logoHtml("logo-login")+'</div><h1>Welcome back to AmarDokan360</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p></div><div class="loginpoints"><span><i>✓</i> Branch-wise secure access</span><span><i>✓</i> Protected user permissions</span><span><i>✓</i> Real-time sales and stock</span></div></section><section class="card logincard"><span class="loginsecure">'+ic("lock")+' Secure login</span><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
+ return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+logoHtml("logo-login")+'</div><h1>Welcome back to AmarDokan360</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p></div></section><section class="card logincard"><span class="loginsecure">'+ic("lock")+' Secure login</span><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
  (expired?'<p class="loginerror on" role="alert">Your session has expired. Please sign in again.</p>':'')+
  '<p class="loginerror" id="loginError" role="alert" aria-live="polite"></p>'+
  '<form data-auth-form="1" autocomplete="on" novalidate onsubmit="return App.login(event)"><div class="field"><label class="fl" for="loginUsername">User ID</label><div class="logininput"><input class="in" id="loginUsername" name="username" required maxlength="60" placeholder="User ID" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="loginError"></div></div>'+

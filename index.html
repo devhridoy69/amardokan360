@@ -2139,6 +2139,10 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
  /* buttons / accents follow theme */
  .btn,.btn.green,.btn.blue,.pillbtn,.pillbtn.green,.plusbtn,.calcbtn,.weare{background:linear-gradient(90deg,var(--acc),var(--acc2))!important;color:#fff!important}
  .btn.gray{background:var(--acc-soft)!important;color:var(--acc-deep)!important;box-shadow:none!important}
+#pos-refresh-stock[disabled]{opacity:.65;cursor:wait}
+.pos-refresh-spin{display:inline-block;animation:posRefreshSpin .8s linear infinite}
+@keyframes posRefreshSpin{to{transform:rotate(360deg)}}
+@media print{#pos-refresh-stock{display:none!important}}
  .btn.red{background:linear-gradient(90deg,#b71c1c,#d32f2f)!important;color:#fff!important}
  .darkbar,.branchbar,.ms-intro{background:linear-gradient(90deg,var(--acc-deep),var(--acc))!important;color:#fff!important}
  .c-teal,.c-green{background:linear-gradient(135deg,var(--acc-deep),var(--acc))!important}
@@ -4224,6 +4228,7 @@ function renderInvForm(kind){
   '<div class="inv-head-actions"><input class="in" type="time" style="width:150px" value="'+new Date().toTimeString().slice(0,5)+'" aria-label="Time">'+
   '<button type="button" class="iconbtn" title="Default Customer" aria-label="Default Customer" onclick="App.defaultCustomerModal()">'+ic("user")+ic("plus")+'</button>'+
   '<button type="button" class="btn gray sm" onclick="App.defaultAccountModal()">'+ic("gear")+' Default Account</button>'+
+  (sale?'<button type="button" class="btn gray sm" id="pos-refresh-stock" title="Refresh stock from server" onclick="App.refreshStock(this)">'+ic("refresh")+' Refresh Stock</button>':"")+
   (sale&&can("invoicelist","print")?'<button type="button" class="btn gray sm" title="Reprint last invoice (F8)" onclick="App.lastInvoicePrint()">'+ic("print")+' Last Invoice</button>':"")+'</div></div>'+
   '<div class="branchbar" style="margin-top:14px">'+ic("store")+'<b>'+(sale?"POS Branch":"Purchase Branch")+':</b>'+
   (userAllowedShops().length>1
@@ -6135,6 +6140,9 @@ var App={
  receiveInput:function(v){if(!DRAFT)return;DRAFT.receiveManual=true;DRAFT.receive=parseFloat(v)||0;App.recalc()},
  paymentAuto:function(){if(!DRAFT)return;DRAFT.paymentManual=false;DRAFT.receiveManual=false;App.recalc();
   toast("Auto payment on — Payment follows Total Bill")},
+ refreshStock:function(btn){/* click-only: no auto refresh anywhere */
+  if(window.AD360&&AD360.refreshStock)return AD360.refreshStock(btn);
+  toast("Stock is up to date");setTimeout(function(){focusScan(true)},30);return false},
  recalc:function(){var t=calcDraft();if(!t)return;
   setText("sum-line",money(t.line));setText("sum-itemdisc",money(t.itemDisc||0));setText("sum-disc",money(t.disc));setText("sum-trans",money(t.trans));
   setText("sum-vat",money(t.vat));setText("sum-bill",money(t.bill));setText("sum-pay",money(t.enteredPayment));

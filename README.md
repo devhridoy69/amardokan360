@@ -104,7 +104,7 @@ Demo barcode **1006** Pran Chips ৳10 − ৳2 discount = ৳8.
 
 - MariaDB InnoDB, composite indexes matched to queries (branch+status+date,
   barcode unique, mobile, customer/supplier due), FULLTEXT product name
-- Tuned connection pool (default 30, bounded queue, keep-alive, query timeout),
+- Tuned connection pool (default 20, bounded queue, keep-alive, query timeout),
   server-side prepared statements, pagination caps, compression
 - POS sale = one short transaction, stock rows locked in product-id order
   (deadlock-safe), prices/discounts read from DB, integer-paisa money math

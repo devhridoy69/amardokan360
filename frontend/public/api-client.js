@@ -4,11 +4,14 @@
    badge shows API DOWN, login is blocked, and every work action
    (save/edit/delete/POS sale/...) is blocked with an error + safe
    exit — nothing changes in local/demo data. Read-only viewing,
-   search and print of already-loaded data still work. A retry button
-   + background health poll detect recovery automatically.
+   search and print of already-loaded data still work. There is NO
+   background health poll (Entry-Process friendly): health is checked
+   once at boot, on manual Retry, and every 10s only while the Server
+   Info page is open. A real failed API request raises the API DOWN
+   badge immediately; the next successful request clears it.
    Speed: one /api/bootstrap load, products/barcodes cached in memory
-   (search/scan is already local + debounced), POS save is optimistic
-   (receipt prints instantly, API syncs behind it). */
+   (search/scan is already local + debounced); a completed POS sale
+   is server-confirmed (stock lock) before the receipt prints. */
 (function () {
   "use strict";
   if (!window.App || !window.S) return;
@@ -28,7 +31,7 @@
   var online = false, known = false, syncing = 0, refreshTimer = null;
   var apiOnline = false, dbOnline = false;
   var barcodeCache = {}; // code -> product (local, instant scan)
-  var lastDownModal = 0, healthTimer = null, checking = false, lastHealthAt = 0;
+  var lastDownModal = 0, checking = false;
 
 
   /* ---------- boot loading overlay: never hang blank ---------- */
@@ -120,20 +123,13 @@
     }
     if (wasKnown && was && !v && window.toast)
       toast("API DOWN — server connection nai. Kono kaj save hobe na.");
-    scheduleHealth();
-  }
-  function scheduleHealth() { // Entry-Process friendly: 60s up / 15s down,
-    // hidden tabs never poll (visibilitychange re-checks on return).
-    clearTimeout(healthTimer);
-    healthTimer = setTimeout(function () {
-      if (document.hidden) { scheduleHealth(); return; }
-      checkHealth(false);
-    }, online ? 60000 : 15000);
+    // No background health poll: status changes only from real API
+    // requests, manual Retry, boot, or the Server Info page tick.
   }
   async function checkHealth(manual) {
     if (checking) return online;
-    if (!manual && document.hidden) { scheduleHealth(); return online; }
-    checking = true; lastHealthAt = Date.now();
+    if (!manual && document.hidden) return online;
+    checking = true;
     try {
       var h = await api("/api/health", { timeout: 4000 });
       apiOnline = true;
@@ -169,7 +165,7 @@
       '<p style="margin:0 0 8px"><b>Server (Node.js / MariaDB) connection nai.</b></p>' +
       '<p style="margin:0 0 8px">Tai save, edit, delete, POS sale — kono kaj-i ekhon hobe na, ' +
       'ar local/demo data-teo kichu change hobe na. Sudhu dekha, search ar print cholbe.</p>' +
-      '<p style="margin:0">Connection fire ele nijei LIVE hoye jabe, ba Retry chap dao.</p>' +
+      '<p style="margin:0">Connection fire ele Retry chap dao, ba Server Info page-e gele okhane live check hobe.</p>' +
       '<div class="modalfoot">' +
       '<button type="button" class="btn gray" onclick="AD360.safeExit()">Logout (Safe Exit)</button>' +
       '<button type="button" class="btn" onclick="AD360.retry(true)">↻ Retry Connection</button></div>');
@@ -221,6 +217,8 @@
       if (!res.ok) {
         var err = new Error((data.error && data.error.message) || "Request failed");
         err.status = res.status;
+        err.code = data.error && data.error.code;
+        err.details = data.error && data.error.details;
         if (res.status >= 502 && res.status <= 504) setOnline(false); // proxy: backend down
         throw err;
       }
@@ -376,10 +374,11 @@
     window.AD360_DASHBOARD = b.dashboard || null;
   }
   var refreshInFlight = null, refreshPending = false, lastRefreshAt = 0;
-  async function refresh(silent, force) {
+  async function refresh(silent, force, opts) {
     if (!token) return false;
     if (refreshInFlight) { // one heavy bootstrap at a time; queue one more
-      refreshPending = true; return refreshInFlight;
+      if (!(opts && opts.noQueue)) refreshPending = true;
+      return refreshInFlight;
     }
     var wait = force || !bootLoaded ? 0 : 2500 - (Date.now() - lastRefreshAt);
     if (wait > 0) { // burst of writes -> single bootstrap after the window
@@ -427,6 +426,54 @@
     refreshTimer = setTimeout(function () {
       refreshQueuedAt = 0; refresh(true); }, delay);
   }
+  /* POS Refresh Stock: click-only manual stock/data refresh.
+     No interval, no background pressure — one forced bootstrap per
+     click, cart/customer/payment preserved, focus back to scan box. */
+  var stockRefreshing = false;
+  async function refreshStock(btn) {
+    if (stockRefreshing) return false; // double-click = still one call
+    if (!token) { if (window.toast) toast("Login first, then refresh stock."); return false; }
+    if (guardDown()) return false; // API DOWN: blocked, nothing changes
+    stockRefreshing = true;
+    if (window.syncDraft) try { syncDraft(); } catch (e) {} // capture DOM edits
+    var draftSnap = window.DRAFT ? JSON.parse(JSON.stringify(window.DRAFT)) : null;
+    var barcodeEl = document.getElementById("inv-barcode");
+    var prodEl = document.getElementById("inv-prod");
+    var barcodeVal = barcodeEl ? barcodeEl.value : "";
+    var prodVal = prodEl ? prodEl.value : "";
+    var origHtml = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true; btn.setAttribute("aria-busy", "true");
+      btn.innerHTML = '<span class="pos-refresh-spin" aria-hidden="true">\u21bb</span> Refreshing\u2026';
+    }
+    clearTimeout(refreshTimer); refreshQueuedAt = 0; // coalesce pending sync
+    var ok = false;
+    try { ok = await refresh(false, true, { noQueue: true }); }
+    catch (e) { ok = false; }
+    // Restore the exact cart/customer/payment if the re-render moved it.
+    if (draftSnap && window.DRAFT &&
+        JSON.stringify(window.DRAFT) !== JSON.stringify(draftSnap)) {
+      Object.keys(window.DRAFT).forEach(function (k) { delete window.DRAFT[k]; });
+      Object.assign(window.DRAFT, draftSnap);
+      if (window.render) render(false);
+    }
+    var nb = document.getElementById("inv-barcode");
+    if (nb && barcodeVal) nb.value = barcodeVal;
+    var np = document.getElementById("inv-prod");
+    if (np && prodVal) np.value = prodVal;
+    stockRefreshing = false;
+    var nbtn = document.getElementById("pos-refresh-stock");
+    if (nbtn) { nbtn.disabled = false; nbtn.removeAttribute("aria-busy"); }
+    else if (btn && btn.isConnected) {
+      btn.disabled = false; btn.removeAttribute("aria-busy"); btn.innerHTML = origHtml;
+    }
+    if (ok) { if (window.toast) toast("Stock refreshed"); }
+    else if (online && window.toast) toast("Stock refresh failed \u2014 try again");
+    // offline failure already raised the API DOWN badge/toast in refresh()
+    if (window.focusScan) setTimeout(function () { focusScan(true); }, 30);
+    else if (nb) { nb.focus(); try { nb.select(); } catch (e) {} }
+    return ok;
+  }
   async function sync(label, fn) {
     if (!online || !token) return false;
     syncing++; badge();
@@ -472,14 +519,85 @@
     }
   });
 
-  /* ---------- POS / purchase: optimistic local, API behind ---------- */
+  /* ---------- POS / purchase: optimistic local, API behind ----------
+     Completed SALE is server-confirmed before receipt print: another
+     terminal may have sold the last stock after this screen loaded.
+     The server locks branch_stock rows in its transaction; if it
+     rejects (out of stock), local state rolls back, the cart is
+     restored exactly, and no receipt is printed. */
+  /* Stock reject popup: F9/Save bill confirm-er somoy server stock
+     check-e reject hole toast na, proper popup. Zero-stock line cart
+     theke remove hoy, baki item/customer/payment thake, print hoy na. */
+  function escHtml(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  }
+  function parseStockError(e) {
+    var det = e && e.details;
+    if (det && (e.code === "OUT_OF_STOCK" || e.code === "NOT_ENOUGH_STOCK"))
+      return { productId: det.product_id, name: det.product_name || "Product",
+        available: num(det.available), requested: num(det.requested) };
+    var msg = String((e && e.message) || "");
+    var m = msg.match(/^Out of stock: (.+) \u2014 available 0$/);
+    if (m) return { productId: null, name: m[1], available: 0, requested: null };
+    m = msg.match(/^Not enough stock for (.+) \u2014 available ([\d.]+), requested ([\d.]+)$/);
+    if (m) return { productId: null, name: m[1],
+      available: num(m[2]), requested: num(m[3]) };
+    return null;
+  }
+  function closeStockPopup() {
+    if (window.closeModal) closeModal();
+    setTimeout(function () {
+      if (window.focusScan) focusScan(true);
+      else { var i = document.getElementById("inv-barcode"); if (i) i.focus(); }
+    }, 80);
+  }
+  function showStockPopup(info, removed) {
+    if (!window.openModal) { if (window.toast) toast(info.name + " — available " + info.available); return; }
+    var zero = info.available <= 0;
+    openModal(zero ? "\u26a0 Out of stock" : "\u26a0 Not enough stock",
+      '<p style="margin:0 0 8px;font-size:16px"><b>' + escHtml(info.name) + '</b></p>' +
+      '<p style="margin:0 0 8px">Available stock: <b>' + escHtml(info.available) + '</b>' +
+      (info.requested != null ? ' &nbsp;·&nbsp; Requested: <b>' + escHtml(info.requested) + '</b>' : '') + '</p>' +
+      '<p style="margin:0">' + (zero
+        ? (removed ? 'Ei item-ta cart theke remove kore deya hoyeche. Bill print hoy nai.'
+                   : 'Bill print hoy nai.')
+        : 'Qty komiye available stock onujayi kore abar try koro. Bill print hoy nai.') + '</p>' +
+      '<div class="modalfoot"><button type="button" class="btn" id="stock-popup-ok" ' +
+      'onclick="AD360.closeStockPopup()">OK</button></div>');
+    setTimeout(function () {
+      var b = document.getElementById("stock-popup-ok"); if (b) b.focus(); }, 50);
+  }
   var origSaveInvoice = App.saveInvoice;
+  var saleConfirming = false;
   App.saveInvoice = function (kind, mode) {
+    if (saleConfirming && kind !== "purchase" && mode !== "draft") {
+      if (window.toast) toast("Sale is confirming — ek second wait koro…");
+      return false;
+    }
+    if (window.syncDraft) try { syncDraft(); } catch (e) {}
     var d = window.DRAFT ? JSON.parse(JSON.stringify(DRAFT)) : null;
-    var snapS = JSON.stringify(S); // rollback if API drops mid-save
+    var snapS = JSON.stringify(S); // rollback if API rejects/drops mid-save
+    var confirmSale = kind !== "purchase" && mode !== "draft" && online && token &&
+      d && !d.editId && (d.items || []).length;
+    var capturedPrint = null, origPrintHtml = window.printHtml;
+    var capturedToasts = [], origToast = window.toast;
+    if (confirmSale && typeof origPrintHtml === "function") {
+      window.printHtml = function (html, auto) {
+        capturedPrint = { html: html, auto: auto }; };
+    }
+    if (confirmSale && typeof origToast === "function") {
+      window.toast = function (msg) { capturedToasts.push(msg); };
+    }
     var before = (kind === "purchase" ? S.purchases : S.invoices).length;
-    var out = origSaveInvoice(kind, mode);
+    var out;
+    try { out = origSaveInvoice(kind, mode); }
+    finally {
+      if (confirmSale) { window.printHtml = origPrintHtml; window.toast = origToast; }
+    }
     var after = (kind === "purchase" ? S.purchases : S.invoices).length;
+    if (confirmSale && after === before && typeof origToast === "function")
+      capturedToasts.forEach(function (m) { origToast(m); }); // validation toast
     if (!online || !token || !d || after === before && mode !== "draft") return out;
     if (d.editId && /^\d+$/.test(String(d.editId))) {
       if (window.toast) toast("Note: invoice edit is local-only (no API update endpoint yet)");
@@ -494,6 +612,60 @@
         sell_price: num(i.sell) };
     }).filter(function (i) { return i.product_id; });
     if (!items.length) return out;
+    function rollbackSale() {
+      var back = JSON.parse(snapS);
+      Object.keys(S).forEach(function (k) { delete S[k]; });
+      Object.assign(S, back);
+      if (window.DRAFT) {
+        Object.keys(window.DRAFT).forEach(function (k) { delete window.DRAFT[k]; });
+        Object.assign(window.DRAFT, JSON.parse(JSON.stringify(d)));
+      }
+      if (window.render) render(false);
+    }
+    if (confirmSale) {
+      saleConfirming = true; syncing++; badge();
+      (async function () {
+        try {
+          await api("/api/sales", { method: "POST", body: {
+            branch_id: Number(d.shopId), customer_id: apiIdOf(S.customers, d.party),
+            account_id: apiIdOf(S.accounts, d.account),
+            status: "completed",
+            discount_value: num(d.discount), discount_unit: d.discUnit === "%" ? "%" : "tk",
+            transport_value: num(d.transport), transport_unit: d.transUnit === "%" ? "%" : "tk",
+            vat: d.vatUnit === "%" ? undefined : num(d.vat),
+            vat_percent: d.vatUnit === "%" ? num(d.vat) : undefined,
+            payment: num(d.payment), receive: num(d.receive), items: items } });
+          refreshSoon();
+          if (typeof origToast === "function")
+            capturedToasts.forEach(function (m) { origToast(m); });
+          if (capturedPrint && typeof origPrintHtml === "function")
+            origPrintHtml(capturedPrint.html, capturedPrint.auto);
+        } catch (e) {
+          rollbackSale(); // no partial invoice, no print
+          var stockInfo = isOffline(e) ? null : parseStockError(e);
+          if (isOffline(e)) { setOnline(false); apiDownError(); }
+          else if (stockInfo) {
+            var removed = false;
+            if (stockInfo.available <= 0 && window.DRAFT && DRAFT.items) {
+              var beforeItems = DRAFT.items.length;
+              DRAFT.items = DRAFT.items.filter(function (i) {
+                var p = byName(S.products, i.name) || barcodeCache[i.code];
+                var pid = p && /^\d+$/.test(p.id) ? Number(p.id) : null;
+                return !(stockInfo.productId != null
+                  ? pid === Number(stockInfo.productId)
+                  : i.name === stockInfo.name);
+              });
+              removed = DRAFT.items.length < beforeItems;
+              if (removed && window.render) render(false);
+            }
+            showStockPopup(stockInfo, removed);
+          }
+          else if (window.toast) toast(e.message);
+          refreshSoon(); // pull true stock so the screen matches server
+        } finally { saleConfirming = false; syncing--; badge(); }
+      })();
+      return out;
+    }
     sync(kind === "purchase" ? "Purchase" : "Sale", async function () {
       if (kind === "purchase") {
         await api("/api/purchases", { method: "POST", body: {
@@ -516,12 +688,7 @@
           payment: num(d.payment), receive: num(d.receive), items: items } });
       }
     }).then(function (ok) {
-      if (!ok && !online) { // API dropped mid-save: undo local change, DB is truth
-        var back = JSON.parse(snapS);
-        Object.keys(S).forEach(function (k) { delete S[k]; });
-        Object.assign(S, back);
-        if (window.render) render(false);
-      }
+      if (!ok && !online) rollbackSale();
     });
     return out;
   };
@@ -843,28 +1010,34 @@
     try{renderMetrics(await api("/api/system/metrics",{timeout:6000}));}
     catch(e){if(e.status===403)renderMetrics(null);}
     finally{metricsBusy=false;}}
-  function metricsTick(){
-    var el=document.querySelector("[data-ad360-metrics]");
-    if(el&&!document.hidden&&location.hash.indexOf("serverinfo")>=0)refreshMetrics();}
+  var serverInfoBusy=false;
+  function onServerInfo(){
+    return !document.hidden&&location.hash.indexOf("serverinfo")>=0&&
+      !!document.querySelector("[data-ad360-metrics]");}
+  async function metricsTick(){ // Server Info ONLY: metrics + health,
+    // on entry and every 10s while staying on the page. Leaving the
+    // page or hiding the tab stops all of it — zero background load.
+    if(serverInfoBusy||!onServerInfo())return;
+    serverInfoBusy=true;
+    try{
+      await refreshMetrics();
+      if(onServerInfo())await checkHealth(false); // health last = final truth
+    }finally{serverInfoBusy=false;}}
   metricsTimer=setInterval(metricsTick,10000);
   document.addEventListener("visibilitychange",metricsTick);
   window.addEventListener("hashchange",function(){setTimeout(metricsTick,50);});
+  setTimeout(metricsTick,1000); // direct load on #/serverinfo
 
-  window.addEventListener("online", function () { checkHealth(false); });
-  document.addEventListener("visibilitychange", function () {
-    // Back in view: re-check at once if down or the last check is stale.
-    if (!document.hidden && (!online || Date.now() - lastHealthAt > 60000))
-      checkHealth(false);
-  });
-
-  window.AD360 = { api: api, refresh: refresh, retry: retry, safeExit: safeExit,
+  window.AD360 = { api: api, refresh: refresh, refreshStock: refreshStock, retry: retry, safeExit: safeExit,
+    closeStockPopup: closeStockPopup,
     checkHealth: checkHealth, refreshMetrics: refreshMetrics, get online() { return online; },
     status: statusInfo,
     statusText: function () { var st = statusInfo();
       return st.apiText + " · " + st.dbText; },
     setApiBase: function (u) { try { localStorage.setItem("ad360-api-base", u); } catch (e) {} location.reload(); } };
 
-  /* boot: health check -> LIVE + bootstrap, else API DOWN badge + poll */
+  /* boot: one health check -> LIVE + bootstrap, else API DOWN badge.
+     No poll after this — recovery via Retry / Server Info / real request. */
   badge();
   var loggedOutFlag = false;
   try { loggedOutFlag = sessionStorage.getItem("ad360-logged-out") === "1"; } catch (e) {}

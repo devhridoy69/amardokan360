@@ -1,6 +1,6 @@
 'use strict';
 const {q,one}=require('./db');const {cents,taka}=require('./money');
-class HttpError extends Error{constructor(status,code,message){super(message);this.status=status;this.code=code;}}
+class HttpError extends Error{constructor(status,code,message,details){super(message);this.status=status;this.code=code;this.details=details||null;}}
 const bad=(m='Invalid input')=>new HttpError(400,'VALIDATION',m);
 const notFound=(m='Not found')=>new HttpError(404,'NOT_FOUND',m);
 const forbidden=(m='Permission required — ask Admin')=>new HttpError(403,'FORBIDDEN',m);

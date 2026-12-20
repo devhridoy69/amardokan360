@@ -10,7 +10,7 @@ module.exports={
  db:{host:process.env.DB_HOST||'127.0.0.1',port:num(process.env.DB_PORT,3306),
   user:process.env.DB_USER||'amardokan',password:process.env.DB_PASSWORD||'',
   database:process.env.DB_NAME||'amardokan360',
-  connectionLimit:num(process.env.DB_POOL_SIZE,30),queueLimit:num(process.env.DB_QUEUE_LIMIT,200),
+  connectionLimit:num(process.env.DB_POOL_SIZE,20),queueLimit:num(process.env.DB_QUEUE_LIMIT,200),
   connectTimeout:num(process.env.DB_CONNECT_TIMEOUT_MS,5000),
   ssl:process.env.DB_SSL==='1'?{rejectUnauthorized:process.env.DB_SSL_REJECT_UNAUTHORIZED!=='0'}:undefined},
  jwtSecret:jwtSecret||'dev-only-local-secret-do-not-use-in-production',

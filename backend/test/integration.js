@@ -87,6 +87,22 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok(`15 concurrent POS all succeed (${ms}ms)`,results.every(x=>x.status===201));
  r=await call('GET','/api/products/barcode/1006?branch_id=3',admin);
  ok('concurrent stock 60->45',Number(r.body.product.branch_qty)===45);
+ // Oversell race: stock 3, two terminals sell 3 at the same time.
+ await pool.query(`UPDATE branch_stock SET qty=3 WHERE branch_id=3 AND product_id=1`);
+ const invBefore=(await pool.query(
+  `SELECT COUNT(*) c FROM invoices WHERE branch_id=3 AND status='completed'`))[0][0].c;
+ const race=await Promise.all([0,1].map(()=>
+  call('POST','/api/sales',admin,{branch_id:3,payment:24,items:[{product_id:1,qty:3}]})));
+ ok('oversell race: exactly one sale wins',
+  race.filter(x=>x.status===201).length===1&&race.filter(x=>x.status===400).length===1);
+ const loser=race.find(x=>x.status===400);
+ ok('oversell race: out-of-stock message with product + available 0',
+  /Out of stock: .*available 0/.test(loser.body.error.message));
+ r=await call('GET','/api/products/barcode/1006?branch_id=3',admin);
+ ok('oversell race: stock 0, never negative',Number(r.body.product.branch_qty)===0);
+ const invAfter=(await pool.query(
+  `SELECT COUNT(*) c FROM invoices WHERE branch_id=3 AND status='completed'`))[0][0].c;
+ ok('oversell race: no partial invoice',Number(invAfter)===Number(invBefore)+1);
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','pos4pass123');ok('login lockout 429',r.status===429);

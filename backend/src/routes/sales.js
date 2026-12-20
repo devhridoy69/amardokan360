@@ -2,7 +2,7 @@
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
-const {clean,reqId,id,notFound,bad,audit,like,paging,pageOut,dateRange,
+const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange,
  ledger,customerDue,defaultAccountId}=require('../helpers');
 const {cents,taka}=require('../money');
 const amountOf=(v,unit,baseC)=>unit==='%'?Math.round(baseC*(Number(v)||0)/100):cents(v);
@@ -20,12 +20,17 @@ async function buildLines(conn,branchId,items,isDraft){
  const lines=[];let subtotalC=0,costC=0;
  for(const it of [...merged.values()].sort((a,b)=>a.product_id-b.product_id)){
   const row=await one(`SELECT p.name,p.sell_price,p.buy_price,bs.qty,bs.discount
-   FROM products p ${isDraft?'LEFT':''} JOIN branch_stock bs
+   FROM products p LEFT JOIN branch_stock bs
      ON bs.product_id=p.id AND bs.branch_id=?
    WHERE p.id=? AND p.status='active' ${isDraft?'':'FOR UPDATE'}`,[branchId,it.product_id],conn);
-  if(!row||(!isDraft&&row.qty===null))throw bad('A product is not available in this branch');
-  if(!isDraft&&Number(row.qty)<it.qty)
-   throw bad(`Not enough stock for ${row.name} (available ${row.qty})`);
+  if(!row)throw bad('A product is not available in this branch');
+  if(!isDraft&&Number(row.qty||0)<it.qty){
+   const available=Number(row.qty||0);
+   throw new HttpError(400,available<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
+    available<=0
+     ?`Out of stock: ${row.name} — available 0`
+     :`Not enough stock for ${row.name} — available ${available}, requested ${it.qty}`,
+    {product_id:it.product_id,product_name:row.name,available,requested:it.qty});}
   const discount=it.discount!==undefined?Number(it.discount):Number(row.discount||0);
   const maxDisc=cents(row.sell_price)-cents(row.buy_price);
   if(cents(discount)<0||cents(discount)>maxDisc)

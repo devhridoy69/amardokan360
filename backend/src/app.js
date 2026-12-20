@@ -35,7 +35,7 @@ function buildApp(opts={}){
   if(err.validation)return reply.code(400)
    .send({error:{code:'VALIDATION',message:err.message}});
   if(err instanceof HttpError)return reply.code(err.status)
-   .send({error:{code:err.code,message:err.message}});
+   .send({error:{code:err.code,message:err.message,...(err.details?{details:err.details}:{})}});
   if(err.code==='ER_DUP_ENTRY')return reply.code(409)
    .send({error:{code:'DUPLICATE',message:'Already exists'}});
   if(err.code&&String(err.code).startsWith('ER_')){

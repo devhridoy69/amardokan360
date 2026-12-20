@@ -50,6 +50,19 @@ function mergeItems(items){
 async function productRow(conn,pid){
  const p=await one(`SELECT * FROM products WHERE id=? AND status='active'`,[pid],conn);
  if(!p)throw bad('A product is not available');return p;}
+// Activate/deactivate soft-status rows. Edit OR delete permission may toggle:
+// whoever could deactivate can reactivate. Existing references are preserved.
+async function statusToggle(req,table,label){
+ const rowId=reqId(req.params.id,label);
+ const status=statusOf(req.body&&req.body.status,['active','inactive'],null);
+ if(!status)throw bad('Status must be active or inactive');
+ const row=await one(`SELECT * FROM ${table} WHERE id=?`,[rowId]);
+ if(!row)throw notFound(`${label} not found`);
+ resolveBranch(req,row.branch_id);
+ await q(`UPDATE ${table} SET status=? WHERE id=?`,[status,rowId]);
+ await audit(req,`${label} ${status==='active'?'Activate':'Deactivate'}`,
+  row.name||String(rowId),row.branch_id);
+ return{ok:true,id:rowId,status};}
 
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
@@ -90,6 +103,10 @@ module.exports=async app=>{
    await q(`UPDATE warehouses SET status='inactive' WHERE id=?`,[wid]);
    await audit(req,'Warehouse Delete',w.name,w.branch_id);
    return{ok:true,id:wid,status:'inactive'};});
+
+ app.patch('/warehouses/:id/status',
+  {preHandler:requireAnyPerm([['warehouses','edit'],['warehouses','delete']])},
+  async req=>statusToggle(req,'warehouses','Warehouse'));
 
  // ---------- Stock transfers ----------
  app.get('/stock-transfers',{preHandler:requirePerm('stocktransfer','view')},
@@ -259,6 +276,9 @@ module.exports=async app=>{
    await q(`UPDATE racks SET status='inactive' WHERE id=?`,[rid]);
    await audit(req,'Rack Delete',rack.name,rack.branch_id);
    return{ok:true,id:rid,status:'inactive'};});
+ app.patch('/racks/:id/status',
+  {preHandler:requireAnyPerm([['rackmanagement','edit'],['rackmanagement','delete']])},
+  async req=>statusToggle(req,'racks','Rack'));
  app.get('/product-racks',{preHandler:requirePerm('rackmanagement','view')},
   async req=>{
    resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'pr.branch_id');
@@ -428,6 +448,9 @@ module.exports=async app=>{
    await q(`UPDATE employees SET status='inactive' WHERE id=?`,[eid]);
    await audit(req,'Employee Delete',e.name,e.branch_id);
    return{ok:true,id:eid,status:'inactive'};});
+ app.patch('/employees/:id/status',
+  {preHandler:requireAnyPerm([['employees','edit'],['employees','delete']])},
+  async req=>statusToggle(req,'employees','Employee'));
  app.get('/attendance',{preHandler:requirePerm('attendance','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'a.branch_id');
   const where=[scope.sql];const args=[...scope.params];

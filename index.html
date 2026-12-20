@@ -5393,6 +5393,10 @@ async function modApi(path,body,method){
  return null; /* demo mode: caller applies local logic */
 }
 function modDone(msg){persistDemo();render(false);toast(msg)}
+function modStatusAction(page,kind,row){
+ if(!canAny(page,["edit","delete"]))return "";
+ var inactive=row.status==="Inactive";
+ return '<button type="button" class="pillbtn" onclick="App.modToggleStatus('+jsArg(kind)+','+jsArg(row.id)+')">'+(inactive?"Activate":"Deactivate")+'</button>'}
 function renderWarehouses(){
  var rows=scopedRows(modArr("warehouses"));
  return card("Warehouses","box",
@@ -5403,7 +5407,7 @@ function renderWarehouses(){
   '<h2 class="sec" style="margin-top:18px">Warehouse List</h2>'+
   modTable(["Name","Branch","Address","Status","Action"],rows.map(function(w){
    return [esc(w.name),esc(shopName(w.shopId)),esc(w.address||"—"),modStatusPill(w.status),
-    can("warehouses","delete")&&w.status!=="Inactive"?'<button type="button" class="pillbtn" onclick="App.whDelete('+jsArg(w.id)+')">Deactivate</button>':""]})))}
+    modStatusAction("warehouses","warehouse",w)]})))}
 function stProductFieldHtml(){var p=modProd(ST_PRODUCT_ID);
  return '<div class="ddwrap"><input class="in" id="st-product-search" autocomplete="off" placeholder="Search product" style="padding-right:42px" value="'+esc(p?p.name:"")+'" '+
  'oninput="App.stSearch(this.value)" onfocus="App.stSearch(this.value,true)" onclick="App.stSearch(this.value,true)" onkeydown="App.stKey(event)">'+
@@ -5454,7 +5458,7 @@ function renderRackManagement(){
   '<h2 class="sec" style="margin-top:18px">Racks</h2>'+
   modTable(["Rack","Code","Branch","Status","Action"],racks.map(function(r){
    return [esc(r.name),esc(r.code||"—"),esc(shopName(r.shopId)),modStatusPill(r.status),
-    can("rackmanagement","delete")&&r.status!=="Inactive"?'<button type="button" class="pillbtn" onclick="App.rkDelete('+jsArg(r.id)+')">Deactivate</button>':""]}))+
+    modStatusAction("rackmanagement","rack",r)]}))+
   '<h2 class="sec" style="margin-top:18px">Product Rack Locations</h2>'+
   modTable(["Product","Branch","Rack","Bin"],assign.map(function(a){
    var p=modProd(a.productId);
@@ -5492,7 +5496,7 @@ function renderEmployees(){
   modTable(["Name","Designation","Department","Branch","Mobile","Salary","Status","Action"],rows.map(function(e){
    return [esc(e.name),esc(e.desig||"—"),esc(e.dept||"—"),esc(shopName(e.shopId)),esc(e.mobile||"—"),
     "৳"+money(e.salary),modStatusPill(e.status),
-    can("employees","delete")&&e.status!=="Inactive"?'<button type="button" class="pillbtn" onclick="App.empDelete('+jsArg(e.id)+')">Deactivate</button>':""]})))}
+    modStatusAction("employees","employee",e)]})))}
 function renderAttendance(){
  var rows=scopedRows(modArr("attendance"));
  return card("Attendance","users",
@@ -7774,6 +7778,25 @@ function copyText(text,msg){
 
 /* ===== Warehouse / Cashier / HRM / Advance Booking / Rack actions ===== */
 function modAcctName(id){var a=S.accounts.filter(function(x){return String(x.id)===String(id)})[0];return a?a.name:"Cash"}
+App.modToggleStatus=function(kind,id){
+ var cfg={warehouse:{arr:"warehouses",path:"/api/warehouses/",label:"Warehouse"},
+  rack:{arr:"racks",path:"/api/racks/",label:"Rack"},
+  employee:{arr:"staff",path:"/api/employees/",label:"Employee"}}[kind];
+ if(!cfg)return;
+ var row=modArr(cfg.arr).filter(function(x){return String(x.id)===String(id)})[0];
+ if(!row)return toast(cfg.label+" not found");
+ var next=row.status==="Inactive"?"Active":"Inactive";
+ var verb=next==="Active"?"Activate":"Deactivate";
+ confirmModal(cfg.label+" "+row.name+" — "+verb.toLowerCase()+"?"+
+  (next==="Inactive"?" It will not be selectable for new entries, but existing records will stay."
+   :" It will be selectable again."),
+  async function(){
+   var r=await modApi(cfg.path+id+"/status",{status:next.toLowerCase()},"PATCH");
+   if(r==="blocked")return;
+   if(r)return toast(cfg.label+" "+(next==="Active"?"activated":"deactivated"));
+   row.status=next;
+   modDone(cfg.label+" "+(next==="Active"?"activated":"deactivated"))},
+  "Yes, "+verb)};
 App.whAdd=async function(){
  var name=modVal("wh-name");if(!name)return toast("Warehouse name required");
  var shopId=modVal("wh-shop"),address=modVal("wh-address");
@@ -7781,11 +7804,7 @@ App.whAdd=async function(){
  if(r==="blocked")return;if(r)return toast("Warehouse added");
  modArr("warehouses").unshift({id:uid("wh"),shopId:shopId,name:name,address:address,status:"Active"});
  modDone("Warehouse added")};
-App.whDelete=async function(id){
- var r=await modApi("/api/warehouses/"+id,{}, "DELETE");
- if(r==="blocked")return;if(r)return toast("Warehouse deactivated");
- var w=modArr("warehouses").filter(function(x){return String(x.id)===String(id)})[0];
- if(w)w.status="Inactive";modDone("Warehouse deactivated")};
+App.whDelete=function(id){App.modToggleStatus("warehouse",id)};
 App.stSearch=function(q,showAll){var list=document.getElementById("ddlist-st");if(!list)return;
  var inp=document.getElementById("st-product-search"),sel=modProd(ST_PRODUCT_ID);
  if(sel&&inp&&inp.value!==sel.name){ST_PRODUCT_ID="";var hid=document.getElementById("st-product");if(hid)hid.value="";stSyncHint()}
@@ -7904,11 +7923,7 @@ App.rkAdd=async function(){
  if(r==="blocked")return;if(r)return toast("Rack added");
  modArr("racks").unshift({id:uid("rk"),shopId:shopId,name:name,code:code,desc:desc,status:"Active"});
  modDone("Rack added")};
-App.rkDelete=async function(id){
- var r=await modApi("/api/racks/"+id,{},"DELETE");
- if(r==="blocked")return;if(r)return toast("Rack deactivated");
- var x=modArr("racks").filter(function(v){return String(v.id)===String(id)})[0];
- if(x)x.status="Inactive";modDone("Rack deactivated")};
+App.rkDelete=function(id){App.modToggleStatus("rack",id)};
 App.rkAssign=async function(){
  var pid=modVal("rk-product"),shopId=modVal("rk-ashop"),rackId=modVal("rk-rack"),bin=modVal("rk-bin");
  if(!pid||!rackId)return toast("Product and Rack required");
@@ -7956,11 +7971,7 @@ App.empAdd=async function(){
   mobile:body.phone,desig:body.designation,dept:body.department,
   salary:body.salary,join:body.join_date||today(),status:"Active",email:"",address:""});
  modDone("Employee added")};
-App.empDelete=async function(id){
- var r=await modApi("/api/employees/"+id,{},"DELETE");
- if(r==="blocked")return;if(r)return toast("Employee deactivated");
- var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0];
- if(e)e.status="Inactive";modDone("Employee deactivated")};
+App.empDelete=function(id){App.modToggleStatus("employee",id)};
 App.attSave=async function(){
  var empId=modVal("att-emp"),date=modVal("att-date")||today(),status=modVal("att-status");
  var emp=modArr("staff").filter(function(x){return String(x.id)===String(empId)})[0];

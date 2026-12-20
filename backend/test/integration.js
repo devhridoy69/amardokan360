@@ -304,6 +304,32 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   `SELECT COUNT(*) c FROM expenses WHERE category='Salary' AND amount=20000
    AND status='active'`))[0][0].c;
  ok('salary expense row category Salary',Number(salExp)===1);
+ // Reactivate: warehouse/rack/employee inactive -> active, records preserved
+ r=await call('PATCH',`/api/warehouses/${whId}/status`,admin,{status:'inactive'});
+ ok('warehouse deactivate',r.status===200&&r.body.status==='inactive');
+ r=await call('PATCH',`/api/warehouses/${whId}/status`,staff,{status:'active'});
+ ok('warehouse activate without permission 403',r.status===403);
+ r=await call('PATCH',`/api/warehouses/${whId}/status`,admin,{status:'active'});
+ ok('warehouse reactivate',r.status===200&&r.body.status==='active');
+ r=await call('PATCH',`/api/racks/${rackId}/status`,admin,{status:'inactive'});
+ ok('rack deactivate',r.status===200&&r.body.status==='inactive');
+ r=await call('POST','/api/product-racks',admin,
+  {product_id:1,branch_id:1,rack_id:rackId,bin:'A-99'});
+ ok('inactive rack cannot assign new product',r.status===400);
+ r=await call('GET','/api/product-racks?branch_id=1',admin);
+ ok('inactive rack keeps existing location',
+  r.body.data.some(x=>x.rack_id===rackId&&x.bin==='A-03'));
+ r=await call('PATCH',`/api/racks/${rackId}/status`,admin,{status:'active'});
+ ok('rack reactivate',r.status===200&&r.body.status==='active');
+ r=await call('POST','/api/product-racks',admin,
+  {product_id:1,branch_id:1,rack_id:rackId,bin:'A-03'});
+ ok('active rack assignable again',r.status===201);
+ r=await call('PATCH',`/api/employees/${empId}/status`,admin,{status:'inactive'});
+ ok('employee deactivate',r.status===200&&r.body.status==='inactive');
+ r=await call('PATCH',`/api/employees/${empId}/status`,admin,{status:'active'});
+ ok('employee reactivate',r.status===200&&r.body.status==='active');
+ r=await call('PATCH',`/api/racks/${rackId}/status`,admin,{status:'bogus'});
+ ok('invalid status 400',r.status===400);
  // Cashier shift on fresh branch 4: open, sale, close difference
  r=await call('POST','/api/purchases',admin,{branch_id:b4,supplier_id:auditSup,
   payment:0,items:[{product_id:1,qty:10,buy_price:7,sell_price:10}]});

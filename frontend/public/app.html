@@ -4609,7 +4609,7 @@ function renderServerInfo(){
  var live=!!(window.AD360&&AD360.refreshMetrics);
  var skel="";for(var i=0;i<7;i++)skel+='<div class="srv-skel"></div>';
  var metricsHtml=live?'<div class="srv-grid">'+skel+'</div>':'<p class="helper" style="margin:16px 0 0">Live server statistics are available on the live server after login.</p>';
- return '<div class="srv-hero"><div><h3>'+ic("shield")+' Server Info</h3><p>API, database and cPanel statistics</p></div>'+
+ return '<div class="srv-hero"><div><h3>'+ic("shield")+' Server Info</h3><p>API, database and cPanel statistics</p><p data-ad360-hoster style="font-weight:700;opacity:.95"></p></div>'+
   '<div class="srv-pills"><span class="srv-pill"><span class="srv-dot"></span><span data-ad360-api-status>'+esc(apiTxt.replace(/^●\s*/,""))+'</span></span>'+
   '<span class="srv-pill"><span class="srv-dot"></span><span data-ad360-db-status>'+esc(dbTxt.replace(/^●\s*/,""))+'</span></span>'+
   '<span class="srv-pill" data-ad360-secured>'+ic("lock")+' '+esc(secTxt||"Secured connection")+'</span></div></div>'+
@@ -7535,7 +7535,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=d93d256fb3"></script>
-<script src="/api-client.js?v=d93d256fb3"></script>
+<script src="/config.js?v=1596159709"></script>
+<script src="/api-client.js?v=1596159709"></script>
 </body>
 </html>

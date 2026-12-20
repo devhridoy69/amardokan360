@@ -18,12 +18,18 @@ function buildApp(opts={}){
    return cb(new Error('CORS origin not allowed'),false);},
   methods:['GET','POST','PUT','DELETE','OPTIONS'],
   allowedHeaders:['Content-Type','Authorization','X-CSRF-Token'],credentials:true,maxAge:86400});
- app.register(require('@fastify/compress'),{global:true,threshold:1024});
+ app.register(require('@fastify/compress'),{global:true,threshold:1024,encodings:['gzip','deflate']});
  app.register(require('@fastify/rate-limit'),{global:true,max:600,timeWindow:'1 minute',
   keyGenerator:req=>req.user?`u${req.user.id}`:req.ip,
   errorResponseBuilder:()=>({error:{code:'RATE_LIMIT',message:'Too many requests, slow down'}})});
+ // Routes inside after(): plugin hooks (compress/rate-limit) must load
+ // first, otherwise onSend compression never attaches to the routes.
+ app.after(()=>{
  app.addHook('onSend',async(req,reply)=>{
-  reply.header('Cache-Control','no-store');
+  // API/health never cached; static assets keep serveStatic cache headers
+  // so browsers stop re-downloading the ~700KB app on every page load.
+  if(req.url.startsWith('/api/')||req.url.startsWith('/health'))
+   reply.header('Cache-Control','no-store');
   reply.header('X-Content-Type-Options','nosniff');});
  app.setErrorHandler((err,req,reply)=>{
   if(err.validation)return reply.code(400)
@@ -42,7 +48,13 @@ function buildApp(opts={}){
    .send({error:{code:'SERVER_ERROR',message:'Something went wrong'}});});
  app.setNotFoundHandler((req,reply)=>reply.code(404)
   .send({error:{code:'NOT_FOUND',message:'Route not found'}}));
- const health=async()=>({ok:!migState.failed,db:!migState.failed&&await pingDb(),
+ let healthCache={at:0,db:false},healthInFlight=null;
+ const cachedPing=()=>{const now=Date.now();
+  if(now-healthCache.at<5000)return Promise.resolve(healthCache.db);
+  if(!healthInFlight)healthInFlight=pingDb().then(db=>{
+   healthCache={at:Date.now(),db};healthInFlight=null;return db;});
+  return healthInFlight;};
+ const health=async()=>({ok:!migState.failed,db:!migState.failed&&await cachedPing(),
   migration:migState.failed?'failed':(migState.done?'ok':'pending'),
   service:'AmarDokan360 API',database:'MariaDB'});
  app.get('/health',health);app.get('/api/health',health);
@@ -63,12 +75,25 @@ function buildApp(opts={}){
   if(urlPath==='/')urlPath='/index.html';
   const file=path.normalize(path.join(pubDir,urlPath));
   if(!file.startsWith(path.normalize(pubDir)))return reply.code(403).send('Forbidden');
-  const target=fs.existsSync(file)&&fs.statSync(file).isFile()?file:path.join(pubDir,'index.html');
+  let st=null;try{st=fs.statSync(file);}catch{}
+  const target=st&&st.isFile()?file:path.join(pubDir,'index.html');
+  if(target!==file)try{st=fs.statSync(target);}catch{st=null;}
   const ext=path.extname(target).toLowerCase();
   reply.header('Content-Type',MIME[ext]||'application/octet-stream');
   const versioned=(req.raw.url||'').includes('?v=');
   reply.header('Cache-Control',versioned?'public, max-age=31536000, immutable':(ext==='.html'||ext==='.js')?'no-cache':'public, max-age=86400');
+  if(st){ // cheap 304 revalidation instead of re-sending the whole file
+   const etag='"'+st.size.toString(16)+'-'+Math.floor(st.mtimeMs).toString(16)+'"';
+   reply.header('ETag',etag);
+   reply.header('Last-Modified',st.mtime.toUTCString());
+   const inm=req.headers['if-none-match'];
+   if(inm&&(inm===etag||inm==='*'))return reply.code(304).send();
+   const ims=req.headers['if-modified-since'];
+   if(!inm&&ims&&Math.floor(st.mtimeMs/1000)<=Math.floor(Date.parse(ims)/1000))
+    return reply.code(304).send();
+   /* no Content-Length: @fastify/compress skips payloads that carry one */}
   return reply.send(fs.createReadStream(target));}
  app.get('/*',serveStatic);
+ });
  return app;}
 module.exports={buildApp};

@@ -28,7 +28,7 @@
   var online = false, known = false, syncing = 0, refreshTimer = null;
   var apiOnline = false, dbOnline = false;
   var barcodeCache = {}; // code -> product (local, instant scan)
-  var lastDownModal = 0, healthTimer = null, checking = false;
+  var lastDownModal = 0, healthTimer = null, checking = false, lastHealthAt = 0;
 
 
   /* ---------- boot loading overlay: never hang blank ---------- */
@@ -53,7 +53,7 @@
       '<button type="button" id="ad360-boot-retry" style="border:0;cursor:pointer;background:#111;color:#fff;font:800 13px system-ui;padding:10px 22px;border-radius:999px">↻ Retry</button>');
     document.getElementById("ad360-boot-retry").addEventListener("click",function(){
       bootLoading("Abar try hocche…");
-      checkHealth(true).then(function(up){ if(up&&token) refresh(false); else if(!token) bootHide(); else bootError(); });
+      checkHealth(true).then(function(up){ if(up&&token) refresh(false, true); else if(!token) bootHide(); else bootError(); });
     });
   }
   function bootHide(){var el=document.getElementById("ad360-boot");if(el)el.style.display="none";}
@@ -116,19 +116,24 @@
     if (wasKnown && !was && v) { // recovery
       if (window.toast) toast("API and database are online");
       if (window.closeModal) closeModal();
-      if (token) refresh(true); // server truth overwrites any stale local state
+      if (token) refresh(true, true); // server truth overwrites any stale local state
     }
     if (wasKnown && was && !v && window.toast)
       toast("API DOWN — server connection nai. Kono kaj save hobe na.");
     scheduleHealth();
   }
-  function scheduleHealth() { // poll: fast while down, slow while up
+  function scheduleHealth() { // Entry-Process friendly: 60s up / 15s down,
+    // hidden tabs never poll (visibilitychange re-checks on return).
     clearTimeout(healthTimer);
-    healthTimer = setTimeout(function () { checkHealth(false); }, online ? 30000 : 10000);
+    healthTimer = setTimeout(function () {
+      if (document.hidden) { scheduleHealth(); return; }
+      checkHealth(false);
+    }, online ? 60000 : 15000);
   }
   async function checkHealth(manual) {
     if (checking) return online;
-    checking = true;
+    if (!manual && document.hidden) { scheduleHealth(); return online; }
+    checking = true; lastHealthAt = Date.now();
     try {
       var h = await api("/api/health", { timeout: 4000 });
       apiOnline = true;
@@ -370,8 +375,26 @@
       expiryDays: num(b.loyalty.validity_days), expiryDate: b.loyalty.expiry_date || "" };
     window.AD360_DASHBOARD = b.dashboard || null;
   }
-  async function refresh(silent) {
+  var refreshInFlight = null, refreshPending = false, lastRefreshAt = 0;
+  async function refresh(silent, force) {
     if (!token) return false;
+    if (refreshInFlight) { // one heavy bootstrap at a time; queue one more
+      refreshPending = true; return refreshInFlight;
+    }
+    var wait = force || !bootLoaded ? 0 : 2500 - (Date.now() - lastRefreshAt);
+    if (wait > 0) { // burst of writes -> single bootstrap after the window
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(function () { refresh(true, true); }, wait);
+      return true;
+    }
+    lastRefreshAt = Date.now();
+    refreshInFlight = refreshNow(silent).finally(function () {
+      refreshInFlight = null;
+      if (refreshPending) { refreshPending = false; refreshSoon(); }
+    });
+    return refreshInFlight;
+  }
+  async function refreshNow(silent) {
     if (!bootLoaded) bootLoading("Loading data…");
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
@@ -394,9 +417,15 @@
     }
     return false;
   }
-  function refreshSoon() { // debounce: many writes -> one bootstrap
+  var refreshQueuedAt = 0;
+  function refreshSoon() { // debounce: many writes -> one bootstrap,
+    // but never starve it past 5s during continuous POS sales.
+    var now = Date.now();
+    if (!refreshQueuedAt) refreshQueuedAt = now;
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(function () { refresh(true); }, 350);
+    var delay = Math.min(1000, Math.max(0, 5000 - (now - refreshQueuedAt)));
+    refreshTimer = setTimeout(function () {
+      refreshQueuedAt = 0; refresh(true); }, delay);
   }
   async function sync(label, fn) {
     if (!online || !token) return false;
@@ -422,7 +451,7 @@
       var r = await api("/api/auth/login", { method: "POST", body: { username: username, password: password } });
       token = r.token; csrf = r.csrf || csrfFromCookie();
       setOnline(true);
-      await refresh(true);
+      await refresh(true, true);
       if (window.startSession) startSession();
       if (window.toast) toast("Welcome back, " + (r.user.full_name || r.user.username));
       location.hash = "#/" + (window.firstPermittedRoute ? firstPermittedRoute() : "home");
@@ -544,17 +573,23 @@
       snap[k] = {}; (S[k] || []).forEach(function (r) { snap[k][r.id] = JSON.stringify(r); }); });
     return snap;
   }
+  var diffInFlight = {};
   function diffSync(before, extra) {
     if (!online || !token) return;
     Object.keys(ENDPOINTS).forEach(function (k) {
       var now = {}; (S[k] || []).forEach(function (r) { now[r.id] = r; });
       Object.keys(now).forEach(function (idKey) {
         var r = now[idKey], isApi = /^\d+$/.test(idKey) || (k === "users" && r.apiId);
-        if (!before[k][idKey]) { // added
+        if (!before[k][idKey]) { // added (guard: double pass != double POST)
+          var dk = k + ":" + idKey;
+          if (diffInFlight[dk]) return;
+          diffInFlight[dk] = 1;
           sync(k, async function () {
-            var body = PAYLOADS[k](r);
-            if (k === "users" && extra && extra.password) body.password = extra.password;
-            await api(ENDPOINTS[k], { method: "POST", body: body }); });
+            try {
+              var body = PAYLOADS[k](r);
+              if (k === "users" && extra && extra.password) body.password = extra.password;
+              await api(ENDPOINTS[k], { method: "POST", body: body });
+            } finally { delete diffInFlight[dk]; } });
         } else if (before[k][idKey] !== JSON.stringify(r) && isApi && !CREATE_ONLY[k]) {
           sync(k, async function () {
             await api(ENDPOINTS[k] + "/" + (k === "users" ? r.apiId : idKey),
@@ -795,6 +830,9 @@
         var detailText=vals[k]+src(x||{});
         if(detail.textContent!==detailText)detail.textContent=detailText;
       });
+      var hosterEl=document.querySelector("[data-ad360-hoster]");
+      if(hosterEl&&m.hoster){var hTxt=m.hoster.name?("Hosted on "+m.hoster.name+" cPanel"+(m.hoster.hostname?" · "+m.hoster.hostname:"")):(m.hoster.hostname?("cPanel host: "+m.hoster.hostname):"");
+        if(hosterEl.textContent!==hTxt)hosterEl.textContent=hTxt;}
       var note=el.querySelector("[data-ad360-metrics-note]");
       var noteText=(m.note||m.source||"")+
         (m.uptimeSec!=null?" · App uptime "+Math.floor(m.uptimeSec/3600)+"h "+Math.floor(m.uptimeSec%3600/60)+"m":"");
@@ -808,13 +846,15 @@
   function metricsTick(){
     var el=document.querySelector("[data-ad360-metrics]");
     if(el&&!document.hidden&&location.hash.indexOf("serverinfo")>=0)refreshMetrics();}
-  metricsTimer=setInterval(metricsTick,1000);
+  metricsTimer=setInterval(metricsTick,10000);
   document.addEventListener("visibilitychange",metricsTick);
   window.addEventListener("hashchange",function(){setTimeout(metricsTick,50);});
 
   window.addEventListener("online", function () { checkHealth(false); });
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && !online) checkHealth(false);
+    // Back in view: re-check at once if down or the last check is stale.
+    if (!document.hidden && (!online || Date.now() - lastHealthAt > 60000))
+      checkHealth(false);
   });
 
   window.AD360 = { api: api, refresh: refresh, retry: retry, safeExit: safeExit,
@@ -833,7 +873,7 @@
   checkHealth(false).then(async function (up) {
     if (loggedOutFlag) { bootHide(); return; }
     if (up && !token) await tryRefresh(); // httpOnly cookie session restore
-    if (up && token) refresh(true);
+    if (up && token) refresh(true, true);
     else if (!up && csrfFromCookie() && !bootLoaded) bootError();
     else { forceLogin(); bootHide(); }
   });

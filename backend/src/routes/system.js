@@ -230,8 +230,9 @@ function parseUapi(usage,quota,stats){
  if(!out.disk)out.disk=statsMetric(diskRow,'cPanel disk usage');
  return out;}
 async function cpanelMetrics(debug){
- if(Date.now()-uapiCache.at<5000&&uapiCache.data){Object.assign(debug,uapiCache.debug||{});
-  return uapiCache.data;}
+ const ttl=uapiCache.data&&uapiCache.data.bandwidth?8000:60000;
+ if(Date.now()-uapiCache.at<ttl&&(uapiCache.data||uapiCache.at)){
+  Object.assign(debug,uapiCache.debug||{});return uapiCache.data;}
  debug.bandwidthAttempts=[];
  const[usage,quota,stats]=await Promise.all([
   uapi('ResourceUsage','get_usages',debug),uapi('Quota','get_quota_info',debug),
@@ -269,6 +270,19 @@ async function cpanelMetrics(debug){
  if(parsed)debug.uapiRows=parsed.rowIds;
  const data=parsed&&Object.keys(parsed).some(k=>k!=='rowIds'&&parsed[k])?parsed:null;
  uapiCache={at:Date.now(),data,debug:{...debug}};return data;}
+
+/* Hoster identity: env override wins, known cPanel hostnames map to brand,
+   otherwise report raw hostname only — never invent a brand. */
+function hosterInfo(hostname=os.hostname(),envName=process.env.HOSTER_NAME){
+ const host=String(hostname||'').trim();
+ const env=String(envName||'').trim().slice(0,60);
+ if(env)return{name:env,hostname:host||null,source:'env'};
+ const h=host.toLowerCase();
+ const known=[['hostseba','Hostseba'],['mirhost','MirHost'],['hostinger','Hostinger'],
+  ['namecheap','Namecheap'],['godaddy','GoDaddy'],['bluehost','Bluehost'],
+  ['hostgator','HostGator'],['a2hosting','A2 Hosting'],['siteground','SiteGround']];
+ for(const[k,v]of known)if(h.includes(k))return{name:v,hostname:host,source:'hostname'};
+ return{name:null,hostname:host||null,source:'hostname'};}
 async function metrics(){
  if(Date.now()-cache.at<800&&cache.data)return cache.data;
  if(metricsInFlight)return metricsInFlight;
@@ -281,7 +295,7 @@ async function computeMetrics(){
  const lve=lveMetrics(debug),cg=cgroupMetrics(debug),cgIo=cgroupIo(debug);
  const unavail=why=>({used:null,limit:null,percent:null,scope:'unavailable',source:why});
  const data={};
- /* Live overlay: local readings refresh every second; cPanel UAPI (5s cache)
+ /* Live overlay: local readings each 10s poll; cPanel UAPI (8s cache)
     supplies limits + disk/bandwidth. Digit truly moves each poll. */
  const live=(cpM,liveUsed,src)=>cpM&&liveUsed!=null?
   {used:liveUsed,limit:cpM.limit,percent:pct(liveUsed,cpM.limit),
@@ -308,6 +322,7 @@ async function computeMetrics(){
   (cp&&cp.io)||(lve&&lve.io)||(cgIo&&cgIo.io)||
   unavail('cPanel/LVE/cgroup data unavailable');
  data.uptimeSec=Math.round(process.uptime());data.node=process.version;
+ data.hoster=hosterInfo();
  data.sampledAt=new Date().toISOString();
  const keys=['processes','entryProcesses','physicalMemory','disk','bandwidth','iops','io'];
  const account=keys.filter(k=>data[k].scope==='account').length;
@@ -319,4 +334,4 @@ async function computeMetrics(){
 module.exports=async app=>{app.addHook('preHandler',requireAuth);
  app.get('/system/metrics',{preHandler:adminOnly,
   config:{rateLimit:{max:180,timeWindow:'1 minute'}}},async()=>metrics());};
-module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,parseHumanBytes,parseBandwidthQuery,parseStatsBandwidth,processCount,metrics};
+module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,parseHumanBytes,parseBandwidthQuery,parseStatsBandwidth,processCount,metrics,hosterInfo};

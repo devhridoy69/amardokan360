@@ -253,11 +253,11 @@
       customer: r.customer_name || r.supplier_name || "Walk-in Customer",
       supplier: r.supplier_name || r.customer_name || "",
       contact: r.customer_mobile || r.supplier_mobile || "", address: r.customer_address || r.supplier_address || "",
-      group: "General", user: r.created_by_name || "", userId: "",
+      group: "General", user: r.created_by_name || "", userId: r.created_by_username || "", createdById: r.created_by != null ? r.created_by : null, createdAt: r.created_at || "",
       items: (r.items || []).map(function (i) {
         return { name: i.product_name, code: i.barcode || "", price: num(i.price),
           rate: num(i.rate), discAmt: num(i.discount), sell: num(i.rate),
-          buy: num(i.buy_price), qty: num(i.qty) }; }),
+          buy: num(i.buy_price), qty: num(i.qty), returnedQty: num(i.returned_qty) }; }),
       prevDue: num(r.previous_due), discount: num(r.discount), transport: num(r.transport),
       vat: num(r.vat), lineTotal: num(r.subtotal), totalBill: num(r.total_bill != null ? r.total_bill : r.total_amount),
       payment: num(r.payment), due: num(r.due), totalDue: num(r.due),
@@ -266,7 +266,8 @@
       note: r.customer_note || r.supplier_note || "", dueDate: String(r.due_collection_date || "").slice(0,10), challan: r.challan_no || "",
       payments: num(r.payment) > 0 ? [{ date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
         account: r.account_name || "Cash", amount: num(r.payment) }] : [],
-      pointEarned: num(r.points_earned), status: r.status };
+      pointEarned: num(r.points_earned), pointsUsed: num(r.points_used), status: r.status,
+      returnedAmount: num(r.returned_amount), returnDate: String(r.return_date || "").slice(0,10) };
   }
   function applyBootstrap(b) {
     if (b.branches && b.branches.length)
@@ -825,6 +826,69 @@
   wrapInvoiceAction("invReturn", function (a) {
     if (/^\d+$/.test(String(a[0]))) sync("Return", async function () {
       await api("/api/invoices/" + a[0] + "/return", { method: "POST", body: {} }); }); });
+  /* exchange / partial return: capture EXC before local save, sync to API.
+     (Previously local-only — server stock/due never moved.) */
+  if (typeof App.excSave === "function") {
+    var origExcSave = App.excSave;
+    App.excSave = function () {
+      var cap = null;
+      try {
+        if (window.EXC && /^\d+$/.test(String(EXC.id))) {
+          var inv = S.invoices.filter(function (r) { return r.id === EXC.id; })[0];
+          if (inv) cap = { id: EXC.id, settle: EXC.mode === "due" ? "due" : "cash",
+            returned_items: (inv.items || []).map(function (it, idx) {
+              var prod = byName(S.products, it.name);
+              return { product_id: prod && /^\d+$/.test(prod.id) ? Number(prod.id) : null,
+                qty: num(EXC.ret[idx]) };
+            }).filter(function (x) { return x.product_id && x.qty > 0; }),
+            new_items: (EXC.newItems || []).map(function (it) {
+              var prod = byName(S.products, it.name);
+              return { product_id: prod && /^\d+$/.test(prod.id) ? Number(prod.id) : null,
+                qty: num(it.qty), discount: num(it.discAmt) };
+            }).filter(function (x) { return x.product_id && x.qty > 0; }) };
+        }
+      } catch (e) {}
+      var out = origExcSave.apply(this, arguments);
+      if (cap && cap.returned_items.length && !window.EXC && online && token)
+        sync("Exchange", async function () {
+          await api("/api/invoices/" + cap.id + "/exchange", { method: "POST",
+            body: { returned_items: cap.returned_items, new_items: cap.new_items,
+              settle: cap.settle } }); });
+      return out;
+    };
+  }
+  /* purchase return: capture qty inputs before local save, sync to API */
+  if (typeof App.purReturnSave === "function") {
+    var origPurRetSave = App.purReturnSave;
+    App.purReturnSave = function (id) {
+      var cap = null;
+      try {
+        var pur = S.purchases.filter(function (r) { return r.id === id; })[0];
+        if (pur && /^\d+$/.test(String(id))) {
+          var items = [];
+          document.querySelectorAll(".pur-ret-qty").forEach(function (inp) {
+            var it = (pur.items || [])[Number(inp.getAttribute("data-idx"))];
+            var qty = num(inp.value);
+            if (!it || qty <= 0) return;
+            var prod = byName(S.products, it.name);
+            if (prod && /^\d+$/.test(prod.id))
+              items.push({ product_id: Number(prod.id), qty: qty });
+          });
+          if (items.length) cap = { id: id, items: items,
+            before: num(pur.returnedAmount) };
+        }
+      } catch (e) {}
+      var out = origPurRetSave.apply(this, arguments);
+      if (cap && online && token) {
+        var after = S.purchases.filter(function (r) { return r.id === cap.id; })[0];
+        if (after && num(after.returnedAmount) > cap.before)
+          sync("Purchase Return", async function () {
+            await api("/api/purchases/" + cap.id + "/return", { method: "POST",
+              body: { items: cap.items } }); });
+      }
+      return out;
+    };
+  }
   wrapInvoiceAction("invDelete", function (a) {
     if (a[0] === "invoices" && /^\d+$/.test(String(a[1]))) sync("Delete", async function () {
       await api("/api/invoices/" + a[1], { method: "DELETE" }); }); });
@@ -908,7 +972,7 @@
     "receiveInput", "paymentAuto", "partyChange", "draftBranchChange",
     "startScanner", "quickProductModal", "saveQuickProduct", "setPaperSize",
     // invoice actions
-    "doPay", "payModal", "invEdit", "invExchange", "excSave", "invReturn",
+    "doPay", "payModal", "invEdit", "invExchange", "excSave", "invReturn", "purReturn", "purReturnSave",
     "invDelete", "invRestore", "draftOpen", "draftDelete",
     // CRUD / modal submits + add/edit openers
     "submitCrud", "submitModal", "submitSupplierPayment", "editRow", "delRow",

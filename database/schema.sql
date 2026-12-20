@@ -205,6 +205,7 @@ CREATE TABLE IF NOT EXISTS purchases(
  vat DECIMAL(12,2) NOT NULL DEFAULT 0, transport DECIMAL(12,2) NOT NULL DEFAULT 0,
  total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
  payment DECIMAL(12,2) NOT NULL DEFAULT 0, due DECIMAL(12,2) NOT NULL DEFAULT 0,
+ returned_amount DECIMAL(12,2) NOT NULL DEFAULT 0, return_date DATE NULL,
  purchase_date DATE NULL, status ENUM('completed','draft','returned','deleted') NOT NULL DEFAULT 'completed',
  created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -217,6 +218,7 @@ CREATE TABLE IF NOT EXISTS purchase_items(
  purchase_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
  product_name VARCHAR(180) NOT NULL, buy_price DECIMAL(12,2) NOT NULL,
  sell_price DECIMAL(12,2) NOT NULL DEFAULT 0, qty DECIMAL(12,3) NOT NULL,
+ returned_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
  line_total DECIMAL(12,2) NOT NULL,
  CONSTRAINT fk_pi_purchase FOREIGN KEY(purchase_id) REFERENCES purchases(id) ON DELETE CASCADE,
  INDEX idx_pi_purchase(purchase_id), INDEX idx_pi_product(product_id)) ENGINE=InnoDB;

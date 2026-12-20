@@ -101,18 +101,89 @@ module.exports=async app=>{
    const p=await one(`SELECT * FROM purchases WHERE id=? FOR UPDATE`,[pid],conn);
    if(!p)throw notFound('Purchase not found');resolveBranch(req,p.branch_id);
    if(p.status==='deleted')throw bad('Purchase already deleted');
+   if(p.status==='returned')throw bad('Fully returned purchase cannot be deleted');
    const items=await q(`SELECT * FROM purchase_items WHERE purchase_id=?`,[pid],conn);
    for(const it of items){
+    // Only the not-yet-returned remainder is still in stock; returned qty
+    // was already deducted by the return, deducting it again loses stock.
+    const remain=Number(it.qty)-Number(it.returned_qty||0);
+    if(remain<=0)continue;
     const st=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
      [p.branch_id,it.product_id],conn);
-    if(!st||Number(st.qty)<Number(it.qty))
+    if(!st||Number(st.qty)<remain)
      throw bad(`Stock already sold, cannot delete purchase of ${it.product_name}`);
     await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
-     [it.qty,p.branch_id,it.product_id],conn);}
+     [remain,p.branch_id,it.product_id],conn);}
    await q(`UPDATE purchases SET status='deleted' WHERE id=?`,[pid],conn);
    await ledger(conn,{accountId:p.account_id,branchId:p.branch_id,type:'purchase_delete',
     amount:Number(p.payment),refType:'purchase',refId:pid,userId:req.user.id});});
   await audit(req,'Purchase Delete',String(pid));return{ok:true};});
+ app.post('/purchases/:id/return',{preHandler:requirePerm('purchaseinvoicelist','edit')},async req=>{
+  const pid=reqId(req.params.id,'Purchase');
+  const reqItems=Array.isArray(req.body.items)?req.body.items:[];
+  if(!reqItems.length)throw bad('Return items required');
+  const out=await tx(async conn=>{
+   const pur=await one(`SELECT * FROM purchases WHERE id=? FOR UPDATE`,[pid],conn);
+   if(!pur)throw notFound('Purchase not found');
+   resolveBranch(req,pur.branch_id);
+   if(pur.status!=='completed')throw bad('Only completed purchase can be returned');
+   const items=await q(`SELECT * FROM purchase_items WHERE purchase_id=? FOR UPDATE`,[pid],conn);
+   const byProduct={};items.forEach(it=>{byProduct[it.product_id]=it});
+   // aggregate duplicate lines, validate against purchased-returned and branch stock
+   const want={};
+   for(const r of reqItems){const prodId=reqId(r.product_id,'Product');
+    const qty=Number(r.qty);if(!(qty>0))throw bad('Invalid return quantity');
+    want[prodId]=(want[prodId]||0)+qty;}
+   let retSubtotalC=0;const lines=[];
+   for(const prodId of Object.keys(want).map(Number).sort((a,b)=>a-b)){
+    const it=byProduct[prodId];
+    if(!it)throw bad('Returned product is not in this purchase');
+    const qty=want[prodId];
+    const left=Number(it.qty)-Number(it.returned_qty||0);
+    if(qty>left+0.0001)
+     throw bad(`Return quantity exceeds purchased quantity for ${it.product_name}`);
+    const st=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
+     [pur.branch_id,prodId],conn);
+    if(!st||Number(st.qty)<qty-0.0001)
+     throw bad(`Stock already sold: ${it.product_name} — branch stock ${st?Number(st.qty):0}`);
+    retSubtotalC+=Math.round(cents(it.buy_price)*qty);
+    lines.push({it,qty});}
+   const subtotalC=cents(pur.subtotal),totalC=cents(pur.total_amount);
+   for(const l of lines){
+    await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
+     [l.qty,pur.branch_id,l.it.product_id],conn);
+    await q(`UPDATE purchase_items SET returned_qty=returned_qty+? WHERE id=?`,
+     [l.qty,l.it.id],conn);l.it.returned_qty=Number(l.it.returned_qty||0)+l.qty;}
+   const fullyReturned=items.every(it=>Number(it.returned_qty||0)>=Number(it.qty)-0.0001);
+   // Scale every money component (discount/VAT/transport) by the share of
+   // goods remaining, so a full return refunds the whole bill incl.
+   // VAT/transport and partial returns stay proportional. Remaining
+   // components are the base, so repeated partial returns compose.
+   const newSubtotalC=Math.max(0,subtotalC-retSubtotalC);
+   const share=subtotalC>0?newSubtotalC/subtotalC:0;
+   const newDiscountC=fullyReturned?0:Math.round(cents(pur.discount)*share);
+   const newVatC=fullyReturned?0:Math.round(cents(pur.vat)*share);
+   const newTransportC=fullyReturned?0:Math.round(cents(pur.transport)*share);
+   const newTotalC=fullyReturned?0:Math.max(0,
+    newSubtotalC-newDiscountC+newVatC+newTransportC);
+   const retValueC=Math.max(0,totalC-newTotalC);
+   let paymentC=cents(pur.payment);
+   const refundC=Math.max(0,paymentC-newTotalC);paymentC-=refundC;
+   const dueC=Math.max(0,newTotalC-paymentC);
+   await q(`UPDATE purchases SET subtotal=?,discount=?,vat=?,transport=?,
+     total_amount=?,payment=?,due=?,
+     returned_amount=returned_amount+?,return_date=CURDATE(),status=? WHERE id=?`,
+    [taka(fullyReturned?0:newSubtotalC),taka(newDiscountC),taka(newVatC),
+     taka(newTransportC),taka(newTotalC),taka(paymentC),taka(dueC),
+     taka(retValueC),fullyReturned?'returned':'completed',pid],conn);
+   if(refundC>0)await ledger(conn,{accountId:pur.account_id,branchId:pur.branch_id,
+    type:'purchase_return',amount:taka(refundC),refType:'purchase',refId:pid,
+    userId:req.user.id});
+   return{purchase_no:pur.purchase_no,returned:taka(retValueC),refund:taka(refundC),
+    total_amount:taka(newTotalC),payment:taka(paymentC),due:taka(dueC),
+    status:fullyReturned?'returned':'completed',
+    supplier_due:pur.supplier_id?await supplierDue(pur.supplier_id,conn):dueC};});
+  await audit(req,'Purchase Return',out.purchase_no);return{ok:true,...out};});
  app.post('/supplier-payments',{preHandler:requirePerm('supplierpayment','create')},async(req,reply)=>{
   const supplierId=reqId(req.body.supplier_id,'Supplier');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Payment amount required');

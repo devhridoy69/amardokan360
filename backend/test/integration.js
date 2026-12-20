@@ -56,11 +56,11 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  // Admin panel: create branch + user with permissions, login as them
  r=await call('POST','/api/branches',admin,{name:'Branch 4 Test'});
  ok('admin creates branch',r.status===201);const b4=r.body.id;
- r=await call('POST','/api/users',admin,{username:'pos4',password:'pos4pass123',
+ r=await call('POST','/api/users',admin,{username:'pos4',password:'Pos4pass123',
   full_name:'POS Four',role:'staff',branch_ids:[b4],
   permissions:{home:['view'],newinvoice:['view','create'],invoicelist:['view','print']}});
  ok('admin creates user',r.status===201);
- r=await login('pos4','pos4pass123');
+ r=await login('pos4','Pos4pass123');
  ok('new user login + perms',r.status===200&&!!r.body.user.permissions.newinvoice
   &&!r.body.user.permissions.users);
  // Purchase + supplier due + payment
@@ -71,6 +71,94 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('purchase due 700',r.status===201&&r.body.due===700);
  r=await call('POST','/api/supplier-payments',admin,{supplier_id:supId,branch_id:1,amount:915});
  ok('supplier payment clears 215+700',r.status===201&&r.body.current_due===0);
+ // Purchase return: partial 40/100 @7 = 280 refund (already paid), due stays 0
+ const purId=(await pool.query(
+  `SELECT id FROM purchases WHERE supplier_id=? ORDER BY id DESC LIMIT 1`,[supId]))[0][0].id;
+ const stockBefore=Number((await pool.query(
+  `SELECT qty FROM branch_stock WHERE branch_id=1 AND product_id=1`))[0][0].qty);
+ r=await call('POST',`/api/purchases/${purId}/return`,admin,
+  {items:[{product_id:1,qty:40}]});
+ ok('purchase return refund 280',r.status===200&&r.body.refund===280&&r.body.due===0
+  &&r.body.total_amount===420);
+ const stockAfter=Number((await pool.query(
+  `SELECT qty FROM branch_stock WHERE branch_id=1 AND product_id=1`))[0][0].qty);
+ ok('purchase return stock -40',stockAfter===stockBefore-40);
+ r=await call('POST',`/api/purchases/${purId}/return`,admin,
+  {items:[{product_id:1,qty:61}]});
+ ok('purchase return over-qty blocked',r.status===400);
+ // Audit bug 1: VAT/transport purchase, full return refunds whole bill
+ r=await call('POST','/api/suppliers',admin,{company_name:'Audit Supplier'});
+ const auditSup=r.body.id;
+ const stockTea0=Number((await pool.query(
+  `SELECT qty FROM branch_stock WHERE branch_id=1 AND product_id=6`))[0][0].qty);
+ r=await call('POST','/api/purchases',admin,{branch_id:1,supplier_id:auditSup,
+  payment:1150,vat:100,transport:50,
+  items:[{product_id:6,qty:100,buy_price:10,sell_price:120}]});
+ ok('VAT/transport purchase total 1150',r.status===201&&r.body.total_amount===1150);
+ const vatPur=r.body.id;
+ r=await call('POST',`/api/purchases/${vatPur}/return`,admin,
+  {items:[{product_id:6,qty:100}]});
+ ok('full return refunds 1150 incl VAT/transport',
+  r.status===200&&r.body.refund===1150&&r.body.total_amount===0&&r.body.due===0
+  &&r.body.status==='returned'&&r.body.supplier_due===0);
+ const vatLedger=Number((await pool.query(
+  `SELECT COALESCE(SUM(amount),0) s FROM cash_ledger WHERE ref_type='purchase' AND ref_id=?`,
+  [vatPur]))[0][0].s);
+ ok('VAT purchase ledger nets zero',vatLedger===0);
+ r=await call('DELETE',`/api/purchases/${vatPur}`,admin);
+ ok('fully returned purchase delete blocked',r.status===400);
+ // Partial return scales discount/VAT/transport proportionally, twice
+ r=await call('POST','/api/purchases',admin,{branch_id:1,supplier_id:auditSup,
+  payment:520,discount:100,vat:90,transport:50,
+  items:[{product_id:6,qty:100,buy_price:10,sell_price:120}]});
+ ok('discount/VAT/transport purchase total 1040',r.body.total_amount===1040&&r.body.due===520);
+ const partPur=r.body.id;
+ r=await call('POST',`/api/purchases/${partPur}/return`,admin,
+  {items:[{product_id:6,qty:50}]});
+ ok('partial return halves bill, due cleared, no refund',
+  r.body.total_amount===520&&r.body.due===0&&r.body.refund===0&&r.body.returned===520);
+ r=await call('POST',`/api/purchases/${partPur}/return`,admin,
+  {items:[{product_id:6,qty:50}]});
+ ok('second partial return refunds remaining 520',
+  r.body.refund===520&&r.body.total_amount===0&&r.body.status==='returned');
+ // Audit bug 2: partial return then delete deducts remainder only
+ r=await call('POST','/api/purchases',admin,{branch_id:1,supplier_id:auditSup,
+  payment:1000,items:[{product_id:6,qty:100,buy_price:10,sell_price:120}]});
+ const delPur=r.body.id;
+ r=await call('POST',`/api/purchases/${delPur}/return`,admin,
+  {items:[{product_id:6,qty:40}]});
+ ok('return 40 before delete refund 400',r.body.refund===400);
+ r=await call('DELETE',`/api/purchases/${delPur}`,admin);
+ ok('delete after partial return succeeds',r.status===200);
+ const stockTea1=Number((await pool.query(
+  `SELECT qty FROM branch_stock WHERE branch_id=1 AND product_id=6`))[0][0].qty);
+ ok('delete after return: stock exact, nothing vanishes',stockTea1===stockTea0);
+ const delLedger=Number((await pool.query(
+  `SELECT COALESCE(SUM(amount),0) s FROM cash_ledger WHERE ref_type='purchase' AND ref_id=?`,
+  [delPur]))[0][0].s);
+ ok('delete after return ledger nets zero',delLedger===0);
+ // Audit bug 3: discount/VAT exchange matches screen totals
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,payment:1260,
+  discount_value:100,vat_percent:10,transport:50,
+  items:[{product_id:6,qty:10,discount:0}]});
+ ok('exchange base invoice total 1260',r.status===201&&r.body.invoice.total_bill===1260);
+ const excInv=r.body.invoice.id;
+ r=await call('POST',`/api/invoices/${excInv}/exchange`,admin,
+  {returned_items:[{product_id:6,qty:5}],new_items:[],settle:'cash'});
+ ok('exchange scales discount/VAT: total 655 refund 605',
+  r.status===200&&r.body.total_bill===655&&r.body.refund===605&&r.body.due===0);
+ const excRow=(await pool.query(
+  `SELECT subtotal,discount,vat,transport,total_bill,payment,due,cost_total
+   FROM invoices WHERE id=?`,[excInv]))[0][0];
+ ok('exchange invoice fields sync',
+  Number(excRow.subtotal)===600&&Number(excRow.discount)===50
+  &&Number(excRow.vat)===55&&Number(excRow.transport)===50
+  &&Number(excRow.payment)===655&&Number(excRow.cost_total)===50);
+ // Stock report counts purchase returns
+ r=await call('GET','/api/reports/stock',admin);
+ const teaRow=(r.body.data||[]).find(x=>x.id===6&&x.branch_id===1);
+ ok('stock report purchase_return_qty counted',
+  !!teaRow&&Number(teaRow.purchase_return_qty)===200);
  // Expense + statement + dashboard + reports
  r=await call('POST','/api/expenses',admin,{branch_id:1,title:'Tea',amount:50});
  ok('expense',r.status===201);
@@ -105,7 +193,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('oversell race: no partial invoice',Number(invAfter)===Number(invBefore)+1);
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
- r=await login('pos4','pos4pass123');ok('login lockout 429',r.status===429);
+ r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);
  console.log(`\nALL ${pass} INTEGRATION TESTS PASS`);
  await app.close();await pool.end();
 })().catch(async e=>{console.error('FAIL',e);try{await pool.end();}catch{}process.exit(1);});

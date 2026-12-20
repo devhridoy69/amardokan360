@@ -92,7 +92,7 @@ module.exports=async app=>{
      (SELECT SUM(l.amount) FROM cash_ledger l WHERE l.account_id=a.id),0) balance
      FROM accounts a WHERE a.status='active' ORDER BY a.id`)),
    P(view('invoicelist'),()=>q(`SELECT i.*,b.name branch_name,
-     u.full_name created_by_name FROM invoices i
+     u.full_name created_by_name,u.username created_by_username FROM invoices i
      JOIN branches b ON b.id=i.branch_id LEFT JOIN users u ON u.id=i.created_by
      WHERE ${invScope.sql} AND i.status IN ${invStatuses}
      ORDER BY i.id DESC LIMIT 200`,invScope.params)),

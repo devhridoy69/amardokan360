@@ -234,18 +234,34 @@ module.exports=async app=>{
    if(!inv)throw notFound('Invoice not found');
    resolveBranch(req,inv.branch_id);
    if(inv.status!=='completed')throw bad('Only completed invoice can be exchanged');
+   // Remaining line value before this exchange (net of earlier returns).
+   const beforeItems=await q(`SELECT * FROM invoice_items WHERE invoice_id=? FOR UPDATE`,
+    [invId],conn);
+   const lineOldC=beforeItems.reduce((a,it)=>a+Math.round(
+    cents(it.price)*(Number(it.qty)-Number(it.returned_qty))),0);
+   const buyOldC=beforeItems.reduce((a,it)=>a+Math.round(
+    cents(it.buy_price)*(Number(it.qty)-Number(it.returned_qty))),0);
    let returnedC=0,returnedCostC=0;
-   for(const r of returned){
-    const it=await one(`SELECT * FROM invoice_items WHERE invoice_id=? AND product_id=? FOR UPDATE`,
-     [invId,reqId(r.product_id,'Product')],conn);
-    if(!it)throw bad('Returned product is not in this invoice');
-    const qty=Number(r.qty);const left=Number(it.qty)-Number(it.returned_qty);
-    if(!(qty>0)||qty>left)throw bad(`Return quantity exceeds sold quantity for ${it.product_name}`);
-    returnedC+=Math.round(cents(it.price)*qty);
-    returnedCostC+=Math.round(cents(it.buy_price)*qty);
-    await q(`UPDATE invoice_items SET returned_qty=returned_qty+? WHERE id=?`,[qty,it.id],conn);
+   const wantRet={};
+   for(const r of returned){const pid=reqId(r.product_id,'Product');
+    const qty=Number(r.qty);if(!(qty>0))throw bad('Invalid return quantity');
+    wantRet[pid]=(wantRet[pid]||0)+qty;}
+   for(const pid of Object.keys(wantRet).map(Number).sort((a,b)=>a-b)){
+    // A product can appear on several lines (original + earlier exchange);
+    // consume return qty across lines oldest first.
+    let qtyLeft=wantRet[pid];const rows=beforeItems.filter(it=>it.product_id===pid);
+    if(!rows.length)throw bad('Returned product is not in this invoice');
+    const left=rows.reduce((a,it)=>a+Number(it.qty)-Number(it.returned_qty),0);
+    if(qtyLeft>left+0.0001)
+     throw bad(`Return quantity exceeds sold quantity for ${rows[0].product_name}`);
+    for(const it of rows){if(qtyLeft<=0)break;
+     const take=Math.min(qtyLeft,Number(it.qty)-Number(it.returned_qty));
+     if(take<=0)continue;qtyLeft-=take;
+     returnedC+=Math.round(cents(it.price)*take);
+     returnedCostC+=Math.round(cents(it.buy_price)*take);
+     await q(`UPDATE invoice_items SET returned_qty=returned_qty+? WHERE id=?`,[take,it.id],conn);}
     await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,0)
-      ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,[inv.branch_id,it.product_id,qty],conn);}
+      ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,[inv.branch_id,pid,wantRet[pid]],conn);}
    let newC=0,newCostC=0;let lines=[];
    if(newItems.length){const built=await buildLines(conn,inv.branch_id,newItems,false);
     lines=built.lines;newC=built.subtotalC;newCostC=built.costC;
@@ -253,18 +269,36 @@ module.exports=async app=>{
     for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,product_name,
       description,rate,discount,price,buy_price,qty,line_total) VALUES(?,?,?,?,?,?,?,?,?,?)`,
      [invId,l.product_id,l.name,clean(l.description),l.rate,l.discount,l.price,l.buy_price,l.qty,l.line_total],conn);}
-   const diffC=newC-returnedC;
-   const totalC=cents(inv.total_bill)+diffC;
-   const costC=cents(inv.cost_total)-returnedCostC+newCostC;
+   // Same net-invoice model as the screen/receipt (excTotals): bill
+   // discount and VAT scale with the remaining line value, transport and
+   // points used stay fixed. Diff is new bill minus old bill, so refund /
+   // extra / due / profit match what the customer was shown.
+   const lineNewC=Math.max(0,lineOldC-returnedC+newC);
+   const costC=Math.max(0,buyOldC-returnedCostC+newCostC);
+   let discountC=lineOldC>0?Math.round(cents(inv.discount)*lineNewC/lineOldC):0;
+   discountC=Math.min(discountC,Math.max(0,lineNewC-costC));
+   const vatC=lineOldC>0?Math.round(cents(inv.vat)*lineNewC/lineOldC):0;
+   const totalC=Math.max(0,lineNewC-discountC+cents(inv.transport)+vatC
+    -(inv.points_used||0)*100);
+   const diffC=totalC-cents(inv.total_bill);
    let paymentC=cents(inv.payment);let refundC=0,extraC=0;
    if(req.body.settle!=='due'){
     if(diffC<0){refundC=Math.min(-diffC,paymentC);paymentC-=refundC;}
     if(diffC>0){extraC=diffC;paymentC+=extraC;}}
+   else if(totalC<paymentC){refundC=paymentC-totalC;paymentC-=refundC;}
    const dueC=Math.max(0,totalC-paymentC);
    if(dueC>0&&!inv.customer_id)throw bad('Walking customer cannot keep due');
-   await q(`UPDATE invoices SET total_bill=?,cost_total=?,payment=?,due=?,
+   const loy=await loyalty(conn);
+   const pointsEarned=inv.customer_id&&loy.enabled&&loy.money_amount>0
+    ?Math.floor(taka(totalC)/loy.money_amount)*loy.points:0;
+   await q(`UPDATE invoices SET subtotal=?,discount=?,vat=?,total_bill=?,
+     cost_total=?,payment=?,due=?,points_earned=?,
      returned_amount=returned_amount+?,return_date=CURDATE() WHERE id=?`,
-    [taka(totalC),taka(costC),taka(paymentC),taka(dueC),taka(returnedC),invId],conn);
+    [taka(lineNewC),taka(discountC),taka(vatC),taka(totalC),taka(costC),
+     taka(paymentC),taka(dueC),pointsEarned,taka(returnedC),invId],conn);
+   if(inv.customer_id&&pointsEarned!==inv.points_earned)
+    await q(`UPDATE customers SET points=GREATEST(0,points+?) WHERE id=?`,
+     [pointsEarned-inv.points_earned,inv.customer_id],conn);
    if(refundC)await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,
     type:'exchange_refund',amount:-taka(refundC),refType:'invoice',refId:invId,userId:req.user.id});
    if(extraC)await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,

@@ -18,8 +18,8 @@ module.exports=async app=>{
   const rows=await q(`SELECT i.id,i.invoice_no,i.sale_date,i.customer_name,i.customer_mobile,
     b.name branch_name,u.full_name created_by_name,ii.product_name,p.barcode product_code,
     ii.buy_price purchase,ii.qty,ii.returned_qty return_qty,ii.rate,
-    ii.buy_price*ii.qty total_buy_price,ii.discount*ii.qty item_discount,
-    ii.line_total,i.discount invoice_discount,i.transport,i.vat,i.total_bill,i.payment,i.due,
+    ii.buy_price*(ii.qty-ii.returned_qty) total_buy_price,ii.discount*(ii.qty-ii.returned_qty) item_discount,
+    ii.price*(ii.qty-ii.returned_qty) line_total,i.discount invoice_discount,i.transport,i.vat,i.total_bill,i.payment,i.due,
     i.total_bill-i.cost_total profit
    FROM invoices i JOIN branches b ON b.id=i.branch_id
    LEFT JOIN users u ON u.id=i.created_by
@@ -45,9 +45,9 @@ module.exports=async app=>{
  app.get('/reports/product-wise',{preHandler:requirePerm('productwisesale','view')},async req=>{
   const{where,args,from,to}=invWhere(req);
   const rows=await q(`SELECT p.id product_id,p.name product_name,p.barcode,p.group_name,
-    SUM(ii.qty-ii.returned_qty) qty,SUM(ii.line_total) sales,
+    SUM(ii.qty-ii.returned_qty) qty,SUM(ii.price*(ii.qty-ii.returned_qty)) sales,
     SUM(ii.buy_price*(ii.qty-ii.returned_qty)) cost,
-    SUM(ii.line_total-ii.buy_price*(ii.qty-ii.returned_qty)) profit
+    SUM((ii.price-ii.buy_price)*(ii.qty-ii.returned_qty)) profit
    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
    JOIN products p ON p.id=ii.product_id WHERE ${where}
    GROUP BY p.id ORDER BY sales DESC LIMIT 500`,args);
@@ -55,7 +55,7 @@ module.exports=async app=>{
  app.get('/reports/group-wise',{preHandler:requirePerm('groupwisesales','view')},async req=>{
   const{where,args,from,to}=invWhere(req);
   const rows=await q(`SELECT p.group_name,SUM(ii.qty-ii.returned_qty) qty,
-    SUM(ii.line_total) sales,SUM(ii.line_total-ii.buy_price*(ii.qty-ii.returned_qty)) profit
+    SUM(ii.price*(ii.qty-ii.returned_qty)) sales,SUM((ii.price-ii.buy_price)*(ii.qty-ii.returned_qty)) profit
    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
    JOIN products p ON p.id=ii.product_id WHERE ${where}
    GROUP BY p.group_name ORDER BY sales DESC`,args);
@@ -81,8 +81,11 @@ module.exports=async app=>{
     p.alert_qty,bs.branch_id,b.name branch_name,bs.qty closing_stock,bs.discount,
     bs.qty*p.buy_price stock_value,
     COALESCE((SELECT SUM(pi.qty) FROM purchase_items pi JOIN purchases pu ON pu.id=pi.purchase_id
-      WHERE pi.product_id=p.id AND pu.branch_id=bs.branch_id AND pu.status='completed'
+      WHERE pi.product_id=p.id AND pu.branch_id=bs.branch_id AND pu.status IN ('completed','returned')
         AND pu.purchase_date BETWEEN ? AND ?),0) purchase_qty,
+    COALESCE((SELECT SUM(pi.returned_qty) FROM purchase_items pi JOIN purchases pu ON pu.id=pi.purchase_id
+      WHERE pi.product_id=p.id AND pu.branch_id=bs.branch_id AND pu.status IN ('completed','returned')
+        AND pu.return_date BETWEEN ? AND ?),0) purchase_return_qty,
     COALESCE((SELECT SUM(ii.qty-ii.returned_qty) FROM invoice_items ii
       JOIN invoices i ON i.id=ii.invoice_id
       WHERE ii.product_id=p.id AND i.branch_id=bs.branch_id AND i.status='completed'
@@ -93,9 +96,9 @@ module.exports=async app=>{
    FROM branch_stock bs JOIN products p ON p.id=bs.product_id
    JOIN branches b ON b.id=bs.branch_id
    WHERE ${where.join(' AND ')} ORDER BY p.name LIMIT ? OFFSET ?`,
-   [from,to,from,to,from,to,...args,p.limit,p.offset]);
+   [from,to,from,to,from,to,from,to,...args,p.limit,p.offset]);
   for(const r of rows)r.opening_stock=Number(r.closing_stock)-Number(r.purchase_qty)
-   +Number(r.sale_qty)+Number(r.damage_qty);
+   +Number(r.purchase_return_qty)+Number(r.sale_qty)+Number(r.damage_qty);
   return{from,to,data:rows};});
  app.get('/reports/branch-sales',{preHandler:requirePerm('branchsales','view')},async req=>{
   resolveBranch(req,req.query.branch_id);

@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
-const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
+const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange,
  ledger,customerDue,defaultAccountId}=require('../helpers');
 const {cents,taka}=require('../money');
@@ -203,7 +203,7 @@ module.exports=async app=>{
   if(inv.status!=='draft')throw bad('Only draft can be deleted here');
   await q(`DELETE FROM invoices WHERE id=?`,[inv.id]);
   await audit(req,'Draft Delete',inv.invoice_no,inv.branch_id);return{ok:true};});
- app.post('/invoices/:id/return',{preHandler:requirePerm('returnlist','edit')},async req=>{
+ app.post('/invoices/:id/return',{preHandler:requireAnyPerm([['returnlist','edit'],['returnlist','create'],['returninvoice','create'],['returninvoice','edit'],['invoicelist','edit']])},async req=>{
   const invId=reqId(req.params.id,'Invoice');
   const out=await tx(async conn=>{
    const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
@@ -225,7 +225,7 @@ module.exports=async app=>{
      WHERE id=?`,[inv.points_earned,inv.points_used,inv.customer_id],conn);
    return{invoice_no:inv.invoice_no,refund,due_cancelled:Number(inv.due)};});
   await audit(req,'Sale Return',out.invoice_no);return{ok:true,...out};});
- app.post('/invoices/:id/exchange',{preHandler:requirePerm('returnlist','edit')},async req=>{
+ app.post('/invoices/:id/exchange',{preHandler:requireAnyPerm([['returnlist','edit'],['returnlist','create'],['exchangeproduct','create'],['exchangeproduct','edit'],['invoicelist','edit']])},async req=>{
   const invId=reqId(req.params.id,'Invoice');
   const returned=req.body.returned_items||[];const newItems=req.body.new_items||[];
   if(!returned.length)throw bad('Select returned product');

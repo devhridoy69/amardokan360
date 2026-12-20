@@ -62,6 +62,9 @@ module.exports=async app=>{
    stockUpdates,discountUpdates,damages,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
    dCash,dStock,dBranches,
+   warehouses,stockTransfers,stockTransferItems,cashierShifts,employees,
+   attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
+   productRacks,
   ]=await Promise.all([
    u.role==='admin'
     ?q(`SELECT * FROM branches ORDER BY id`)
@@ -225,6 +228,106 @@ module.exports=async app=>{
        ?`WHERE b.id IN (${u.branch_ids.map(()=>'?').join(',')})`:''}
      GROUP BY b.id,b.name ORDER BY b.id`,
      [from,to,...(branchId?[branchId]:u.role!=='admin'?u.branch_ids:[])]),null),
+   // New modules (2026-12-20) — permission-gated, branch-scoped, LIMIT 200.
+   P(view('warehouses')||view('stocktransfer')||view('rackmanagement'),
+    ()=>q(`SELECT w.*,b.name branch_name FROM warehouses w
+     JOIN branches b ON b.id=w.branch_id WHERE ${sc('w.branch_id').sql}
+     ORDER BY w.id DESC LIMIT 200`,sc('w.branch_id').params)),
+   P(view('stocktransfer'),()=>{const ds=branchId
+     ?{sql:'(t.from_branch_id=? OR t.to_branch_id=?)',params:[branchId,branchId]}
+     :u.role==='admin'?{sql:'1=1',params:[]}
+     :u.branch_ids.length
+      ?{sql:`(t.from_branch_id IN (${u.branch_ids.map(()=>'?').join(',')})
+         OR t.to_branch_id IN (${u.branch_ids.map(()=>'?').join(',')}))`,
+        params:[...u.branch_ids,...u.branch_ids]}
+      :{sql:'1=0',params:[]};
+    return q(`SELECT t.*,fb.name from_branch_name,tb.name to_branch_name,
+     w.name warehouse_name,u.full_name created_by_name,
+     au.full_name approved_by_name FROM stock_transfers t
+     JOIN branches fb ON fb.id=t.from_branch_id
+     JOIN branches tb ON tb.id=t.to_branch_id
+     LEFT JOIN warehouses w ON w.id=t.warehouse_id
+     LEFT JOIN users u ON u.id=t.created_by
+     LEFT JOIN users au ON au.id=t.approved_by
+     WHERE ${ds.sql} ORDER BY t.id DESC LIMIT 200`,ds.params);}),
+   P(view('stocktransfer'),()=>{const ds=branchId
+     ?{sql:'(from_branch_id=? OR to_branch_id=?)',params:[branchId,branchId]}
+     :u.role==='admin'?{sql:'1=1',params:[]}
+     :u.branch_ids.length
+      ?{sql:`(from_branch_id IN (${u.branch_ids.map(()=>'?').join(',')})
+         OR to_branch_id IN (${u.branch_ids.map(()=>'?').join(',')}))`,
+        params:[...u.branch_ids,...u.branch_ids]}
+      :{sql:'1=0',params:[]};
+    return q(`SELECT sti.* FROM stock_transfer_items sti
+     JOIN (SELECT id FROM stock_transfers WHERE ${ds.sql}
+       ORDER BY id DESC LIMIT 200) recent
+       ON recent.id=sti.transfer_id`,ds.params);}),
+   P(view('cashiershift'),()=>q(`SELECT s.*,b.name branch_name,
+     u.full_name user_name,a.name account_name,
+     COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
+       WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
+       AND l.created_by=s.user_id AND l.created_at>=s.opened_at
+       AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) ledger_total,
+     COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
+       WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
+       AND l.created_by=s.user_id AND l.type='sale'
+       AND l.created_at>=s.opened_at
+       AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) sales_total,
+     COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
+       WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
+       AND l.created_by=s.user_id AND l.type='collection'
+       AND l.created_at>=s.opened_at
+       AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) collection_total,
+     COALESCE((SELECT SUM(-l.amount) FROM cash_ledger l
+       WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
+       AND l.created_by=s.user_id AND l.type IN ('expense','salary')
+       AND l.created_at>=s.opened_at
+       AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) expense_total
+     FROM cashier_shifts s JOIN branches b ON b.id=s.branch_id
+     JOIN users u ON u.id=s.user_id LEFT JOIN accounts a ON a.id=s.account_id
+     WHERE ${sc('s.branch_id').sql} ORDER BY s.id DESC LIMIT 200`,
+     sc('s.branch_id').params)),
+   P(view('employees')||view('attendance')||view('salary'),
+    ()=>q(`SELECT e.*,b.name branch_name FROM employees e
+     JOIN branches b ON b.id=e.branch_id WHERE ${sc('e.branch_id').sql}
+     ORDER BY e.id DESC LIMIT 200`,sc('e.branch_id').params)),
+   P(view('attendance'),()=>q(`SELECT a.*,e.name employee_name,
+     e.designation,b.name branch_name FROM employee_attendance a
+     JOIN employees e ON e.id=a.employee_id
+     JOIN branches b ON b.id=a.branch_id
+     WHERE ${sc('a.branch_id').sql}
+     ORDER BY a.att_date DESC,a.id DESC LIMIT 200`,sc('a.branch_id').params)),
+   P(view('salary'),()=>q(`SELECT sp.*,e.name employee_name,
+     b.name branch_name,a.name account_name,u.full_name created_by_name
+     FROM salary_payments sp JOIN employees e ON e.id=sp.employee_id
+     JOIN branches b ON b.id=sp.branch_id
+     LEFT JOIN accounts a ON a.id=sp.account_id
+     LEFT JOIN users u ON u.id=sp.created_by
+     WHERE ${sc('sp.branch_id').sql} ORDER BY sp.id DESC LIMIT 200`,
+     sc('sp.branch_id').params)),
+   P(view('advancebooking'),()=>q(`SELECT ab.*,b.name branch_name,
+     u.full_name created_by_name,i.invoice_no FROM advance_bookings ab
+     JOIN branches b ON b.id=ab.branch_id
+     LEFT JOIN users u ON u.id=ab.created_by
+     LEFT JOIN invoices i ON i.id=ab.invoice_id
+     WHERE ${sc('ab.branch_id').sql} ORDER BY ab.id DESC LIMIT 200`,
+     sc('ab.branch_id').params)),
+   P(view('advancebooking'),()=>q(`SELECT abi.* FROM advance_booking_items abi
+     JOIN (SELECT id FROM advance_bookings WHERE ${plainScope.sql}
+       ORDER BY id DESC LIMIT 200) recent
+       ON recent.id=abi.booking_id`,plainScope.params)),
+   P(view('rackmanagement'),()=>q(`SELECT r.*,b.name branch_name,
+     w.name warehouse_name FROM racks r JOIN branches b ON b.id=r.branch_id
+     LEFT JOIN warehouses w ON w.id=r.warehouse_id
+     WHERE ${sc('r.branch_id').sql} ORDER BY r.id DESC LIMIT 200`,
+     sc('r.branch_id').params)),
+   P(view('rackmanagement')||view('stock')||view('newproduct'),
+    ()=>q(`SELECT pr.*,p.name product_name,p.barcode,r.name rack_name,
+     r.code rack_code,b.name branch_name FROM product_racks pr
+     JOIN products p ON p.id=pr.product_id JOIN racks r ON r.id=pr.rack_id
+     JOIN branches b ON b.id=pr.branch_id
+     WHERE ${sc('pr.branch_id').sql} ORDER BY pr.branch_id,p.name LIMIT 200`,
+     sc('pr.branch_id').params)),
   ]);
   // Attach branch stock (+ current-branch convenience fields for POS).
   const stockBy={};for(const s of stock)(stockBy[s.product_id]||=[]).push(s);
@@ -239,6 +342,10 @@ module.exports=async app=>{
   attach(invoices,invoiceItems,'invoice_id');
   attach(purchases,purchaseItems,'purchase_id');
   attach(drafts,draftItems,'invoice_id');
+  attach(stockTransfers,stockTransferItems,'transfer_id');
+  attach(advanceBookings,advanceBookingItems,'booking_id');
+  for(const s of cashierShifts)s.live_expected_cash=
+   taka(cents(s.opening_cash)+cents(s.ledger_total));
   for(const usr of users)usr.branch_ids=asArray(usr.branch_ids).map(Number);
   const allSettings={};
   for(const r of settingsRows)allSettings[r.k]=parseJson(r.v);
@@ -283,7 +390,10 @@ module.exports=async app=>{
    expense_subheads:view('expensesubhead')||view('expense')
     ?nameList('expense_subheads'):[],
    stock_updates:stockUpdates,discount_updates:discountUpdates,
-   damages,logs};});
+   damages,logs,
+   warehouses,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
+   employees,attendance,salary_payments:salaryPayments,
+   advance_bookings:advanceBookings,racks,product_racks:productRacks};});
 
  // --- Minimal missing endpoints (settings-backed name lists) ---
  const listRoutes=[

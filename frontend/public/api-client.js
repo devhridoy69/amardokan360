@@ -366,6 +366,57 @@
       return { id: sid(l.id), shopId: sid(l.branch_id), ts: Date.parse(l.created_at) || Date.now(),
         userId: l.username || "", userName: l.user_name || "", module: "settings",
         action: l.action || "", details: l.details || "" }; });
+    if (b.warehouses) S.warehouses = b.warehouses.map(function (w) {
+      return { id: sid(w.id), shopId: sid(w.branch_id), name: w.name,
+        address: w.address || "", status: cap(w.status || "active") }; });
+    if (b.stock_transfers) S.stockTransfers = b.stock_transfers.map(function (t) {
+      return { id: sid(t.id), no: t.transfer_no || "", fromShopId: sid(t.from_branch_id),
+        toShopId: sid(t.to_branch_id), warehouseId: sid(t.warehouse_id),
+        status: t.status, note: t.note || "",
+        date: String(t.created_at || "").slice(0, 10),
+        items: (t.items || []).map(function (i) { return {
+          productId: sid(i.product_id), name: i.product_name, qty: num(i.qty) }; }) }; });
+    if (b.cashier_shifts) S.cashierShifts = b.cashier_shifts.map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id), userName: x.user_name || "",
+        account: x.account_name || "Cash", opening: num(x.opening_cash),
+        expected: x.expected_cash == null ? null : num(x.expected_cash),
+        counted: x.counted_cash == null ? null : num(x.counted_cash),
+        difference: x.difference == null ? null : num(x.difference),
+        status: x.status, openedAt: String(x.opened_at || "").slice(0, 16).replace("T", " "),
+        closedAt: String(x.closed_at || "").slice(0, 16).replace("T", " ") }; });
+    if (b.employees) S.staff = b.employees.map(function (e) {
+      return { id: sid(e.id), shopId: sid(e.branch_id), name: e.name,
+        mobile: e.phone || "", email: e.email || "", desig: e.designation || "",
+        dept: e.department || "", salary: num(e.salary),
+        join: String(e.join_date || "").slice(0, 10), status: cap(e.status || "active"),
+        address: "" }; });
+    if (b.attendance) S.attendance = b.attendance.map(function (a) {
+      return { id: sid(a.id), shopId: sid(a.branch_id),
+        staff: a.employee_name || "", date: String(a.att_date || "").slice(0, 10),
+        status: cap(a.status || "present") }; });
+    if (b.salary_payments) S.staffPayments = b.salary_payments.map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id), staff: x.employee_name || "",
+        date: String(x.payment_date || "").slice(0, 10), month: x.month_label || "",
+        category: "Salary", account: x.account_name || "Cash",
+        amount: num(x.amount), desc: x.note || "Monthly salary", desig: "" }; });
+    if (b.advance_bookings) S.advanceBookings = b.advance_bookings.map(function (x) {
+      return { id: sid(x.id), no: x.booking_no || "", shopId: sid(x.branch_id),
+        customer: x.customer_name, phone: x.phone || "", total: num(x.total),
+        advance: num(x.advance), due: num(x.due),
+        deliveryDate: String(x.delivery_date || "").slice(0, 10),
+        status: x.status, date: String(x.created_at || "").slice(0, 10),
+        account: x.account_name || "Cash",
+        items: (x.items || []).map(function (i) { return {
+          productId: sid(i.product_id), name: i.product_name,
+          qty: num(i.qty), rate: num(i.rate) }; }) }; });
+    if (b.racks) S.racks = b.racks.map(function (r) {
+      return { id: sid(r.id), shopId: sid(r.branch_id), name: r.name,
+        code: r.code || "", desc: r.description || "",
+        status: cap(r.status || "active") }; });
+    if (b.product_racks) S.productRacks = b.product_racks.map(function (r) {
+      return { productId: sid(r.product_id), productName: r.product_name || "",
+        shopId: sid(r.branch_id), rackId: sid(r.rack_id),
+        rackName: r.rack_name || "", bin: r.bin || "" }; });
     var st = b.settings || {};
     if (st.business && typeof st.business === "object") Object.assign(S.business, st.business);
     if (st.logo) S.business.logo = st.logo;

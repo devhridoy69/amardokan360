@@ -28,6 +28,8 @@ async function requireAuth(request,reply){
  delete user.perms;request.user=user;}
 function requirePerm(page,action){return async(request,reply)=>{
  if(!can(request.user,page,action))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
+function requireAnyPerm(pairs){return async(request,reply)=>{
+ if(!pairs.some(([page,action])=>can(request.user,page,action)))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
 function requireRole(...roles){return async(request,reply)=>{
  if(!roles.includes(request.user.role))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
 const adminOnly=requireRole('admin');
@@ -51,4 +53,4 @@ function branchScope(request,column='branch_id'){
  if(u.role==='admin')return{sql:'1=1',params:[]};
  if(!u.branch_ids.length)return{sql:'1=0',params:[]};
  return{sql:`${column} IN (${u.branch_ids.map(()=>'?').join(',')})`,params:[...u.branch_ids]};}
-module.exports={fail,requireAuth,requirePerm,requireRole,adminOnly,resolveBranch,branchScope};
+module.exports={fail,requireAuth,requirePerm,requireAnyPerm,requireRole,adminOnly,resolveBranch,branchScope};

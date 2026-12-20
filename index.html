@@ -517,8 +517,13 @@ table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
 .dditem .dd-main{flex:1;min-width:0}
 .dditem .dd-main b{display:block;color:#174b55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dditem .dd-main small{display:block;color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dditem .dd-right{text-align:right;flex:0 0 auto}
+.dditem .dd-right{text-align:right;flex:0 0 auto;max-width:48%}
+.dditem .dd-price,.dditem .dd-after{display:block;white-space:nowrap;line-height:1.4}
 .dditem .dd-price{font-weight:800;color:var(--deep)}
+.dditem .dd-price small,.dditem .dd-after small{font-size:11px;font-weight:700;color:var(--mut);letter-spacing:.02em}
+.dditem .dd-mrp{color:var(--mut);font-weight:700}
+.dditem .dd-after{font-weight:800;color:#14713c;font-size:13.5px}
+.dditem .dd-right .stockpill{margin-top:3px}
 .dd-empty{padding:16px;text-align:center;color:var(--mut)}
 .oldprice{text-decoration:line-through;color:var(--mut);font-size:12.5px}
 .newprice{font-weight:700;color:#14713c}
@@ -793,6 +798,7 @@ html[data-theme="dark"] .msgpanel.warning{background:#38300f;border-color:#6b5a1
 html[data-theme="dark"] .msgpanel.error{background:#3a1f24;border-color:#6e2f38;color:#ffb3a7}
 html[data-theme="dark"] .msgpanel.mixed{background:#122b31;border-color:var(--line);color:#d7eae7}
 html[data-theme="dark"] .newprice{color:#8fe6b0}
+html[data-theme="dark"] .dditem .dd-after{color:#8fe6b0}
 html[data-theme="dark"] .modcheck{background:#122b31;border-color:var(--line)}
 html[data-theme="dark"] .modcheck:has(input:checked){background:linear-gradient(180deg,#14333b,#123528)}
 html[data-theme="dark"] .modcheck>label{color:#eaf6f4}
@@ -1134,8 +1140,11 @@ img,video,canvas,svg{max-width:100%}
  .discount-controls{grid-template-columns:1fr 92px}
   .shopselect{padding:13px}
  .selbtns{flex:1 1 100%}.selbtns button{flex:1;min-height:42px}
- .dditem{gap:9px;padding:10px}
- .dditem .dd-right{display:none}
+ .dditem{gap:8px;padding:9px 10px}
+ .dditem .dd-ic{display:none}
+ .dditem .dd-right{display:block;max-width:52%}
+ .dditem .dd-after{font-size:12.5px}
+ .dditem .dd-price small,.dditem .dd-after small{font-size:10.5px}
  .modalfoot{grid-template-columns:1fr}
  .stickybar .btn{font-size:12.5px;padding-left:4px;padding-right:4px}
  .totalbar span,.totalbar b{padding:10px}
@@ -1165,6 +1174,8 @@ img,video,canvas,svg{max-width:100%}
 button:disabled{opacity:.55;cursor:not-allowed}
 .empty{padding:22px 16px;text-align:center;color:var(--muted,#5b6b62)}
 .toast{max-width:min(92vw,460px)}
+#toasts .toast-err{background:#b42318!important;color:#fff!important}
+#toasts .toast-ok{background:#067647!important;color:#fff!important}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 /* ===== topbar no-overlap fix + dashboard date range + labeled actions ===== */
@@ -1759,6 +1770,7 @@ html[data-theme="dark"] .globalsearch input,html[data-theme="dark"] .globalsearc
  .dditem .dd-ic{background:#f1f1f1;color:#111}
  .dditem .dd-main b{color:#111}
  .dditem .dd-price{color:#111}
+ .dditem .dd-after{color:#111}
  .searchdrop{background:#fff;border-color:var(--line)}
  .searchitem:hover{background:#f1f1f1}
  .filters .searchdrop{box-shadow:0 18px 36px rgba(0,0,0,.18)}
@@ -1892,6 +1904,7 @@ html[data-theme="dark"] .globalsearch input,html[data-theme="dark"] .globalsearc
  html[data-theme="dark"] .dditem .dd-ic{background:#262626;color:#f5f5f5}
  html[data-theme="dark"] .dditem .dd-main b{color:#f5f5f5}
  html[data-theme="dark"] .dditem .dd-price{color:#f5f5f5}
+ html[data-theme="dark"] .dditem .dd-after{color:#f5f5f5}
  html[data-theme="dark"] .searchdrop{background:#171717;border-color:var(--line)}
  html[data-theme="dark"] .searchitem{color:var(--ink)}
  html[data-theme="dark"] .searchitem:hover{background:#262626}
@@ -2458,7 +2471,7 @@ var S={
  invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
  staffPayments:[],salaries:[],attendance:[],
- pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
+ pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],warehouses:[],stockTransfers:[],cashierShifts:[],advanceBookings:[],racks:[],productRacks:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
 };
 (function seed(){
  var t=today(),ms=monthStart();
@@ -2528,6 +2541,7 @@ function visibleStockQty(p){return visibleShops().reduce(function(a,sh){return a
 function bestPrice(p,shopId){ensureShops(p);if(shopId&&shopId!=="all"){var e=p.shops[shopId];return e?discountedPrice(p,e):(+p.sell||0)}var prices=visibleShops().map(function(sh){var e=p.shops[sh.id];return e&&+e.qty>0?discountedPrice(p,e):null}).filter(function(x){return x!=null});return prices.length?Math.min.apply(null,prices):(+p.sell||0)}
 function hasDiscount(p){ensureShops(p);return S.shops.some(function(sh){var e=p.shops[sh.id];return e&&discountAmount(p,e)>0})}
 function discountText(p,entry){var amt=discountAmount(p,entry);if(!amt)return "No discount";var label=entry.discountUnit==="%"?(+entry.discount)+"% off":"৳"+money(entry.discount)+" off";return label+" → ৳"+money(discountedPrice(p,entry))}
+function ddPriceHtml(p,after){var mrp=+p.sell||0;after=after==null?mrp:Math.max(0,+after||0);if(mrp-after>0.004)return '<span class="dd-price dd-mrp"><small>MRP</small> <s>৳'+money(mrp)+'</s></span><span class="dd-after"><small>After Discount</small> ৳'+money(after)+'</span>';return '<span class="dd-price"><small>MRP</small> ৳'+money(mrp)+'</span>'}
 function adjustBranchStock(p,delta,shopId){ensureShops(p);shopId=shopId||operatingShopId();if(!shopId)return;
  if(!p.shops[shopId])p.shops[shopId]={qty:0,discount:0,discountUnit:"৳"};
  p.shops[shopId].qty=Math.max(0,(+p.shops[shopId].qty||0)+(+delta||0));syncProductQty(p)}
@@ -2606,6 +2620,7 @@ function expireLoyaltyPoints(){var changed=0,t=today();
  return changed}
 function customerPointBalance(cust){expireLoyaltyPoints();return cust?+cust.point||0:0}
 function migrateDemoState(){
+ ["warehouses","stockTransfers","cashierShifts","advanceBookings","racks","productRacks","staff","attendance","staffPayments"].forEach(function(k){if(!Array.isArray(S[k]))S[k]=[]});
  if(!Array.isArray(S.shops)||!S.shops.length)S.shops=[{id:"shop-a",name:"Shop A",address:"",mobile:"",status:"Active"}];
  S.shops.forEach(function(sh){sh.address=sh.address||"";sh.mobile=sh.mobile||"";sh.status=sh.status||"Active"});
  (S.users||[]).forEach(function(u){if(u.role==="Admin")u.shopId="all";else if(!shopById(u.shopId))u.shopId=S.shops[0].id});
@@ -2667,20 +2682,24 @@ function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw||raw
 var MODULES=[
  {key:"dashboard",label:"Dashboard",icon:"home",home:"home",pages:"Dashboard, Daily Closing summary, Top Customers / Products"},
  {key:"accounts",label:"Accounts",icon:"wallet",home:"collection",pages:"New Collection, New Expense, New Account, Transfer, Statement, Income / Expense Report"},
- {key:"invoice",label:"Invoice",icon:"file",home:"newinvoice",pages:"New Invoice, Invoice List, Recycle Bin, Return List, Sales / Profit Reports"},
+ {key:"invoice",label:"Invoice",icon:"file",home:"newinvoice",pages:"New Invoice, Invoice List, Exchange Product, Return Invoice, Recycle Bin, Return List, Sales / Profit Reports"},
  {key:"crm",label:"CRM",icon:"users",home:"newcustomer",pages:"New Customer, Customer Due, Today's Due, Supplier, Supplier Payment, Customer Group"},
  {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"New Product, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Group / Unit / Damage"},
  {key:"purchase",label:"Purchase",icon:"cart",home:"purchase",pages:"Product Purchase, Purchase Invoice List, Supplier Statement"},
  {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, Server Info, Loyalty Point Settings, User, Income / Expense Head"},
+ {key:"warehouse",label:"Warehouse",icon:"box",home:"warehouses",pages:"Warehouses, Stock Transfer, Rack Management"},
+ {key:"hrm",label:"HRM",icon:"users",home:"employees",pages:"Employees, Attendance, Salary Payment"},
  {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check — scan by phone camera or USB scanner"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what, search by User ID"}];
 var ROUTE_MODULE={home:"dashboard",
  collection:"accounts",expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",
- newinvoice:"invoice",invoicelist:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",salesreturnreport:"invoice",draftlist:"invoice",
+ newinvoice:"invoice",invoicelist:"invoice",exchangeproduct:"invoice",returninvoice:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",salesreturnreport:"invoice",draftlist:"invoice",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",stockupdate:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
  businessinfo:"settings",serverinfo:"settings",loyaltypoints:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",logout:"settings",
+ warehouses:"warehouse",stocktransfer:"warehouse",rackmanagement:"warehouse",
+ employees:"hrm",attendance:"hrm",salary:"hrm",cashiershift:"accounts",advancebooking:"invoice",
  stockcheck:"morefeatures",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
@@ -2690,12 +2709,14 @@ function currentUser(){return S.users.filter(function(u){return u.id===S.current
 var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"]];
 var PERM_PAGES={
  dashboard:[["home","Dashboard","vp"]],
- accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"]],
- invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Daily Closing Report","vp"],["groupwisesales","Group Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft List","ved"]],
+ accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"]],
+ invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["exchangeproduct","Exchange Product","vce"],["returninvoice","Return Invoice","vce"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Daily Closing Report","vp"],["groupwisesales","Group Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft List","ved"],["advancebooking","Advance Booking","vcep"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Group","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
  settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"]],
+ warehouse:[["warehouses","Warehouses","vced"],["stocktransfer","Stock Transfer","vcep"],["rackmanagement","Rack Management","vced"]],
+ hrm:[["employees","Employees","vced"],["attendance","Attendance","vce"],["salary","Salary Payment","vcep"]],
  morefeatures:[["stockcheck","Stock Check","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print"};
@@ -2717,7 +2738,7 @@ function presetPerms(name){
  /* staff preset */
  return{home:["view"],collection:["view","create"],newinvoice:["view","create"],invoicelist:["view","print"],
   newcustomer:["view","create"],customerdue:["view"],newproduct:["view"],stock:["view"],
-  barcode:["view","create","print"],multishopstock:["view","create"],stockupdate:["view","create"],stockcheck:["view"]}}
+  barcode:["view","create","print"],multishopstock:["view","create"],stockupdate:["view","create"],stockcheck:["view"],cashiershift:["view","create","edit"],advancebooking:["view","create"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
 function migrateUserPerms(u){
  if(u.role==="Admin"){u.shopId="all";u.shopIds=["all"]}
@@ -2743,6 +2764,9 @@ function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user|
  if(route==="users"&&u.canCreateUsers&&(action==="view"||action==="create"||action==="edit"))return true;
  if(isAdminOnlyAction(route,action))return false;
  var p=(u.permissions||{})[route];if(p&&p.indexOf(action)>=0)return true;
+ if(route==="exchangeproduct"||route==="returninvoice"){var rp=(u.permissions||{}).returnlist||[],ip=(u.permissions||{}).invoicelist||[];
+  var canAct=rp.indexOf("create")>=0||rp.indexOf("edit")>=0||ip.indexOf("edit")>=0;
+  if(action==="view")return canAct;return canAct}
  if(route==="stockcheck"&&action==="view"){var sp=(u.permissions||{}).stock;return !!sp&&sp.indexOf("view")>=0}
  if(route==="stockupdate"){var mp=(u.permissions||{}).multishopstock;return !!mp&&mp.indexOf(action)>=0}
  return false}
@@ -2839,21 +2863,25 @@ function themePickerHtml(){return '<div class="themepick">'+COLOR_THEMES.map(fun
  return '<button type="button" class="themecard'+(t.id===COLOR_THEME?" on":"")+'" onclick="App.setColorTheme('+jsArg(t.id)+')"><span class="sw" style="background:'+t.sw+'"></span>'+esc(t.name)+(t.id===COLOR_THEME?" ✓":"")+'<small>'+esc(t.desc)+'</small></button>'}).join("")+'</div><div class="helper" style="margin-top:12px">Theme applies instantly and stays saved on this device. Dark / Light mode button works with every theme.</div>'}
 /* ================= menus ================= */
 var TOP=[
- {label:"Accounts",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"]]},
- {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Daily Closing Report","dailyclosing"],["Sales Return Report","salesreturnreport"],["Draft List","draftlist"]]},
+ {label:"Accounts",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"]]},
+ {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Exchange Product","exchangeproduct"],["Return Invoice","returninvoice"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Daily Closing Report","dailyclosing"],["Sales Return Report","salesreturnreport"],["Draft List","draftlist"],["Advance Booking","advancebooking"]]},
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Group","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Supplier Statement","supplierstatement"]]},
+ {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
+ {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
  {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Server Info","serverinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Logout","logout"]]}
 ];
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
- {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Sales Report","salesreport"],["Product Wise Sales Report","productwisesale"],["Group Wise Sales Report","groupwisesales"],["Sales Return Report","salesreturnreport"],["Return List","returnlist"],["Draft List","draftlist"]]},
+ {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Exchange Product","exchangeproduct"],["Return Invoice","returninvoice"],["Sales Report","salesreport"],["Product Wise Sales Report","productwisesale"],["Group Wise Sales Report","groupwisesales"],["Sales Return Report","salesreturnreport"],["Return List","returnlist"],["Draft List","draftlist"],["Advance Booking","advancebooking"]]},
  {label:"Product",icon:"box",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"]]},
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Group","newgroup"]]},
- {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Daily Closing","dailyclosing"]]},
+ {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Daily Closing","dailyclosing"],["Cashier Shift","cashiershift"]]},
+ {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
+ {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
  {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Server Info","serverinfo"],["Loyalty Point Settings","loyaltypoints"],["Branch Sales Report","branchsales"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"]]},
  {label:"Logs",icon:"history",route:"activitylogs"},
@@ -2925,7 +2953,8 @@ function hashParams(){var q=location.hash.split("?")[1]||"",o={};
  q.split("&").forEach(function(kv){if(!kv)return;var i=kv.indexOf("=");
   o[sanitizeText(dec(i<0?kv:kv.slice(0,i)),80)]=sanitizeText(dec(i<0?"":kv.slice(i+1)),300)});return o}
 /* ================= UI helpers ================= */
-function toast(msg){var t=document.createElement("div");t.className="toast";t.textContent=msg;document.getElementById("toasts").appendChild(t);setTimeout(function(){t.remove()},3200)}
+var _toastTimer=null;
+function toast(msg,type){var box=document.getElementById("toasts");if(!box)return;var t=box.querySelector(".toast");if(!t){t=document.createElement("div");box.appendChild(t)}while(box.children.length>1)box.removeChild(box.lastChild===t?box.firstChild:box.lastChild);var m=String(msg==null?"":msg);var kind=type||(/fail|down|error|blocked|not allowed|permission required|no product|out of stock|not enough|cannot|invalid|offline/i.test(m)?"err":(/success|saved|added|updated|deleted|refreshed|online|welcome|downloaded|ready/i.test(m)?"ok":""));t.className="toast"+(kind?" toast-"+kind:"");t.textContent=m;if(_toastTimer)clearTimeout(_toastTimer);_toastTimer=setTimeout(function(){if(t.parentNode)t.remove();_toastTimer=null},3200)}
 function card(title,icon,body,tools){return '<section class="card"><div class="card-tools"><button type="button" aria-label="Collapse" onclick="App.cardMin(this)">'+ic("minus")+'</button><button type="button" aria-label="Close" onclick="App.cardClose(this)">'+ic("x")+'</button></div>'+
  (title?'<h1 class="pagetitle">'+ic(icon||"file")+esc(title)+'</h1>':"")+'<div class="card-body">'+body+'</div></section>'}
 function opts(list,val,ph){var h=ph?'<option value="">'+esc(ph)+'</option>':"";return h+list.map(function(o){var v=typeof o==="object"?(o.value!=null?o.value:o.name):o;var lb=typeof o==="object"?(o.label!=null?o.label:o.name):o;return '<option value="'+esc(v)+'"'+(String(v)===String(val)?" selected":"")+'>'+esc(lb)+'</option>'}).join("")}
@@ -3118,35 +3147,36 @@ function renderInvList(route,kind){
  var who=kind==="purchase"?"Supplier":"Customer";
  var filters=[{k:"no",label:"Search",type:"text",live:true,ph:"Search invoice, phone, amount",match:function(r,v){
    var hay=[r.no,r.customer,r.supplier,r.contact,r.group,shopName(r.shopId),r.date,fmtDate(r.date),r.account,r.challan,
-    r.totalBill,r.payment,r.due,r.lineTotal,r.discount,r.prevDue,
+    r.totalBill,r.payment,r.due,r.lineTotal,r.discount,r.prevDue,r.status,
     money(r.totalBill),money(r.payment),money(r.due),money(r.lineTotal),
     (r.items||[]).map(function(i){return i.name}).join(" ")].join(" ").toLowerCase().replace(/,/g,"");
    return v.toLowerCase().replace(/,/g,"").split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0})}},
   {k:kind==="purchase"?"supplier":"customer",label:who,type:"select",ph:"Select "+who,options:function(){return kind==="purchase"?S.suppliers:S.customers}},
   kind==="purchase"?{k:"user",label:"User",type:"select",ph:"Please Select",options:function(){return S.users.map(function(u){return u.name})}}:{k:"group",label:"Group Name",type:"select",ph:"Select All",options:function(){return S.groups}},
   {k:"__start",label:"Start Date",type:"date",def:""},{k:"__end",label:"End Date",type:"date",def:""}];
- if(kind==="sale")filters.splice(3,0,{k:"user",label:"User",type:"select",ph:"Select User",options:function(){return S.users.map(function(u){return u.name})}});
+ if(kind==="sale"||kind==="exchange"||kind==="returninv")filters.splice(3,0,{k:"user",label:"User",type:"select",ph:"Select User",options:function(){return S.users.map(function(u){return u.name})}});
  rows=applyFilters(route,rows,filters);
  var cols=["#","Date","Invoice No","Branch",who,"Previous Due","Discount","Line Total","Total Bill","Payment","Due","Details"];
  var _raw=rows.map(function(r,i){return[i+1,r.date,r.no,shopName(r.shopId),kind==="purchase"?r.supplier:r.customer,r.prevDue,r.discount,r.lineTotal,r.totalBill,r.payment,r.due,""]});
  regTable(route,cols,_raw);
- LAST_REPORT[route]={title:{sale:"Invoice List",recycle:"Recycle Bin",return:"Return List",purchase:"Purchase Invoice List"}[kind],
+ LAST_REPORT[route]={title:{sale:"Invoice List",exchange:"Exchange Product",returninv:"Return Invoice",recycle:"Recycle Bin",return:"Return List",purchase:"Purchase Invoice List"}[kind],
   range:dateRangeLabel(u.f),sub:generatedByText(),cols:cols,raw:_raw,
   rows:_raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),
   footer:["","","","","","","","","Total Bill: "+money(sum(rows,"totalBill")),"Total Receive: "+money(sum(rows,"payment")),"Total Due: "+money(sum(rows,"due")),""]};
  function acts(r){
   var formRoute=kind==="purchase"?"purchase":"newinvoice";
-  var canEditInv=can(route,"edit")||can(formRoute,"edit");
+  var canEditInv=(kind==="exchange"||kind==="returninv")?false:(can(route,"edit")||can(formRoute,"edit"));
   var b='<button type="button" class="act" title="VIEW" aria-label="View" onclick="App.invView('+jsArg(store)+','+jsArg(r.id)+',false)">'+ic("eye")+'</button>';
   if(can(route,"print"))b+='<button type="button" class="act" title="Print PDF (A4)" aria-label="Print PDF" onclick="App.invPrint('+jsArg(store)+','+jsArg(r.id)+')">'+ic("print")+'</button>'+
    '<button type="button" class="act wide" title="POS Print (80mm)" aria-label="POS Print" onclick="App.invPrintPos('+jsArg(store)+','+jsArg(r.id)+')">'+ic("print")+'POS</button>';
   if(kind==="return")return '<div class="acts">'+b+'</div>';
   if(kind==="recycle"&&can(route,"edit"))b+='<button type="button" class="act" title="RESTORE" aria-label="Restore" onclick="App.invRestore('+jsArg(r.id)+')">'+ic("undo")+'</button>';
   if(kind!=="recycle"&&canEditInv)b+='<button type="button" class="act wide" title="Update / Edit Invoice" aria-label="Update invoice" onclick="App.invEdit('+jsArg(store)+','+jsArg(r.id)+')">'+ic("edit")+'Update</button>';
-  if(kind==="sale"&&(can("returnlist","create")||can(route,"edit")))b+='<button type="button" class="act wide" title="Exchange / Partial Return" aria-label="Exchange invoice" onclick="App.invExchange('+jsArg(r.id)+')">'+ic("swap")+'Exchange</button>';
-  if(kind==="sale"&&(can("returnlist","create")||can(route,"edit")))b+='<button type="button" class="act wide" title="Return whole invoice" aria-label="Return invoice" onclick="App.invReturn('+jsArg(r.id)+')">'+ic("undo")+'Return</button>';
+  var canExcRet=can("returnlist","create")||can("returnlist","edit")||can(route,"create")||can(route,"edit")||can("invoicelist","edit");
+  if((kind==="sale"||kind==="exchange")&&canExcRet)b+='<button type="button" class="act wide" title="Exchange / Partial Return" aria-label="Exchange invoice" onclick="App.invExchange('+jsArg(r.id)+')">'+ic("swap")+'Exchange</button>';
+  if((kind==="sale"||kind==="returninv")&&canExcRet)b+='<button type="button" class="act wide" title="Return whole invoice" aria-label="Return invoice" onclick="App.invReturn('+jsArg(r.id)+')">'+ic("undo")+'Return</button>';
   if(kind==="purchase"&&r.status!=="returned"&&canEditInv)b+='<button type="button" class="act wide" title="Return purchase to supplier" aria-label="Return purchase" onclick="App.purReturn('+jsArg(r.id)+')">'+ic("undo")+'Return</button>';
-  if(can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete('+jsArg(store)+','+jsArg(r.id)+')">'+ic("trash")+'</button>';
+  if(kind!=="exchange"&&kind!=="returninv"&&can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete('+jsArg(store)+','+jsArg(r.id)+')">'+ic("trash")+'</button>';
   return '<div class="acts">'+b+'</div>'}
  var shown=pageSlice(route,rows);
  INV_PDF[route]={rows:rows,kind:kind};
@@ -3155,7 +3185,8 @@ function renderInvList(route,kind){
    '<button type="button" class="pillbtn'+((u.per||10)===10&&!u.viewAll?" green":"")+'" onclick="App.setInvPer('+jsArg(route)+',10)">View 10 Sales</button>'+
    '<button type="button" class="pillbtn" title="All sales PDF" onclick="App.invPdf('+jsArg(route)+')">View All (PDF)</button></div>'
   :paginateBtns(route,u);
- var body=(kind==="return"?'<div class="toolbar no-print"><span class="helper">Whole-invoice returns are listed here. For product <b>Exchange</b> or <b>partial return</b>, go to <a href="#/invoicelist"><b>Invoice List</b></a> and click <b>Exchange</b> on the invoice row. Exchange history is in <a href="#/salesreturnreport"><b>Sales Return Report</b></a>.</span></div>':"")+
+ var body=((kind==="exchange"||kind==="returninv")?'<div class="toolbar no-print"><span class="helper">Invoice search kore row-te <b>'+(kind==="exchange"?"Exchange":"Return")+'</b> button click koro — '+(kind==="exchange"?"product exchange / partial return hobe, stock/due/account auto sync. History: <a href=\"#/salesreturnreport\"><b>Sales Return Report</b></a>.":"whole invoice return hobe, stock ferot, refund/due auto sync. Returned invoice list: <a href=\"#/returnlist\"><b>Return List</b></a>.")+'</span></div>':"")+
+  (kind==="return"?'<div class="toolbar no-print"><span class="helper">Whole-invoice returns are listed here. For product <b>Exchange</b> or <b>partial return</b>, go to <a href="#/invoicelist"><b>Invoice List</b></a> and click <b>Exchange</b> on the invoice row. Exchange history is in <a href="#/salesreturnreport"><b>Sales Return Report</b></a>.</span></div>':"")+
   (kind==="purchase"?'<div class="toolbar no-print"><span class="helper">Supplier-ke product ferot dite purchase row-te <b>Return</b> button click koro — partial ba whole return hobe, stock/supplier due/account auto sync.</span><div class="sp"></div>'+(can("supplierstatement","view")?'<a class="btn sm" href="#/supplierstatement">Product Purchase Report</a>':"")+'</div>':"")+
   filterHtml(route,filters)+'<div class="toolbar no-print">'+(can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv('+jsArg(route)+')">Download Excel</button><button type="button" onclick="App.copyTable('+jsArg(route)+')">Copy</button></div>':"")+'<div class="sp"></div></div>'+pageBtns+
   (rows.length?tableHtml(cols,shown.map(function(r,i){return{cells:[(u.viewAll?0:(u.page-1)*(u.per||10))+i+1,fmtDate(r.date),esc(r.no),
@@ -3168,7 +3199,7 @@ function renderInvList(route,kind){
    ["","","","","","","","","Total Bill: "+money(sum(rows,"totalBill")),"Total Receive: "+money(sum(rows,"payment")),"Total Due: "+money(sum(rows,"due")),""])
   :'<div class="empty">'+(kind==="test"?"No Invoice found!":"No data found")+'</div>'+tableHtml(cols,[],["","","","","","","","","Total Bill: 0.00","Total Receive: 0.00","",""]))+
   pagerHtml(route,rows.length,u);
- var titles={sale:"Invoice List",recycle:"Recycle Bin",return:"Return List",purchase:"Purchase Invoice List"};
+ var titles={sale:"Invoice List",exchange:"Exchange Product",returninv:"Return Invoice",recycle:"Recycle Bin",return:"Return List",purchase:"Purchase Invoice List"};
  return card(titles[kind],"file",body);
 }
 /* dashboard */
@@ -4259,7 +4290,7 @@ function renderInvForm(kind){
  var rows=d.items.length?d.items.map(function(it,i){
    var _p=S.products.filter(function(x){return x.name===it.name})[0];var _e=_p?shopEntry(_p,d.shopId):null;var _disc=_p?discountAmount(_p,_e):0;
    if(sale){if(it.rate==null)it.rate=+it.sell||+it.price||0;if(it.discAmt==null)it.discAmt=Math.max(0,(+it.rate||0)-(+it.price||0));it.discAmt=Math.min(maxDiscount(it.rate,it.buy),Math.max(0,+it.discAmt||0));it.price=Math.max(0,(+it.rate||0)-it.discAmt)}
-   return '<tr><td>'+(i+1)+'</td><td><b>'+esc(it.name)+'</b><div class="posmeta">Code: '+esc(it.code||(_p?_p.code:""))+' · '+esc(shopName(d.shopId))+' stock: '+(_p?branchStockQty(_p,d.shopId):"—")+'</div>'+(sale&&_disc>0?'<span class="discbadge">Branch discount: '+esc(discountText(_p,_e))+'</span>':"")+'</td>'+
+   return '<tr><td>'+(i+1)+'</td><td><b>'+esc(it.name)+'</b><div class="posmeta">Code: '+esc(it.code||(_p?_p.code:""))+' · '+esc(shopName(d.shopId))+' stock: '+(_p?branchStockQty(_p,d.shopId):"—")+'</div>'+'</td>'+
    (sale?'':'<td><input class="cell wide" value="'+esc(it.desc||"")+'" onchange="App.itemField('+i+',\'desc\',this.value)" aria-label="Description"></td>')+
    '<td><input class="cell" type="number" min="0" step="any" value="'+(sale?it.rate:it.price)+'" onchange="App.itemField('+i+',\''+(sale?"rate":"price")+'\',this.value)" aria-label="Price"></td>'+
    (sale?'<td><input class="cell" type="number" min="0" step="any" value="'+it.discAmt+'" onchange="App.itemField('+i+',\'discAmt\',this.value)" aria-label="Discount Amount"></td>':"")+
@@ -5197,7 +5228,8 @@ function stockCheckResultHtml(p){
   '<div class="sc-total">Total Stock: '+num(total)+'</div>'+
   '<span class="sc-status '+status[0]+'">'+status[1]+'</span>'+
   '<div class="sc-branches">'+rows.map(function(r){
-   return '<div class="sc-branch '+r.cls+'"><div><b>'+esc(r.sh.name)+'</b>'+(r.disc>0?'<div style="color:#666;font-size:13px">Discount ৳'+money(r.disc)+' · Final ৳'+money(r.fin)+'</div>':"")+'</div>'+
+   var _rk=(typeof rackLabelFor==="function")?rackLabelFor(p,r.sh.id):"";
+   return '<div class="sc-branch '+r.cls+'"><div><b>'+esc(r.sh.name)+'</b>'+(_rk?'<div style="color:#666;font-size:13px">Rack: '+esc(_rk)+'</div>':"")+(r.disc>0?'<div style="color:#666;font-size:13px">Discount ৳'+money(r.disc)+' · Final ৳'+money(r.fin)+'</div>':"")+'</div>'+
     '<div class="q">'+num(r.q)+'<small>'+(r.q<=0?"Out of Stock":(r.q<=alertQty?"Low Stock":"In Stock"))+'</small></div></div>'}).join("")+'</div></div>';
 }
 /* ===== Stock Update module: product picker + per-product popup ===== */
@@ -5230,6 +5262,160 @@ function renderStockCheck(){
   '<button type="button" class="btn sc-cam" onclick="App.stockCheckScan()">'+ic("camera")+' Camera Scan</button></div>'+
   '<div class="sc-result" id="sc-result"><div class="empty">Scan a product to check stock</div></div></div>');
 }
+/* ===== Warehouse / Cashier / HRM / Advance Booking / Rack modules ===== */
+function modArr(k){if(!Array.isArray(S[k]))S[k]=[];return S[k]}
+function modShopOpts(sel){return userAllowedShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(sh.id)===String(sel)?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")}
+function modProdOpts(){return S.products.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+' ('+esc(p.code||"")+') — Stock '+num(visibleStockQty(p))+'</option>'}).join("")}
+function modAcctOpts(){return S.accounts.map(function(a){return '<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>'}).join("")}
+function modField(label,inner){return '<div class="field"><label class="fl">'+esc(label)+'</label>'+inner+'</div>'}
+function modIn(id,ph,type,val){return '<input class="in" id="'+id+'" type="'+(type||"text")+'" placeholder="'+esc(ph||"")+'" value="'+esc(val==null?"":val)+'" autocomplete="off">'}
+function modSel(id,optsHtml){return '<select class="in" id="'+id+'">'+optsHtml+'</select>'}
+function modVal(id){var e=document.getElementById(id);return e?String(e.value||"").trim():""}
+function modNum(id){return +modVal(id)||0}
+function modProd(id){return S.products.filter(function(p){return String(p.id)===String(id)})[0]}
+function modTable(cols,rows){return tableHtml(cols,rows.map(function(r){return{cells:r}}))}
+function modStatusPill(s){return '<span class="stockpill '+(s==="completed"||s==="converted"||s==="closed"||s==="Active"||s==="Present"?"ok":s==="pending"||s==="booked"||s==="open"?"":"none")+'">'+esc(s||"")+'</span>'}
+async function modApi(path,body,method){
+ if(window.AD360&&AD360.api){
+  if(!AD360.online){toast("API DOWN — kaj block kora holo, kichu save hoy nai");return "blocked"}
+  try{var r=await AD360.api(path,{method:method||"POST",body:body||{}});
+   if(AD360.refresh)await AD360.refresh(true,true);
+   return r}catch(e){toast(e.message||"Save failed");return "blocked"}}
+ return null; /* demo mode: caller applies local logic */
+}
+function modDone(msg){persistDemo();render(false);toast(msg)}
+function renderWarehouses(){
+ var rows=scopedRows(modArr("warehouses"));
+ return card("Warehouses","box",
+  '<div class="formgrid">'+modField("Warehouse Name",modIn("wh-name","Warehouse Name"))+
+  modField("Branch",modSel("wh-shop",modShopOpts(operatingShopId())))+
+  modField("Address",modIn("wh-address","Address"))+'</div>'+
+  (can("warehouses","create")?'<button type="button" class="btn" onclick="App.whAdd()">Add Warehouse</button>':"")+
+  '<h2 class="sec" style="margin-top:18px">Warehouse List</h2>'+
+  modTable(["Name","Branch","Address","Status","Action"],rows.map(function(w){
+   return [esc(w.name),esc(shopName(w.shopId)),esc(w.address||"—"),modStatusPill(w.status),
+    can("warehouses","delete")&&w.status!=="Inactive"?'<button type="button" class="pillbtn" onclick="App.whDelete('+jsArg(w.id)+')">Deactivate</button>':""]})))}
+function renderStockTransfer(){
+ var rows=modArr("stockTransfers");
+ return card("Stock Transfer","truck",
+  '<p class="helper" style="font-size:15px">Branch-to-branch stock transfer. Create korle Pending thakbe, Approve korlei stock move hobe.</p>'+
+  '<div class="formgrid">'+modField("From Branch",modSel("st-from",modShopOpts(operatingShopId())))+
+  modField("To Branch",modSel("st-to",modShopOpts((S.shops[1]||S.shops[0]||{}).id)))+
+  modField("Product",modSel("st-product",modProdOpts()))+
+  modField("Quantity",modIn("st-qty","Quantity","number"))+
+  modField("Note",modIn("st-note","Note"))+'</div>'+
+  (can("stocktransfer","create")?'<button type="button" class="btn" onclick="App.stCreate()">Create Transfer</button>':"")+
+  '<h2 class="sec" style="margin-top:18px">Transfer History</h2>'+
+  modTable(["Transfer No","From → To","Items","Status","Date","Action"],rows.map(function(t){
+   var act="";
+   if(t.status==="pending"&&can("stocktransfer","edit"))
+    act='<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'approve\')">Approve</button> '+
+        '<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'reject\')">Reject</button> '+
+        '<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'cancel\')">Cancel</button>';
+   return [esc(t.no||t.id),esc(shopName(t.fromShopId))+" → "+esc(shopName(t.toShopId)),
+    esc((t.items||[]).map(function(i){return i.name+" × "+num(i.qty)}).join(", ")),
+    modStatusPill(t.status),esc(t.date||""),act]})))}
+function renderRackManagement(){
+ var racks=scopedRows(modArr("racks")),assign=modArr("productRacks");
+ return card("Rack Management","grid",
+  '<div class="formgrid">'+modField("Rack Name",modIn("rk-name","Rack Name"))+
+  modField("Rack Code",modIn("rk-code","Rack Code"))+
+  modField("Branch",modSel("rk-shop",modShopOpts(operatingShopId())))+
+  modField("Description",modIn("rk-desc","Description"))+'</div>'+
+  (can("rackmanagement","create")?'<button type="button" class="btn" onclick="App.rkAdd()">Add Rack</button>':"")+
+  '<h2 class="sec" style="margin-top:18px">Assign Product to Rack</h2>'+
+  '<div class="formgrid">'+modField("Product",modSel("rk-product",modProdOpts()))+
+  modField("Branch",modSel("rk-ashop",modShopOpts(operatingShopId())))+
+  modField("Rack",modSel("rk-rack",racks.filter(function(r){return r.status!=="Inactive"}).map(function(r){return '<option value="'+esc(r.id)+'">'+esc(r.name)+' ('+esc(r.code||"")+') — '+esc(shopName(r.shopId))+'</option>'}).join("")))+
+  modField("Bin / Shelf",modIn("rk-bin","Bin / Shelf"))+'</div>'+
+  (can("rackmanagement","create")?'<button type="button" class="btn" onclick="App.rkAssign()">Assign Rack</button>':"")+
+  '<h2 class="sec" style="margin-top:18px">Racks</h2>'+
+  modTable(["Rack","Code","Branch","Status","Action"],racks.map(function(r){
+   return [esc(r.name),esc(r.code||"—"),esc(shopName(r.shopId)),modStatusPill(r.status),
+    can("rackmanagement","delete")&&r.status!=="Inactive"?'<button type="button" class="pillbtn" onclick="App.rkDelete('+jsArg(r.id)+')">Deactivate</button>':""]}))+
+  '<h2 class="sec" style="margin-top:18px">Product Rack Locations</h2>'+
+  modTable(["Product","Branch","Rack","Bin"],assign.map(function(a){
+   var p=modProd(a.productId);
+   return [esc(p?p.name:a.productName||a.productId),esc(shopName(a.shopId)),esc(a.rackName||""),esc(a.bin||"—")]})))}
+function rackLabelFor(p,shopId){
+ var a=modArr("productRacks").filter(function(x){return String(x.productId)===String(p.id)&&String(x.shopId)===String(shopId)})[0];
+ return a?((a.rackName||"Rack")+(a.bin?" · Bin "+a.bin:"")):""}
+function renderCashierShift(){
+ var rows=scopedRows(modArr("cashierShifts"));
+ var mine=rows.filter(function(s){return s.status==="open"})[0];
+ return card("Cashier Shift","wallet",
+  (mine?'<p class="helper" style="font-size:15px">Open shift: <b>'+esc(mine.userName||"")+'</b> · '+esc(shopName(mine.shopId))+' · Opening Cash ৳'+money(mine.opening)+' · '+esc(mine.openedAt||"")+'</p>'
+   :'<div class="formgrid">'+modField("Branch",modSel("cs-shop",modShopOpts(operatingShopId())))+
+    modField("Account",modSel("cs-account",modAcctOpts()))+
+    modField("Opening Cash",modIn("cs-opening","Opening Cash","number"))+'</div>'+
+    (can("cashiershift","create")?'<button type="button" class="btn" onclick="App.csOpen()">Open Shift</button>':""))+
+  '<h2 class="sec" style="margin-top:18px">Shift History</h2>'+
+  modTable(["Cashier","Branch","Opening","Expected","Counted","Difference","Status","Action"],rows.map(function(s){
+   return [esc(s.userName||""),esc(shopName(s.shopId)),"৳"+money(s.opening),
+    s.expected==null?"—":"৳"+money(s.expected),s.counted==null?"—":"৳"+money(s.counted),
+    s.difference==null?"—":"৳"+money(s.difference),modStatusPill(s.status),
+    s.status==="open"&&can("cashiershift","edit")?'<button type="button" class="pillbtn" onclick="App.csCloseModal('+jsArg(s.id)+')">Close Shift</button>':""]})))}
+function renderEmployees(){
+ var rows=scopedRows(modArr("staff"));
+ return card("Employees","users",
+  '<div class="formgrid">'+modField("Employee Name",modIn("emp-name","Employee Name"))+
+  modField("Mobile",modIn("emp-mobile","Mobile","tel"))+
+  modField("Designation",modIn("emp-desig","Designation"))+
+  modField("Department",modIn("emp-dept","Department"))+
+  modField("Branch",modSel("emp-shop",modShopOpts(operatingShopId())))+
+  modField("Monthly Salary",modIn("emp-salary","Monthly Salary","number"))+
+  modField("Join Date",modIn("emp-join","","date",today()))+'</div>'+
+  (can("employees","create")?'<button type="button" class="btn" onclick="App.empAdd()">Add Employee</button>':"")+
+  '<h2 class="sec" style="margin-top:18px">Employee List</h2>'+
+  modTable(["Name","Designation","Department","Branch","Mobile","Salary","Status","Action"],rows.map(function(e){
+   return [esc(e.name),esc(e.desig||"—"),esc(e.dept||"—"),esc(shopName(e.shopId)),esc(e.mobile||"—"),
+    "৳"+money(e.salary),modStatusPill(e.status),
+    can("employees","delete")&&e.status!=="Inactive"?'<button type="button" class="pillbtn" onclick="App.empDelete('+jsArg(e.id)+')">Deactivate</button>':""]})))}
+function renderAttendance(){
+ var rows=scopedRows(modArr("attendance"));
+ return card("Attendance","users",
+  '<div class="formgrid">'+modField("Employee",modSel("att-emp",modArr("staff").filter(function(e){return e.status!=="Inactive"}).map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(shopName(e.shopId))+'</option>'}).join("")))+
+  modField("Date",modIn("att-date","","date",today()))+
+  modField("Status",modSel("att-status",'<option>Present</option><option>Absent</option><option>Leave</option>'))+'</div>'+
+  (can("attendance","create")?'<button type="button" class="btn" onclick="App.attSave()">Save Attendance</button>':"")+
+  '<h2 class="sec" style="margin-top:18px">Attendance List</h2>'+
+  modTable(["Employee","Branch","Date","Status"],rows.map(function(a){
+   return [esc(a.staff||""),esc(shopName(a.shopId)),esc(a.date||""),modStatusPill(a.status)]})))}
+function renderSalary(){
+ var rows=scopedRows(modArr("staffPayments"));
+ return card("Salary Payment","wallet",
+  '<div class="formgrid">'+modField("Employee",modSel("sal-emp",modArr("staff").filter(function(e){return e.status!=="Inactive"}).map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+' — ৳'+money(e.salary)+'</option>'}).join("")))+
+  modField("Month",modIn("sal-month","Month",null,new Date().toLocaleString("en",{month:"long"})+" "+new Date().getFullYear()))+
+  modField("Amount",modIn("sal-amount","Amount","number"))+
+  modField("Account",modSel("sal-account",modAcctOpts()))+
+  modField("Payment Date",modIn("sal-date","","date",today()))+'</div>'+
+  (can("salary","create")?'<button type="button" class="btn" onclick="App.salPay()">Pay Salary</button>':"")+
+  '<h2 class="sec" style="margin-top:18px">Salary Payment History</h2>'+
+  modTable(["Employee","Month","Branch","Account","Amount","Date"],rows.map(function(s){
+   return [esc(s.staff||""),esc(s.month||""),esc(shopName(s.shopId)),esc(s.account||""),"৳"+money(s.amount),esc(s.date||"")]})))}
+function renderAdvanceBooking(){
+ var rows=scopedRows(modArr("advanceBookings"));
+ return card("Advance Booking","file",
+  '<p class="helper" style="font-size:15px">Advance booking / order — advance payment account-e jog hobe, Convert korle invoice hobe ar stock kombe.</p>'+
+  '<div class="formgrid">'+modField("Customer Name",modIn("bk-customer","Customer Name"))+
+  modField("Mobile",modIn("bk-phone","Mobile","tel"))+
+  modField("Branch",modSel("bk-shop",modShopOpts(operatingShopId())))+
+  modField("Product",modSel("bk-product",modProdOpts()))+
+  modField("Quantity",modIn("bk-qty","Quantity","number",1))+
+  modField("Rate",modIn("bk-rate","Rate","number"))+
+  modField("Advance Payment",modIn("bk-advance","Advance Payment","number"))+
+  modField("Account",modSel("bk-account",modAcctOpts()))+
+  modField("Delivery Date",modIn("bk-delivery","","date"))+'</div>'+
+  (can("advancebooking","create")?'<button type="button" class="btn" onclick="App.bkCreate()">Create Booking</button>':"")+
+  '<h2 class="sec" style="margin-top:18px">Booking List</h2>'+
+  modTable(["Booking No","Customer","Items","Total","Advance","Due","Delivery","Status","Action"],rows.map(function(b){
+   var act="";
+   if(b.status==="booked"&&can("advancebooking","edit"))
+    act='<button type="button" class="pillbtn" onclick="App.bkConvertModal('+jsArg(b.id)+')">Convert to Invoice</button> '+
+        '<button type="button" class="pillbtn" onclick="App.bkCancel('+jsArg(b.id)+')">Cancel</button>';
+   return [esc(b.no||b.id),esc(b.customer),esc((b.items||[]).map(function(i){return i.name+" × "+num(i.qty)}).join(", ")),
+    "৳"+money(b.total),"৳"+money(b.advance),"৳"+money(b.due),esc(b.deliveryDate||"—"),modStatusPill(b.status),act]})))}
+
 var PAGES={
  home:renderHome,
  collection:function(){return renderCrud("collection")},expense:function(){return renderCrud("expense")},
@@ -5239,6 +5425,7 @@ var PAGES={
  expensecatreport:function(){return renderReport("expensecatreport")},
  customerlist:renderCustomerList,
  newinvoice:function(){return renderInvForm("sale")},invoicelist:function(){return renderInvList("invoicelist","sale")},
+ exchangeproduct:function(){return renderInvList("exchangeproduct","exchange")},returninvoice:function(){return renderInvList("returninvoice","returninv")},
  recyclebin:function(){return renderInvList("recyclebin","recycle")},returnlist:function(){return renderInvList("returnlist","return")},
  invoiceeditlist:renderEditList,draftlist:renderDraftList,salesreport:function(){return renderReport("salesreport")},
  monthlysales:function(){return renderReport("monthlysales")},productreport:function(){return renderReport("productreport")},
@@ -5261,6 +5448,9 @@ var PAGES={
  businessinfo:renderBusiness,serverinfo:renderServerInfo,loyaltypoints:renderLoyaltySettings,adminpanel:renderAdminPanel,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
  expensehead:function(){return renderSimple("expensehead")},
  expensesubhead:function(){return renderSimple("expensesubhead")},
+ warehouses:renderWarehouses,stocktransfer:renderStockTransfer,rackmanagement:renderRackManagement,
+ cashiershift:renderCashierShift,employees:renderEmployees,attendance:renderAttendance,salary:renderSalary,
+ advancebooking:renderAdvanceBooking,
  logout:renderLogout,activitylogs:renderLogs
 };
 
@@ -5852,7 +6042,7 @@ var App={
   if(canAccessRoute("customerdue"))S.customers.filter(function(c){return hit(c.name+" "+(c.mobile||"")+" "+(c.group||""))}).slice(0,5)
    .forEach(function(c){out.push({kind:"customer",id:c.name,title:c.name,sub:"Customer · "+(c.mobile||"")+" · Due ৳"+money(customerDue(c.name))})});
   if(canAccessRoute("newproduct"))S.products.filter(function(x){return hit(x.name+" "+(x.code||"")+" "+(x.group||""))}).slice(0,5)
-   .forEach(function(x){out.push({kind:"product",id:x.id,title:x.name,sub:"Product · "+(x.code||"")+" · Stock "+visibleStockQty(x)+" · ৳"+money(bestPrice(x,operatingShopId()))})});
+   .forEach(function(x){var bp=bestPrice(x,operatingShopId());out.push({kind:"product",id:x.id,title:x.name,sub:"Product · "+(x.code||"")+" · Stock "+visibleStockQty(x)+" · MRP ৳"+money(x.sell)+(bp<(+x.sell||0)-0.004?" · After Discount ৳"+money(bp):"")})});
   if(canAccessRoute("supplier"))S.suppliers.filter(function(x){return hit(x.name+" "+(x.mobile||"")+" "+(x.company||""))}).slice(0,3)
    .forEach(function(x){out.push({kind:"supplier",id:x.name,title:x.name,sub:"Supplier · "+(x.mobile||"")+" · Due ৳"+money(supplierDue(x.name))})});
   box.innerHTML=out.length?out.map(function(o){
@@ -5984,7 +6174,7 @@ var App={
    var shops=userAllowedShops(),total=shops.reduce(function(a,sh){return a+branchStockQty(x,sh.id)},0);
    return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.stockCheckPick('+jsArg(x.id)+')" onclick="App.stockCheckPick('+jsArg(x.id)+')">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(x.group||"General")+'</small></span>'+
-    '<span class="dd-right"><span class="dd-price">৳'+money(x.sell)+'</span><br>'+
+    '<span class="dd-right">'+ddPriceHtml(x,bestPrice(x))+
     '<span class="stockpill '+(total>0?"ok":"none")+'">Stock: '+num(total)+'</span></span></button>'}).join("")
    :'<div class="dd-empty">Product not found</div>';
   list.hidden=false},
@@ -6011,8 +6201,8 @@ var App={
   list.innerHTML=rows.length?rows.map(function(x){
    var e=shopEntry(x,shopId),st=e?+e.qty||0:0,bp=bestPrice(x,shopId),disc=discountAmount(x,e);
    return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.posPick('+jsArg(kind)+','+jsArg(x.code)+')" onclick="App.posPick('+jsArg(kind)+','+jsArg(x.code)+')">'+
-    '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+(disc>0?" · discount shoho":"")+'</small></span>'+
-    '<span class="dd-right"><span class="dd-price">৳'+money(kind==="purchase"?x.buy:bp)+'</span><br>'+
+    '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+'</small></span>'+
+    '<span class="dd-right">'+ddPriceHtml(x,bp)+
     '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")
    :'<div class="dd-empty">Product not found — scan a QR/barcode or add a new product</div>';
   list.hidden=false},
@@ -6343,7 +6533,7 @@ var App={
   DRAFT.paymentManual=true;DRAFT.receiveManual=true;
   DRAFT.account=r.account||"Cash";DRAFT.category=r.category||DRAFT.category;DRAFT.note=r.note||"";DRAFT.dueDate=r.dueDate||"";DRAFT.date=r.date||today();DRAFT.challan=r.challan||nextChallanNo();
   location.hash="#/"+(kind==="purchase"?"purchase":"newinvoice")},
- invExchange:function(id){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");
+ invExchange:function(id){if(!can("returnlist","create")&&!can("returnlist","edit")&&!can("exchangeproduct","create")&&!can("returninvoice","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");
   var inv=S.invoices.filter(function(r){return r.id===id})[0];if(!inv)return;
   EXC={id:id,ret:{},newItems:[],mode:"cash",account:inv.account||"Cash",q:""};
   openModal("Exchange / Partial Return — "+inv.no,excBodyHtml(),true)},
@@ -6360,7 +6550,7 @@ var App={
    var e=shopEntry(x,inv.shopId),st=e?+e.qty||0:0;
    return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.excPick('+jsArg(x.code)+')" onclick="App.excPick('+jsArg(x.code)+')">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(inv.shopId))+'</small></span>'+
-    '<span class="dd-right"><span class="dd-price">৳'+money(bestPrice(x,inv.shopId))+'</span><br>'+
+    '<span class="dd-right">'+ddPriceHtml(x,bestPrice(x,inv.shopId))+
     '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")
    :'<div class="dd-empty">No product exist with this barcode</div>'},
  excScan:function(code){code=String(code||"").trim();if(!code)return;
@@ -6388,7 +6578,7 @@ var App={
   if(next<1)EXC.newItems.splice(idx,1);else it.qty=next;
   App.excRender()},
  excNewRemove:function(idx){EXC.newItems.splice(idx,1);App.excRender()},
- excSave:function(printIt){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");
+ excSave:function(printIt){if(!can("returnlist","create")&&!can("returnlist","edit")&&!can("exchangeproduct","create")&&!can("returninvoice","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");
   if(printIt&&!can("invoicelist","print")&&!can("returnlist","print"))return denyPerm("invoicelist","print");
   var inv=excInvoice();if(!inv)return;
   var t=excTotals(inv,EXC.ret,EXC.newItems);
@@ -6438,7 +6628,7 @@ var App={
    ", Returned ৳"+money(t.retVal)+", New ৳"+money(t.newVal)+", Difference ৳"+money(t.diff));
   EXC=null;closeModal();toast(rec.type+" saved: "+rec.no+" — Difference ৳"+money(t.diff));render(false);
   if(printIt)printHtml(excReceiptHtml(rec),true)},
- invReturn:function(id){if(!can("returnlist","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");var _rr=S.invoices.filter(function(r){return r.id===id})[0];confirmModal("Return invoice "+(_rr?_rr.no:"")+" — "+(_rr?_rr.customer:"")+", total ৳"+money(_rr?_rr.totalBill:0)+", refund ৳"+money(_rr?_rr.payment:0)+"?",function(){
+ invReturn:function(id){if(!can("returnlist","create")&&!can("returnlist","edit")&&!can("exchangeproduct","create")&&!can("returninvoice","create")&&!can("invoicelist","edit"))return denyPerm("returnlist","create");var _rr=S.invoices.filter(function(r){return r.id===id})[0];confirmModal("Return invoice "+(_rr?_rr.no:"")+" — "+(_rr?_rr.customer:"")+", total ৳"+money(_rr?_rr.totalBill:0)+", refund ৳"+money(_rr?_rr.payment:0)+"?",function(){
    var i=S.invoices.findIndex(function(r){return r.id===id});if(i<0)return;
    var r=S.invoices.splice(i,1)[0];unallocateInvoiceCollections(r);r.returnDate=today();r.returnUser=currentUser().name;r.refundPayments=payHist(r).map(function(h){return{date:today(),account:h.account||r.account||"Cash",amount:+h.amount||0}});S.returns.unshift(r);
    (r.items||[]).forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(p){adjustBranchStock(p,it.qty,r.shopId);p.returnQty=(p.returnQty||0)+(+it.qty||0);p.saleQty=Math.max(0,(p.saleQty||0)-(+it.qty||0))}});
@@ -6678,7 +6868,7 @@ var App={
    var shopText=visibleShops().map(function(sh){var e=shopEntry(x,sh.id);return sh.name+": "+(e?num(e.qty):"—")}).join(" · ");
    return '<button type="button" class="dditem'+(cur&&x.id===cur.id?" active":"")+'" onmousedown="event.preventDefault();App.msPick('+jsArg(kind)+','+jsArg(x.id)+')" onclick="App.msPick('+jsArg(kind)+','+jsArg(x.id)+')">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopText)+'</small></span>'+
-    '<span class="dd-right"><span class="dd-price">৳'+money(x.sell)+'</span><br><span class="stockpill '+(+x.qty>0?"ok":"out")+'">Stock: '+num(x.qty)+'</span></span></button>'}).join("")
+    '<span class="dd-right">'+ddPriceHtml(x,bestPrice(x))+'<span class="stockpill '+(+x.qty>0?"ok":"out")+'">Stock: '+num(x.qty)+'</span></span></button>'}).join("")
    :'<div class="dd-empty">Product not found — search by another name or code</div>';
   list.hidden=false},
  msPick:function(kind,id){var k="ms|"+kind+"|"+id,now=Date.now();if(App._pickKey===k&&now-(App._pickAt||0)<600)return;App._pickKey=k;App._pickAt=now;clearTimeout(App._ft);clearTimeout(App._qt);var st=msState(kind);st.productId=id;st.messages=[];if(kind==="stock")st.qty={};render(false)},
@@ -7373,6 +7563,202 @@ function copyText(text,msg){
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){fallback()})}else fallback();
  function fallback(){var ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();
   try{document.execCommand("copy");done()}catch(e){toast("Copy failed")}ta.remove()}}
+
+/* ===== Warehouse / Cashier / HRM / Advance Booking / Rack actions ===== */
+function modAcctName(id){var a=S.accounts.filter(function(x){return String(x.id)===String(id)})[0];return a?a.name:"Cash"}
+App.whAdd=async function(){
+ var name=modVal("wh-name");if(!name)return toast("Warehouse name required");
+ var shopId=modVal("wh-shop"),address=modVal("wh-address");
+ var r=await modApi("/api/warehouses",{branch_id:+shopId||null,name:name,address:address});
+ if(r==="blocked")return;if(r)return toast("Warehouse added");
+ modArr("warehouses").unshift({id:uid("wh"),shopId:shopId,name:name,address:address,status:"Active"});
+ modDone("Warehouse added")};
+App.whDelete=async function(id){
+ var r=await modApi("/api/warehouses/"+id,{}, "DELETE");
+ if(r==="blocked")return;if(r)return toast("Warehouse deactivated");
+ var w=modArr("warehouses").filter(function(x){return String(x.id)===String(id)})[0];
+ if(w)w.status="Inactive";modDone("Warehouse deactivated")};
+App.stCreate=async function(){
+ var from=modVal("st-from"),to=modVal("st-to"),pid=modVal("st-product"),qty=modNum("st-qty");
+ if(from===to)return toast("From and To branch cannot be same");
+ if(!(qty>0))return toast("Quantity required");
+ var p=modProd(pid);if(!p)return toast("Product required");
+ var r=await modApi("/api/stock-transfers",{from_branch_id:+from,to_branch_id:+to,
+  note:modVal("st-note"),items:[{product_id:+pid,qty:qty}]});
+ if(r==="blocked")return;if(r)return toast("Stock transfer created — Pending");
+ modArr("stockTransfers").unshift({id:uid("st"),no:"ST-"+(1001+modArr("stockTransfers").length),
+  fromShopId:from,toShopId:to,status:"pending",date:today(),
+  items:[{productId:pid,name:p.name,qty:qty}]});
+ modDone("Stock transfer created — Pending")};
+App.stAction=async function(id,action){
+ var r=await modApi("/api/stock-transfers/"+id+"/"+action,{});
+ if(r==="blocked")return;if(r)return toast("Transfer "+action+" done");
+ var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
+ if(!t||t.status!=="pending")return toast("Transfer already "+(t?t.status:""));
+ if(action==="approve"){
+  for(var i=0;i<t.items.length;i++){var p=modProd(t.items[i].productId);
+   if(!p||branchStockQty(p,t.fromShopId)<t.items[i].qty)
+    return toast("Not enough stock for "+t.items[i].name)}
+  t.items.forEach(function(it){var p=modProd(it.productId);
+   adjustBranchStock(p,-it.qty,t.fromShopId);adjustBranchStock(p,it.qty,t.toShopId)});
+  t.status="completed";
+ }else t.status=action==="reject"?"rejected":"cancelled";
+ modDone("Transfer "+t.status)};
+App.rkAdd=async function(){
+ var name=modVal("rk-name");if(!name)return toast("Rack name required");
+ var shopId=modVal("rk-shop"),code=modVal("rk-code"),desc=modVal("rk-desc");
+ var r=await modApi("/api/racks",{branch_id:+shopId||null,name:name,code:code,description:desc});
+ if(r==="blocked")return;if(r)return toast("Rack added");
+ modArr("racks").unshift({id:uid("rk"),shopId:shopId,name:name,code:code,desc:desc,status:"Active"});
+ modDone("Rack added")};
+App.rkDelete=async function(id){
+ var r=await modApi("/api/racks/"+id,{},"DELETE");
+ if(r==="blocked")return;if(r)return toast("Rack deactivated");
+ var x=modArr("racks").filter(function(v){return String(v.id)===String(id)})[0];
+ if(x)x.status="Inactive";modDone("Rack deactivated")};
+App.rkAssign=async function(){
+ var pid=modVal("rk-product"),shopId=modVal("rk-ashop"),rackId=modVal("rk-rack"),bin=modVal("rk-bin");
+ if(!pid||!rackId)return toast("Product and Rack required");
+ var r=await modApi("/api/product-racks",{product_id:+pid,branch_id:+shopId,rack_id:+rackId,bin:bin});
+ if(r==="blocked")return;if(r)return toast("Rack assigned");
+ var rack=modArr("racks").filter(function(x){return String(x.id)===String(rackId)})[0];
+ var list=modArr("productRacks").filter(function(x){
+  return !(String(x.productId)===String(pid)&&String(x.shopId)===String(shopId))});
+ list.unshift({productId:pid,shopId:shopId,rackId:rackId,
+  rackName:rack?rack.name:"",bin:bin});
+ S.productRacks=list;modDone("Rack assigned")};
+App.csOpen=async function(){
+ var shopId=modVal("cs-shop"),acct=modVal("cs-account"),opening=modNum("cs-opening");
+ var r=await modApi("/api/cashier-shifts",{branch_id:+shopId,account_id:+acct||null,opening_cash:opening});
+ if(r==="blocked")return;if(r)return toast("Cashier shift opened");
+ if(modArr("cashierShifts").some(function(s){return s.status==="open"}))
+  return toast("A shift is already open");
+ modArr("cashierShifts").unshift({id:uid("cs"),shopId:shopId,userName:currentUser().name,
+  account:modAcctName(acct),opening:opening,expected:null,counted:null,difference:null,
+  status:"open",openedAt:fmtDateTime(Date.now())});
+ modDone("Cashier shift opened")};
+App.csCloseModal=function(id){
+ openModal("Close Cashier Shift",
+  '<div class="field"><label class="fl">Counted Cash (drawer count)</label>'+
+  '<input class="in" id="cs-counted" type="number" placeholder="Counted Cash" autocomplete="off"></div>'+
+  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+  '<button type="button" class="btn" onclick="App.csClose('+jsArg(id)+')">Close Shift</button></div>')};
+App.csClose=async function(id){
+ var counted=modNum("cs-counted");
+ var r=await modApi("/api/cashier-shifts/"+id+"/close",{counted_cash:counted});
+ if(r==="blocked")return;
+ closeModal();
+ if(r)return toast("Cashier shift closed");
+ var s=modArr("cashierShifts").filter(function(x){return String(x.id)===String(id)})[0];
+ if(s){s.counted=counted;s.expected=s.opening;s.difference=counted-s.expected;s.status="closed"}
+ modDone("Cashier shift closed")};
+App.empAdd=async function(){
+ var name=modVal("emp-name");if(!name)return toast("Employee name required");
+ var body={branch_id:+modVal("emp-shop")||null,name:name,phone:modVal("emp-mobile"),
+  designation:modVal("emp-desig"),department:modVal("emp-dept"),
+  salary:modNum("emp-salary"),join_date:modVal("emp-join")||null};
+ var r=await modApi("/api/employees",body);
+ if(r==="blocked")return;if(r)return toast("Employee added");
+ modArr("staff").unshift({id:uid("st"),shopId:modVal("emp-shop"),name:name,
+  mobile:body.phone,desig:body.designation,dept:body.department,
+  salary:body.salary,join:body.join_date||today(),status:"Active",email:"",address:""});
+ modDone("Employee added")};
+App.empDelete=async function(id){
+ var r=await modApi("/api/employees/"+id,{},"DELETE");
+ if(r==="blocked")return;if(r)return toast("Employee deactivated");
+ var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0];
+ if(e)e.status="Inactive";modDone("Employee deactivated")};
+App.attSave=async function(){
+ var empId=modVal("att-emp"),date=modVal("att-date")||today(),status=modVal("att-status");
+ var emp=modArr("staff").filter(function(x){return String(x.id)===String(empId)})[0];
+ if(!emp)return toast("Employee required");
+ var r=await modApi("/api/attendance",{employee_id:+empId,branch_id:+emp.shopId||null,
+  att_date:date,status:status.toLowerCase()});
+ if(r==="blocked")return;if(r)return toast("Attendance saved");
+ var list=modArr("attendance").filter(function(a){
+  return !(a.staff===emp.name&&a.date===date)});
+ list.unshift({id:uid("at"),shopId:emp.shopId,staff:emp.name,date:date,status:status});
+ S.attendance=list;modDone("Attendance saved")};
+App.salPay=async function(){
+ var empId=modVal("sal-emp"),amount=modNum("sal-amount"),month=modVal("sal-month"),
+  acct=modVal("sal-account"),date=modVal("sal-date")||today();
+ var emp=modArr("staff").filter(function(x){return String(x.id)===String(empId)})[0];
+ if(!emp||!(amount>0))return toast("Employee and Amount required");
+ var r=await modApi("/api/salary-payments",{employee_id:+empId,
+  branch_id:+emp.shopId||null,account_id:+acct||null,month_label:month,
+  amount:amount,payment_date:date});
+ if(r==="blocked")return;if(r)return toast("Salary paid");
+ modArr("staffPayments").unshift({id:uid("stp"),shopId:emp.shopId,staff:emp.name,
+  date:date,month:month,category:"Salary",account:modAcctName(acct),
+  amount:amount,desc:"Monthly salary",desig:emp.desig||""});
+ modArr("expenses").unshift({id:uid("exp"),shopId:emp.shopId,date:date,
+  account:modAcctName(acct),desc:"Salary — "+emp.name+" ("+month+")",
+  amount:amount,category:"Salary"});
+ modDone("Salary paid")};
+App.bkCreate=async function(){
+ var customer=modVal("bk-customer");if(!customer)return toast("Customer name required");
+ var pid=modVal("bk-product"),p=modProd(pid);if(!p)return toast("Product required");
+ var qty=modNum("bk-qty")||1,rate=modNum("bk-rate")||(+p.sell||0),
+  advance=modNum("bk-advance"),shopId=modVal("bk-shop"),acct=modVal("bk-account");
+ var total=rate*qty;
+ if(advance>total)return toast("Advance cannot exceed total");
+ var cust=S.customers.filter(function(c){return c.name===customer})[0];
+ var r=await modApi("/api/advance-bookings",{branch_id:+shopId,
+  customer_id:cust&&/^\d+$/.test(cust.id)?+cust.id:null,customer_name:customer,
+  phone:modVal("bk-phone"),advance:advance,account_id:+acct||null,
+  delivery_date:modVal("bk-delivery")||null,
+  items:[{product_id:+pid,qty:qty,rate:rate}]});
+ if(r==="blocked")return;if(r)return toast("Advance booking created");
+ modArr("advanceBookings").unshift({id:uid("bk"),
+  no:"BK-"+(1001+modArr("advanceBookings").length),shopId:shopId,customer:customer,
+  phone:modVal("bk-phone"),total:total,advance:advance,due:total-advance,
+  deliveryDate:modVal("bk-delivery"),status:"booked",date:today(),account:modAcctName(acct),
+  items:[{productId:pid,name:p.name,qty:qty,rate:rate}]});
+ if(advance>0)modArr("collections").unshift({id:uid("col"),shopId:shopId,
+  customer:customer,date:today(),category:"Advance Booking",
+  account:modAcctName(acct),amount:advance,desc:"Advance booking payment"});
+ modDone("Advance booking created")};
+App.bkConvertModal=function(id){
+ openModal("Convert Booking to Invoice",
+  '<div class="field"><label class="fl">Extra Payment Now</label>'+
+  '<input class="in" id="bk-extra" type="number" placeholder="Extra Payment" value="0" autocomplete="off"></div>'+
+  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+  '<button type="button" class="btn" onclick="App.bkConvert('+jsArg(id)+')">Convert</button></div>')};
+App.bkConvert=async function(id){
+ var extra=modNum("bk-extra");
+ var r=await modApi("/api/advance-bookings/"+id+"/convert",{payment:extra});
+ if(r==="blocked")return;
+ closeModal();
+ if(r)return toast("Booking converted to invoice");
+ var b=modArr("advanceBookings").filter(function(x){return String(x.id)===String(id)})[0];
+ if(!b||b.status!=="booked")return toast("Booking not open");
+ for(var i=0;i<b.items.length;i++){var p=modProd(b.items[i].productId);
+  if(!p||branchStockQty(p,b.shopId)<b.items[i].qty)
+   return toast("Not enough stock for "+b.items[i].name)}
+ b.items.forEach(function(it){adjustBranchStock(modProd(it.productId),-it.qty,b.shopId)});
+ var payment=Math.min(b.total,b.advance+extra);
+ modArr("invoices").unshift({id:uid("inv"),shopId:b.shopId,
+  no:"INV-"+(1001+S.invoices.length),date:today(),customer:b.customer,contact:b.phone||"",
+  group:"General",user:currentUser().name,
+  items:b.items.map(function(it){var p=modProd(it.productId);
+   return{name:it.name,code:p?p.code:"",desc:"",price:it.rate,qty:it.qty,buy:p?+p.buy||0:0}}),
+  prevDue:0,discount:0,transport:0,vat:0,lineTotal:b.total,totalBill:b.total,
+  payment:payment,due:b.total-payment,account:b.account||"Cash",note:"Advance booking "+b.no});
+ if(extra>0)modArr("collections").unshift({id:uid("col"),shopId:b.shopId,
+  customer:b.customer,date:today(),category:"Advance Booking",
+  account:b.account||"Cash",amount:extra,desc:"Booking conversion payment"});
+ b.status="converted";b.due=b.total-payment;
+ modDone("Booking converted to invoice")};
+App.bkCancel=async function(id){
+ var r=await modApi("/api/advance-bookings/"+id+"/cancel",{});
+ if(r==="blocked")return;if(r)return toast("Booking cancelled, advance refunded");
+ var b=modArr("advanceBookings").filter(function(x){return String(x.id)===String(id)})[0];
+ if(!b||b.status!=="booked")return toast("Booking not open");
+ if(b.advance>0)modArr("expenses").unshift({id:uid("exp"),shopId:b.shopId,
+  date:today(),account:b.account||"Cash",desc:"Advance refund — "+b.customer,
+  amount:b.advance,category:"Advance Refund"});
+ b.status="cancelled";modDone("Booking cancelled, advance refunded")};
+
 /* ================= calculator ================= */
 var CALC={expr:""};
 function renderCalc(){

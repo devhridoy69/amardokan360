@@ -191,6 +191,149 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  const invAfter=(await pool.query(
   `SELECT COUNT(*) c FROM invoices WHERE branch_id=3 AND status='completed'`))[0][0].c;
  ok('oversell race: no partial invoice',Number(invAfter)===Number(invBefore)+1);
+ // ===== New modules: warehouse/transfer/rack, HRM, shift, advance booking =====
+ const stockQty=async(branch,product)=>Number((await pool.query(
+  `SELECT COALESCE((SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=?),0) q`,
+  [branch,product]))[0][0].q);
+ const ledgerSum=async(sql,args)=>Number((await pool.query(
+  `SELECT COALESCE(SUM(amount),0) s FROM cash_ledger WHERE ${sql}`,args))[0][0].s);
+ r=await call('POST','/api/warehouses',admin,{branch_id:1,name:'Main Warehouse',address:'Demo'});
+ ok('warehouse create',r.status===201);const whId=r.body.id;
+ r=await call('GET','/api/warehouses?branch_id=1',admin);
+ ok('warehouse list',r.body.data.some(w=>w.id===whId));
+ r=await call('GET','/api/warehouses',staff);
+ ok('staff warehouse 403',r.status===403);
+ // Stock transfer approve moves stock; insufficient stays pending
+ const tFrom0=await stockQty(1,1),tTo0=await stockQty(2,1);
+ r=await call('POST','/api/stock-transfers',admin,
+  {from_branch_id:1,to_branch_id:1,items:[{product_id:1,qty:1}]});
+ ok('transfer same branch blocked',r.status===400);
+ r=await call('POST','/api/stock-transfers',admin,
+  {from_branch_id:1,to_branch_id:2,warehouse_id:whId,items:[{product_id:1,qty:10}]});
+ ok('transfer create pending',r.status===201&&r.body.status==='pending'
+  &&/^TRF-\d+$/.test(r.body.transfer_no));const trId=r.body.id;
+ r=await call('POST',`/api/stock-transfers/${trId}/approve`,admin,{});
+ ok('transfer approve completed',r.status===200&&r.body.status==='completed');
+ ok('transfer stock moved -10/+10',
+  await stockQty(1,1)===tFrom0-10&&await stockQty(2,1)===tTo0+10);
+ r=await call('POST',`/api/stock-transfers/${trId}/approve`,admin,{});
+ ok('transfer re-approve blocked',r.status===400);
+ r=await call('POST','/api/stock-transfers',admin,
+  {from_branch_id:1,to_branch_id:2,items:[{product_id:1,qty:99999}]});
+ const trBig=r.body.id;
+ r=await call('POST',`/api/stock-transfers/${trBig}/approve`,admin,{});
+ ok('transfer insufficient stock 400',r.status===400);
+ ok('transfer insufficient: stock unchanged',await stockQty(1,1)===tFrom0-10);
+ r=await call('GET','/api/stock-transfers?status=pending',admin);
+ ok('insufficient transfer still pending with items',
+  r.body.data.some(t=>t.id===trBig&&t.items.length===1));
+ r=await call('POST',`/api/stock-transfers/${trBig}/reject`,admin,{});
+ ok('transfer reject',r.body.status==='rejected');
+ // Racks + product assignment upsert/remove
+ r=await call('POST','/api/racks',admin,
+  {branch_id:1,warehouse_id:whId,name:'Rack A',code:'A'});
+ ok('rack create',r.status===201);const rackId=r.body.id;
+ r=await call('POST','/api/product-racks',admin,
+  {product_id:1,branch_id:1,rack_id:rackId,bin:'A-01'});
+ ok('product rack assign',r.status===201);
+ r=await call('POST','/api/product-racks',admin,
+  {product_id:1,branch_id:1,rack_id:rackId,bin:'A-02'});
+ r=await call('GET','/api/product-racks?branch_id=1',admin);
+ ok('product rack upsert bin A-02',
+  r.body.data.filter(x=>x.product_id===1).length===1
+  &&r.body.data.find(x=>x.product_id===1).bin==='A-02');
+ r=await call('DELETE','/api/product-racks',admin,{product_id:1,branch_id:1});
+ ok('product rack remove',r.status===200);
+ await call('POST','/api/product-racks',admin,
+  {product_id:1,branch_id:1,rack_id:rackId,bin:'A-03'});
+ // HRM: employee, attendance upsert, salary expense+ledger sync
+ r=await call('POST','/api/employees',admin,{branch_id:1,name:'Test Employee',
+  phone:'01XXX-600001',designation:'Salesman',department:'Sales',salary:20000});
+ ok('employee create',r.status===201);const empId=r.body.id;
+ const todayStr=new Date().toISOString().slice(0,10);
+ r=await call('POST','/api/attendance',admin,
+  {employee_id:empId,att_date:todayStr,status:'present'});
+ ok('attendance present',r.status===201);
+ r=await call('POST','/api/attendance',admin,
+  {employee_id:empId,att_date:todayStr,status:'leave',note:'Sick'});
+ r=await call('GET',`/api/attendance?date=${todayStr}`,admin);
+ const attRows=r.body.data.filter(x=>x.employee_id===empId);
+ ok('attendance upsert one row leave',
+  attRows.length===1&&attRows[0].status==='leave');
+ r=await call('POST','/api/salary-payments',admin,
+  {employee_id:empId,month_label:'Dec 2026',amount:20000});
+ ok('salary payment',r.status===201);const salId=r.body.id;
+ ok('salary ledger -20000',
+  await ledgerSum(`type='salary' AND ref_id=?`,[salId])===-20000);
+ const salExp=(await pool.query(
+  `SELECT COUNT(*) c FROM expenses WHERE category='Salary' AND amount=20000
+   AND status='active'`))[0][0].c;
+ ok('salary expense row category Salary',Number(salExp)===1);
+ // Cashier shift on fresh branch 4: open, sale, close difference
+ r=await call('POST','/api/purchases',admin,{branch_id:b4,supplier_id:auditSup,
+  payment:0,items:[{product_id:1,qty:10,buy_price:7,sell_price:10}]});
+ ok('shift setup purchase b4',r.status===201);
+ r=await call('POST','/api/cashier-shifts',admin,{branch_id:b4,opening_cash:1000});
+ ok('shift open',r.status===201&&r.body.status==='open');const shiftId=r.body.id;
+ r=await call('POST','/api/cashier-shifts',admin,{branch_id:b4,opening_cash:500});
+ ok('second open shift 409',r.status===409);
+ r=await call('POST','/api/sales',admin,{branch_id:b4,payment:20,
+  items:[{product_id:1,qty:2}]});
+ ok('shift sale 20',r.status===201&&r.body.invoice.total_bill===20);
+ r=await call('GET',`/api/cashier-shifts?branch_id=${b4}`,admin);
+ const shiftRow=r.body.data.find(x=>x.id===shiftId);
+ ok('shift sales_total 20 live expected 1020',
+  Number(shiftRow.sales_total)===20&&shiftRow.live_expected_cash===1020);
+ r=await call('POST',`/api/cashier-shifts/${shiftId}/close`,admin,{counted_cash:1015});
+ ok('shift close expected 1020 difference -5',
+  r.status===200&&r.body.expected_cash===1020&&r.body.difference===-5);
+ r=await call('POST',`/api/cashier-shifts/${shiftId}/close`,admin,{counted_cash:1015});
+ ok('shift re-close blocked',r.status===400);
+ // Advance booking: advance ledger, convert stock/due/ledger, cancel refund
+ const bkStock0=await stockQty(1,6);
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,customer_id:2,
+  advance:99999,items:[{product_id:6,qty:1}]});
+ ok('booking advance>total blocked',r.status===400);
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,customer_id:2,
+  advance:100,items:[{product_id:6,qty:2}]});
+ ok('booking create total 240 advance 100 due 140',
+  r.status===201&&r.body.total===240&&r.body.due===140
+  &&/^BKG-\d+$/.test(r.body.booking_no));const bkId=r.body.id;
+ ok('booking advance ledger +100',
+  await ledgerSum(`type='advance_booking' AND ref_id=?`,[bkId])===100);
+ r=await call('POST',`/api/advance-bookings/${bkId}/convert`,admin,{payment:100});
+ ok('booking convert payment 200 due 40 invoice',
+  r.status===200&&r.body.payment===200&&r.body.due===40&&!!r.body.invoice_no);
+ const bkInvId=r.body.invoice_id;
+ ok('booking convert stock -2',await stockQty(1,6)===bkStock0-2);
+ ok('booking convert ledger extra only +100',
+  await ledgerSum(`type='sale' AND ref_type='invoice' AND ref_id=?`,[bkInvId])===100);
+ const bkInv=(await pool.query(
+  `SELECT total_bill,payment,due,status FROM invoices WHERE id=?`,[bkInvId]))[0][0];
+ ok('booking invoice row sync',Number(bkInv.total_bill)===240
+  &&Number(bkInv.payment)===200&&Number(bkInv.due)===40
+  &&bkInv.status==='completed');
+ r=await call('POST',`/api/advance-bookings/${bkId}/convert`,admin,{payment:40});
+ ok('booking re-convert blocked',r.status===400);
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,customer_id:2,
+  advance:50,items:[{product_id:6,qty:1}]});
+ const bk2=r.body.id;
+ r=await call('POST',`/api/advance-bookings/${bk2}/cancel`,admin,{});
+ ok('booking cancel refund 50',r.status===200&&r.body.refund===50);
+ ok('booking cancel refund ledger -50',
+  await ledgerSum(`type='advance_refund' AND ref_id=?`,[bk2])===-50);
+ r=await call('POST',`/api/advance-bookings/${bk2}/cancel`,admin,{});
+ ok('booking re-cancel blocked',r.status===400);
+ // Bootstrap carries every new section with items attached
+ r=await call('GET','/api/bootstrap',admin);
+ ok('bootstrap new sections',
+  r.body.warehouses.length>=1&&r.body.stock_transfers.length>=2
+  &&r.body.stock_transfers[0].items.length>=1
+  &&r.body.cashier_shifts.length>=1&&r.body.employees.length>=1
+  &&r.body.attendance.length>=1&&r.body.salary_payments.length>=1
+  &&r.body.advance_bookings.length>=2
+  &&r.body.advance_bookings[0].items.length>=1
+  &&r.body.racks.length>=1&&r.body.product_racks.length>=1);
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);

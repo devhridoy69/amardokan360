@@ -3,12 +3,14 @@
 // v=view c=create e=edit d=delete p=print
 const PAGES={
  dashboard:{home:'vp'},
- accounts:{collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp'},
- invoice:{newinvoice:'vce',invoicelist:'vcedp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
+ accounts:{cashiershift:'vcep',collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp'},
+ invoice:{advancebooking:'vcep',newinvoice:'vce',invoicelist:'vcedp',exchangeproduct:'vce',returninvoice:'vce',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vp',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vp',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcp',chalanbarcode:'vcp',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
+ warehouse:{warehouses:'vced',stocktransfer:'vcep',rackmanagement:'vced'},
+ hrm:{employees:'vced',attendance:'vce',salary:'vcep'},
  morefeatures:{stockcheck:'v'},
  logs:{activitylogs:'vp'}};
 const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print'};
@@ -27,7 +29,8 @@ function preset(name){
  return{home:['view'],collection:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view'],
   newproduct:['view'],stock:['view'],barcode:['view','create','print'],
-  multishopstock:['view','create'],stockupdate:['view','create'],stockcheck:['view']};}
+  multishopstock:['view','create'],stockupdate:['view','create'],stockcheck:['view'],
+  cashiershift:['view','create'],advancebooking:['view','create']};}
 // Validate/sanitize a permission map from Admin input. Unknown pages/actions
 // dropped; adminpanel can never be granted to a non-admin.
 function sanitizePerms(input,role){

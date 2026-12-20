@@ -10,6 +10,7 @@ const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require
 const {clean,reqStr,reqId,id,notFound,bad,conflict,HttpError,audit,ledger,
  customerDue,defaultAccountId}=require('../helpers');
 const {cents,taka}=require('../money');
+const {can}=require('../permissions');
 const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
 const today=()=>new Date().toISOString().slice(0,10);
 const optDate=v=>v&&DATE_RE.test(v)?v:null;
@@ -19,6 +20,10 @@ const statusOf=(v,allowed,def)=>allowed.includes(v)?v:def;
 function assertBranchAccess(req,branchId){
  if(req.user.role!=='admin'&&!req.user.branch_ids.includes(Number(branchId)))
   throw new HttpError(403,'FORBIDDEN','You can only access your assigned branch');}
+const isAssigned=(req,branchId)=>req.user.role==='admin'
+ ||req.user.branch_ids.includes(Number(branchId));
+const canCrossBranch=req=>req.user.role==='admin'
+ ||can(req.user,'stocktransfer','crossbranch');
 // Scope for rows touching two branches (stock transfers).
 function dualScope(req,fromCol,toCol){
  if(req.branchId)return{sql:`(${fromCol}=? OR ${toCol}=?)`,
@@ -95,8 +100,8 @@ module.exports=async app=>{
    if(['pending','approved','completed','rejected','cancelled']
      .includes(req.query.status)){where.push('t.status=?');args.push(req.query.status);}
    const rows=await q(`SELECT t.*,fb.name from_branch_name,tb.name to_branch_name,
-     w.name warehouse_name,u.full_name created_by_name,
-     au.full_name approved_by_name FROM stock_transfers t
+     w.name warehouse_name,u.full_name created_by_name,u.username created_by_username,
+     au.full_name approved_by_name,au.username approved_by_username FROM stock_transfers t
      JOIN branches fb ON fb.id=t.from_branch_id
      JOIN branches tb ON tb.id=t.to_branch_id
      LEFT JOIN warehouses w ON w.id=t.warehouse_id
@@ -112,7 +117,10 @@ module.exports=async app=>{
    const fromId=reqId(req.body.from_branch_id,'From branch');
    const toId=reqId(req.body.to_branch_id,'To branch');
    if(fromId===toId)throw bad('From and To branch cannot be same');
-   assertBranchAccess(req,fromId);assertBranchAccess(req,toId);
+   assertBranchAccess(req,fromId);
+   if(!isAssigned(req,toId)&&!canCrossBranch(req))
+    throw new HttpError(403,'FORBIDDEN',
+     'Cross-Branch Transfer permission is required to transfer to another branch');
    req.branchId=fromId;
    const lines=mergeItems(req.body.items);
    const out=await tx(async conn=>{
@@ -148,7 +156,14 @@ module.exports=async app=>{
    const t=await one(`SELECT * FROM stock_transfers WHERE id=? FOR UPDATE`,
     [tid],conn);
    if(!t)throw notFound('Stock transfer not found');
-   assertBranchAccess(req,t.from_branch_id);assertBranchAccess(req,t.to_branch_id);
+   // Approve/reject: destination branch (with edit) or Admin.
+   // Cancel: creator, From branch (with edit), or Admin.
+   const allowed=action==='cancel'
+    ?isAssigned(req,t.from_branch_id)||Number(t.created_by)===Number(req.user.id)
+    :isAssigned(req,t.to_branch_id);
+   if(!allowed)throw new HttpError(403,'FORBIDDEN',action==='cancel'
+    ?'Only the creator, From branch or Admin can cancel this transfer'
+    :'Only the destination branch or Admin can approve or reject this transfer');
    req.branchId=t.from_branch_id;
    if(t.status!=='pending')
     throw bad(`Only pending transfer can be ${action==='approve'?'approved':action+'ed'}`);

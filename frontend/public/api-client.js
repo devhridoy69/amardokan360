@@ -48,14 +48,14 @@
     bootOverlay('<div style="width:38px;height:38px;margin:0 auto 14px;border:4px solid #ddd;border-top-color:#111;border-radius:50%;animation:ad360spin .8s linear infinite"></div>'+
       '<style>@keyframes ad360spin{to{transform:rotate(360deg)}}</style>'+
       '<div style="font-weight:800;font-size:16px;color:#111">AmarDokan360</div>'+
-      '<div style="color:#555;margin-top:6px;font-size:13px">'+(msg||"Loading data…")+'</div>');
+      '<div style="color:#555;margin-top:6px;font-size:13px">'+(msg||"Please wait")+'</div>');
   }
   function bootError(){
-    var el=bootOverlay('<div style="font-weight:800;font-size:16px;color:#b91c1c">✕ API DOWN — kaj bondho</div>'+
-      '<div style="color:#555;margin:8px 0 16px;font-size:13px">Server theke data load hocche na. Internet/hosting check kore Retry dao.</div>'+
+    var el=bootOverlay('<div style="font-weight:800;font-size:16px;color:#b91c1c">✕ API DOWN</div>'+
+      '<div style="color:#555;margin:8px 0 16px;font-size:13px">Could not load data from the server. Please check your internet/hosting, then retry.</div>'+
       '<button type="button" id="ad360-boot-retry" style="border:0;cursor:pointer;background:#111;color:#fff;font:800 13px system-ui;padding:10px 22px;border-radius:999px">↻ Retry</button>');
     document.getElementById("ad360-boot-retry").addEventListener("click",function(){
-      bootLoading("Abar try hocche…");
+      bootLoading("Please wait");
       checkHealth(true).then(function(up){ if(up&&token) refresh(false, true); else if(!token) bootHide(); else bootError(); });
     });
   }
@@ -91,7 +91,7 @@
     var btn = document.getElementById("ad360-retry");
     var status = !known ? "● Checking API…" :
       online ? (syncing ? "● API is online — syncing…" : "● API is online") :
-      "✕ API is offline — kaj bondho";
+      "✕ API is offline";
     var st = statusInfo();
     document.querySelectorAll("[data-ad360-status]").forEach(function (x) {
       x.textContent = status; });
@@ -122,7 +122,7 @@
       if (token) refresh(true, true); // server truth overwrites any stale local state
     }
     if (wasKnown && was && !v && window.toast)
-      toast("API DOWN — server connection nai. Kono kaj save hobe na.");
+      toast("API DOWN — no server connection. Nothing will be saved.");
     // No background health poll: status changes only from real API
     // requests, manual Retry, boot, or the Server Info page tick.
   }
@@ -141,12 +141,13 @@
       if (!apiOnline || !dbOnline) { /* keep partial state from health response */ }
       if (!(e && e.message === "MariaDB down")) { apiOnline = false; dbOnline = false; }
       setOnline(false);
-      if (manual && window.toast) toast("API DOWN — ekhono connection nai. Server/hosting check koro.");
+      if (manual && window.toast) toast("API DOWN — still no connection. Please check the server/hosting.");
       return false;
     } finally { checking = false; }
   }
   function retry(manual) { return checkHealth(manual); }
-  function forceLogin() { // clean session -> login screen, never blank shell
+  function forceLogin(expired) { // clean session -> login screen, never blank shell
+    try { if (expired) sessionStorage.setItem("ad360-session-expired", "1"); } catch (e) {}
     token = null; bootLoaded = false;
     csrf = null;
     if (window.closeModal) closeModal();
@@ -160,12 +161,12 @@
     var now = Date.now();
     if (now - lastDownModal < 1500) return false; // don't stack modals/toasts
     lastDownModal = now;
-    if (window.toast) toast("API DOWN — server connection nai, tai ei kajta block kora holo. Kichu save hoy nai.");
+    if (window.toast) toast("API DOWN — no server connection, so this action was blocked. Nothing was saved.");
     if (window.openModal) openModal("✕ API DOWN",
-      '<p style="margin:0 0 8px"><b>Server (Node.js / MariaDB) connection nai.</b></p>' +
-      '<p style="margin:0 0 8px">Tai save, edit, delete, POS sale — kono kaj-i ekhon hobe na, ' +
-      'ar local/demo data-teo kichu change hobe na. Sudhu dekha, search ar print cholbe.</p>' +
-      '<p style="margin:0">Connection fire ele Retry chap dao, ba Server Info page-e gele okhane live check hobe.</p>' +
+      '<p style="margin:0 0 8px"><b>No connection to the server (Node.js / MariaDB).</b></p>' +
+      '<p style="margin:0 0 8px">Save, edit, delete and POS sale are unavailable right now, ' +
+      'and local/demo data will not change. Viewing, search and print still work.</p>' +
+      '<p style="margin:0">When the connection returns, press Retry, or open the Server Info page for a live check.</p>' +
       '<div class="modalfoot">' +
       '<button type="button" class="btn gray" onclick="AD360.safeExit()">Logout (Safe Exit)</button>' +
       '<button type="button" class="btn" onclick="AD360.retry(true)">↻ Retry Connection</button></div>');
@@ -173,7 +174,7 @@
   }
   function guardDown() { // true = blocked
     if (online) return false;
-    if (!known) { if (window.toast) toast("API connection check hocche — ektu wait koro…"); return true; }
+    if (!known) { if (window.toast) toast("Please wait"); return true; }
     apiDownError();
     return true;
   }
@@ -239,7 +240,8 @@
   function mapUser(u) {
     var role = cap(u.role || "staff");
     return { id: u.username, userId: u.username, apiId: u.id, name: u.full_name || u.username,
-      contact: u.mobile || "", role: role, status: cap(u.status || "active"),
+      contact: u.mobile || "", role: role, roleId: u.role_id ? sid(u.role_id) : null,
+      roleName: u.role_name || null, status: cap(u.status || "active"),
       shopId: sid(u.branch_id), shopIds: role === "Admin" ? ["all"] : (u.branch_ids || []).map(sid),
       permissions: (function(){var p=u.permissions;
         if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){p={}}}
@@ -366,6 +368,15 @@
       return { id: sid(l.id), shopId: sid(l.branch_id), ts: Date.parse(l.created_at) || Date.now(),
         userId: l.username || "", userName: l.user_name || "", module: "settings",
         action: l.action || "", details: l.details || "" }; });
+    if (b.roles && b.roles.length) S.roles = b.roles.map(function (r) {
+      var perms = r.permissions;
+      if (typeof perms === "string") { try { perms = JSON.parse(perms); } catch (e) { perms = null; } }
+      return { id: sid(r.id), slug: r.slug, name: r.name,
+        baseRole: cap(r.base_role || "staff"), isSystem: !!r.is_system,
+        permissions: perms || null, userCount: num(r.user_count) }; });
+    if (b.transfer_branches) S.transferBranches = b.transfer_branches.map(function (x) {
+      return { id: sid(x.id), name: x.name, address: x.address || "",
+        mobile: x.mobile || "", status: cap(x.status || "active") }; });
     if (b.warehouses) S.warehouses = b.warehouses.map(function (w) {
       return { id: sid(w.id), shopId: sid(w.branch_id), name: w.name,
         address: w.address || "", status: cap(w.status || "active") }; });
@@ -373,6 +384,10 @@
       return { id: sid(t.id), no: t.transfer_no || "", fromShopId: sid(t.from_branch_id),
         toShopId: sid(t.to_branch_id), warehouseId: sid(t.warehouse_id),
         status: t.status, note: t.note || "",
+        createdBy: t.created_by_name || t.created_by_username || "",
+        createdByUsername: t.created_by_username || "",
+        approvedBy: t.approved_by_name || t.approved_by_username || "",
+        approvedByUsername: t.approved_by_username || "",
         date: String(t.created_at || "").slice(0, 10),
         items: (t.items || []).map(function (i) { return {
           productId: sid(i.product_id), name: i.product_name, qty: num(i.qty) }; }) }; });
@@ -446,7 +461,7 @@
     return refreshInFlight;
   }
   async function refreshNow(silent) {
-    if (!bootLoaded) bootLoading("Loading data…");
+    if (!bootLoaded) bootLoading("Please wait");
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         var b = await api("/api/bootstrap", { timeout: 15000 });
@@ -454,9 +469,9 @@
         if (window.render) render(false);
         return true;
       } catch (e) {
-        if (e.status === 401) { forceLogin(); return false; } // stale/expired token -> login
+        if (e.status === 401) { forceLogin(true); return false; } // stale/expired token -> login
         if (isOffline(e) && attempt === 0) { // cold start / slow host: one auto-retry
-          if (!bootLoaded) bootLoading("Server slow — abar try hocche…");
+          if (!bootLoaded) bootLoading("Please wait");
           await new Promise(function (r) { setTimeout(r, 1500); });
           continue;
         }
@@ -496,7 +511,7 @@
     var origHtml = btn ? btn.innerHTML : "";
     if (btn) {
       btn.disabled = true; btn.setAttribute("aria-busy", "true");
-      btn.innerHTML = '<span class="pos-refresh-spin" aria-hidden="true">\u21bb</span> Refreshing\u2026';
+      btn.innerHTML = '<span class="pos-refresh-spin" aria-hidden="true">\u21bb</span> Please wait';
     }
     clearTimeout(refreshTimer); refreshQueuedAt = 0; // coalesce pending sync
     var ok = false;
@@ -541,14 +556,24 @@
   var apiIdOf = function (list, name) { var r = byName(list, name); return r && /^\d+$/.test(r.id) ? Number(r.id) : null; };
 
   /* ---------- login: real API only — API down = login blocked ---------- */
+  var loginBusy = false;
   App.login = async function (e) {
     e.preventDefault();
+    if (loginBusy) return false;
     var fd = new FormData(e.target);
     var username = String(fd.get("username") || "").trim();
     var password = String(fd.get("password") || "");
+    if (!username || username.length > 60 || !password || password.length > 128) {
+      if (App.loginError) App.loginError("Enter your User ID and password.");
+      return false;
+    }
+    loginBusy = true;
+    if (App.loginBusy) App.loginBusy(true);
+    if (App.loginError) App.loginError("");
     try {
       var r = await api("/api/auth/login", { method: "POST", body: { username: username, password: password } });
       token = r.token; csrf = r.csrf || csrfFromCookie();
+      try { sessionStorage.removeItem("ad360-session-expired"); } catch (e2) {}
       setOnline(true);
       await refresh(true, true);
       if (window.startSession) startSession();
@@ -557,10 +582,23 @@
       if (window.render) render(false);
       return false;
     } catch (err) {
-      if (!isOffline(err)) { if (window.toast) toast(err.message); return false; }
+      var pw = document.getElementById("loginPassword");
+      if (pw) { pw.value = ""; pw.type = "password"; }
+      if (!isOffline(err)) {
+        var msg = err && err.status === 429
+          ? "Too many failed attempts. Please try again later."
+          : "Invalid User ID or password.";
+        if (App.loginError) App.loginError(msg);
+        else if (window.toast) toast(msg);
+        if (pw) pw.focus();
+        return false;
+      }
       setOnline(false);
       apiDownError(); // no demo login — safe exit / retry only
       return false;
+    } finally {
+      loginBusy = false;
+      if (App.loginBusy) App.loginBusy(false);
     }
   };
   window.addEventListener("hashchange", function () {
@@ -577,9 +615,10 @@
      The server locks branch_stock rows in its transaction; if it
      rejects (out of stock), local state rolls back, the cart is
      restored exactly, and no receipt is printed. */
-  /* Stock reject popup: F9/Save bill confirm-er somoy server stock
-     check-e reject hole toast na, proper popup. Zero-stock line cart
-     theke remove hoy, baki item/customer/payment thake, print hoy na. */
+  /* Stock reject popup: when the server stock check rejects an
+     F9/Save confirmation, show a proper popup instead of a toast.
+     The zero-stock line is removed from the cart; other items,
+     customer and payment stay, and nothing is printed. */
   function escHtml(v) {
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
@@ -612,9 +651,9 @@
       '<p style="margin:0 0 8px">Available stock: <b>' + escHtml(info.available) + '</b>' +
       (info.requested != null ? ' &nbsp;·&nbsp; Requested: <b>' + escHtml(info.requested) + '</b>' : '') + '</p>' +
       '<p style="margin:0">' + (zero
-        ? (removed ? 'Ei item-ta cart theke remove kore deya hoyeche. Bill print hoy nai.'
-                   : 'Bill print hoy nai.')
-        : 'Qty komiye available stock onujayi kore abar try koro. Bill print hoy nai.') + '</p>' +
+        ? (removed ? 'This item was removed from the cart. The bill was not printed.'
+                   : 'The bill was not printed.')
+        : 'Reduce the quantity to the available stock and try again. The bill was not printed.') + '</p>' +
       '<div class="modalfoot"><button type="button" class="btn" id="stock-popup-ok" ' +
       'onclick="AD360.closeStockPopup()">OK</button></div>');
     setTimeout(function () {
@@ -624,7 +663,7 @@
   var saleConfirming = false;
   App.saveInvoice = function (kind, mode) {
     if (saleConfirming && kind !== "purchase" && mode !== "draft") {
-      if (window.toast) toast("Sale is confirming — ek second wait koro…");
+      if (window.toast) toast("Please wait");
       return false;
     }
     if (window.syncDraft) try { syncDraft(); } catch (e) {}
@@ -751,6 +790,7 @@
       status: String(r.status || "Active").toLowerCase() }; },
     users: function (r) { return { username: r.userId, full_name: r.name, mobile: r.contact,
       role: String(r.role || "Staff").toLowerCase() === "custom" ? "staff" : String(r.role).toLowerCase(),
+      role_id: /^\d+$/.test(String(r.roleId || "")) ? Number(r.roleId) : null,
       status: String(r.status || "Active").toLowerCase(),
       branch_ids: (r.shopIds || []).filter(function (x) { return /^\d+$/.test(x); }).map(Number),
       permissions: r.permissions || {}, can_create_users: !!r.canCreateUsers }; },
@@ -989,7 +1029,7 @@
     try {
       await api("/api/auth/change-password", { method: "POST",
         body: { current_password: cur, new_password: nw } });
-      toast("Password changed — sob device theke logout. Abar login koro.");
+      toast("Password changed — logged out from all devices. Please log in again.");
       forceLogin();
     } catch (err) { toast(err.message); }
     return false;
@@ -1005,10 +1045,50 @@
     try {
       await api("/api/users/" + u.apiId + "/reset-password",
         { method: "POST", body: { password: pw } });
-      toast("Password reset: " + u.userId + " — user ke abar login korte hobe");
+      toast("Password reset: " + u.userId + " — the user must log in again");
       if (window.closeModal) closeModal();
     } catch (err) { toast(err.message); }
     return false;
+  };
+
+  /* ---------- Role Management (Admin only, server-enforced) ---------- */
+  App.saveRole = async function (e, id) {
+    e.preventDefault();
+    if (guardDown()) return false;
+    var nameEl = document.getElementById("rf-name");
+    var name = nameEl ? nameEl.value.trim() : "";
+    if (!name) { toast("Enter a role name"); return false; }
+    var baseEl = document.getElementById("rf-base");
+    var permissions = {};
+    document.querySelectorAll(".role-perm-act:checked").forEach(function (cb) {
+      var route = cb.getAttribute("data-route");
+      if (!permissions[route]) permissions[route] = [];
+      permissions[route].push(cb.getAttribute("data-action")); });
+    var isNumeric = /^\d+$/.test(String(id || ""));
+    try {
+      if (isNumeric) await api("/api/roles/" + id, { method: "PUT", body: {
+        name: name, base_role: baseEl ? baseEl.value.toLowerCase() : undefined,
+        permissions: baseEl ? permissions : undefined } });
+      else await api("/api/roles", { method: "POST", body: {
+        name: name, base_role: baseEl ? baseEl.value.toLowerCase() : "staff",
+        permissions: permissions } });
+      toast(isNumeric ? "Role updated: " + name : "Custom role added: " + name);
+      if (window.closeModal) closeModal();
+      await refresh(true, true);
+    } catch (err) { toast(err.message); }
+    return false;
+  };
+  App.delRole = function (id) {
+    if (guardDown()) return;
+    var r = (S.roles || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!r) return;
+    if (r.isSystem) { toast("System roles cannot be deleted — you can rename them"); return; }
+    var cnt = S.users.filter(function (u) { return String(u.roleId || "") === String(id); }).length;
+    if (cnt) { toast("This role is assigned to " + cnt + " user(s). Reassign them first, then delete the role."); return; }
+    confirmModal("Custom role " + r.name + " — delete? This cannot be undone.", async function () {
+      try { await api("/api/roles/" + id, { method: "DELETE" });
+        toast("Custom role deleted"); await refresh(true, true);
+      } catch (err) { toast(err.message); } });
   };
 
   /* ---------- API DOWN guard: block every work/mutation action ----------
@@ -1039,6 +1119,7 @@
     "branchModal", "saveBranch", "applyBranch", "toggleBranch", "delBranch",
     "userModal", "saveUser", "applyUser", "toggleUser", "delUser",
     "resetPasswordModal", "resetPassword", "changePasswordModal", "changePassword", "resetDemo",
+    "roleModal", "saveRole", "delRole",
     // settings / misc writes
     "saveBusiness", "saveLoyalty", "logoPick", "logoReset",
     "sendSupport",
@@ -1156,7 +1237,7 @@
   badge();
   var loggedOutFlag = false;
   try { loggedOutFlag = sessionStorage.getItem("ad360-logged-out") === "1"; } catch (e) {}
-  if (!loggedOutFlag) bootLoading("Loading data…");
+  if (!loggedOutFlag) bootLoading("Please wait");
   else forceLogin();
   checkHealth(false).then(async function (up) {
     if (loggedOutFlag) { bootHide(); return; }

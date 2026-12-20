@@ -1,18 +1,23 @@
 'use strict';
 const {one,q}=require('../db');const {signToken,checkPassword,hashPassword,passwordError}=require('../auth');
 const {issueSession,clearSession,rotateSession,revokeSession,revokeAllSessions}=require('../session');
-const {requireAuth}=require('../middleware');const {preset}=require('../permissions');
+const {requireAuth}=require('../middleware');const {preset,sanitizePerms}=require('../permissions');
 const {bad,audit,clean}=require('../helpers');const cfg=require('../config');
 async function publicUser(u){
  const branches=u.role==='admin'
   ?await q(`SELECT id,name FROM branches WHERE status='active' ORDER BY id`)
   :await q(`SELECT b.id,b.name FROM user_branches ub JOIN branches b ON b.id=ub.branch_id
      WHERE ub.user_id=? AND b.status='active' ORDER BY b.id`,[u.id]);
- let permissions=preset('all');
- if(u.role!=='admin'){permissions={};
+ let permissions=u.role==='admin'?preset('all'):null,roleName=null;
+ if(u.role_id){const rr=await one(`SELECT name,is_system,permissions FROM roles WHERE id=?`,[u.role_id]).catch(()=>null);
+  if(rr){roleName=rr.name;
+   if(u.role!=='admin'&&!rr.is_system&&rr.permissions)
+    permissions=sanitizePerms(typeof rr.permissions==='string'?JSON.parse(rr.permissions):rr.permissions,u.role);}}
+ if(permissions===null){permissions={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    permissions[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;}
  return{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
+  role_id:u.role_id||null,role_name:roleName,
   branch_id:u.branch_id,branches,permissions,can_create_users:u.role==='admin'||!!u.can_create_users};}
 module.exports=async app=>{
  app.post('/auth/login',{schema:{body:{type:'object',required:['username','password'],
@@ -23,7 +28,10 @@ module.exports=async app=>{
   const u=await one(`SELECT * FROM users WHERE username=?`,[username]);
   if(u?.locked_until&&new Date(u.locked_until)>new Date())
    return reply.code(429).send({error:{code:'LOCKED',message:'Too many failed attempts. Try again later.'}});
-  const ok=u&&u.status==='active'&&await checkPassword(req.body.password,u.password_hash);
+  // Always run bcrypt (dummy hash for unknown users) so response
+  // timing does not reveal whether the User ID exists.
+  const passwordOk=await checkPassword(req.body.password,u&&u.password_hash);
+  const ok=!!u&&u.status==='active'&&passwordOk;
   if(!ok){
    if(u){const fails=(u.failed_attempts||0)+1;
     await q(`UPDATE users SET failed_attempts=?,

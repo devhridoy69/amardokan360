@@ -9,12 +9,12 @@ const PAGES={
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcp',chalanbarcode:'vcp',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
- warehouse:{warehouses:'vced',stocktransfer:'vcep',rackmanagement:'vced'},
+ warehouse:{warehouses:'vced',stocktransfer:'vcepx',rackmanagement:'vced'},
  hrm:{employees:'vced',attendance:'vce',salary:'vcep'},
  morefeatures:{stockcheck:'v'},
  logs:{activitylogs:'vp'}};
-const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print'};
-const ACTIONS=['view','create','edit','delete','print'];
+const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print',x:'crossbranch'};
+const ACTIONS=['view','create','edit','delete','print','crossbranch'];
 const ALL={};for(const m of Object.values(PAGES))for(const [page,codes]of Object.entries(m))
  ALL[page]=codes.split('').map(c=>CODE[c]);
 const clone=o=>JSON.parse(JSON.stringify(o));

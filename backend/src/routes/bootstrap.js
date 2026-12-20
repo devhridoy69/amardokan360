@@ -46,6 +46,8 @@ module.exports=async app=>{
    ?`('completed','returned','deleted')`:`('completed','returned')`;
   const invScope=sc('i.branch_id'),plainScope=sc('branch_id');
   const canProducts=view('newproduct')||view('newinvoice');
+  const crossTransfer=can(u,'stocktransfer','crossbranch');
+  const canTransferProducts=canProducts||view('stocktransfer');
   const canCustomers=view('customerlist')||view('newcustomer')
    ||view('customerdue')||view('newinvoice');
   const canSuppliers=view('supplier')||view('purchase')||view('supplierpayment');
@@ -64,25 +66,35 @@ module.exports=async app=>{
    dCash,dStock,dBranches,
    warehouses,stockTransfers,stockTransferItems,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
-   productRacks,
+   productRacks,transferBranches,roles,
   ]=await Promise.all([
    u.role==='admin'
     ?q(`SELECT * FROM branches ORDER BY id`)
     :u.branch_ids.length
      ?q(`SELECT * FROM branches WHERE id IN (${u.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,u.branch_ids)
      :Promise.resolve([]),
-   P(canUsers,()=>q(`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,
+   P(canUsers,()=>q(`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,u.role_id,
+     r.name role_name,r.slug role_slug,
      u.branch_id,u.status,u.last_login_at,u.created_at,u.can_create_users,u.created_by,b.name branch_name,
      (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
      (SELECT JSON_OBJECTAGG(up.page,up.actions) FROM user_permissions up WHERE up.user_id=u.id) permissions
-     FROM users u LEFT JOIN branches b ON b.id=u.branch_id
+     FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN roles r ON r.id=u.role_id
      ${u.role==='admin'?'':'WHERE u.created_by=? OR u.id=?'} ORDER BY u.id LIMIT 500`,
      u.role==='admin'?[]:[u.id,u.id])),
-   P(canProducts,()=>q(`SELECT * FROM products WHERE status='active'
-     ORDER BY name LIMIT 10000`)),
-   P(canProducts,()=>q(`SELECT bs.*,b.name branch_name FROM branch_stock bs
-     JOIN branches b ON b.id=bs.branch_id WHERE ${sc('bs.branch_id').sql}`,
-     sc('bs.branch_id').params)),
+   // Transfer-only users get minimal product fields (no purchase price).
+   P(canTransferProducts,()=>q(canProducts
+     ?`SELECT * FROM products WHERE status='active' ORDER BY name LIMIT 10000`
+     :`SELECT id,name,barcode,group_name,unit,description,0 buy_price,
+       sell_price,alert_qty,status FROM products WHERE status='active'
+       ORDER BY name LIMIT 10000`)),
+   // Cross-branch permission: branch-wise stock detail for every branch
+   // (transfer need only); otherwise own-branch scope as before.
+   P(canTransferProducts,()=>crossTransfer
+     ?q(`SELECT bs.*,b.name branch_name FROM branch_stock bs
+       JOIN branches b ON b.id=bs.branch_id`)
+     :q(`SELECT bs.*,b.name branch_name FROM branch_stock bs
+       JOIN branches b ON b.id=bs.branch_id WHERE ${sc('bs.branch_id').sql}`,
+       sc('bs.branch_id').params)),
    P(canCustomers,()=>q(`SELECT c.*,
      c.opening_due+COALESCE((SELECT SUM(i.due) FROM invoices i
        WHERE i.customer_id=c.id AND i.status='completed'),0) previous_due
@@ -230,9 +242,11 @@ module.exports=async app=>{
      [from,to,...(branchId?[branchId]:u.role!=='admin'?u.branch_ids:[])]),null),
    // New modules (2026-12-20) — permission-gated, branch-scoped, LIMIT 200.
    P(view('warehouses')||view('stocktransfer')||view('rackmanagement'),
-    ()=>q(`SELECT w.*,b.name branch_name FROM warehouses w
-     JOIN branches b ON b.id=w.branch_id WHERE ${sc('w.branch_id').sql}
-     ORDER BY w.id DESC LIMIT 200`,sc('w.branch_id').params)),
+    ()=>crossTransfer?q(`SELECT w.*,b.name branch_name FROM warehouses w
+      JOIN branches b ON b.id=w.branch_id ORDER BY w.id DESC LIMIT 200`)
+     :q(`SELECT w.*,b.name branch_name FROM warehouses w
+      JOIN branches b ON b.id=w.branch_id WHERE ${sc('w.branch_id').sql}
+      ORDER BY w.id DESC LIMIT 200`,sc('w.branch_id').params)),
    P(view('stocktransfer'),()=>{const ds=branchId
      ?{sql:'(t.from_branch_id=? OR t.to_branch_id=?)',params:[branchId,branchId]}
      :u.role==='admin'?{sql:'1=1',params:[]}
@@ -242,8 +256,8 @@ module.exports=async app=>{
         params:[...u.branch_ids,...u.branch_ids]}
       :{sql:'1=0',params:[]};
     return q(`SELECT t.*,fb.name from_branch_name,tb.name to_branch_name,
-     w.name warehouse_name,u.full_name created_by_name,
-     au.full_name approved_by_name FROM stock_transfers t
+     w.name warehouse_name,u.full_name created_by_name,u.username created_by_username,
+     au.full_name approved_by_name,au.username approved_by_username FROM stock_transfers t
      JOIN branches fb ON fb.id=t.from_branch_id
      JOIN branches tb ON tb.id=t.to_branch_id
      LEFT JOIN warehouses w ON w.id=t.warehouse_id
@@ -316,18 +330,40 @@ module.exports=async app=>{
      JOIN (SELECT id FROM advance_bookings WHERE ${plainScope.sql}
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=abi.booking_id`,plainScope.params)),
-   P(view('rackmanagement'),()=>q(`SELECT r.*,b.name branch_name,
-     w.name warehouse_name FROM racks r JOIN branches b ON b.id=r.branch_id
-     LEFT JOIN warehouses w ON w.id=r.warehouse_id
-     WHERE ${sc('r.branch_id').sql} ORDER BY r.id DESC LIMIT 200`,
-     sc('r.branch_id').params)),
-   P(view('rackmanagement')||view('stock')||view('newproduct'),
-    ()=>q(`SELECT pr.*,p.name product_name,p.barcode,r.name rack_name,
-     r.code rack_code,b.name branch_name FROM product_racks pr
-     JOIN products p ON p.id=pr.product_id JOIN racks r ON r.id=pr.rack_id
-     JOIN branches b ON b.id=pr.branch_id
-     WHERE ${sc('pr.branch_id').sql} ORDER BY pr.branch_id,p.name LIMIT 200`,
-     sc('pr.branch_id').params)),
+   P(view('rackmanagement')||crossTransfer,()=>crossTransfer
+     ?q(`SELECT r.*,b.name branch_name,w.name warehouse_name FROM racks r
+       JOIN branches b ON b.id=r.branch_id
+       LEFT JOIN warehouses w ON w.id=r.warehouse_id
+       ORDER BY r.id DESC LIMIT 200`)
+     :q(`SELECT r.*,b.name branch_name,w.name warehouse_name FROM racks r
+       JOIN branches b ON b.id=r.branch_id
+       LEFT JOIN warehouses w ON w.id=r.warehouse_id
+       WHERE ${sc('r.branch_id').sql} ORDER BY r.id DESC LIMIT 200`,
+       sc('r.branch_id').params)),
+   P(view('rackmanagement')||view('stock')||view('newproduct')||crossTransfer,
+    ()=>crossTransfer?q(`SELECT pr.*,p.name product_name,p.barcode,
+       r.name rack_name,r.code rack_code,b.name branch_name FROM product_racks pr
+       JOIN products p ON p.id=pr.product_id JOIN racks r ON r.id=pr.rack_id
+       JOIN branches b ON b.id=pr.branch_id ORDER BY pr.branch_id,p.name LIMIT 200`)
+     :q(`SELECT pr.*,p.name product_name,p.barcode,r.name rack_name,
+       r.code rack_code,b.name branch_name FROM product_racks pr
+       JOIN products p ON p.id=pr.product_id JOIN racks r ON r.id=pr.rack_id
+       JOIN branches b ON b.id=pr.branch_id
+       WHERE ${sc('pr.branch_id').sql} ORDER BY pr.branch_id,p.name LIMIT 200`,
+       sc('pr.branch_id').params)),
+   // Destination branch list for Stock Transfer only (id/name/address):
+   // all active branches with Cross-Branch permission, else assigned only.
+   // Kept separate from `branches` so branch switcher stays locked.
+   P(view('stocktransfer'),()=>crossTransfer
+     ?q(`SELECT id,name,address,mobile,status FROM branches
+       WHERE status='active' ORDER BY id`)
+     :u.branch_ids.length
+      ?q(`SELECT id,name,address,mobile,status FROM branches
+        WHERE id IN (${u.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,
+        u.branch_ids)
+      :Promise.resolve([])),
+   P(canUsers,()=>q(`SELECT r.*,(SELECT COUNT(*) FROM users uu WHERE uu.role_id=r.id) user_count
+     FROM roles r ORDER BY r.is_system DESC,r.id`)),
   ]);
   // Attach branch stock (+ current-branch convenience fields for POS).
   const stockBy={};for(const s of stock)(stockBy[s.product_id]||=[]).push(s);
@@ -373,6 +409,7 @@ module.exports=async app=>{
    stock:dStock,branches:dBranches}:null;
   return{
    user:{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
+    role_id:u.role_id||null,role_name:u.role_name||null,
     branch_id:u.branch_id,
     branches:branches.filter(b=>b.status==='active')
      .map(b=>({id:b.id,name:b.name})),
@@ -393,7 +430,10 @@ module.exports=async app=>{
    damages,logs,
    warehouses,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,
-   advance_bookings:advanceBookings,racks,product_racks:productRacks};});
+   advance_bookings:advanceBookings,racks,product_racks:productRacks,
+   transfer_branches:transferBranches,
+   roles:(roles||[]).map(r=>({...r,is_system:!!r.is_system,
+    permissions:parseJson(r.permissions)||null,user_count:Number(r.user_count||0)}))};});
 
  // --- Minimal missing endpoints (settings-backed name lists) ---
  const listRoutes=[

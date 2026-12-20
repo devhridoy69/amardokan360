@@ -1,6 +1,6 @@
 'use strict';
 const {verifyToken}=require('./auth');const {one}=require('./db');
-const {can,preset}=require('./permissions');const {HttpError,forbidden,id}=require('./helpers');
+const {can,preset,sanitizePerms}=require('./permissions');const {HttpError,forbidden,id}=require('./helpers');
 function fail(reply,status,code,message){return reply.code(status).send({error:{code,message}});}
 // Auth: verify JWT, then load live user + branch access + granular
 // permissions from MariaDB (one indexed query). Deactivation, permission
@@ -12,11 +12,12 @@ async function requireAuth(request,reply){
  let payload;try{payload=verifyToken(token);}
  catch{return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');}
  let user;
- try{user=await one(`SELECT u.id,u.username,u.full_name,u.role,u.branch_id,u.status,
+ try{user=await one(`SELECT u.id,u.username,u.full_name,u.role,u.role_id,u.branch_id,u.status,
    u.token_version,u.can_create_users,u.created_by,
+   r.name role_name,r.slug role_slug,r.is_system role_is_system,r.permissions role_permissions,
    (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
    (SELECT JSON_OBJECTAGG(up.page,up.actions) FROM user_permissions up WHERE up.user_id=u.id) perms
-  FROM users u WHERE u.id=?`,[payload.sub]);}
+  FROM users u LEFT JOIN roles r ON r.id=u.role_id WHERE u.id=?`,[payload.sub]);}
  catch(e){request.log.error(e);return fail(reply,503,'DATABASE','Database unavailable');}
  if(!user||user.status!=='active'||Number(payload.tv||0)!==Number(user.token_version||0))
   return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');
@@ -24,8 +25,11 @@ async function requireAuth(request,reply){
  user.branch_ids=(parse(user.branch_ids)||[]).map(Number);
  if(user.branch_id&&!user.branch_ids.includes(Number(user.branch_id)))
   user.branch_ids.push(Number(user.branch_id));
- user.permissions=user.role==='admin'?preset('all'):(parse(user.perms)||{});
- delete user.perms;request.user=user;}
+ const rolePerms=parse(user.role_permissions);
+ user.permissions=user.role==='admin'?preset('all')
+  :(user.role_id&&!user.role_is_system&&rolePerms
+    ?sanitizePerms(rolePerms,user.role):(parse(user.perms)||{}));
+ delete user.perms;delete user.role_permissions;request.user=user;}
 function requirePerm(page,action){return async(request,reply)=>{
  if(!can(request.user,page,action))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
 function requireAnyPerm(pairs){return async(request,reply)=>{

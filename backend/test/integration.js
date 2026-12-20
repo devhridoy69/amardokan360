@@ -229,6 +229,41 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   r.body.data.some(t=>t.id===trBig&&t.items.length===1));
  r=await call('POST',`/api/stock-transfers/${trBig}/reject`,admin,{});
  ok('transfer reject',r.body.status==='rejected');
+ // Single-branch cross-branch permission: admin grants crossbranch
+ const mkUser=async(username,branchIds,perms)=>{
+  const c=await call('POST','/api/users',admin,{username,password:'Xferpass123',
+   full_name:username,role:'staff',branch_ids:branchIds,permissions:perms});
+  assert.equal(c.status,201,username+' create');
+  const l=await login(username,'Xferpass123');return l.body.token;};
+ const xNo=await mkUser('xferno',[2],
+  {home:['view'],stocktransfer:['view','create','edit','print']});
+ const xYes=await mkUser('xferyes',[2],
+  {home:['view'],stocktransfer:['view','create','edit','print','crossbranch']});
+ const xDest=await mkUser('xferdest',[1],
+  {home:['view'],stocktransfer:['view','create','edit','print']});
+ r=await call('POST','/api/stock-transfers',xNo,
+  {from_branch_id:2,to_branch_id:1,items:[{product_id:1,qty:3}]});
+ ok('single-branch without crossbranch 403',r.status===403);
+ const xFrom0=await stockQty(2,1),xTo0=await stockQty(1,1);
+ r=await call('POST','/api/stock-transfers',xYes,
+  {from_branch_id:2,to_branch_id:1,items:[{product_id:1,qty:3}]});
+ ok('single-branch with crossbranch creates pending',
+  r.status===201&&r.body.status==='pending');const xTr=r.body.id;
+ r=await call('POST','/api/stock-transfers',xYes,
+  {from_branch_id:1,to_branch_id:2,items:[{product_id:1,qty:1}]});
+ ok('crossbranch cannot send from other branch 403',r.status===403);
+ r=await call('GET','/api/bootstrap',xYes);
+ ok('crossbranch bootstrap: branches locked, transfer list all',
+  r.body.branches.length===1&&r.body.transfer_branches.length>=3
+  &&r.body.stock_transfers.some(t=>t.id===xTr)
+  &&r.body.products.find(p=>p.id===1).stock
+    .some(x=>Number(x.branch_id)===1));
+ r=await call('POST',`/api/stock-transfers/${xTr}/approve`,xYes,{});
+ ok('creator cannot self-approve 403',r.status===403);
+ r=await call('POST',`/api/stock-transfers/${xTr}/approve`,xDest,{});
+ ok('destination branch approves',r.status===200&&r.body.status==='completed');
+ ok('crossbranch stock synced -3/+3',
+  await stockQty(2,1)===xFrom0-3&&await stockQty(1,1)===xTo0+3);
  // Racks + product assignment upsert/remove
  r=await call('POST','/api/racks',admin,
   {branch_id:1,warehouse_id:whId,name:'Rack A',code:'A'});
@@ -334,6 +369,36 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   &&r.body.advance_bookings.length>=2
   &&r.body.advance_bookings[0].items.length>=1
   &&r.body.racks.length>=1&&r.body.product_racks.length>=1);
+ // Custom roles: create, assign, live permission update, rename, delete guard
+ r=await call('POST','/api/roles',admin,{name:'Cashier',base_role:'staff',
+  permissions:{home:['view'],newinvoice:['view','create'],adminpanel:['view'],serverinfo:['view']}});
+ ok('custom role create (admin-only perms stripped)',
+  r.status===201&&!r.body.role.permissions.adminpanel&&!r.body.role.permissions.serverinfo);
+ const cashierRoleId=r.body.role.id;
+ r=await call('POST','/api/users',admin,{username:'cashier1',password:'Cashier123',
+  full_name:'Cashier One',role_id:cashierRoleId,branch_ids:[1]});
+ ok('user assigned custom role',r.status===201);
+ const cashierTok=(await login('cashier1','Cashier123')).body.token;
+ r=await call('GET','/api/bootstrap',cashierTok);
+ ok('custom role login permissions + role name',
+  r.body.user.role_name==='Cashier'&&!!r.body.user.permissions.newinvoice
+  &&!r.body.user.permissions.invoicelist);
+ r=await call('PUT','/api/roles/'+cashierRoleId,admin,{name:'Senior Cashier',
+  permissions:{home:['view'],newinvoice:['view','create'],invoicelist:['view','print']}});
+ ok('custom role edit + rename',r.status===200&&r.body.role.name==='Senior Cashier');
+ r=await call('GET','/api/bootstrap',cashierTok);
+ ok('role edit applies live to assigned user',
+  r.body.user.role_name==='Senior Cashier'&&!!r.body.user.permissions.invoicelist);
+ r=await call('DELETE','/api/roles/'+cashierRoleId,admin);
+ ok('assigned custom role delete blocked',r.status===400);
+ r=await call('GET','/api/roles',admin);
+ const staffRole=r.body.roles.find(x=>x.slug==='staff');
+ r=await call('PUT','/api/roles/'+staffRole.id,admin,{name:'Sales Staff'});
+ ok('system role rename display only',r.status===200&&r.body.role.name==='Sales Staff');
+ r=await call('DELETE','/api/roles/'+staffRole.id,admin);
+ ok('system role delete blocked',r.status===400);
+ r=await call('POST','/api/roles',cashierTok,{name:'Hacker Role',permissions:{home:['view']}});
+ ok('non-admin cannot create role 403',r.status===403);
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);

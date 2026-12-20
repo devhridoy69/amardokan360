@@ -6,9 +6,25 @@ test('money integer paisa',()=>{assert.equal(cents(10.005),1001);assert.equal(ta
 test('manager preset has no admin panel/delete',()=>{
  const m=preset('manager');assert.equal(m.adminpanel,undefined);
  assert.ok(!Object.values(m).flat().includes('delete'));});
+test('new module pages: manager all-but-delete, staff shift+booking',()=>{
+ const m=preset('manager');
+ for(const pg of['warehouses','stocktransfer','rackmanagement','cashiershift',
+  'employees','attendance','salary','advancebooking']){
+  assert.ok(m[pg]?.includes('view'),pg);assert.ok(!m[pg].includes('delete'),pg);}
+ const st=preset('staff');
+ assert.deepEqual(st.cashiershift,['view','create']);
+ assert.deepEqual(st.advancebooking,['view','create']);
+ assert.equal(st.warehouses,undefined);});
 test('sanitize perms drops unknown + adminpanel for staff',()=>{
  assert.deepEqual(sanitizePerms({adminpanel:['view'],home:['view','hack'],nope:['view']},'staff'),
   {home:['view']});});
+test('crossbranch: grantable action, staff preset lacks it',()=>{
+ assert.deepEqual(sanitizePerms({stocktransfer:['view','create','crossbranch','hack']},'staff'),
+  {stocktransfer:['view','create','crossbranch']});
+ assert.ok(!preset('staff').stocktransfer);
+ assert.ok(preset('manager').stocktransfer.includes('crossbranch'));
+ assert.ok(can({role:'staff',permissions:{stocktransfer:['crossbranch']}},
+  'stocktransfer','crossbranch'));});
 test('can: admin all, staff granular',()=>{
  assert.ok(can({role:'admin'},'users','delete'));
  assert.ok(can({role:'staff',permissions:{home:['view']}},'home','view'));

@@ -17,11 +17,25 @@ CREATE TABLE IF NOT EXISTS branches(
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  INDEX idx_branches_status(status)) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS roles(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ slug VARCHAR(60) NOT NULL UNIQUE, name VARCHAR(80) NOT NULL UNIQUE,
+ base_role ENUM('admin','manager','staff') NOT NULL DEFAULT 'staff',
+ is_system TINYINT(1) NOT NULL DEFAULT 0,
+ permissions JSON NULL, created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX idx_roles_system(is_system)) ENGINE=InnoDB;
+INSERT IGNORE INTO roles(slug,name,base_role,is_system,permissions) VALUES
+ ('admin','Admin','admin',1,NULL),('manager','Manager','manager',1,NULL),
+ ('staff','Staff','staff',1,NULL),('custom','Custom','staff',1,NULL);
+
 CREATE TABLE IF NOT EXISTS users(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  username VARCHAR(60) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL,
  full_name VARCHAR(120) NOT NULL, email VARCHAR(160) NULL, mobile VARCHAR(30) NULL,
  role ENUM('admin','manager','staff') NOT NULL DEFAULT 'staff',
+ role_id BIGINT UNSIGNED NULL,
  branch_id BIGINT UNSIGNED NULL,
  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
  token_version INT NOT NULL DEFAULT 0,
@@ -31,6 +45,8 @@ CREATE TABLE IF NOT EXISTS users(
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  CONSTRAINT fk_users_branch FOREIGN KEY(branch_id) REFERENCES branches(id) ON DELETE SET NULL,
+ CONSTRAINT fk_users_role FOREIGN KEY(role_id) REFERENCES roles(id) ON DELETE SET NULL,
+ INDEX idx_users_role(role_id),
  INDEX idx_users_branch_status(branch_id,status)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS refresh_tokens(

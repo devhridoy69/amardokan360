@@ -510,6 +510,7 @@ table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
 .shopchip .shop-statusrow{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 /* product search dropdown */
 .ddwrap{position:relative}
+.ddclear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:50%;background:var(--mint);color:var(--deep);cursor:pointer;font-size:16px;line-height:1;display:grid;place-items:center;z-index:2}
 .ddlist{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:90;pointer-events:auto;background:#fff;border:1.5px solid var(--line);border-radius:16px;box-shadow:0 22px 44px rgba(15,60,55,.22);max-height:340px;overflow:auto;padding:6px}
 .dditem{pointer-events:auto;position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:transparent;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;transition:background .12s}
 .dditem:hover,.dditem.active{background:var(--mint)}
@@ -2290,6 +2291,53 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
  html:not([data-color-theme="mono"]) body aside#sidebar.side .sitem.active>button{background:linear-gradient(90deg,var(--acc),var(--acc2))!important;color:#fff!important}
  html:not([data-color-theme="mono"]) body aside#sidebar.side .sitem.active>button .slabel,html:not([data-color-theme="mono"]) body aside#sidebar.side .sitem.active>button .ic,html:not([data-color-theme="mono"]) body aside#sidebar.side .sitem.active>button .chev{color:#fff!important}
 }
+
+/* ===== secure login redesign ===== */
+.loginwrap{min-height:calc(100dvh - var(--header-h,72px) - 40px);display:grid;place-items:center;padding:28px 16px;position:relative;overflow:hidden}
+.loginwrap::before,.loginwrap::after{content:"";position:absolute;border-radius:50%;filter:blur(2px);pointer-events:none}
+.loginwrap::before{width:520px;height:520px;left:-180px;top:-220px;background:radial-gradient(circle,var(--acc-soft),transparent 68%);opacity:.9}
+.loginwrap::after{width:460px;height:460px;right:-170px;bottom:-230px;background:radial-gradient(circle,var(--acc-soft),transparent 68%);opacity:.75}
+.loginshell{position:relative;z-index:1;width:min(980px,100%);display:grid;grid-template-columns:1.05fr .95fr;overflow:hidden;border:1px solid var(--line);border-radius:30px;background:var(--card,#fff);box-shadow:0 30px 80px rgba(0,0,0,.16)}
+.loginhero{position:relative;padding:46px 42px;color:#fff;background:linear-gradient(150deg,var(--acc-deep),var(--acc) 58%,var(--acc2));display:flex;flex-direction:column;justify-content:space-between;gap:34px;overflow:hidden}
+.loginhero::after{content:"";position:absolute;width:360px;height:360px;border:1px solid rgba(255,255,255,.22);border-radius:50%;right:-150px;bottom:-170px;box-shadow:0 0 0 54px rgba(255,255,255,.05),0 0 0 118px rgba(255,255,255,.035)}
+.loginhero .login-logo{justify-content:flex-start;margin:0;position:relative;z-index:1}
+.loginhero .brand-logo,.loginhero .logo-line1,.loginhero .logo-line2{color:#fff}
+.loginhero .logo-pulse path{stroke:#fff}
+.loginhero .logo360{background:#fff;color:var(--acc-deep);box-shadow:none}
+.loginhero .brand-logo-img{background:#fff;border-radius:18px;padding:10px 14px}
+.loginhero h1{position:relative;z-index:1;margin:0;font-size:clamp(30px,4vw,46px);line-height:1.08;letter-spacing:-.035em}
+.loginhero p{position:relative;z-index:1;margin:14px 0 0;max-width:420px;color:rgba(255,255,255,.86);font-size:16px;line-height:1.65}
+.loginpoints{position:relative;z-index:1;display:grid;gap:12px}
+.loginpoints span{display:flex;align-items:center;gap:10px;font-weight:700;color:rgba(255,255,255,.94)}
+.loginpoints i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);font-style:normal}
+.logincard{width:auto;padding:46px 42px;text-align:left;box-shadow:none;border:0;border-radius:0;background:transparent}
+.logincard h2{margin:0;font-size:30px;letter-spacing:-.03em;color:var(--ink)}
+.logincard .loginsub{margin:8px 0 28px;color:var(--mut);line-height:1.55}
+.loginsecure{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;background:var(--acc-soft);color:var(--acc-deep);font-size:12px;font-weight:800;margin-bottom:18px}
+.loginsecure .ic{width:15px;height:15px}
+.logincard .field{margin-bottom:18px}
+.logincard label.fl{font-size:13px;margin-bottom:8px}
+.logininput{position:relative}
+.logininput .in{width:100%;height:54px;border-radius:16px;padding:0 52px 0 16px;font-size:16px}
+.logininput .in::placeholder{color:var(--mut);opacity:.75}
+.pwtoggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:42px;height:42px;border:0;border-radius:12px;background:transparent;color:var(--mut);display:grid;place-items:center;cursor:pointer}
+.pwtoggle:hover{background:var(--acc-soft);color:var(--acc-deep)}
+.pwtoggle .ic{width:21px;height:21px}
+.capsnote{display:none;margin-top:8px;color:#b45309;font-size:13px;font-weight:700}
+.capsnote.on{display:block}
+.loginerror{display:none;margin:0 0 16px;padding:12px 14px;border:1px solid #fecaca;border-radius:14px;background:#fef2f2;color:#991b1b;font-weight:700;line-height:1.45}
+.loginerror.on{display:block}
+.loginsubmit{width:100%;height:54px;border-radius:16px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:9px}
+.loginsubmit:disabled{opacity:.65;cursor:wait;transform:none}
+.loginspin{width:19px;height:19px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:loginspin .75s linear infinite}
+@keyframes loginspin{to{transform:rotate(360deg)}}
+.loginsecure-note{margin:18px 0 0;color:var(--mut);font-size:13px;line-height:1.55;text-align:center}
+html[data-theme="dark"] .loginshell{background:#10262d;border-color:var(--line)}
+html[data-theme="dark"] .loginerror{background:#3d2226;border-color:#7f1d1d;color:#fecaca}
+html[data-theme="dark"] .capsnote{color:#fbbf24}
+@media(max-width:820px){.loginshell{grid-template-columns:1fr;max-width:520px}.loginhero{padding:30px 28px 26px;gap:22px}.loginhero p{font-size:15px}.loginpoints{display:none}.logincard{padding:32px 28px}.logo-login{font-size:38px}.logo-login .logo-line2{font-size:48px}}
+@media(max-width:480px){.loginwrap{padding:16px 10px}.loginshell{border-radius:24px}.loginhero{padding:26px 22px}.logincard{padding:28px 22px}.logincard h2{font-size:26px}}
+@media(prefers-reduced-motion:reduce){.loginspin{animation-duration:1.6s}}
 </style>
 </head>
 <body>
@@ -2467,6 +2515,10 @@ var S={
   {id:"admin",userId:"admin",name:"Admin",contact:"demo@example.com",role:"Admin",shopId:"all",shopIds:["all"],status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","settings","logs"]},
   {id:"manager001",userId:"manager001",name:"Demo Manager",contact:"01XXX-300001",role:"Manager",shopId:"shop-a",shopIds:["shop-a"],status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","logs"]},
   {id:"user001",userId:"user001",name:"Demo Staff 1",contact:"01XXX-300002",role:"Staff",shopId:"shop-b",shopIds:["shop-b"],status:"Active",passwordSet:true,modules:["dashboard","invoice","product"]}],
+ roles:[{id:"sys-admin",slug:"admin",name:"Admin",baseRole:"Admin",isSystem:true,permissions:null},
+  {id:"sys-manager",slug:"manager",name:"Manager",baseRole:"Manager",isSystem:true,permissions:null},
+  {id:"sys-staff",slug:"staff",name:"Staff",baseRole:"Staff",isSystem:true,permissions:null},
+  {id:"sys-custom",slug:"custom",name:"Custom",baseRole:"Staff",isSystem:true,permissions:null}],
  currentUserId:"admin",logs:[],
  invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
@@ -2513,7 +2565,10 @@ function discountError(sell,buy,disc){sell=+sell||0;buy=+buy||0;disc=+disc||0;
 function discountAmount(p,entry){if(!entry||!(+entry.discount>0))return 0;var amt=entry.discountUnit==="%"?(+p.sell||0)*(+entry.discount)/100:+entry.discount;return Math.min(maxDiscount(p.sell,p.buy),Math.max(0,amt))}
 function discountedPrice(p,entry){return Math.max(0,(+p.sell||0)-discountAmount(p,entry))}
 function shopById(id){return S.shops.filter(function(sh){return sh.id===id})[0]||null}
-function shopName(id){if(id==="all")return "All Branches";var sh=shopById(id);return sh?sh.name:"—"}
+function shopName(id){if(id==="all")return "All Branches";var sh=shopById(id)||(S.transferBranches||[]).filter(function(x){return String(x.id)===String(id)})[0];return sh?sh.name:"—"}
+function transferShops(){var t=(S.transferBranches&&S.transferBranches.length)?S.transferBranches:S.shops;
+ return t.filter(function(sh){return sh.status!=="Inactive"})}
+function canCrossBranch(){return can("stocktransfer","crossbranch")}
 function isAdminUser(u){return (u||currentUser()).role==="Admin"}
 function userShopIds(u){u=u||currentUser();if(!u)return[];if(u.role==="Admin")return["all"];
  var ids=Array.isArray(u.shopIds)?u.shopIds.filter(function(id){return id==="all"||shopById(id)}):[];
@@ -2563,8 +2618,8 @@ function addStockEntries(p,entries,discountAmt){
    user:currentUser().name,userId:currentUser().userId});
   done.push({shopId:en.shopId,qty:+en.qty||0,newStock:p.shops[en.shopId].qty,isNew:isNew})});
  syncProductQty(p);return done}
-function productBranchStockRows(p){
- return userAllowedShops().map(function(sh){var e=p.shops?p.shops[sh.id]:null;
+function productBranchStockRows(p,shops){
+ return (shops||userAllowedShops()).map(function(sh){var e=p.shops?p.shops[sh.id]:null;
   return{shop:sh,entry:e||null,qty:e?+e.qty||0:null}})}
 /* demo persistence: changes survive reload on the same browser; Reset Demo restores seed data */
 var DEMO_KEY="amardokan360-demo-v3";
@@ -2625,7 +2680,7 @@ function migrateDemoState(){
  S.shops.forEach(function(sh){sh.address=sh.address||"";sh.mobile=sh.mobile||"";sh.status=sh.status||"Active"});
  (S.users||[]).forEach(function(u){if(u.role==="Admin")u.shopId="all";else if(!shopById(u.shopId))u.shopId=S.shops[0].id});
  (S.staff||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops[0].id});
- ["invoices","purchases","returns","recycle","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs","pointHistory","drafts","barcodeHistory","stockUpdates","discountUpdates"].forEach(function(k){
+ ["invoices","purchases","returns","recycle","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs","pointHistory","drafts","barcodeHistory","stockUpdates","discountUpdates","roles"].forEach(function(k){
   (S[k]||[]).forEach(function(r){if(r&&!shopById(r.shopId))r.shopId=S.shops[0].id})});
  (S.products||[]).forEach(function(p){ensureShops(p);syncProductQty(p);
   /* Discount Amount (formerly Variation Price): migrate old value; otherwise derive a common branch discount */
@@ -2668,7 +2723,7 @@ function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw||raw
   u.status=u.status==="Inactive"?"Inactive":"Active";
   if(!isPlainObject(u.permissions))u.permissions={};
   Object.keys(u.permissions).forEach(function(r){u.permissions[r]=Array.isArray(u.permissions[r])?
-   u.permissions[r].filter(function(a){return ["view","create","edit","delete","print"].indexOf(a)>=0}):[]});
+   u.permissions[r].filter(function(a){return ["view","create","edit","delete","print","crossbranch"].indexOf(a)>=0}):[]});
   return u});
  if(!S.shops.length)S.shops=seed.shops;
  if(!S.users.length)S.users=seed.users;
@@ -2706,7 +2761,7 @@ function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[
 function routeModule(route){return ROUTE_MODULE[route]||"dashboard"}
 function currentUser(){return S.users.filter(function(u){return u.id===S.currentUserId})[0]||S.users[0]}
 /* ===== granular permissions: module -> page -> action (view/create/edit/delete/print) ===== */
-var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"]];
+var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"],["crossbranch","Cross-Branch Transfer"]];
 var PERM_PAGES={
  dashboard:[["home","Dashboard","vp"]],
  accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"]],
@@ -2715,11 +2770,11 @@ var PERM_PAGES={
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Group","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Product barcode_custom","vcp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
  settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"]],
- warehouse:[["warehouses","Warehouses","vced"],["stocktransfer","Stock Transfer","vcep"],["rackmanagement","Rack Management","vced"]],
+ warehouse:[["warehouses","Warehouses","vced"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vced"]],
  hrm:[["employees","Employees","vced"],["attendance","Attendance","vce"],["salary","Salary Payment","vcep"]],
  morefeatures:[["stockcheck","Stock Check","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
-var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print"};
+var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print",x:"crossbranch"};
 function permPage(route){for(var k in PERM_PAGES){var f=PERM_PAGES[k].filter(function(p){return p[0]===route})[0];if(f)return{module:k,route:f[0],label:f[1],actions:f[2].split("").map(function(c){return PERM_CODE[c]})}}return null}
 function pageLabel(route){var p=permPage(route);return p?p.label:route}
 function actionLabel(route,action){if(action==="create"&&route.indexOf("sms")===0)return "Send";
@@ -2740,6 +2795,19 @@ function presetPerms(name){
   newcustomer:["view","create"],customerdue:["view"],newproduct:["view"],stock:["view"],
   barcode:["view","create","print"],multishopstock:["view","create"],stockupdate:["view","create"],stockcheck:["view"],cashiershift:["view","create","edit"],advancebooking:["view","create"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
+function roleList(){if(!Array.isArray(S.roles)||!S.roles.length)S.roles=[
+ {id:"sys-admin",slug:"admin",name:"Admin",baseRole:"Admin",isSystem:true,permissions:null},
+ {id:"sys-manager",slug:"manager",name:"Manager",baseRole:"Manager",isSystem:true,permissions:null},
+ {id:"sys-staff",slug:"staff",name:"Staff",baseRole:"Staff",isSystem:true,permissions:null},
+ {id:"sys-custom",slug:"custom",name:"Custom",baseRole:"Staff",isSystem:true,permissions:null}];
+ return S.roles}
+function roleById(id){return roleList().filter(function(r){return String(r.id)===String(id)})[0]||null}
+function systemRole(slug){return roleList().filter(function(r){return r.slug===slug})[0]||null}
+function roleDisplayName(u){if(!u)return"";
+ if(u.roleName)return u.roleName;
+ var r=u.roleId?roleById(u.roleId):null;if(r)return r.name;
+ var sys=systemRole(String(u.role||"Staff").toLowerCase());return sys?sys.name:(u.role||"Staff")}
+function roleUserCount(id){return S.users.filter(function(u){return String(u.roleId||"")===String(id)}).length}
 function migrateUserPerms(u){
  if(u.role==="Admin"){u.shopId="all";u.shopIds=["all"]}
  else{u.shopIds=userShopIds(u);u.shopId=userShopId(u)}
@@ -2919,8 +2987,8 @@ function renderShell(){
    (userAllBranches(cu)?_bRow("all","All Branches","All branches together"):"")+
    allowedShops.map(function(sh){return _bRow(sh.id,sh.name+(sh.status==="Inactive"?" (Inactive)":""),sh.address||"")}).join("")+'</div>':"")}
  document.getElementById("userSwitch").innerHTML=
-  '<button type="button" class="userbtn" aria-haspopup="true" title="User menu" onclick="App.userMenuToggle(event)"><span class="avatar">'+esc((cu.name||"U").charAt(0).toUpperCase())+'</span><span class="uname">'+esc(cu.name)+'<small>'+esc(cu.userId)+' · '+esc(cu.role)+' · '+esc(userBranchLabel(cu))+'</small></span>'+ic("chev")+'</button>'+
-  '<div class="userdrop" role="menu"><h4>'+esc(cu.name)+' · '+esc(cu.role)+'</h4>'+
+  '<button type="button" class="userbtn" aria-haspopup="true" title="User menu" onclick="App.userMenuToggle(event)"><span class="avatar">'+esc((cu.name||"U").charAt(0).toUpperCase())+'</span><span class="uname">'+esc(cu.name)+'<small>'+esc(cu.userId)+' · '+esc(roleDisplayName(cu))+' · '+esc(userBranchLabel(cu))+'</small></span>'+ic("chev")+'</button>'+
+  '<div class="userdrop" role="menu"><h4>'+esc(cu.name)+' · '+esc(roleDisplayName(cu))+'</h4>'+
   (canAccessRoute("adminpanel")?'<a href="#/adminpanel">'+ic("shield")+' Admin Panel</a>':"")+
   (canAccessRoute("branches")?'<a href="#/branches">'+ic("store")+' Shop / Branch</a>':"")+
   (canAccessRoute("users")?'<a href="#/users">'+ic("shield")+' User &amp; Permission Access</a>':"")+
@@ -3185,9 +3253,9 @@ function renderInvList(route,kind){
    '<button type="button" class="pillbtn'+((u.per||10)===10&&!u.viewAll?" green":"")+'" onclick="App.setInvPer('+jsArg(route)+',10)">View 10 Sales</button>'+
    '<button type="button" class="pillbtn" title="All sales PDF" onclick="App.invPdf('+jsArg(route)+')">View All (PDF)</button></div>'
   :paginateBtns(route,u);
- var body=((kind==="exchange"||kind==="returninv")?'<div class="toolbar no-print"><span class="helper">Invoice search kore row-te <b>'+(kind==="exchange"?"Exchange":"Return")+'</b> button click koro — '+(kind==="exchange"?"product exchange / partial return hobe, stock/due/account auto sync. History: <a href=\"#/salesreturnreport\"><b>Sales Return Report</b></a>.":"whole invoice return hobe, stock ferot, refund/due auto sync. Returned invoice list: <a href=\"#/returnlist\"><b>Return List</b></a>.")+'</span></div>':"")+
+ var body=((kind==="exchange"||kind==="returninv")?'<div class="toolbar no-print"><span class="helper">Search for an invoice, then click the <b>'+(kind==="exchange"?"Exchange":"Return")+'</b> button in its row — '+(kind==="exchange"?"this processes a product exchange / partial return, with stock, due and account updated automatically. History: <a href=\"#/salesreturnreport\"><b>Sales Return Report</b></a>.":"this returns the whole invoice, with stock, refund and due updated automatically. Returned invoice list: <a href=\"#/returnlist\"><b>Return List</b></a>.")+'</span></div>':"")+
   (kind==="return"?'<div class="toolbar no-print"><span class="helper">Whole-invoice returns are listed here. For product <b>Exchange</b> or <b>partial return</b>, go to <a href="#/invoicelist"><b>Invoice List</b></a> and click <b>Exchange</b> on the invoice row. Exchange history is in <a href="#/salesreturnreport"><b>Sales Return Report</b></a>.</span></div>':"")+
-  (kind==="purchase"?'<div class="toolbar no-print"><span class="helper">Supplier-ke product ferot dite purchase row-te <b>Return</b> button click koro — partial ba whole return hobe, stock/supplier due/account auto sync.</span><div class="sp"></div>'+(can("supplierstatement","view")?'<a class="btn sm" href="#/supplierstatement">Product Purchase Report</a>':"")+'</div>':"")+
+  (kind==="purchase"?'<div class="toolbar no-print"><span class="helper">To return products to the supplier, click the <b>Return</b> button in the purchase row — partial or whole returns update stock, supplier due and account automatically.</span><div class="sp"></div>'+(can("supplierstatement","view")?'<a class="btn sm" href="#/supplierstatement">Product Purchase Report</a>':"")+'</div>':"")+
   filterHtml(route,filters)+'<div class="toolbar no-print">'+(can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv('+jsArg(route)+')">Download Excel</button><button type="button" onclick="App.copyTable('+jsArg(route)+')">Copy</button></div>':"")+'<div class="sp"></div></div>'+pageBtns+
   (rows.length?tableHtml(cols,shown.map(function(r,i){return{cells:[(u.viewAll?0:(u.page-1)*(u.per||10))+i+1,fmtDate(r.date),esc(r.no),
     '<span class="chip">'+esc(shopName(r.shopId))+'</span>',
@@ -4708,17 +4776,18 @@ function renderUsers(){
   if(u.q){var hay=(r.userId+" "+r.name+" "+(r.contact||"")+" "+r.role+" "+r.status+" "+userBranchLabel(r)).toLowerCase();
    if(!u.q.toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0}))return false}
   if(f.branch&&!userCanBranch(r,f.branch))return false;
-  if(f.role&&r.role!==f.role)return false;
+  if(f.role&&(f.role.indexOf("role:")===0?String(r.roleId||"")!==f.role.slice(5):r.role!==f.role))return false;
   if(f.status&&r.status!==f.status)return false;
   return true});
  var head='<div class="toolbar">'+(can("users","create")?'<button type="button" class="btn sm" onclick="App.userModal()">'+ic("plus")+' Add User</button>':"")+
-  '<span class="helper">'+(currentUser().role==="Admin"?"Admin: sob user manage kora jay.":"Apni shudhu nijer toiri user manage korte parben, nijer permission/branch-er baire kichu dite parben na.")+'</span></div>'+
+  '<span class="helper">'+(currentUser().role==="Admin"?"Admin: can manage all users.":"You can only manage users you created, and cannot grant anything beyond your own permissions or branches.")+'</span></div>'+
   '<div class="admin-filters no-print">'+
   '<div class="field"><label class="fl">Search User</label><input class="in" placeholder="Search user" value="'+esc(u.q)+'" oninput="App.setQ(\'users\',this.value)"></div>'+
   '<div class="field"><label class="fl">Branch</label><select class="in" onchange="App.setFilter(\'users\',\'branch\',this.value)"><option value="">All Branches</option>'+
    S.shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(f.branch===sh.id?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select></div>'+
   '<div class="field"><label class="fl">Role</label><select class="in" onchange="App.setFilter(\'users\',\'role\',this.value)"><option value="">All Roles</option>'+
-   ["Admin","Manager","Staff","Custom"].map(function(x){return '<option'+(f.role===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div>'+
+   roleList().map(function(x){var v=x.isSystem?x.baseRole:("role:"+x.id);
+    return '<option value="'+esc(v)+'"'+(f.role===v?" selected":"")+">"+esc(x.name)+"</option>"}).join("")+'</select></div>'+
   '<div class="field"><label class="fl">Status</label><select class="in" onchange="App.setFilter(\'users\',\'status\',this.value)"><option value="">All Status</option>'+
    ["Active","Inactive"].map(function(x){return '<option'+(f.status===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div>'+
   '<div class="field"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearFilters(\'users\')">Clear Filter</button></div></div>';
@@ -4726,7 +4795,7 @@ function renderUsers(){
   var mods=r.role==="Admin"?'<span class="chip">All Access</span>':modulesFromPerms(r.permissions).map(function(k){return '<span class="chip">'+esc(moduleLabel(k))+"</span>"}).join("")||'<span class="chip">No access</span>';
   var summary='<div class="meta" style="margin-top:4px"><b>'+permCount(r)+'</b> permissions · <b>'+permModuleCount(r)+'</b> modules</div>';
   return{cells:["<b>"+esc(r.userId)+"</b>",esc(r.name)+(r.contact?'<div class="meta">'+esc(r.contact)+"</div>":""),
-   '<span class="rolepill">'+esc(r.role)+"</span>"+(r.canCreateUsers?'<div class="meta">Can create users</div>':""),'<span class="chip">'+esc(userBranchLabel(r))+'</span>',mods+summary,
+   '<span class="rolepill">'+esc(roleDisplayName(r))+"</span>"+(r.canCreateUsers?'<div class="meta">Can create users</div>':""),'<span class="chip">'+esc(userBranchLabel(r))+'</span>',mods+summary,
    '<span class="statuspill '+(r.status==="Active"?"on":"off")+'">'+esc(r.status)+"</span>",
    '<div class="acts">'+(can("users","edit")?'<button type="button" class="act" title="Edit User & Permissions" aria-label="Edit User & Permissions" onclick="App.userModal('+jsArg(r.id)+')">'+ic("edit")+'</button>'+
    '<button type="button" class="act" title="Reset Password" aria-label="Reset Password" onclick="App.resetPasswordModal('+jsArg(r.id)+')">'+ic("lock")+'</button>'+
@@ -4738,15 +4807,30 @@ function renderUsers(){
 function adminAuditRows(){
  return S.logs.filter(function(l){
   return l.module==="settings"||/Admin Panel|User |Branch |Permission|Access Change/i.test(l.details||"")})}
+function renderRoles(){
+ var rows=roleList().map(function(r){
+  var cnt=roleUserCount(r.id);
+  var permTxt=r.slug==="admin"?"All access":r.isSystem?(r.slug==="custom"?"Manual permissions per user":"Preset permissions")
+   :(Object.keys(r.permissions||{}).reduce(function(a,k){return a+(r.permissions[k]||[]).length},0)+" permissions");
+  return{cells:["<b>"+esc(r.name)+"</b>"+(r.isSystem?' <span class="chip">System</span>':' <span class="chip">Custom Role</span>'),
+   esc(r.baseRole),esc(permTxt),String(cnt),
+   '<div class="acts"><button type="button" class="act" title="'+(r.isSystem?"Rename Role":"Edit Role")+'" aria-label="Edit Role" onclick="App.roleModal('+jsArg(r.id)+')">'+ic("edit")+'</button>'+
+   (r.isSystem?"":'<button type="button" class="act del" title="Delete Role" aria-label="Delete Role" onclick="App.delRole('+jsArg(r.id)+')">'+ic("trash")+'</button>')+"</div>"]}});
+ return card("Role Management","shield",
+  '<div class="toolbar"><button type="button" class="btn sm" onclick="App.roleModal()">'+ic("plus")+' Add Custom Role</button>'+
+  '<span class="helper">Rename Admin / Manager / Staff display names, or add custom roles with their own permissions. Editing a custom role updates every assigned user immediately.</span></div>'+
+  tableHtml(["Role Name","Base Role","Permissions","Users","Action"],rows));
+}
 function renderAdminPanel(){
  if(!requireAdmin("Admin Panel"))return renderAccessDenied("adminpanel");
  var u=ui("adminpanel"),tab=(u.f&&u.f.tab)||"overview";
- var tabs=[["overview","Overview"],["branches","Branches"],["users","Users & Permissions"],["audit","Audit Log"]];
+ var tabs=[["overview","Overview"],["branches","Branches"],["users","Users & Permissions"],["roles","Role Management"],["audit","Audit Log"]];
  var tabHtml='<div class="admin-tabs no-print">'+tabs.map(function(t){
   return '<button type="button" class="'+(tab===t[0]?"on":"")+'" onclick="App.adminTab('+jsArg(t[0])+')">'+esc(t[1])+'</button>'}).join("")+'</div>';
  var body="";
  if(tab==="branches")body=renderBranches();
  else if(tab==="users")body=renderUsers();
+ else if(tab==="roles")body=renderRoles();
  else if(tab==="audit"){
   var q=(u.q||"").toLowerCase();
   var rows=adminAuditRows().filter(function(l){
@@ -4823,12 +4907,14 @@ function renderAccessDenied(route){
   '<a class="btn gray" href="#/logout">Logout / Login</a></div></section>';
 }
 function renderLogout(){
- return '<div class="loginwrap"><section class="card logincard"><div class="login-logo">'+logoHtml("logo-login")+'</div><h1 class="pagetitle" style="justify-content:center;margin-right:0">AmarDokan360</h1>'+
- '<p class="helper">You have been logged out. Please log in again.</p>'+
- '<form data-auth-form="1" autocomplete="on" onsubmit="return App.login(event)"><div class="field" style="text-align:left"><label class="fl">User ID</label><input class="in" name="username" required maxlength="64" placeholder="User ID" value="admin" autocomplete="username" autocapitalize="off" spellcheck="false"></div>'+
- '<div class="field" style="text-align:left"><label class="fl">Password</label><input class="in" name="password" type="password" required maxlength="128" placeholder="Password" autocomplete="current-password" autocapitalize="off" spellcheck="false"></div>'+
- '<p class="helper" style="text-align:left">Demo User ID: <b>admin</b> (Owner — All Branches), <b>manager001</b> ('+esc(shopName((S.users.filter(function(x){return x.id==="manager001"})[0]||{}).shopId))+'), <b>user001</b> ('+esc(shopName((S.users.filter(function(x){return x.id==="user001"})[0]||{}).shopId))+', limited access). Any password works in the demo.</p>'+
- '<button type="submit" class="btn wide">'+ic("lock")+' Login</button></form></section></div>';
+ var expired=false;try{expired=sessionStorage.getItem("ad360-session-expired")==="1"}catch(e){}
+ return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+logoHtml("logo-login")+'</div><h1>Welcome back to AmarDokan360</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p></div><div class="loginpoints"><span><i>✓</i> Branch-wise secure access</span><span><i>✓</i> Protected user permissions</span><span><i>✓</i> Real-time sales and stock</span></div></section><section class="card logincard"><span class="loginsecure">'+ic("lock")+' Secure login</span><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
+ (expired?'<p class="loginerror on" role="alert">Your session has expired. Please sign in again.</p>':'')+
+ '<p class="loginerror" id="loginError" role="alert" aria-live="polite"></p>'+
+ '<form data-auth-form="1" autocomplete="on" novalidate onsubmit="return App.login(event)"><div class="field"><label class="fl" for="loginUsername">User ID</label><div class="logininput"><input class="in" id="loginUsername" name="username" required maxlength="60" placeholder="User ID" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="loginError"></div></div>'+
+ '<div class="field"><label class="fl" for="loginPassword">Password</label><div class="logininput"><input class="in" id="loginPassword" name="password" type="password" required maxlength="128" placeholder="Password" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="loginError capsNote" onkeyup="App.loginCaps(event)" onkeydown="App.loginCaps(event)"><button type="button" class="pwtoggle" id="pwToggle" aria-label="Show password" aria-pressed="false" onclick="App.toggleLoginPassword()">'+ic("eye")+'</button></div><p class="capsnote" id="capsNote">Caps Lock is on</p></div>'+
+ '<button type="submit" class="btn wide loginsubmit" id="loginSubmit">'+ic("lock")+'<span>Login</span></button></form>'+
+ '<p class="loginsecure-note">For your security, never share your password with anyone.</p></section></div></div>';
 }
 function renderStockWarning(){
  var u=ui("stockwarning");var shopF=u.f.shop||"";
@@ -5269,15 +5355,34 @@ function modProdOpts(){return S.products.map(function(p){return '<option value="
 function modAcctOpts(){return S.accounts.map(function(a){return '<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>'}).join("")}
 function modField(label,inner){return '<div class="field"><label class="fl">'+esc(label)+'</label>'+inner+'</div>'}
 function modIn(id,ph,type,val){return '<input class="in" id="'+id+'" type="'+(type||"text")+'" placeholder="'+esc(ph||"")+'" value="'+esc(val==null?"":val)+'" autocomplete="off">'}
-function modSel(id,optsHtml){return '<select class="in" id="'+id+'">'+optsHtml+'</select>'}
+function modSel(id,optsHtml,attrs){return '<select class="in" id="'+id+'"'+(attrs?" "+attrs:"")+'>'+optsHtml+'</select>'}
 function modVal(id){var e=document.getElementById(id);return e?String(e.value||"").trim():""}
 function modNum(id){return +modVal(id)||0}
 function modProd(id){return S.products.filter(function(p){return String(p.id)===String(id)})[0]}
+var ST_PRODUCT_ID="";
+function stFromId(){var e=document.getElementById("st-from");return e?e.value:operatingShopId()}
+function stHintText(){var p=modProd(ST_PRODUCT_ID);if(!p)return "Select a product to see available stock";
+ return "Available stock in "+shopName(stFromId())+": "+num(branchStockQty(p,stFromId()))}
+function stTotalStock(p){return productBranchStockRows(p,transferShops()).reduce(function(a,x){return a+(x.qty||0)},0)}
+function stDetailHtml(p){if(!p)return "";
+ var rows=productBranchStockRows(p,transferShops()),fromId=stFromId(),e=p.shops?p.shops[fromId]:null;
+ var after=e?discountedPrice(p,e):(+p.sell||0);
+ return '<div class="st-detail" style="margin-top:8px;border:1px solid var(--line,#ddd);border-radius:10px;padding:10px 12px">'+
+ '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>'+esc(p.name)+'</b><span>Code: '+esc(p.code||"—")+'</span></div>'+
+ '<div class="meta" style="margin:4px 0">'+ddPriceHtml(p,after)+'</div>'+
+ rows.map(function(x){var rack=rackLabelFor(p,x.shop.id);
+  return '<div style="display:flex;justify-content:space-between;gap:10px"><span>'+esc(x.shop.name)+(rack?' · Rack: '+esc(rack):"")+'</span><b>'+(x.qty==null?"—":num(x.qty))+'</b></div>'}).join("")+
+ '<div style="display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line,#ddd);margin-top:6px;padding-top:6px"><b>Total Stock</b><b>'+num(stTotalStock(p))+'</b></div></div>'}
+function stSyncHint(){var h=document.getElementById("st-stock-hint");if(h)h.textContent=stHintText();
+ var d=document.getElementById("st-detail");if(d)d.innerHTML=stDetailHtml(modProd(ST_PRODUCT_ID));
+ var q=document.getElementById("st-qty"),p=modProd(ST_PRODUCT_ID);
+ if(q){if(p)q.max=branchStockQty(p,stFromId());else q.removeAttribute("max")}
+ var c=document.getElementById("st-product-clear");if(c)c.hidden=!ST_PRODUCT_ID}
 function modTable(cols,rows){return tableHtml(cols,rows.map(function(r){return{cells:r}}))}
 function modStatusPill(s){return '<span class="stockpill '+(s==="completed"||s==="converted"||s==="closed"||s==="Active"||s==="Present"?"ok":s==="pending"||s==="booked"||s==="open"?"":"none")+'">'+esc(s||"")+'</span>'}
 async function modApi(path,body,method){
  if(window.AD360&&AD360.api){
-  if(!AD360.online){toast("API DOWN — kaj block kora holo, kichu save hoy nai");return "blocked"}
+  if(!AD360.online){toast("API DOWN — action blocked, nothing was saved");return "blocked"}
   try{var r=await AD360.api(path,{method:method||"POST",body:body||{}});
    if(AD360.refresh)await AD360.refresh(true,true);
    return r}catch(e){toast(e.message||"Save failed");return "blocked"}}
@@ -5295,26 +5400,39 @@ function renderWarehouses(){
   modTable(["Name","Branch","Address","Status","Action"],rows.map(function(w){
    return [esc(w.name),esc(shopName(w.shopId)),esc(w.address||"—"),modStatusPill(w.status),
     can("warehouses","delete")&&w.status!=="Inactive"?'<button type="button" class="pillbtn" onclick="App.whDelete('+jsArg(w.id)+')">Deactivate</button>':""]})))}
+function stProductFieldHtml(){var p=modProd(ST_PRODUCT_ID);
+ return '<div class="ddwrap"><input class="in" id="st-product-search" autocomplete="off" placeholder="Search product" style="padding-right:42px" value="'+esc(p?p.name:"")+'" '+
+ 'oninput="App.stSearch(this.value)" onfocus="App.stSearch(this.value,true)" onclick="App.stSearch(this.value,true)" onkeydown="App.stKey(event)">'+
+ '<input type="hidden" id="st-product" value="'+esc(p?p.id:"")+'">'+
+ '<button type="button" class="ddclear" id="st-product-clear" aria-label="Clear product" title="Clear product" '+(p?"":"hidden ")+'onclick="App.stClearProduct()">×</button>'+
+ '<div class="ddlist" id="ddlist-st" hidden></div></div>'+
+ '<div class="helper" id="st-stock-hint">'+esc(stHintText())+'</div><div id="st-detail">'+stDetailHtml(p)+'</div>'}
+function stToOpts(sel){return transferShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(sh.id)===String(sel)?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")}
 function renderStockTransfer(){
  var rows=modArr("stockTransfers");
+ var fromId=operatingShopId(),toDef=(transferShops().filter(function(sh){return String(sh.id)!==String(fromId)})[0]||transferShops()[0]||{}).id;
  return card("Stock Transfer","truck",
-  '<p class="helper" style="font-size:15px">Branch-to-branch stock transfer. Create korle Pending thakbe, Approve korlei stock move hobe.</p>'+
-  '<div class="formgrid">'+modField("From Branch",modSel("st-from",modShopOpts(operatingShopId())))+
-  modField("To Branch",modSel("st-to",modShopOpts((S.shops[1]||S.shops[0]||{}).id)))+
-  modField("Product",modSel("st-product",modProdOpts()))+
+  '<p class="helper" style="font-size:15px">Branch-to-branch stock transfer. A new transfer stays Pending; stock moves only when it is approved.</p>'+
+  '<div class="formgrid">'+modField("From Branch",modSel("st-from",modShopOpts(fromId),'onchange="App.stFromChange()"'))+
+  modField("To Branch",modSel("st-to",stToOpts(toDef)))+
+  modField("Product",stProductFieldHtml())+
   modField("Quantity",modIn("st-qty","Quantity","number"))+
   modField("Note",modIn("st-note","Note"))+'</div>'+
   (can("stocktransfer","create")?'<button type="button" class="btn" onclick="App.stCreate()">Create Transfer</button>':"")+
   '<h2 class="sec" style="margin-top:18px">Transfer History</h2>'+
-  modTable(["Transfer No","From → To","Items","Status","Date","Action"],rows.map(function(t){
-   var act="";
-   if(t.status==="pending"&&can("stocktransfer","edit"))
-    act='<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'approve\')">Approve</button> '+
-        '<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'reject\')">Reject</button> '+
-        '<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'cancel\')">Cancel</button>';
+  modTable(["Transfer No","From → To","Items","Status","Date","Created By","Action"],rows.map(function(t){
+   var act='<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'a4\')">Print A4</button> '+
+        '<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'pos\')">Print POS</button> ';
+   if(t.status==="pending"&&can("stocktransfer","edit")){
+    var cu=currentUser(),mine=t.createdByUsername&&cu&&(t.createdByUsername===cu.userId||t.createdByUsername===cu.id);
+    if(userCanBranch(cu,t.toShopId))
+     act+='<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'approve\')">Approve</button> '+
+        '<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'reject\')">Reject</button> ';
+    if(mine||userCanBranch(cu,t.fromShopId))
+     act+='<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'cancel\')">Cancel</button>';}
    return [esc(t.no||t.id),esc(shopName(t.fromShopId))+" → "+esc(shopName(t.toShopId)),
     esc((t.items||[]).map(function(i){return i.name+" × "+num(i.qty)}).join(", ")),
-    modStatusPill(t.status),esc(t.date||""),act]})))}
+    modStatusPill(t.status),esc(t.date||""),esc(t.createdBy||"—"),act]})))}
 function renderRackManagement(){
  var racks=scopedRows(modArr("racks")),assign=modArr("productRacks");
  return card("Rack Management","grid",
@@ -5396,7 +5514,7 @@ function renderSalary(){
 function renderAdvanceBooking(){
  var rows=scopedRows(modArr("advanceBookings"));
  return card("Advance Booking","file",
-  '<p class="helper" style="font-size:15px">Advance booking / order — advance payment account-e jog hobe, Convert korle invoice hobe ar stock kombe.</p>'+
+  '<p class="helper" style="font-size:15px">Advance booking / order — the advance payment is added to the account; converting it creates an invoice and reduces stock.</p>'+
   '<div class="formgrid">'+modField("Customer Name",modIn("bk-customer","Customer Name"))+
   modField("Mobile",modIn("bk-phone","Mobile","tel"))+
   modField("Branch",modSel("bk-shop",modShopOpts(operatingShopId())))+
@@ -6237,7 +6355,7 @@ var App={
      if(SCANNER.active)SCANNER.raf=requestAnimationFrame(loop)};
     loop();return;
    }
-   scannerStatus("Loading scanner library…");
+   scannerStatus("Please wait");
    var ZX=await loadZXing();if(!SCANNER.active)return;
    var reader=new ZX.BrowserMultiFormatReader();
    SCANNER.controls=await reader.decodeFromVideoDevice(undefined,video,function(result){
@@ -6643,7 +6761,7 @@ var App={
   var rows=(r.items||[]).map(function(it,idx){var left=Math.max(0,(+it.qty||0)-(+it.returnedQty||0));
    return '<div class="exc-row"><div class="grow"><b>'+esc(it.name)+'</b><div class="meta">Code: '+esc(it.code||"—")+' · Buy Rate ৳'+money(it.price)+' · Purchased '+num(it.qty)+' · Already returned '+num(it.returnedQty||0)+' · Branch stock '+num(branchStockQty(S.products.filter(function(x){return x.name===it.name})[0]||{shops:{}},r.shopId))+'</div></div>'+
    '<input class="in pur-ret-qty" data-idx="'+idx+'" type="number" min="0" max="'+left+'" step="any" value="'+left+'" aria-label="Return qty" style="max-width:110px"></div>'}).join("");
-  openModal("Return Purchase — "+r.no,'<p class="helper" style="margin-top:0">Supplier <b>'+esc(r.supplier||"")+'</b> · '+esc(shopName(r.shopId))+' · Total Bill ৳'+money(r.totalBill)+' · Paid ৳'+money(r.payment)+' · Due ৳'+money(r.due)+'<br>Return qty likho — stock kombe, supplier due kombe, beshi payment thakle refund account-e jog hobe.</p>'+rows+
+  openModal("Return Purchase — "+r.no,'<p class="helper" style="margin-top:0">Supplier <b>'+esc(r.supplier||"")+'</b> · '+esc(shopName(r.shopId))+' · Total Bill ৳'+money(r.totalBill)+' · Paid ৳'+money(r.payment)+' · Due ৳'+money(r.due)+'<br>Enter the return quantity — stock and supplier due will decrease, and any excess payment will be refunded to the account.</p>'+rows+
   '<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
   '<button type="button" class="btn green" onclick="App.purReturnSave('+jsArg(id)+')">Save Purchase Return</button></div>',true)},
  purReturnSave:function(id){if(!can("purchaseinvoicelist","edit")&&!can("purchase","edit"))return denyPerm("purchaseinvoicelist","edit");
@@ -7100,7 +7218,10 @@ var App={
    '<div class="field"><label class="fl">Full Name*</label><input class="in" id="uf-name" aria-label="Full Name" required placeholder="Full name" value="'+esc(r?r.name:"")+'"></div>'+
    '<div class="field"><label class="fl">Mobile / Email</label><input class="in" id="uf-contact" aria-label="Mobile or Email" placeholder="Mobile or email" value="'+esc(r?r.contact||"":"")+'"></div>'+
    '<div class="field"><label class="fl">Role*</label><select class="in" id="uf-role" aria-label="Role" onchange="App.userRoleChange(this.value)">'+
-    (currentUser().role==="Admin"?["Admin","Manager","Staff","Custom"]:["Manager","Staff","Custom"]).map(function(x){return '<option'+((r?r.role:"Staff")===x?" selected":"")+">"+x+"</option>"}).join("")+'</select><div class="helper">Admin/Manager/Staff applies a preset. Custom keeps your manual checkbox selection. Admin gets everything automatically.</div></div>'+
+    roleList().filter(function(x){return currentUser().role==="Admin"||x.slug!=="admin"}).map(function(x){
+     var v=x.isSystem?x.baseRole:("role:"+x.id);
+     var sel=r?(r.roleId?("role:"+r.roleId)===v:r.role===v):v==="Staff";
+     return '<option value="'+esc(v)+'"'+(sel?" selected":"")+">"+esc(x.name)+(x.isSystem?"":" (Custom Role)")+"</option>"}).join("")+'</select><div class="helper">System roles apply a preset. Custom roles apply their saved permissions. Admin gets everything automatically. Manage roles in Admin Panel &gt; Role Management.</div></div>'+
    '<div class="field"><label class="fl">Branch Access*</label><div class="branch-access" id="uf-branch-access">'+
     (currentUser().role==="Admin"?'<label><input type="checkbox" id="uf-all-branches" onchange="App.userAllBranchesToggle(this)"'+(r&&userAllBranches(r)?" checked":"")+'> All Branches</label>':"")+
     S.shops.filter(function(sh){return currentUser().role==="Admin"||userCanBranch(currentUser(),sh.id)}).map(function(sh){var checked=r?userCanBranch(r,sh.id):sh.id===operatingShopId();
@@ -7112,7 +7233,7 @@ var App={
    '<div class="field"><label class="fl">Can Create User ID?</label><select class="in" id="uf-can-create" aria-label="Can create user ID">'+
     '<option value="0"'+(!(r&&r.canCreateUsers)?" selected":"")+'>No</option>'+
     '<option value="1"'+(r&&r.canCreateUsers?" selected":"")+'>Yes — can create users (only own permissions/branches)</option>'+
-    '</select><div class="helper">Yes হলে এই user নতুন ID বানাতে পারবে, কিন্তু নিজের permission/branch-এর বাইরে কিছু দিতে পারবে না। Admin role শুধু Admin দিতে পারে।</div></div></div>'+
+    '</select><div class="helper">If Yes, this user can create new IDs, but cannot grant anything beyond their own permissions or branches. Only an Admin can grant the Admin role.</div></div></div>'+
    '<div class="modhead"><h2 class="sec" style="margin:0">'+ic("shield")+' Permission Access — Select Individually*</h2></div>'+
    '<p class="helper">Module &gt; Page &gt; Action — the user can only do what you allow. Module checkbox = whole module, page checkbox = all actions on that page, or tick each action separately. Without View, the page is hidden.</p>'+
    '<div class="perm-tools">'+
@@ -7192,13 +7313,90 @@ var App={
    document.querySelectorAll(".uf-branch").forEach(function(x){x.disabled=false});
    if(role==="Manager")App.permPreset("manager");
    else if(role==="Staff")App.permPreset("staff");
+   else if(String(role).indexOf("role:")===0){var cr=roleById(String(role).slice(5));
+    if(cr&&cr.permissions){document.querySelectorAll(".perm-act").forEach(function(cb){
+     var acts=cr.permissions[cb.getAttribute("data-route")]||[];
+     cb.checked=acts.indexOf(cb.getAttribute("data-action"))>=0});
+     App.permChanged();toast("Custom role applied: "+cr.name)}}
    /* Custom: keep current manual selection */}},
+ roleModal:function(id){
+  if(!requireAdmin("Role Management"))return;
+  var r=id?roleById(id):null;
+  var perms=r&&r.permissions?r.permissions:presetPerms("staff");
+  var matrix=r&&r.isSystem?"":MODULES.map(function(m){
+   var pages=(PERM_PAGES[m.key]||[]).filter(function(pg){return pg[0]!=="adminpanel"&&pg[0]!=="serverinfo"}).map(function(pg){
+    var route=pg[0],acts=pg[2].split("").map(function(c){return PERM_CODE[c]});
+    var mine=perms[route]||[];
+    return '<div class="perm-page"><span class="perm-page-name">'+esc(pg[1])+'</span><div class="perm-actions">'+
+     acts.map(function(a){return '<label class="perm-act-lab"><input type="checkbox" class="role-perm-act" data-route="'+route+'" data-action="'+a+'"'+(mine.indexOf(a)>=0?" checked":"")+'>'+esc(actionLabel(route,a))+"</label>"}).join("")+"</div></div>"}).join("");
+   return '<section class="perm-mod"><div class="perm-mod-head"><span><span class="mic">'+ic(m.icon)+"</span>"+esc(m.label)+'</span></div><div class="perm-pages">'+pages+"</div></section>"}).join("");
+  var body='<form onsubmit="return App.saveRole(event,\''+(id||"")+'\')"><div class="grid2r">'+
+   '<div class="field"><label class="fl">Role Name*</label><input class="in" id="rf-name" aria-label="Role Name" required maxlength="80" placeholder="Role name" value="'+esc(r?r.name:"")+'">'+
+   '<div class="helper">'+(r&&r.isSystem?"Renaming changes the display name only. Internal access stays the same.":"This name will appear in the Role dropdown when adding a user.")+"</div></div>"+
+   (r&&r.isSystem?"":'<div class="field"><label class="fl">Base Role*</label><select class="in" id="rf-base" aria-label="Base Role">'+
+    ["Staff","Manager"].map(function(x){return '<option'+((r?r.baseRole:"Staff")===x?" selected":"")+">"+x+"</option>"}).join("")+"</select></div>"+
+   '<div class="field"><label class="fl">Permission Preset</label><select class="in" id="rf-preset" aria-label="Permission Preset" onchange="App.rolePreset(this.value)">'+
+    [["staff","Staff"],["manager","Manager"],["view","View Only"],["clear","Select None"]].map(function(x){return '<option value="'+x[0]+'">'+x[1]+"</option>"}).join("")+"</select></div>")+"</div>"+
+   (r&&r.isSystem?"":'<div class="modhead"><h2 class="sec" style="margin:0">'+ic("shield")+' Role Permissions</h2></div><div class="perm-panel">'+matrix+"</div>")+
+   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
+   '<button type="submit" class="btn">'+(r?(r.isSystem?"Rename Role":"Update Role"):"Add Custom Role")+"</button></div></form>";
+  openModal(r?(r.isSystem?"Rename Role":"Edit Custom Role"):"Add Custom Role",body,true)},
+ rolePreset:function(name){var perms=presetPerms(name);
+  document.querySelectorAll(".role-perm-act").forEach(function(cb){
+   var acts=perms[cb.getAttribute("data-route")]||[];
+   cb.checked=acts.indexOf(cb.getAttribute("data-action"))>=0});
+  toast("Preset applied: "+name)},
+ saveRole:function(e,id){e.preventDefault();
+  if(!requireAdmin("Role Management"))return false;
+  var name=sanitizeText(val("rf-name"),80);
+  if(!name){toast("Enter a role name");return false}
+  if(roleList().some(function(x){return x.name.toLowerCase()===name.toLowerCase()&&String(x.id)!==String(id)})){
+   toast("A role with this name already exists");return false}
+  var r=id?roleById(id):null;
+  if(r&&r.isSystem){var old=r.name;r.name=name;
+   S.users.forEach(function(u){if(String(u.roleId||"")===String(r.id)||(!u.roleId&&u.role===r.baseRole))u.roleName=name});
+   adminAudit("Update","Role renamed: "+old+" → "+name);toast("Role renamed: "+name);
+   closeModal();render(false);return false}
+  var base=val("rf-base")||"Staff";if(base!=="Manager")base="Staff";
+  var permissions={};
+  document.querySelectorAll(".role-perm-act:checked").forEach(function(cb){
+   var route=cb.getAttribute("data-route");
+   if(!permissions[route])permissions[route]=[];
+   permissions[route].push(cb.getAttribute("data-action"))});
+  delete permissions.adminpanel;delete permissions.serverinfo;
+  if(!Object.keys(permissions).some(function(k){return permissions[k].indexOf("view")>=0})){
+   toast("Allow View permission for at least one page");return false}
+  if(r){r.name=name;r.baseRole=base;r.permissions=permissions;
+   S.users.forEach(function(u){if(String(u.roleId||"")===String(r.id)){
+    u.role=base;u.roleName=name;u.permissions=JSON.parse(JSON.stringify(permissions));
+    u.modules=modulesFromPerms(u.permissions)}});
+   adminAudit("Access Change","Custom role updated: "+name);
+   toast("Custom role updated: "+name)}
+  else{r={id:uid("role"),slug:"custom-"+Date.now(),name:name,baseRole:base,isSystem:false,permissions:permissions};
+   roleList().push(r);adminAudit("Create","Custom role created: "+name);
+   toast("Custom role added: "+name)}
+  closeModal();render(false);return false},
+ delRole:function(id){
+  if(!requireAdmin("Role Management"))return;
+  var r=roleById(id);if(!r)return;
+  if(r.isSystem){toast("System roles cannot be deleted — you can rename them");return}
+  var cnt=roleUserCount(id);
+  if(cnt){toast("This role is assigned to "+cnt+" user(s). Reassign them first, then delete the role.");return}
+  confirmModal("Custom role "+r.name+" — delete? This cannot be undone.",function(){
+   S.roles=roleList().filter(function(x){return String(x.id)!==String(id)});
+   adminAudit("Delete","Custom role deleted: "+r.name);toast("Custom role deleted");render(false)})},
  saveUser:function(e,id){e.preventDefault();
   if(!requireUserManager(id?"Edit User":"Add User"))return false;
   if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create"),false;
   var userId=sanitizeText(val("uf-userid"),64),name=sanitizeText(val("uf-name"),200),contact=sanitizeText(val("uf-contact"),200),
       role=val("uf-role"),password=val("uf-password"),status=val("uf-status");
-  if(["Admin","Manager","Staff","Custom"].indexOf(role)<0)role="Custom";
+  var roleId=null,roleName=null;
+  if(String(role).indexOf("role:")===0){var _cr=roleById(String(role).slice(5));
+   if(!_cr){toast("Selected role was not found");return false}
+   roleId=_cr.id;roleName=_cr.name;role=_cr.baseRole}
+  else{var _sys=systemRole(String(role).toLowerCase());
+   if(_sys){roleId=_sys.id;roleName=_sys.name}
+   if(["Admin","Manager","Staff","Custom"].indexOf(role)<0)role="Custom"}
   if(status!=="Inactive")status="Active";
   var allBranches=role==="Admin"||!!(document.getElementById("uf-all-branches")||{}).checked;
   var shopIds=allBranches?["all"]:[].slice.call(document.querySelectorAll(".uf-branch:checked"))
@@ -7240,7 +7438,7 @@ var App={
   if(r&&r.role==="Admin"&&(role!=="Admin"||status!=="Active")&&
      S.users.filter(function(u){return u.role==="Admin"&&u.status==="Active"}).length<=1){
    toast("The last active Admin cannot be demoted or deactivated");return false}
-  var data={id:id,userId:userId,name:name,contact:contact,role:role,password:password,
+  var data={id:id,userId:userId,name:name,contact:contact,role:role,roleId:roleId,roleName:roleName,password:password,
    status:status,shopId:shopId,shopIds:shopIds,permissions:permissions,canCreateUsers:role==="Admin"?false:canCreateUsers};
   var permChanged=r&&JSON.stringify(r.permissions||{})!==JSON.stringify(permissions);
   var branchChanged=r&&JSON.stringify(userShopIds(r))!==JSON.stringify(shopIds);
@@ -7266,7 +7464,7 @@ var App={
   var branchLabel=data.shopIds.indexOf("all")>=0?"All Branches":data.shopIds.map(shopName).join(", ");
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
   if(r){var oldPerms=JSON.stringify(r.permissions||{}),oldRole=r.role,oldStatus=r.status;
-   r.name=data.name;r.contact=data.contact;r.role=role;r.shopId=data.shopId;r.shopIds=data.shopIds;
+   r.name=data.name;r.contact=data.contact;r.role=role;r.roleId=data.roleId;r.roleName=data.roleName;r.shopId=data.shopId;r.shopIds=data.shopIds;
    r.status=data.status;r.permissions=permissions;r.modules=modules;r.canCreateUsers=!!data.canCreateUsers;if(data.password)r.passwordSet=true;
    adminAudit(oldPerms!==JSON.stringify(permissions)?"Access Change":"Update",
     "User "+r.userId+" ("+data.name+") updated — Role: "+oldRole+" → "+role+
@@ -7274,7 +7472,7 @@ var App={
     (data.password?", Password reset":"")+", Permissions: "+count+" permissions, "+modules.length+
     " modules. Details: "+detail);
    toast("User updated: "+r.userId+" — "+branchLabel)}
-  else{r={id:data.userId,userId:data.userId,name:data.name,contact:data.contact,role:role,
+  else{r={id:data.userId,userId:data.userId,name:data.name,contact:data.contact,role:role,roleId:data.roleId,roleName:data.roleName,
     shopId:data.shopId,shopIds:data.shopIds,status:data.status,passwordSet:true,
     permissions:permissions,modules:modules,canCreateUsers:!!data.canCreateUsers};
    S.users.push(r);
@@ -7304,7 +7502,7 @@ var App={
    '<div class="field"><label class="fl">New Password*</label>'+
    '<input class="in" id="cp-new" type="password" required maxlength="128" placeholder="New password" autocomplete="new-password" oninput="App.passwordMeter(this.value)">'+
    '<div class="pw-meter"><i id="uf-pw-bar"></i></div>'+
-   '<div class="helper" id="uf-pw-help">Minimum 10 characters, uppercase + lowercase + number. Change করলে সব device থেকে logout হয়ে যাবে।</div></div>'+
+   '<div class="helper" id="uf-pw-help">Minimum 10 characters, uppercase + lowercase + number. Changing it will log out all devices.</div></div>'+
    '<div class="field"><label class="fl">Confirm New Password*</label>'+
    '<input class="in" id="cp-confirm" type="password" required maxlength="128" placeholder="Confirm new password" autocomplete="new-password"></div>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
@@ -7314,7 +7512,7 @@ var App={
   if(!passwordStrength(nw).ok){toast("Password must be at least 10 characters with uppercase, lowercase and a number");return false}
   if(nw!==cf){toast("Passwords do not match");return false}
   if(cur===nw){toast("New password must be different from current password");return false}
-  toast("Demo mode — password change API mode-e kaj kore");return false},
+  toast("Demo mode — password change works in API mode");return false},
  resetPasswordModal:function(id){if(!requireUserManager("Reset Password"))return;
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
   openModal("Reset Password — "+r.userId,
@@ -7404,15 +7602,21 @@ var App={
   var expired=expireLoyaltyPoints();
   logActivity("settings","Settings","Loyalty Point Settings updated: "+money(moneyAmt)+" Tk = "+pts+" point, validity "+days+" days"+(S.business.loyalty.expiryDate?", expiry "+S.business.loyalty.expiryDate:"")+(S.business.loyalty.enabled?"":", disabled"));
   toast("Loyalty Point Settings saved"+(expired?" — "+expired+" expired points removed":""));render(false);return false},
- login:function(e){e.preventDefault();var fd=new FormData(e.target);
-  var q=sanitizeText(fd.get("username"),64).toLowerCase();
+ toggleLoginPassword:function(){var i=document.getElementById("loginPassword"),b=document.getElementById("pwToggle");if(!i||!b)return;var show=i.type==="password";i.type=show?"text":"password";b.setAttribute("aria-label",show?"Hide password":"Show password");b.setAttribute("aria-pressed",show?"true":"false");i.focus()},
+ loginCaps:function(e){var n=document.getElementById("capsNote");if(n&&e.getModifierState)n.classList.toggle("on",!!e.getModifierState("CapsLock"))},
+ loginError:function(msg){var n=document.getElementById("loginError");if(n){n.textContent=msg||"";n.classList.toggle("on",!!msg)}if(msg)toast(msg)},
+ loginBusy:function(on){var b=document.getElementById("loginSubmit");if(!b)return;b.disabled=!!on;b.innerHTML=on?'<span class="loginspin" aria-hidden="true"></span><span>Please wait</span>':ic("lock")+'<span>Login</span>'},
+ login:function(e){e.preventDefault();if(App._loginBusy)return false;var fd=new FormData(e.target);
+  var q=sanitizeText(fd.get("username"),60).toLowerCase();
   var pass=String(fd.get("password")||"");
-  if(!q||!pass||pass.length>128){toast("Enter User ID and password");return false}
+  if(!q||!pass||pass.length>128){App.loginError("Enter your User ID and password.");return false}
+  App._loginBusy=true;App.loginBusy(true);App.loginError("");
+  var done=function(){App._loginBusy=false;App.loginBusy(false)};
   var guard=loginGuard(q);
-  if(guard.until>Date.now()){toast("Too many failed login attempts — try again in "+Math.ceil((guard.until-Date.now())/60000)+" minute(s)");return false}
+  if(guard.until>Date.now()){done();App.loginError("Too many failed attempts. Please try again later.");return false}
   var u=S.users.filter(function(x){return x.userId.toLowerCase()===q||x.name.toLowerCase()===q})[0];
-  if(!u||u.status!=="Active"){loginFailed(q);toast("Invalid User ID or password");return false}
-  loginGuardSave(q,{count:0,until:0});
+  if(!u||u.status!=="Active"){loginFailed(q);done();App.loginError("Invalid User ID or password.");var p=document.getElementById("loginPassword");if(p){p.value="";p.focus()}return false}
+  loginGuardSave(q,{count:0,until:0});try{sessionStorage.removeItem("ad360-session-expired")}catch(e){}
   S.currentUserId=u.id;S.activeShopId=u.role==="Admin"?"all":userShopId(u);DRAFT=null;startSession();
   logActivity("settings","Login",u.name+" ("+u.userId+") logged in — Branch: "+userBranchLabel(u),u);
   toast("Welcome back, "+u.name);
@@ -7578,32 +7782,117 @@ App.whDelete=async function(id){
  if(r==="blocked")return;if(r)return toast("Warehouse deactivated");
  var w=modArr("warehouses").filter(function(x){return String(x.id)===String(id)})[0];
  if(w)w.status="Inactive";modDone("Warehouse deactivated")};
+App.stSearch=function(q,showAll){var list=document.getElementById("ddlist-st");if(!list)return;
+ var inp=document.getElementById("st-product-search"),sel=modProd(ST_PRODUCT_ID);
+ if(sel&&inp&&inp.value!==sel.name){ST_PRODUCT_ID="";var hid=document.getElementById("st-product");if(hid)hid.value="";stSyncHint()}
+ var fromId=stFromId(),rows=searchProducts(q,10);
+ list.innerHTML=rows.length?rows.map(function(x){var st=branchStockQty(x,fromId);
+  return '<button type="button" class="dditem" data-pid="'+esc(x.id)+'" onmousedown="event.preventDefault();App.stPick('+jsArg(x.id)+')" onclick="App.stPick('+jsArg(x.id)+')">'+
+   '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+productBranchStockRows(x,transferShops()).map(function(b){return esc(b.shop.name)+": "+(b.qty==null?"—":num(b.qty))}).join(" · ")+'</small></span>'+
+   '<span class="dd-right">'+ddPriceHtml(x,bestPrice(x,fromId))+'<span class="stockpill '+(st>0?"ok":"none")+'">Stock: '+num(st)+'</span><small>Total Stock: '+num(stTotalStock(x))+'</small></span></button>'}).join("")
+  :'<div class="dd-empty">Product not found</div>';
+ list.hidden=false};
+App.stPick=function(id){var p=modProd(id);if(!p)return;ST_PRODUCT_ID=String(p.id);
+ var hid=document.getElementById("st-product");if(hid)hid.value=p.id;
+ var inp=document.getElementById("st-product-search");if(inp)inp.value=p.name;
+ var list=document.getElementById("ddlist-st");if(list)list.hidden=true;
+ stSyncHint();var q=document.getElementById("st-qty");if(q)q.focus()};
+App.stClearProduct=function(){ST_PRODUCT_ID="";
+ var hid=document.getElementById("st-product");if(hid)hid.value="";
+ var inp=document.getElementById("st-product-search");if(inp){inp.value="";inp.focus()}
+ stSyncHint();App.stSearch("",true)};
+App.stFromChange=function(){stSyncHint();
+ var list=document.getElementById("ddlist-st"),inp=document.getElementById("st-product-search");
+ if(list&&!list.hidden)App.stSearch(inp?inp.value:"",true)};
+App.stKey=function(e){var list=document.getElementById("ddlist-st");if(!list)return;
+ var items=list.querySelectorAll(".dditem");
+ if(e.key==="Escape"){list.hidden=true;return}
+ if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(list.hidden)App.stSearch(e.target.value,true);
+  items=list.querySelectorAll(".dditem");if(!items.length)return;
+  var idx=-1;items.forEach(function(it,i){if(it.classList.contains("active"))idx=i});
+  idx=e.key==="ArrowDown"?Math.min(items.length-1,idx+1):Math.max(0,idx-1);
+  items.forEach(function(it,i){it.classList.toggle("active",i===idx)});
+  items[idx].scrollIntoView({block:"nearest"});return}
+ if(e.key==="Enter"){e.preventDefault();
+  var act=list.querySelector(".dditem.active")||items[0];
+  if(act&&!list.hidden)App.stPick(act.getAttribute("data-pid"))}};
 App.stCreate=async function(){
- var from=modVal("st-from"),to=modVal("st-to"),pid=modVal("st-product"),qty=modNum("st-qty");
+ var from=modVal("st-from"),to=modVal("st-to"),pid=modVal("st-product")||ST_PRODUCT_ID,qty=modNum("st-qty");
+ var p=modProd(pid);
+ if(!p){toast("Please select a product");var si=document.getElementById("st-product-search");if(si)si.focus();return}
  if(from===to)return toast("From and To branch cannot be same");
+ if(!userCanBranch(currentUser(),from))return toast("From Branch must be your assigned branch");
+ if(!userCanBranch(currentUser(),to)&&!canCrossBranch())
+  return toast("Cross-Branch Transfer permission is required — ask Admin to grant it");
  if(!(qty>0))return toast("Quantity required");
- var p=modProd(pid);if(!p)return toast("Product required");
+ var avail=branchStockQty(p,from);
+ if(qty>avail)return toast("Quantity cannot exceed available stock ("+num(avail)+")");
  var r=await modApi("/api/stock-transfers",{from_branch_id:+from,to_branch_id:+to,
   note:modVal("st-note"),items:[{product_id:+pid,qty:qty}]});
- if(r==="blocked")return;if(r)return toast("Stock transfer created — Pending");
- modArr("stockTransfers").unshift({id:uid("st"),no:"ST-"+(1001+modArr("stockTransfers").length),
-  fromShopId:from,toShopId:to,status:"pending",date:today(),
-  items:[{productId:pid,name:p.name,qty:qty}]});
- modDone("Stock transfer created — Pending")};
+ if(r==="blocked")return;if(r){ST_PRODUCT_ID="";render(false);
+  var made=modArr("stockTransfers").filter(function(t){return String(t.id)===String(r.id)})[0]||modArr("stockTransfers")[0];
+  toast("Stock transfer created — Pending");if(made)App.stPrintOffer(made.id);return}
+ var nt={id:uid("st"),no:"ST-"+(1001+modArr("stockTransfers").length),
+  fromShopId:from,toShopId:to,status:"pending",date:today(),note:modVal("st-note"),
+  createdBy:currentUser().name,approvedBy:"",
+  items:[{productId:pid,name:p.name,code:p.code||"",qty:qty}]};
+ modArr("stockTransfers").unshift(nt);
+ ST_PRODUCT_ID="";modDone("Stock transfer created — Pending");App.stPrintOffer(nt.id)};
 App.stAction=async function(id,action){
  var r=await modApi("/api/stock-transfers/"+id+"/"+action,{});
  if(r==="blocked")return;if(r)return toast("Transfer "+action+" done");
  var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
  if(!t||t.status!=="pending")return toast("Transfer already "+(t?t.status:""));
+ if(action!=="cancel"&&!userCanBranch(currentUser(),t.toShopId))
+  return toast("Only the destination branch or Admin can approve or reject this transfer");
  if(action==="approve"){
   for(var i=0;i<t.items.length;i++){var p=modProd(t.items[i].productId);
    if(!p||branchStockQty(p,t.fromShopId)<t.items[i].qty)
     return toast("Not enough stock for "+t.items[i].name)}
   t.items.forEach(function(it){var p=modProd(it.productId);
    adjustBranchStock(p,-it.qty,t.fromShopId);adjustBranchStock(p,it.qty,t.toShopId)});
-  t.status="completed";
+  t.status="completed";t.approvedBy=currentUser().name;
  }else t.status=action==="reject"?"rejected":"cancelled";
  modDone("Transfer "+t.status)};
+App.stPrintOffer=function(id){
+ openModal("Stock Transfer Created",
+  '<p class="helper">Print the transfer report now, or close and print later from Transfer History.</p>'+
+  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
+  '<button type="button" class="btn" onclick="App.stPrint('+jsArg(id)+',\'a4\')">Print A4</button>'+
+  '<button type="button" class="btn" onclick="App.stPrint('+jsArg(id)+',\'pos\')">Print POS</button></div>')};
+function stPrintData(t){
+ var items=(t.items||[]).map(function(i){var p=modProd(i.productId);
+  var fromNow=p?branchStockQty(p,t.fromShopId):0,toNow=p?branchStockQty(p,t.toShopId):0;
+  var done=t.status==="completed";
+  return{name:i.name,code:i.code||(p?p.code||"":""),qty:+i.qty||0,
+   fromBefore:done?fromNow+(+i.qty||0):fromNow,fromAfter:done?fromNow:fromNow-(+i.qty||0),
+   toBefore:done?toNow-(+i.qty||0):toNow,toAfter:done?toNow:toNow+(+i.qty||0),
+   total:p?stTotalStock(p):0,
+   branches:p?productBranchStockRows(p,transferShops()).map(function(b){return b.shop.name+": "+(b.qty==null?"—":num(b.qty))}).join(" · "):""}});
+ return{items:items,totalQty:items.reduce(function(a,i){return a+i.qty},0)}}
+App.stPrint=function(id,mode){
+ var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
+ if(!t)return toast("Transfer not found");
+ var d=stPrintData(t),from=shopName(t.fromShopId),to=shopName(t.toShopId);
+ var meta=[["Transfer No",t.no||t.id],["Date",t.date||""],["From Branch",from],["To Branch",to],
+  ["Status",t.status],["Created By",t.createdBy||"—"],["Approved By",t.approvedBy||"—"],
+  ["Note",t.note||"—"],["Total Quantity",num(d.totalQty)]];
+ if(mode==="pos"){
+  var rows=d.items.map(function(i){return '<div style="border-top:1px dashed #000;padding:1vw 0"><b>'+esc(i.name)+'</b> × '+num(i.qty)+
+   '<br>Code: '+esc(i.code||"—")+'<br>'+esc(from)+': '+num(i.fromBefore)+' → '+num(i.fromAfter)+
+   '<br>'+esc(to)+': '+num(i.toBefore)+' → '+num(i.toAfter)+
+   '<br>Total Stock: '+num(i.total)+'<br>'+esc(i.branches)+'</div>'}).join("");
+  printHtml('<style>@page{size:auto;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.stpos{width:100%;box-sizing:border-box;padding:3vw;font-size:4vw;line-height:1.35;color:#000;background:#fff;font-family:Arial,sans-serif;font-weight:600}.stpos h2{text-align:center;margin:0 0 2vw}.stpos .row{display:flex;justify-content:space-between;gap:3vw}</style>'+
+   '<div class="stpos"><h2>Stock Transfer Report</h2>'+
+   meta.map(function(m){return '<div class="row"><span>'+esc(m[0])+'</span><b>'+esc(m[1])+'</b></div>'}).join("")+rows+
+   '<div style="text-align:center;margin-top:3vw;font-weight:900">AmarDokan360- 01780960370</div></div>',true);return}
+ var body='<style>@page{size:A4 portrait;margin:10mm}.st-a4 table{width:100%;border-collapse:collapse}.st-a4 th,.st-a4 td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}</style><div class="st-a4">'+
+  bizHead("Stock Transfer Report")+
+  '<table><tbody>'+meta.map(function(m){return '<tr><th style="width:180px">'+esc(m[0])+'</th><td>'+esc(m[1])+'</td></tr>'}).join("")+'</tbody></table>'+
+  '<h3>Items</h3><table><thead><tr><th>Product</th><th>Code</th><th>Qty</th><th>'+esc(from)+' Before → After</th><th>'+esc(to)+' Before → After</th><th>Branch Stock</th><th>Total Stock</th></tr></thead><tbody>'+
+  d.items.map(function(i){return '<tr><td><b>'+esc(i.name)+'</b></td><td>'+esc(i.code||"—")+'</td><td>'+num(i.qty)+'</td><td>'+num(i.fromBefore)+' → '+num(i.fromAfter)+'</td><td>'+num(i.toBefore)+' → '+num(i.toAfter)+'</td><td>'+esc(i.branches)+'</td><td><b>'+num(i.total)+'</b></td></tr>'}).join("")+
+  '</tbody></table></div>';
+ printHtml(body,true)};
 App.rkAdd=async function(){
  var name=modVal("rk-name");if(!name)return toast("Rack name required");
  var shopId=modVal("rk-shop"),code=modVal("rk-code"),desc=modVal("rk-desc");
@@ -7976,13 +8265,13 @@ try{render(true)}catch(e){/* stale/corrupt saved state must never blank-hang */
 setTimeout(function(){try{var c=document.getElementById("content");
  if(c&&c.textContent.trim().length<5&&!document.getElementById("ad360-boot")){
   c.innerHTML='<div style="text-align:center;padding:60px 20px;font-family:system-ui">'+
-   '<div style="font-weight:800;font-size:16px">Page load hote deri hocche</div>'+
-   '<p style="color:#555;font-size:13px">Internet slow hole emon hote pare. Reload dao.</p>'+
+   '<div style="font-weight:800;font-size:16px">Please wait</div>'+
+   '<p style="color:#555;font-size:13px">This is taking longer than usual. Please reload.</p>'+
    '<button type="button" onclick="location.reload()" style="border:0;cursor:pointer;background:#111;color:#fff;font:800 13px system-ui;padding:10px 22px;border-radius:999px">↻ Reload</button></div>';}
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=aa9ba288a9"></script>
-<script src="/api-client.js?v=aa9ba288a9"></script>
+<script src="/config.js?v=13f77e08fe"></script>
+<script src="/api-client.js?v=13f77e08fe"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ function handler(sql,params=[]){
  if(/^(INSERT|UPDATE|DELETE)/.test(s.trim())){
   if(s.includes('INTO settings'))settingsStore[params[0]]=JSON.parse(params[1]);
   return{insertId:99,affectedRows:1};}
- if(s.includes('FROM users u WHERE u.id=?')){ // middleware requireAuth
+ if(s.includes('FROM users u LEFT JOIN roles')){ // middleware requireAuth
   if(params[0]===1)return[{id:1,username:'admin',full_name:'Admin',role:'admin',
    branch_id:null,status:'active',token_version:0,branch_ids:null,perms:null}];
   return[{id:2,username:'staff1',full_name:'Staff One',role:'staff',
@@ -27,6 +27,13 @@ function handler(sql,params=[]){
  if(s.includes('today_sales'))return branches.map(b=>({...b,today_sales:100,today_invoices:2}));
  if(s.includes('FROM branches'))return s.includes('WHERE id IN')
   ?branches.filter(b=>params.includes(b.id)):branches;
+ if(s.includes('FROM roles r'))return[
+  {id:1,slug:'admin',name:'Admin',base_role:'admin',is_system:1,permissions:null,user_count:1},
+  {id:2,slug:'manager',name:'Manager',base_role:'manager',is_system:1,permissions:null,user_count:0},
+  {id:3,slug:'staff',name:'Staff',base_role:'staff',is_system:1,permissions:null,user_count:1},
+  {id:4,slug:'custom',name:'Custom',base_role:'staff',is_system:1,permissions:null,user_count:0},
+  {id:5,slug:'role-cashier',name:'Cashier',base_role:'staff',is_system:0,
+   permissions:{home:['view'],newinvoice:['view','create']},user_count:0}];
  if(s.includes('JSON_ARRAYAGG(ub.branch_id)'))return[{id:2,username:'staff1',
   full_name:'Staff One',role:'staff',branch_id:2,status:'active',
   branch_name:'Branch 2',branch_ids:[2]}];
@@ -99,7 +106,9 @@ test('bootstrap: admin gets every section in one response',async()=>{
  assert.equal(b.current_branch_id,2);
  assert.equal(b.branches.length,2);
  assert.equal(b.users.length,1);assert.deepEqual(b.users[0].branch_ids,[2]);
- assert.equal(b.products[0].stock.length,1); // branch-locked to 2
+ assert.equal(b.products[0].stock.length,2); // admin cross-branch stock detail
+ assert.equal(b.transfer_branches.length,2);
+ assert.equal(b.roles.length,5);assert.equal(b.roles[4].name,'Cashier');
  assert.equal(b.products[0].branch_qty,75);
  assert.equal(b.products[0].final_price,8);
  assert.equal(b.customers[0].previous_due,380);
@@ -122,6 +131,9 @@ test('bootstrap: admin gets every section in one response',async()=>{
  assert.equal(b.stock_updates.length,1);
  assert.equal(b.discount_updates.length,1);
  assert.equal(b.logs.length,1);
+ for(const k of['warehouses','stock_transfers','cashier_shifts','employees',
+  'attendance','salary_payments','advance_bookings','racks','product_racks'])
+  assert.ok(Array.isArray(b[k]),`bootstrap section ${k}`);
  await app.close();});
 
 test('bootstrap: staff sections permission-gated + branch-locked',async()=>{
@@ -138,6 +150,9 @@ test('bootstrap: staff sections permission-gated + branch-locked',async()=>{
  assert.deepEqual(b.expenses,[]);
  assert.deepEqual(b.logs,[]);             // no activitylogs perm
  assert.deepEqual(b.loyalty_history,[]);
+ for(const k of['warehouses','stock_transfers','cashier_shifts','employees',
+  'attendance','salary_payments','advance_bookings','racks'])
+  assert.deepEqual(b[k],[],`staff gated ${k}`);
  assert.equal(b.products[0].branch_qty,75); // own branch stock only
  assert.equal(b.customers.length,1);      // newcustomer view
  assert.equal(b.invoices.length,1);

@@ -4418,7 +4418,7 @@ function renderInvForm(kind){
   :'<span class="helper" style="margin:0">'+ic("lock")+' '+(d.editId?"Edit":"Create")+' permission required — saving is disabled.</span>')+
   '<div class="totalbar productbar" aria-label="Total Product"><span>Total Product</span><b id="sum-productbar">'+cartProductSummary(d.items).text+'</b></div>'+
   '<div class="totalbar"><span>Total</span><b id="sum-totalbar">৳ 0.00</b></div></div>';
- return '<section class="card"><div class="card-tools"><button type="button" aria-label="Collapse" onclick="App.cardMin(this)">'+ic("minus")+'</button><button type="button" aria-label="Close" onclick="App.cardClose(this)">'+ic("x")+'</button></div><div class="card-body">'+
+ return '<section class="card"><div class="card-tools"><button type="button" aria-label="Collapse" onclick="App.cardMin(this)">'+ic("minus")+'</button>'+(sale?"":'<button type="button" aria-label="Close" onclick="App.cardClose(this)">'+ic("x")+'</button>')+'</div><div class="card-body">'+
   head+top+scan+items+'<div class="invgrid"><div>'+left+'</div><div>'+summary+'</div></div>'+bar+'</div></section>';
 }
 /* ================= barcode pages ================= */
@@ -5314,7 +5314,7 @@ function draftSalesListHtml(q){q=String(q||"").toLowerCase();
   rows.map(function(d){return{cells:[esc(d.no||("DRAFT-"+d.id)),"<b>"+esc(d.party)+"</b>",esc(d.phone||"—"),
    (d.items||[]).reduce(function(a,x){return a+(+x.qty||0)},0),money(d.total!=null?d.total:draftTotal(d)),
    esc(d.savedBy||""),esc(d.savedAt||""),esc(shopName(d.shopId)),
-   '<div class="acts no-print"><button type="button" class="pillbtn" onclick="App.draftOpen('+jsArg(d.id)+')">Load</button>'+
+   '<div class="acts no-print"><button type="button" class="btn sm" title="Select this draft" onclick="App.draftOpen('+jsArg(d.id)+')">Select</button>'+
    (can("draftlist","delete")?'<button type="button" class="act del" title="Delete draft" onclick="App.draftDelete('+jsArg(d.id)+')">'+ic("trash")+'</button>':"")+"</div>"]}}))}
 function renderDraftList(){
  var u=ui("draftlist");var rows=(S.drafts||[]).filter(function(d){return scopedRows([d]).length});
@@ -5327,7 +5327,7 @@ function renderDraftList(){
   tableHtml(["#","Type","Party","Branch","Items","Total","Saved By","Saved At","Action"],
    pageSlice("draftlist",rows).map(function(d,i){return{cells:[i+1,d.kind==="purchase"?"Purchase":"Sale","<b>"+esc(d.party)+"</b>",esc(shopName(d.shopId)),
     (d.items||[]).reduce(function(a,x){return a+(+x.qty||0)},0),money(draftTotal(d)),esc(d.savedBy||""),esc(d.savedAt||""),
-    '<div class="acts no-print"><button type="button" class="pillbtn" onclick="App.draftOpen('+jsArg(d.id)+')">Open</button>'+
+    '<div class="acts no-print"><button type="button" class="btn sm" title="Select this draft" onclick="App.draftOpen('+jsArg(d.id)+')">Select</button>'+
     (can("draftlist","delete")?'<button type="button" class="act del" title="Delete draft" onclick="App.draftDelete('+jsArg(d.id)+')">'+ic("trash")+'</button>':"")+"</div>"]}}))+
   pagerHtml("draftlist",rows.length,u));
 }
@@ -7886,7 +7886,16 @@ function posHtml(r,template,paperSize,mode,opts){opts=opts||{};var sh=shopById(r
   '.pos .rcpt-brand{font-size:3.4vw;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;padding:1.4vw .5vw .4vw;margin-top:1.2vw;border-top:clamp(.75px,.18vw,1.25px) dashed #000}'+
   '.pos tr{page-break-inside:avoid;break-inside:avoid}</style><div class="pos fluid">'+body+'</div>';
  return '<style>@page{size:'+pp.page+';margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.pos{width:'+pp.w+';max-width:'+pp.w+';box-sizing:border-box;margin:0 auto;padding:'+pp.pad+';font-size:'+pp.fs+'px;color:#000;background:#fff;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:600;line-height:1.32;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pos,.pos *{box-sizing:border-box;max-width:100%}.pos{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse}.pos .rcpt-head,.pos .rcpt-shop,.pos .rcpt-phone,.pos .rcpt-branch,.pos .rcpt-sum,.pos .rcpt-thanks,.pos .rcpt-brand{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos td,.pos th{border:1px solid #000;color:#000;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}.pos .rcpt-sum .row span{min-width:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-sum .row span:last-child{text-align:right}.pos .rcpt-shop{font-size:'+pp.shop+'px;font-weight:900;color:#000}.pos .rcpt-items th,.pos .rcpt-items td{font-size:'+(pp.fs-1.5)+'px;padding:4px 1px}.pos .rcpt-sum .row{font-size:'+(pp.fs+2)+'px;font-weight:800}.pos .rcpt-thanks{font-weight:700;color:#000}.pos .rcpt-brand{font-size:'+(pp.fs+1)+'px;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;border-top:1.5px dashed #000}</style><div class="pos">'+body+'</div>'}
+/* A4 document footer: left bottom on every printed page. POS/thermal/label prints excluded. */
+function a4FooterHtml(html){
+ var h=String(html||"");
+ if(/@page\{size:auto/.test(h)||/size:80mm/.test(h)||/class="pos[ "']/.test(h)||/class="stpos"/.test(h)||/class="rep-pos"/.test(h)||/class="label[ "']/.test(h))return "";
+ if(h.indexOf("a4-dev-footer")>-1)return "";
+ return '<style>@page{margin-bottom:14mm}.a4-dev-footer{margin-top:18px;text-align:left;font-size:9.5px;font-weight:600;color:#333;white-space:pre-wrap;font-family:Arial,sans-serif}@media print{.a4-dev-footer{position:fixed;left:0;bottom:0;margin:0;background:#fff;padding:2mm 0 0}}</style>'+
+ '<div class="a4-dev-footer">This Software Developed By AmarDokan360  01780-960370</div>';
+}
 function printHtml(html,auto){logActivity(routeModule(currentRoute()),"Print",(auto?"Direct print":"Print preview")+" opened — "+currentRoute()+" page");
+ html=String(html||"")+a4FooterHtml(html);
  var pa=document.getElementById("printArea");pa.innerHTML=html;document.body.classList.add("printing");
  if(auto){
   window.print();

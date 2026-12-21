@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS invoices(
  status ENUM('completed','draft','returned','deleted') NOT NULL DEFAULT 'completed',
  deleted_from_status ENUM('completed','draft','returned') NULL,
  stock_reserved TINYINT(1) NOT NULL DEFAULT 0,
+ idempotency_key VARCHAR(128) NULL UNIQUE,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  CONSTRAINT fk_inv_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
@@ -357,13 +358,41 @@ CREATE TABLE IF NOT EXISTS cashier_shifts(
  expected_cash DECIMAL(12,2) NULL, counted_cash DECIMAL(12,2) NULL,
  difference DECIMAL(12,2) NULL,
  status ENUM('open','closed') NOT NULL DEFAULT 'open',
+ terminal_id VARCHAR(64) NULL,
+ variance_status ENUM('none','pending','approved','rejected') NOT NULL DEFAULT 'none',
+ approved_by BIGINT UNSIGNED NULL, approved_at TIMESTAMP NULL,
+ carry_forward_from BIGINT UNSIGNED NULL,
+ idempotency_key VARCHAR(128) NULL UNIQUE,
  opened_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  closed_at TIMESTAMP NULL, note VARCHAR(500) NULL,
+ ledger_start_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ ledger_end_id BIGINT UNSIGNED NULL,
  CONSTRAINT fk_cs_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
  CONSTRAINT fk_cs_user FOREIGN KEY(user_id) REFERENCES users(id),
  CONSTRAINT fk_cs_account FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE SET NULL,
  INDEX idx_cs_user_branch_status(user_id,branch_id,status),
- INDEX idx_cs_branch_status_date(branch_id,status,opened_at)) ENGINE=InnoDB;
+ INDEX idx_cs_branch_status_date(branch_id,status,opened_at),
+ INDEX idx_cs_branch_terminal_status(branch_id,terminal_id,status)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS cash_movements(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ shift_id BIGINT UNSIGNED NOT NULL, branch_id BIGINT UNSIGNED NOT NULL,
+ type ENUM('CASH_IN','CASH_OUT','SAFE_DROP','REFUND_CASH','ADJUSTMENT') NOT NULL,
+ amount DECIMAL(12,2) NOT NULL, reason VARCHAR(500) NULL,
+ idempotency_key VARCHAR(128) NULL UNIQUE,
+ created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CONSTRAINT fk_cm_shift FOREIGN KEY(shift_id) REFERENCES cashier_shifts(id),
+ CONSTRAINT fk_cm_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
+ INDEX idx_cm_shift(shift_id,created_at)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS cash_shift_denominations(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ shift_id BIGINT UNSIGNED NOT NULL,
+ denomination DECIMAL(12,2) NOT NULL, qty INT NOT NULL DEFAULT 0,
+ amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ CONSTRAINT fk_csd_shift FOREIGN KEY(shift_id) REFERENCES cashier_shifts(id),
+ UNIQUE KEY uq_csd_shift_denom(shift_id,denomination)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS employees(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

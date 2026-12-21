@@ -34,10 +34,13 @@ module.exports=async app=>{
   const passwordOk=await checkPassword(req.body.password,u&&u.password_hash);
   const ok=!!u&&u.status==='active'&&passwordOk;
   if(!ok){
-   if(u){const fails=(u.failed_attempts||0)+1;
-    await q(`UPDATE users SET failed_attempts=?,
-      locked_until=IF(? >= ?, DATE_ADD(NOW(),INTERVAL ? MINUTE), locked_until) WHERE id=?`,
-     [fails,fails,cfg.loginMaxFails,cfg.loginLockMinutes,u.id]);}
+   if(u){ // atomic increment: parallel guesses cannot lose counts
+    // locked_until first: MySQL evaluates UPDATE assignments left to
+    // right, so the IF must see the pre-increment count.
+    await q(`UPDATE users SET
+      locked_until=IF(failed_attempts+1 >= ?, DATE_ADD(NOW(),INTERVAL ? MINUTE), locked_until),
+      failed_attempts=failed_attempts+1
+      WHERE id=?`,[cfg.loginMaxFails,cfg.loginLockMinutes,u.id]);}
    req.user=null;await audit(req,'Login Failed',username,null);
    return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'Invalid User ID or password'}});}
   await q(`UPDATE users SET failed_attempts=0,locked_until=NULL,last_login_at=NOW() WHERE id=?`,[u.id]);

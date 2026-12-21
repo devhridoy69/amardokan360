@@ -18,12 +18,24 @@ function buildApp(opts={}){
   try{done(null,JSON.parse(body));}
   catch{const e=new Error('Invalid JSON in request body');e.statusCode=400;
    e.code='INVALID_JSON';done(e);}});
- app.register(require('@fastify/helmet'),{contentSecurityPolicy:false,
+ // CSP header mirrors the meta CSP in index.html (meta cannot set
+ // frame-ancestors). Inline script/style stay allowed: the single-file
+ // frontend uses inline handlers; object/base/form/frame are locked.
+ app.register(require('@fastify/helmet'),{
+  contentSecurityPolicy:{useDefaults:false,directives:{
+   defaultSrc:["'self'"],baseUri:["'self'"],objectSrc:["'none'"],
+   frameSrc:["'none'"],frameAncestors:["'self'"],formAction:["'self'"],
+   scriptSrc:["'self'","'unsafe-inline'",'https://cdn.jsdelivr.net'],
+   styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
+   fontSrc:["'self'",'https://fonts.gstatic.com','data:'],
+   imgSrc:["'self'",'data:','blob:'],mediaSrc:["'self'",'blob:'],
+   connectSrc:["'self'"],workerSrc:["'self'",'blob:'],
+   manifestSrc:["'self'"]}},
   crossOriginResourcePolicy:{policy:'same-site'}});
  app.register(require('@fastify/cors'),{
   origin:(origin,cb)=>{
    if(!origin||cfg.corsOrigins.includes(origin))return cb(null,true);
-   return cb(new Error('CORS origin not allowed'),false);},
+   return cb(null,false);}, // deny cleanly, no 500/error leak
   methods:['GET','POST','PUT','PATCH','DELETE','OPTIONS'],
   allowedHeaders:['Content-Type','Authorization','X-CSRF-Token'],credentials:true,maxAge:86400});
  app.register(require('@fastify/compress'),{global:true,threshold:1024,encodings:['gzip','deflate']});
@@ -87,11 +99,16 @@ function buildApp(opts={}){
  const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8'};
  function serveStatic(req,reply){
   if(!pubDir)return reply.code(404).send({error:{code:'NOT_FOUND',message:'Route not found'}});
-  let urlPath=decodeURIComponent((req.raw.url||'/').split('?')[0]);
+  let urlPath;try{urlPath=decodeURIComponent((req.raw.url||'/').split('?')[0]);}
+  catch{return reply.code(400).send('Bad request');}
   if(urlPath.startsWith('/api/')||urlPath==='/health')return reply.code(404).send({error:{code:'NOT_FOUND',message:'Route not found'}});
   if(urlPath==='/')urlPath='/index.html';
-  const file=path.normalize(path.join(pubDir,urlPath));
-  if(!file.startsWith(path.normalize(pubDir)))return reply.code(403).send('Forbidden');
+  const root=path.normalize(pubDir);
+  const file=path.normalize(path.join(root,urlPath));
+  // Boundary check with separator: a sibling folder sharing the prefix
+  // (public-evil/) must not pass as inside public/.
+  if(file!==root&&!file.startsWith(root+path.sep))
+   return reply.code(403).send('Forbidden');
   let st=null;try{st=fs.statSync(file);}catch{}
   const target=st&&st.isFile()?file:path.join(pubDir,'index.html');
   if(target!==file)try{st=fs.statSync(target);}catch{st=null;}

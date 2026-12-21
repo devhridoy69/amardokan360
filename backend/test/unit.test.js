@@ -135,3 +135,27 @@ test('api-client: no ?api=/localStorage API override',()=>{
  assert.ok(!src.includes('localStorage.getItem("ad360-api-base")'));
  assert.ok(!src.includes('setApiBase'));
  assert.ok(src.includes('localStorage.removeItem("ad360-api-base")'));});
+test('security headers + CORS deny + static traversal boundary',async()=>{
+ const {buildApp}=require('../src/app');
+ const app=buildApp({logger:false});
+ const h=await app.inject({method:'GET',url:'/health'});
+ assert.match(h.headers['content-security-policy']||'',/frame-ancestors 'self'/);
+ assert.match(h.headers['content-security-policy']||'',/object-src 'none'/);
+ assert.equal(h.headers['x-content-type-options'],'nosniff');
+ const cors=await app.inject({method:'GET',url:'/health',
+  headers:{origin:'https://evil.example'}});
+ assert.equal(cors.statusCode,200); // clean deny, not 500
+ assert.notEqual(cors.headers['access-control-allow-origin'],'https://evil.example');
+ for(const url of['/../backend/src/config.js','/%2e%2e/backend/src/config.js',
+  '/..%2fbackend%2fsrc%2fconfig.js']){
+  const r=await app.inject({method:'GET',url});
+  assert.ok(!r.body.includes('jwtSecret'),url+' leaked config');}
+ await app.close();await require('../src/db').pool.end();});
+test('seed-users script refuses production / non-demo env',()=>{
+ const {execFileSync}=require('node:child_process');
+ const run=env=>{try{execFileSync(process.execPath,
+   ['scripts/seed-users.js'],{cwd:require('path').join(__dirname,'..'),
+   env:{PATH:process.env.PATH,...env},stdio:'pipe'});return 0;}
+  catch(e){return e.status;}};
+ assert.notEqual(run({NODE_ENV:'production',SEED_DEMO:'1'}),0);
+ assert.notEqual(run({NODE_ENV:'development'}),0);});

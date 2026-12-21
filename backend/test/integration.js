@@ -1062,6 +1062,96 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   &&await ledgerSum(`ref_type='invoice' AND ref_id=?`,[excInvG])===120
   &&Number(sh.sales_total)===810&&Number(sh.ledger_total)===810
   &&sh.live_expected_cash===1810);
+ // Category calculation audit: invoice-level discount/VAT/transport
+ // allocation, damage gross vs net, empty category merge, LIMIT 500.
+ r=await call('POST','/api/branches',admin,{name:'Category Audit Branch'});
+ const catB=r.body.id;ok('category audit branch',r.status===201);
+ const mkProd=async(name,barcode,group,buy,sell)=>{
+  const x=await call('POST','/api/products',admin,{name,barcode,group_name:group,
+   unit:'Pcs',buy_price:buy,sell_price:sell,stocks:[{branch_id:catB,qty:100}]});
+  return x.body.id||x.body.product?.id;};
+ const catA=await mkProd('Cat Audit A','CATA01','CatX',60,100);
+ const catBp=await mkProd('Cat Audit B','CATB01','CatY',30,50);
+ const catC=await mkProd('Cat Audit C','CATC01','CatZ',10,20);
+ await pool.query(`UPDATE products SET group_name='' WHERE id=?`,[catBp]);
+ await pool.query(`UPDATE products SET group_name='   ' WHERE id=?`,[catC]);
+ // Sale: A x2=200 + B x2=100, bill discount 60, VAT 10, transport 20
+ // => total 270. Alloc -30 by line value: A 190, B 80.
+ r=await call('POST','/api/sales',admin,{branch_id:catB,payment:270,
+  bill_discount:60,vat:10,transport:20,
+  items:[{product_id:catA,qty:2},{product_id:catBp,qty:2}]});
+ ok('category audit sale total 270',r.status===201&&r.body.invoice.total_bill===270);
+ const catInv=r.body.invoice.id;
+ // Exchange: return A x1, take C x1 (20). Then damage A x1 (loss 60).
+ r=await call('POST',`/api/invoices/${catInv}/exchange`,admin,
+  {returned_items:[{product_id:catA,qty:1}],new_items:[{product_id:catC,qty:1}],
+   settle:'cash'});
+ ok('category audit exchange ok',r.status===200);
+ r=await call('POST',`/api/products/${catA}/damage`,admin,{branch_id:catB,qty:1});
+ ok('category audit damage ok',r.status===200);
+ const catToday=new Date().toISOString().slice(0,10);
+ const rangeQ=`branch_id=${catB}&from=${catToday}&to=${catToday}`;
+ const dash=(await call('GET',`/api/dashboard?${rangeQ}`,admin)).body.today;
+ const grp=(await call('GET',`/api/reports/group-wise?${rangeQ}`,admin)).body;
+ const prod=(await call('GET',`/api/reports/product-wise?${rangeQ}`,admin)).body;
+ const srep=(await call('GET',`/api/reports/sales?${rangeQ}`,admin)).body;
+ const near=(a,b)=>Math.abs(Number(a)-Number(b))<0.01;
+ ok('group-wise sales = dashboard sales',near(grp.totals.sales,dash.sales));
+ ok('product-wise sales = dashboard sales',near(prod.totals.sales,dash.sales));
+ ok('sales report total = dashboard sales',near(srep.totals.total_bill,dash.sales));
+ ok('group gross profit = sales report profit',
+  near(grp.totals.gross_profit,srep.totals.profit));
+ ok('group net profit = dashboard profit (damage deducted)',
+  near(grp.totals.net_profit,dash.profit)&&near(grp.totals.damage_loss,60));
+ ok('product net profit = dashboard profit',
+  near(prod.totals.net_profit,dash.profit));
+ const uncat=grp.data.filter(x=>x.group_name==='Uncategorized');
+ ok('empty/blank category merged into one Uncategorized',
+  uncat.length===1&&grp.data.every(x=>String(x.group_name).trim()!==''));
+ ok('Uncategorized contains B+C sales',uncat.length===1&&Number(uncat[0].qty)===3);
+ // LIMIT 500: 505 products + 505 returns on an isolated branch.
+ r=await call('POST','/api/branches',admin,{name:'Bulk Report Branch'});
+ const bulkB=r.body.id;
+ const pvals=[],pargs=[];
+ for(let i=1;i<=505;i++){pvals.push('(?,?,?,10,20)');pargs.push('Bulk Prod '+i,'BULK'+i,'BulkCat');}
+ await pool.query(`INSERT INTO products(name,barcode,group_name,buy_price,sell_price)
+  VALUES ${pvals.join(',')}`,pargs);
+ const bulkIds=(await pool.query(
+  `SELECT id FROM products WHERE barcode LIKE 'BULK%' ORDER BY id`))[0].map(x=>x.id);
+ await pool.query(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES ${
+  bulkIds.map(()=>'(?,?,10,0)').join(',')}`,
+  bulkIds.flatMap(id=>[bulkB,id]));
+ const invR=await pool.query(`INSERT INTO invoices(invoice_no,branch_id,customer_name,
+  subtotal,total_bill,cost_total,payment,sale_date,status)
+  VALUES('BULK-INV-1',?,'Walking Customer',10100,10100,5050,10100,?,'completed')`,
+  [bulkB,catToday]);
+ await pool.query(`INSERT INTO invoice_items(invoice_id,product_id,product_name,
+  rate,price,buy_price,qty,line_total) VALUES ${
+  bulkIds.map(()=>'(?,?,?,20,20,10,1,20)').join(',')}`,
+  bulkIds.flatMap((id,i)=>[invR[0].insertId,id,'Bulk Prod '+(i+1)]));
+ const rvals=[],rargs=[];
+ for(let i=1;i<=505;i++){rvals.push('(?,?,?,100,100,100,?,?,\'returned\')');
+  rargs.push('BULK-RET-'+i,bulkB,'Walking Customer',catToday,catToday);}
+ await pool.query(`INSERT INTO invoices(invoice_no,branch_id,customer_name,
+  subtotal,total_bill,returned_amount,sale_date,return_date,status)
+  VALUES ${rvals.join(',')}`,rargs);
+ const bulkQ=`branch_id=${bulkB}&from=${catToday}&to=${catToday}`;
+ r=await call('GET',`/api/reports/product-wise?${bulkQ}`,admin);
+ ok('product-wise no 500 cap: 505 rows + full totals',
+  r.body.data.length===505&&Number(r.body.totals.products)===505
+  &&near(r.body.totals.sales,10100));
+ r=await call('GET',`/api/reports/product-wise?${bulkQ}&page=3&limit=200`,admin);
+ ok('product-wise page 3: 105 rows, totals still full dataset',
+  r.body.data.length===105&&Number(r.body.total)===505
+  &&near(r.body.totals.sales,10100));
+ r=await call('GET',`/api/reports/sales-return?${bulkQ}`,admin);
+ ok('sales-return no 500 cap: 505 rows + full totals',
+  r.body.data.length===505&&Number(r.body.totals.returns)===505
+  &&near(r.body.totals.returned_amount,50500));
+ r=await call('GET',`/api/reports/sales-return?${bulkQ}&page=3&limit=200`,admin);
+ ok('sales-return page 3: 105 rows, totals still full dataset',
+  r.body.data.length===105&&Number(r.body.total)===505
+  &&near(r.body.totals.returned_amount,50500));
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);

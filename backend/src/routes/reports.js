@@ -43,34 +43,95 @@ module.exports=async app=>{
    WHERE damage_date BETWEEN ? AND ? AND ${scope.sql}`,[from,to,...scope.params]);
   const gross=rows.reduce((s,r)=>s+Number(r.profit),0);
   return{from,to,data:rows,damage_loss:Number(damage.total),net_profit:gross-Number(damage.total)};});
+ // Invoice-level discount/transport/VAT allocated to each line in
+ // proportion to its net (qty-returned) value, so product/category
+ // sales+profit reconcile with invoice total_bill (dashboard/sales
+ // report). Damage loss is reported separately: profit/gross_profit
+ // is before damage, net_profit = gross - damage_loss.
+ const allocExpr=`(CASE WHEN (SELECT SUM(x.price*(x.qty-x.returned_qty))
+    FROM invoice_items x WHERE x.invoice_id=i.id)>0
+   THEN (-i.discount+i.transport+i.vat)
+     *(ii.price*(ii.qty-ii.returned_qty))
+     /(SELECT SUM(x.price*(x.qty-x.returned_qty))
+       FROM invoice_items x WHERE x.invoice_id=i.id)
+   ELSE 0 END)`;
+ const catExpr=`COALESCE(NULLIF(TRIM(p.group_name),''),'Uncategorized')`;
+ const damageBy=async(req,from,to,byCat)=>{
+  if(id(req.query.user_id)||id(req.query.customer_id))return new Map();
+  const scope=branchScope(req,'d.branch_id');
+  const rows=await q(`SELECT ${byCat?catExpr:'d.product_id'} k,
+    COALESCE(SUM(d.loss_amount),0) loss
+   FROM product_damage d JOIN products p ON p.id=d.product_id
+   WHERE d.damage_date BETWEEN ? AND ? AND ${scope.sql}
+   GROUP BY k`,[from,to,...scope.params]);
+  return new Map(rows.map(r=>[String(r.k),Number(r.loss)]));};
+ const pageParams=req=>(req.query.page||req.query.limit)?paging(req.query):null;
  app.get('/reports/product-wise',{preHandler:requirePerm('productwisesale','view')},async req=>{
-  const{where,args,from,to}=invWhere(req);
-  const rows=await q(`SELECT p.id product_id,p.name product_name,p.barcode,p.group_name,
-    SUM(ii.qty-ii.returned_qty) qty,SUM(ii.price*(ii.qty-ii.returned_qty)) sales,
+  const{where,args,from,to}=invWhere(req);const pg=pageParams(req);
+  const base=`FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+   JOIN products p ON p.id=ii.product_id WHERE ${where}`;
+  const rows=await q(`SELECT p.id product_id,p.name product_name,p.barcode,
+    ${catExpr} group_name,
+    SUM(ii.qty-ii.returned_qty) qty,
+    SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}) sales,
     SUM(ii.buy_price*(ii.qty-ii.returned_qty)) cost,
-    SUM((ii.price-ii.buy_price)*(ii.qty-ii.returned_qty)) profit
-   FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
-   JOIN products p ON p.id=ii.product_id WHERE ${where}
-   GROUP BY p.id ORDER BY sales DESC LIMIT 500`,args);
-  return{from,to,data:rows};});
+    SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}
+      -ii.buy_price*(ii.qty-ii.returned_qty)) profit
+   ${base} GROUP BY p.id ORDER BY sales DESC
+   ${pg?'LIMIT ? OFFSET ?':''}`,pg?[...args,pg.limit,pg.offset]:args);
+  const totals=await one(`SELECT COUNT(DISTINCT p.id) products,
+    COALESCE(SUM(ii.qty-ii.returned_qty),0) qty,
+    COALESCE(SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}),0) sales,
+    COALESCE(SUM(ii.buy_price*(ii.qty-ii.returned_qty)),0) cost,
+    COALESCE(SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}
+      -ii.buy_price*(ii.qty-ii.returned_qty)),0) profit ${base}`,args);
+  const dmg=await damageBy(req,from,to,false);
+  let dmgTotal=0;for(const v of dmg.values())dmgTotal+=v;
+  for(const r of rows){r.damage_loss=dmg.get(String(r.product_id))||0;
+   r.gross_profit=Number(r.profit);r.net_profit=r.gross_profit-r.damage_loss;}
+  totals.damage_loss=dmgTotal;totals.gross_profit=Number(totals.profit);
+  totals.net_profit=totals.gross_profit-dmgTotal;
+  return{from,to,data:rows,totals,
+   ...(pg?pageOut(rows,Number(totals.products),pg):{total:Number(totals.products)})};});
  app.get('/reports/group-wise',{preHandler:requirePerm('groupwisesales','view')},async req=>{
   const{where,args,from,to}=invWhere(req);
-  const rows=await q(`SELECT p.group_name,SUM(ii.qty-ii.returned_qty) qty,
-    SUM(ii.price*(ii.qty-ii.returned_qty)) sales,SUM((ii.price-ii.buy_price)*(ii.qty-ii.returned_qty)) profit
+  const rows=await q(`SELECT ${catExpr} group_name,
+    SUM(ii.qty-ii.returned_qty) qty,
+    SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}) sales,
+    SUM(ii.buy_price*(ii.qty-ii.returned_qty)) cost,
+    SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}
+      -ii.buy_price*(ii.qty-ii.returned_qty)) profit
    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
    JOIN products p ON p.id=ii.product_id WHERE ${where}
-   GROUP BY p.group_name ORDER BY sales DESC`,args);
-  return{from,to,data:rows};});
+   GROUP BY group_name ORDER BY sales DESC`,args);
+  const dmg=await damageBy(req,from,to,true);
+  const totals={qty:0,sales:0,cost:0,profit:0,damage_loss:0};
+  for(const r of rows){r.damage_loss=dmg.get(String(r.group_name))||0;
+   r.gross_profit=Number(r.profit);r.net_profit=r.gross_profit-r.damage_loss;
+   totals.qty+=Number(r.qty);totals.sales+=Number(r.sales);
+   totals.cost+=Number(r.cost);totals.profit+=Number(r.profit);}
+  for(const v of dmg.values())totals.damage_loss+=v;
+  totals.gross_profit=totals.profit;
+  totals.net_profit=totals.profit-totals.damage_loss;
+  return{from,to,data:rows,totals};});
  app.get('/reports/sales-return',{preHandler:requirePerm('salesreturnreport','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'i.branch_id');
-  const{from,to}=dateRange(req.query);
+  const{from,to}=dateRange(req.query);const pg=pageParams(req);
+  const where=`i.return_date BETWEEN ? AND ? AND ${scope.sql}
+     AND (i.status='returned' OR i.returned_amount>0)`;
+  const wArgs=[from,to,...scope.params];
   const rows=await q(`SELECT i.id,i.invoice_no,i.sale_date,i.return_date,i.customer_name,
     b.name branch_name,i.status,i.total_bill,i.payment,i.returned_amount
    FROM invoices i JOIN branches b ON b.id=i.branch_id
-   WHERE i.return_date BETWEEN ? AND ? AND ${scope.sql}
-     AND (i.status='returned' OR i.returned_amount>0)
-   ORDER BY i.return_date DESC LIMIT 500`,[from,to,...scope.params]);
-  return{from,to,data:rows};});
+   WHERE ${where} ORDER BY i.return_date DESC,i.id DESC
+   ${pg?'LIMIT ? OFFSET ?':''}`,pg?[...wArgs,pg.limit,pg.offset]:wArgs);
+  const totals=await one(`SELECT COUNT(*) returns,
+    COALESCE(SUM(i.total_bill),0) total_bill,
+    COALESCE(SUM(i.payment),0) payment,
+    COALESCE(SUM(i.returned_amount),0) returned_amount
+   FROM invoices i WHERE ${where}`,wArgs);
+  return{from,to,data:rows,totals,
+   ...(pg?pageOut(rows,Number(totals.returns),pg):{total:Number(totals.returns)})};});
  app.get('/reports/stock',{preHandler:requirePerm('stock','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'bs.branch_id');
   const{from,to}=dateRange(req.query);const p=paging(req.query);
@@ -133,12 +194,23 @@ module.exports=async app=>{
   return{from,to,data:rows};});
  app.get('/reports/supplier-wise',{preHandler:requirePerm('supplierwisesales','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'bs.branch_id');
+  const pg=pageParams(req);
   const rows=await q(`SELECT p.id product_id,p.name product,bs.qty stock,
     p.buy_price,p.sell_price,bs.qty*p.buy_price total_buy_price,
     bs.qty*p.sell_price total_sales_price
    FROM branch_stock bs JOIN products p ON p.id=bs.product_id
-   WHERE p.status='active' AND ${scope.sql} ORDER BY p.name LIMIT 500`,scope.params);
-  return{data:rows};});
+   WHERE p.status='active' AND ${scope.sql} ORDER BY p.name
+   ${pg?'LIMIT ? OFFSET ?':''}`,
+   pg?[...scope.params,pg.limit,pg.offset]:scope.params);
+  const totals=await one(`SELECT COUNT(*) rows_count,
+    COALESCE(SUM(bs.qty),0) stock,
+    COALESCE(SUM(bs.qty*p.buy_price),0) total_buy_price,
+    COALESCE(SUM(bs.qty*p.sell_price),0) total_sales_price
+   FROM branch_stock bs JOIN products p ON p.id=bs.product_id
+   WHERE p.status='active' AND ${scope.sql}`,scope.params);
+  return{data:rows,totals,
+   ...(pg?pageOut(rows,Number(totals.rows_count),pg)
+     :{total:Number(totals.rows_count)})};});
  app.get('/reports/daily-closing',{preHandler:requirePerm('dailyclosing','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
   const date=req.query.date||new Date().toISOString().slice(0,10);

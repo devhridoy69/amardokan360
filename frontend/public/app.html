@@ -635,7 +635,10 @@ table.tbl{min-width:0}
  .ms-matrix table.tbl{min-width:560px}
  .tblwrap svg{min-width:0!important}
 }
-.modal .no-print,.modal .card-tools,.modal .toolbar,.modal .pager,.modal .filters{display:none!important}
+/* Screen: hide toolbars/filters embedded in print-preview content, but NEVER modal footers
+   (Exchange Save/Cancel, print Close) — they carry .no-print only so they stay off paper.
+   @media print already hides .overlay and .no-print. */
+.modal .no-print:not(.modalfoot),.modal .card-tools,.modal .toolbar,.modal .pager,.modal .filters{display:none!important}
 .print-note{background:var(--mint);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-weight:600;color:var(--deep);margin-bottom:14px}
 
 /* ===== header tools: theme + user menu ===== */
@@ -1446,7 +1449,8 @@ html[data-theme="dark"] .exc-foot,html[data-theme="dark"] .print-foot{background
 .modal:has(.exc-foot)>.x{position:absolute;top:18px;right:18px;z-index:6;float:none}
 .modal:has(.exc-foot)>#modalBody{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
 .exc-scroll{overflow-y:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain;padding-right:2px}
-.modal:has(.exc-foot) .exc-foot{position:static;flex:0 0 auto}
+.modal:has(.exc-foot) .exc-foot{position:static;flex:0 0 auto;display:flex!important;visibility:visible!important;opacity:1!important}
+@media print{.modal:has(.exc-foot) .exc-foot,.modal .modalfoot{display:none!important}}
 @media(max-width:760px){.modal:has(.exc-foot) .exc-foot{margin:12px -15px -18px}}
 
 /* ===== ZOOM CLIPPING FINAL OVERRIDE (last block, wins all layers) ===== */

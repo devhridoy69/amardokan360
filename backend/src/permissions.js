@@ -3,7 +3,7 @@
 // v=view c=create e=edit d=delete p=print
 const PAGES={
  dashboard:{home:'vp'},
- accounts:{cashiershift:'vcep',collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp'},
+ accounts:{cashiershift:'vcep',collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingclosing:'vp'},
  invoice:{advancebooking:'vcep',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vp',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vp',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp'},

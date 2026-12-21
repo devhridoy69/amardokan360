@@ -492,6 +492,10 @@
       money: num(b.loyalty.money_amount) || 100, points: num(b.loyalty.points) || 1,
       expiryDays: num(b.loyalty.validity_days), expiryDate: b.loyalty.expiry_date || "" };
     window.AD360_DASHBOARD = b.dashboard || null;
+    window.AD360_BALANCE = b.balance_rows ? b.balance_rows.map(function (r) {
+      return { date: r.date, branchId: sid(r.branch_id),
+        accountId: sid(r.account_id), type: r.type, amount: num(r.amount) };
+    }) : null;
   }
   var refreshInFlight = null, refreshPending = false, lastRefreshAt = 0;
   async function refresh(silent, force, opts) {

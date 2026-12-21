@@ -63,11 +63,12 @@ module.exports=async app=>{
   // Account balance/opening only with New Account or Statement view;
   // other account pickers (POS, collection, expense, ...) get minimal
   // id/name/branch rows with no balance.
-  const canAccountBalance=view('newaccount')||view('statement');
+  const canAccountBalance=view('newaccount')||view('statement')
+   ||view('openingclosing');
   const canAccounts=canAccountBalance||view('newinvoice')
    ||view('collection')||view('expense')||view('transfer')
    ||view('supplierpayment')||view('salary')||view('advancebooking')
-   ||view('cashiershift')||view('purchase');
+   ||view('cashiershift')||view('purchase')||view('openingclosing');
   const canUsers=u.role==='admin'||!!u.can_create_users;
   const dash=view('home');
   const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
@@ -78,7 +79,7 @@ module.exports=async app=>{
    productGroups,productUnits,customerGroups,supplierGroupNames,logs,
    stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
-   dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,
+   dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,balanceRows,
    warehouses,stockTransfers,stockTransferItems,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
    productRacks,transferBranches,roles,customBarcodes,
@@ -276,6 +277,14 @@ module.exports=async app=>{
      FROM accounts WHERE status='active'
      AND (branch_id IS NULL OR ${dScope.sql})
      GROUP BY branch_id`,dScope.params),null),
+   // Opening & Closing Balance module: single cash ledger grouped by
+   // date/branch/account/type; frontend derives account-wise opening,
+   // receive/expense/supplier/refund/other and closing for any range.
+   P(view('openingclosing'),()=>q(`SELECT entry_date,branch_id,account_id,
+     type,COALESCE(SUM(amount),0) amount FROM cash_ledger
+     WHERE (branch_id IS NULL OR ${dScope.sql})
+     GROUP BY entry_date,branch_id,account_id,type
+     ORDER BY entry_date`,dScope.params)),
    // New modules (2026-12-20) — permission-gated, branch-scoped, LIMIT 200.
    P(view('warehouses')||view('stocktransfer')||view('rackmanagement'),
     ()=>crossTransfer?q(`SELECT w.*,b.name branch_name FROM warehouses w
@@ -480,6 +489,11 @@ module.exports=async app=>{
     permissions:u.permissions,can_create_users:u.role==='admin'||!!u.can_create_users},
    current_branch_id:branchId,generated_at:new Date().toISOString(),
    branches,users,products,customers,suppliers,accounts,dashboard,
+   balance_rows:(balanceRows||[]).map(r=>({
+    date:String(r.entry_date instanceof Date
+     ?r.entry_date.toISOString():r.entry_date).slice(0,10),
+    branch_id:r.branch_id,account_id:r.account_id,type:r.type,
+    amount:Number(r.amount)})),
    invoices,purchases,collections,expenses,
    supplier_payments:supplierPayments,transfers,drafts,
    settings,preferences,loyalty,loyalty_history:loyaltyHistory,

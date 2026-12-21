@@ -2814,7 +2814,7 @@ var MODULES=[
  {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check — scan by phone camera or USB scanner"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what, search by User ID"}];
 var ROUTE_MODULE={home:"dashboard",
- collection:"accounts",expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",
+ collection:"accounts",expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",
  newinvoice:"invoice",invoicelist:"invoice",exchangeproduct:"invoice",returninvoice:"invoice",exchangereturn:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",salesreturnreport:"invoice",draftlist:"invoice",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",stockupdate:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",
@@ -2831,7 +2831,7 @@ function currentUser(){return S.users.filter(function(u){return u.id===S.current
 var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"],["crossbranch","Cross-Branch Transfer"],["exchange","Exchange"],["return","Return"]];
 var PERM_PAGES={
  dashboard:[["home","Dashboard","vp"]],
- accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"]],
+ accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"],["openingclosing","Opening & Closing Balance","vp"]],
  invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["exchangereturn","Exchange & Return","vcegtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Daily Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
@@ -3019,7 +3019,7 @@ function themePickerHtml(){return '<div class="themepick">'+COLOR_THEMES.map(fun
  return '<button type="button" class="themecard'+(t.id===COLOR_THEME?" on":"")+'" onclick="App.setColorTheme('+jsArg(t.id)+')"><span class="sw" style="background:'+t.sw+'"></span>'+esc(t.name)+(t.id===COLOR_THEME?" ✓":"")+'<small>'+esc(t.desc)+'</small></button>'}).join("")+'</div><div class="helper" style="margin-top:12px">Theme applies instantly and stays saved to your account on every device. Dark / Light mode button works with every theme.</div>'}
 /* ================= menus ================= */
 var TOP=[
- {label:"Accounts",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"]]},
+ {label:"Accounts",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"],["Opening & Closing Balance","openingclosing"]]},
  {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Exchange & Return","exchangereturn"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Daily Closing Report","dailyclosing"],["Sales Return Report","salesreturnreport"],["Draft List","draftlist"],["Advance Booking","advancebooking"]]},
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Category","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
@@ -3035,7 +3035,7 @@ var SIDE=[
  {label:"Product",icon:"box",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"]]},
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Category","newgroup"]]},
- {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Daily Closing","dailyclosing"],["Cashier Shift","cashiershift"]]},
+ {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Daily Closing","dailyclosing"],["Cashier Shift","cashiershift"],["Opening & Closing Balance","openingclosing"]]},
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
@@ -3443,7 +3443,7 @@ function renderHome(){
  else{var pre=_preset==="today"?"TODAY":_preset==="month"?"THIS MONTH":"TOTAL";
   cards=[[pre+" SALES","৳ "+money(sales),"c-teal","salesreport","Open Sales Report"],[pre+" PROFIT","৳ "+money(profit),"c-green","salesprofit","Open Sales Profit Report"],[pre+" PURCHASE","৳ "+money(totalPurchase),"c-blue","purchaseinvoicelist","Open Purchase Invoice List"],[pre+" RECEIVE","৳ "+money(receive),"c-orange","statement","Open Statement"],[pre+" EXPENSE","৳ "+money(expense),"c-pink","expense","Open Expense List"],[pre+" CASH FLOW","৳ "+money(_cash.net),"c-purple","statement","Open Statement"],
   [pre+" INVOICE",num(set.length),"c-blue","invoicelist","Open Invoice List"],[pre+" SOLD QUANTITY",num(qty),"c-green","productwisesale","Open Product Wise Sales Report"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink","collection","Open Collection List"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange","supplierpayment","Open Supplier Payment List"],
-  ["OPENING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).opening),"c-blue","statement","Open Statement"],["CLOSING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).closing),"c-teal","statement","Open Statement"]]}
+  ["OPENING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).opening),"c-blue",can("openingclosing","view")?"openingclosing":"statement","Open Opening & Closing Balance"],["CLOSING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).closing),"c-teal",can("openingclosing","view")?"openingclosing":"statement","Open Opening & Closing Balance"]]}
  var custMap={};invM.forEach(function(r){custMap[r.customer]=(custMap[r.customer]||0)+r.totalBill});
  var topCust=Object.keys(custMap).map(function(k){return{name:k,amt:custMap[k]}}).sort(function(a,b){return b.amt-a.amt}).slice(0,10);
  var prodMap={};allInv.forEach(function(r){r.items.forEach(function(i){prodMap[i.name]=(prodMap[i.name]||0)+i.qty})});
@@ -3855,6 +3855,69 @@ REPORTS.expensecatreport={title:"Expense Categories",icon:"chart",reportTitle:"E
   var keys=Object.keys(map);var total=keys.reduce(function(a,k){return a+map[k]},0);
   return{rows:keys.map(function(k){return{cells:[esc(k),"",money(map[k])]}}),raw:keys.map(function(k){return[k,"",map[k]]}),
    footer:["Total All - Expense","",money(total)]}}};
+
+/* Opening & Closing Balance (Account): account-wise opening (account
+   opening balance + single cash ledger net before range), in-range
+   receive / expense / supplier payment / refund / other, closing.
+   Total row reconciles with the dashboard Opening/Closing cards for the
+   same branch scope + date range. Server mode reads bootstrap
+   balance_rows (cash_ledger grouped by date/branch/account/type);
+   demo mode derives the same from cashEvents. */
+function balanceCat(type){
+ if(["sale","collection","exchange_payment","advance_booking","collection_delete","Invoice Payment","Collection"].indexOf(type)>=0)return "receive";
+ if(["expense","salary","expense_delete","salary_delete","Expense","Staff Payment"].indexOf(type)>=0)return "expense";
+ if(["purchase","supplier_payment","purchase_delete","supplier_payment_delete","purchase_return","Purchase Payment","Supplier Payment","Supplier Payment (Previous Due)"].indexOf(type)>=0)return "supplier";
+ if(["sale_return","exchange_refund","advance_refund","Sales Return Refund"].indexOf(type)>=0)return "refund";
+ return "other"}
+function balanceLedgerRows(){
+ var d=(typeof window!=="undefined")?window.AD360_BALANCE:null;
+ if(d)return d;
+ var prev=S.activeShopId;S.activeShopId="all";
+ try{return cashEvents().map(function(r){return{date:r.date,branchId:r.shopId||"",accountName:r.account,type:r.type,amount:r2(r.credit-r.debit)}})}
+ finally{S.activeShopId=prev}}
+function balanceReportData(f){
+ var start=f.__start||today(),end=f.__end||today();if(start>end){var _t=start;start=end;end=_t}
+ var allowed=userAllowedShops();
+ var sel=(f.branch&&allowed.some(function(sh){return String(sh.id)===String(f.branch)}))
+  ?allowed.filter(function(sh){return String(sh.id)===String(f.branch)}):allowed;
+ var selIds=sel.map(function(sh){return String(sh.id)});
+ var ledger=balanceLedgerRows();
+ var rows=S.accounts.filter(function(a){return !a.shopId||selIds.indexOf(String(a.shopId))>=0})
+  .map(function(a){
+   var opening=+a.opening||0,cat={receive:0,expense:0,supplier:0,refund:0,other:0};
+   ledger.forEach(function(r){
+    var mine=r.accountId!=null?String(r.accountId)===String(a.id):r.accountName===a.name;
+    if(!mine)return;
+    if(r.branchId&&selIds.indexOf(String(r.branchId))<0)return;
+    if(r.date<start)opening+=+r.amount||0;
+    else if(r.date<=end)cat[balanceCat(r.type)]+=+r.amount||0});
+   var receive=r2(cat.receive),expense=r2(-cat.expense),supplier=r2(-cat.supplier),
+    refund=r2(-cat.refund),other=r2(cat.other);opening=r2(opening);
+   return{account:a.name,branch:a.shopId?shopName(a.shopId):"All Branches",
+    opening:opening,receive:receive,expense:expense,supplier:supplier,
+    refund:refund,other:other,
+    closing:r2(opening+receive-expense-supplier-refund+other)}});
+ var tot={opening:0,receive:0,expense:0,supplier:0,refund:0,other:0,closing:0};
+ rows.forEach(function(r){Object.keys(tot).forEach(function(k){tot[k]=r2(tot[k]+r[k])})});
+ return{rows:rows,total:tot,branchLabel:sel.length===1?sel[0].name:"All Branch"}}
+REPORTS.openingclosing={title:"Opening & Closing Balance",icon:"wallet",
+ reportTitle:"Opening & Closing Balance",printOpts:true,dateRange:true,
+ note:"Closing = Opening + Receive - Expense - Supplier Payment - Refund + Other. Total matches the dashboard Opening / Closing Balance cards for the same branch and date range.",
+ subHead:function(f){return "Branch: "+balanceReportData(f).branchLabel},
+ filters:[{k:"branch",label:"Branch",type:"select",ph:"All Branch",def:stockBranchDefault,
+   noPh:function(){return userAllowedShops().length<=1},options:stockBranchOptions},
+  {k:"__start",label:"Start Date",type:"date",def:today()},
+  {k:"__end",label:"End Date",type:"date",def:today()}],
+ cols:["SL","Account","Branch","Opening Balance","Receive","Expense","Supplier Payment","Refund","Other","Closing Balance"],
+ rows:function(f){var d=balanceReportData(f),t=d.total;
+  return{rows:d.rows.map(function(r,i){return{cells:[i+1,"<b>"+esc(r.account)+"</b>",
+    '<span class="chip">'+esc(r.branch)+"</span>",money(r.opening),money(r.receive),
+    money(r.expense),money(r.supplier),money(r.refund),money(r.other),
+    "<b>"+money(r.closing)+"</b>"]}}),
+   raw:d.rows.map(function(r,i){return[i+1,r.account,r.branch,r.opening,r.receive,
+    r.expense,r.supplier,r.refund,r.other,r.closing]}),
+   footer:["","Total","",money(t.opening),money(t.receive),money(t.expense),
+    money(t.supplier),money(t.refund),money(t.other),money(t.closing)]}}};
 
 /* ===== individual customer report (Customer Due row Print / Excel / View) ===== */
 var CUST_RPT={name:"",start:"",end:""};
@@ -5756,7 +5819,7 @@ var PAGES={
  newaccount:function(){return renderCrud("newaccount")},transfer:function(){return renderCrud("transfer")},
  statement:function(){return renderReport("statement")},newstatement:function(){return renderReport("newstatement")},
  incomereport:function(){return renderReport("incomereport")},expensereport:function(){return renderReport("expensereport")},
- expensecatreport:function(){return renderReport("expensecatreport")},
+ expensecatreport:function(){return renderReport("expensecatreport")},openingclosing:function(){return renderReport("openingclosing")},
  customerlist:renderCustomerList,
  newinvoice:function(){return renderInvForm("sale")},invoicelist:function(){return renderInvList("invoicelist","sale")},
  exchangereturn:renderExchangeReturn,

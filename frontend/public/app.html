@@ -1439,6 +1439,15 @@ html[data-theme="dark"] .exc-box,html[data-theme="dark"] .exc-results{background
 .exc-ok{flex:1;min-width:180px;color:var(--deep);font-weight:700;font-size:13px;align-self:center}
 html[data-theme="dark"] .exc-foot,html[data-theme="dark"] .print-foot{background:#171717}
 @media(max-width:760px){.exc-foot,.print-foot{bottom:-18px;margin:16px -15px -18px;padding:12px 15px}}
+/* Exchange modal: footer is a fixed flex row, only the content area scrolls,
+   so Cancel/Save can never scroll out of the modal viewport. */
+.modal:has(.exc-foot){display:flex;flex-direction:column;overflow:hidden;position:relative}
+.modal:has(.exc-foot)>h3{flex:0 0 auto}
+.modal:has(.exc-foot)>.x{position:absolute;top:18px;right:18px;z-index:6;float:none}
+.modal:has(.exc-foot)>#modalBody{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.exc-scroll{overflow-y:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain;padding-right:2px}
+.modal:has(.exc-foot) .exc-foot{position:static;flex:0 0 auto}
+@media(max-width:760px){.modal:has(.exc-foot) .exc-foot{margin:12px -15px -18px}}
 
 /* ===== ZOOM CLIPPING FINAL OVERRIDE (last block, wins all layers) ===== */
 @media screen and (min-width:861px) and (max-width:1500px){
@@ -5930,11 +5939,11 @@ function excBodyHtml(){
  var excWarn=t.retQty<=0?"Enter returned product quantity first to save.":
   (remainQty<=0&&!EXC.newItems.length?"All items returning — use the Return button for whole invoice return.":
   (isWalkInCustomer(inv.customer)&&st.dueNew>0.004?"Walk-in Customer cannot keep due — choose Cash settlement.":""));
- return '<p class="helper" style="margin-top:0">Invoice <b>'+esc(inv.no)+'</b> · '+esc(inv.customer)+' · '+esc(shopName(inv.shopId))+
+ return '<div class="exc-scroll"><p class="helper" style="margin-top:0">Invoice <b>'+esc(inv.no)+'</b> · '+esc(inv.customer)+' · '+esc(shopName(inv.shopId))+
   ' · Total Bill ৳'+money(inv.totalBill)+' · Paid ৳'+money(inv.payment)+' · Due ৳'+money(inv.due)+'</p>'+
   '<div class="exc-grid"><div class="exc-box"><h4>1. Returned Product (qty)</h4>'+retRows+'</div>'+
   '<div class="exc-box"><h4>2. New Product (exchange)</h4>'+
-  '<input class="in" id="exc-search" placeholder="Search product" autocomplete="off" value="'+esc(EXC.q||"")+'" oninput="App.excSearch(this.value)">'+
+  '<input class="in" id="exc-search" placeholder="Search product" autocomplete="off" value="'+esc(EXC.q||"")+'" oninput="App.excSearch(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.excScan(this.value)}">'+
   '<input class="in" id="exc-barcode" placeholder="Scan barcode" autocomplete="off" style="margin-top:8px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.excScan(this.value)}">'+
   '<div class="exc-results" id="exc-results"></div>'+newRows+'</div></div>'+
   '<div class="exc-summary">'+
@@ -5946,7 +5955,7 @@ function excBodyHtml(){
   '<div class="grid2r" style="margin-top:10px"><div class="field"><label class="fl">Settlement</label>'+
   '<select class="in" onchange="App.excMode(this.value)"><option value="cash"'+(EXC.mode==="cash"?" selected":"")+'>Cash — pay extra / refund now</option>'+
   '<option value="due"'+(EXC.mode==="due"?" selected":"")+'>Adjust with Due</option></select></div>'+
-  '<div class="field"><label class="fl">Account</label><select class="in" onchange="App.excAccount(this.value)">'+opts(S.accounts,EXC.account)+'</select></div></div></div>'+
+  '<div class="field"><label class="fl">Account</label><select class="in" onchange="App.excAccount(this.value)">'+opts(S.accounts,EXC.account)+'</select></div></div></div></div>'+
   '<div class="modalfoot no-print exc-foot">'+(excWarn?'<span class="exc-warn">'+esc(excWarn)+'</span>':'<span class="exc-ok">Ready to save — print preview will open after saving.</span>')+
   '<button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
   '<button type="button" class="btn" id="excSaveBtn" '+(excWarn?"disabled":"")+' onclick="App.excSave(false)">Save '+(EXC.newItems.length?"Exchange":"Partial Return")+'</button>'+
@@ -6941,23 +6950,30 @@ var App={
     '<span class="dd-right">'+ddPriceHtml(x,bestPrice(x,inv.shopId))+
     '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")
    :'<div class="dd-empty">No product exist with this barcode</div>'},
- excScan:function(code){code=String(code||"").trim();if(!code)return;
+ excScan:function(code){code=String(code||"").trim();
+  var clearBoxes=function(){EXC.q="";["exc-search","exc-barcode"].forEach(function(id){var el=document.getElementById(id);if(el)el.value=""});
+   var r=document.getElementById("exc-results");if(r)r.innerHTML="";
+   var b=document.getElementById("exc-barcode");if(b)b.focus()};
+  if(!code){clearBoxes();return}
   var p=findProduct(code);
-  if(!p||String(p.code||"").toLowerCase()!==code.toLowerCase()){toast("No product exist with this barcode");return}
-  App.excPick(p.code)},
- excPick:function(code){var k="exc|"+code,now=Date.now();
-  if(App._excPickKey===k&&now-(App._excPickAt||0)<600)return;App._excPickKey=k;App._excPickAt=now;
+  if(!p||String(p.code||"").toLowerCase()!==code.toLowerCase()){clearBoxes();toast("No product exist with this barcode");return}
+  App.excPick(p.code,true)},
+ excPick:function(code,fromScan){var k="exc|"+code,now=Date.now();
+  if(!fromScan){if(App._excPickKey===k&&now-(App._excPickAt||0)<600)return;App._excPickKey=k;App._excPickAt=now}
   var inv=excInvoice();if(!inv)return;
   var p=findProduct(code);if(!p){toast("No product exist with this barcode");return}
   var ex=EXC.newItems.filter(function(i){return i.name===p.name})[0];
   var retBack=(inv.items||[]).reduce(function(a,it,idx){return a+(it.name===p.name?(+EXC.ret[idx]||0):0)},0);
   var avail=branchStockQty(p,inv.shopId)+retBack;
-  if(avail<=(ex?+ex.qty||0:0)){toast(p.name+" — "+shopName(inv.shopId)+" branch has no stock for this product");return}
+  if(avail<=(ex?+ex.qty||0:0)){if(fromScan){EXC.q="";["exc-search","exc-barcode"].forEach(function(id){var el=document.getElementById(id);if(el)el.value=""});
+    var bb=document.getElementById("exc-barcode");if(bb)bb.focus()}
+   toast(p.name+" — "+shopName(inv.shopId)+" branch has no stock for this product");return}
   var entry=shopEntry(p,inv.shopId),disc=discountAmount(p,entry);
   if(ex)ex.qty++;
   else EXC.newItems.push({name:p.name,code:p.code,desc:(p.desc||"")+(disc>0?" (Discounted price)":""),
    price:discountedPrice(p,entry),rate:+p.sell||0,discAmt:disc,sell:p.sell,buy:p.buy,qty:1});
-  EXC.q="";App.excRender();toast("Added: "+p.name)},
+  EXC.q="";App.excRender();toast("Added: "+p.name);
+  if(fromScan)setTimeout(function(){var b=document.getElementById("exc-barcode");if(b)b.focus()},30)},
  excNewQty:function(idx,delta){var it=EXC.newItems[idx];if(!it)return;
   var inv=excInvoice(),p=S.products.filter(function(x){return x.name===it.name})[0];
   var next=(+it.qty||0)+delta;

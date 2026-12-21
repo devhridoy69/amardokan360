@@ -8,7 +8,7 @@ const crypto=require('crypto');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqStr,reqId,id,notFound,bad,conflict,HttpError,audit,ledger,
- customerDue,defaultAccountId}=require('../helpers');
+ customerDue,resolveAccountId,ledgerAccountId}=require('../helpers');
 const {cents,taka}=require('../money');
 const {can}=require('../permissions');
 const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
@@ -364,7 +364,7 @@ module.exports=async app=>{
      WHERE user_id=? AND branch_id=? AND status='open' FOR UPDATE`,
      [req.user.id,branchId],conn);
     if(open)throw conflict('A shift is already open for you in this branch');
-    const accountId=id(req.body.account_id)||await defaultAccountId(conn);
+    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
     const r=await q(`INSERT INTO cashier_shifts(branch_id,user_id,account_id,
       opening_cash,status,note) VALUES(?,?,?,?,?,?)`,
      [branchId,req.user.id,accountId,taka(openingC),'open',
@@ -515,7 +515,7 @@ module.exports=async app=>{
     if(req.body.branch_id!==undefined&&id(req.body.branch_id)!==Number(emp.branch_id))
      throw bad('Employee does not belong to this branch');
     const branchId=emp.branch_id;
-    const accountId=id(req.body.account_id)||await defaultAccountId(conn);
+    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
     const r=await q(`INSERT INTO salary_payments(employee_id,branch_id,account_id,
       month_label,amount,payment_date,note,created_by) VALUES(?,?,?,?,?,?,?,?)`,
      [employeeId,branchId,accountId,monthLabel,taka(amountC),payDate,
@@ -578,7 +578,7 @@ module.exports=async app=>{
       rate:taka(rateC),qty:l.qty,line_total:taka(lineC)});}
     if(totalC<=0)throw bad('Booking total required');
     if(advanceC>totalC)throw bad('Advance cannot exceed booking total');
-    const accountId=id(req.body.account_id)||await defaultAccountId(conn);
+    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
     const r=await q(`INSERT INTO advance_bookings(booking_no,branch_id,customer_id,
       customer_name,phone,total,advance,due,delivery_date,status,account_id,note,
       reserve_stock,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -639,8 +639,9 @@ module.exports=async app=>{
     for(const l of lines)await q(
      `UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
      [l.qty,bk.branch_id,l.product_id],conn);
-    const accountId=id(req.body.account_id)||bk.account_id||
-     await defaultAccountId(conn);
+    const accountId=id(req.body.account_id)
+     ?await resolveAccountId(conn,req.body.account_id,bk.branch_id)
+     :await ledgerAccountId(conn,bk.account_id,bk.branch_id);
     const previousDue=bk.customer_id?await customerDue(bk.customer_id,conn):0;
     const saleDate=today();
     const r=await q(`INSERT INTO invoices(invoice_no,branch_id,customer_id,
@@ -682,8 +683,9 @@ module.exports=async app=>{
     if(!bk)throw notFound('Advance booking not found');
     resolveBranch(req,bk.branch_id);
     if(bk.status!=='booked')throw bad('Only booked booking can be cancelled');
-    const accountId=id(req.body.account_id)||bk.account_id||
-     await defaultAccountId(conn);
+    const accountId=id(req.body.account_id)
+     ?await resolveAccountId(conn,req.body.account_id,bk.branch_id)
+     :await ledgerAccountId(conn,bk.account_id,bk.branch_id);
     await ledger(conn,{accountId,branchId:bk.branch_id,type:'advance_refund',
      amount:-Number(bk.advance),refType:'advance_booking',refId:bid,
      userId:req.user.id});

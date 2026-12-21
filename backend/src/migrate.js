@@ -1,6 +1,8 @@
 'use strict';
 // Auto-migration: on startup, before listen.
-// Fresh DB  -> schema.sql + seed.sql + demo users, current migrations marked applied.
+// Fresh DB  -> schema.sql + (SEED_DEMO=1 ? seed.sql + demo users
+//              : essential branch/Cash account + Admin from env only),
+//              current migrations marked applied.
 // Existing  -> pending database/migrations/*.sql in filename order, once each.
 // Tracked in schema_migrations; GET_LOCK prevents concurrent runners (Passenger
 // may start several workers). DDL in MariaDB implicit-commits, so each file is
@@ -38,17 +40,49 @@ async function runFile(conn,dir,file,log){
  state.applied.push(file);
 }
 
+// Minimal non-demo essentials for a fresh production DB (SEED_DEMO!=1):
+// one branch + one Cash account + default account setting, so the first
+// Admin can log in and sell without demo products/customers/users.
+async function seedEssential(conn,log){
+ await conn.execute(
+  `INSERT IGNORE INTO branches(id,name) VALUES(1,'Main Branch')`);
+ await conn.execute(
+  `INSERT IGNORE INTO accounts(id,name,type,opening_balance)
+   VALUES(1,'Cash','cash',0)`);
+ await conn.execute(
+  `INSERT IGNORE INTO settings(k,v) VALUES('default_account_id','1')`);
+ log.info('migration: essential branch + Cash account seeded (no demo data)');
+}
+
 async function seedUsersIfEmpty(conn,log){
  const [[{n}]]=await conn.query('SELECT COUNT(*) n FROM users');
- if(n>0)return;
- const {hashPassword}=require('./auth');const {preset}=require('./permissions');
- const username=process.env.ADMIN_USERNAME||'admin';
- const password=process.env.ADMIN_PASSWORD||'admin123';
- if(!process.env.ADMIN_PASSWORD)
-  log.warn('migration: seeded demo admin/admin123 — CHANGE password before production');
- const users=[[username,password,'Owner Admin','admin',null,null],
-  ['manager1','manager123','Demo Manager','manager',1,'manager'],
-  ['staff1','staff123','Demo Staff','staff',2,'staff']];
+ if(n>0)return; // existing/live DB: never touch users
+ const {hashPassword,passwordError}=require('./auth');
+ const {preset}=require('./permissions');
+ const username=(process.env.ADMIN_USERNAME||'admin').toLowerCase();
+ let users;
+ if(process.env.SEED_DEMO==='1'){
+  // Demo users ONLY on explicit opt-in. Never on a production install.
+  const password=process.env.ADMIN_PASSWORD||'admin123';
+  if(!process.env.ADMIN_PASSWORD)
+   log.warn('migration: SEED_DEMO=1 seeded demo admin/admin123 — CHANGE password before production');
+  users=[[username,password,'Owner Admin','admin',null,null],
+   ['manager1','manager123','Demo Manager','manager',1,'manager'],
+   ['staff1','staff123','Demo Staff','staff',2,'staff']];
+ }else{
+  // Safe fresh install: initial Admin only from env, with a strong
+  // password. No hardcoded weak demo users. If ADMIN_PASSWORD is missing
+  // or weak, create nobody — set it in the env and restart, this runs
+  // again while the users table is still empty.
+  const password=process.env.ADMIN_PASSWORD||'';
+  const pwErr=passwordError(password,username);
+  if(pwErr){
+   log.error('migration: no users exist and ADMIN_PASSWORD is '+
+    (password?'too weak ('+pwErr+')':'not set')+
+    ' — no Admin created. Set ADMIN_USERNAME/ADMIN_PASSWORD in the env and restart.');
+   return;}
+  users=[[username,password,'Owner Admin','admin',null,null]];
+ }
  for(const [u,p,name,role,branchId,presetName]of users){
   const hash=await hashPassword(p);
   const [r]=await conn.execute(
@@ -60,7 +94,9 @@ async function seedUsersIfEmpty(conn,log){
    await conn.execute('INSERT INTO user_permissions(user_id,page,actions) VALUES(?,?,?)',
     [r.insertId,page,JSON.stringify(acts)]);
  }
- log.info('migration: demo users seeded');
+ log.info(process.env.SEED_DEMO==='1'
+  ?'migration: demo users seeded'
+  :'migration: initial Admin created from ADMIN_USERNAME/ADMIN_PASSWORD');
 }
 
 async function migrate(log=console){
@@ -86,7 +122,9 @@ async function migrate(log=console){
       WHERE table_schema=DATABASE() AND table_name='branches'`);
    if(!tables){ // fresh DB
      await runFile(conn,dir,'schema.sql',log);
-     if(process.env.SEED_DEMO!=='0')await runFile(conn,dir,'seed.sql',log);
+     // Demo data only on explicit SEED_DEMO=1; otherwise essentials only.
+     if(process.env.SEED_DEMO==='1')await runFile(conn,dir,'seed.sql',log);
+     else await seedEssential(conn,log);
      // schema.sql already includes every current migration: mark, don't rerun.
      for(const f of migrations)if(!done.has(f)){
        const sql=cleanSql(fs.readFileSync(path.join(migDir,f),'utf8'));
@@ -116,4 +154,4 @@ async function migrate(log=console){
   return state;
  }finally{await conn.end().catch(()=>{});}
 }
-module.exports={migrate,state,databaseDir};
+module.exports={migrate,state,databaseDir,seedUsersIfEmpty,seedEssential};

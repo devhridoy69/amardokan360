@@ -15,11 +15,13 @@
 (function () {
   "use strict";
   if (!window.App || !window.S) return;
-  var qs = new URLSearchParams(location.search);
-  if (qs.get("api")) try { localStorage.setItem("ad360-api-base", qs.get("api")); } catch (e) {}
-  var BASE = ((window.AD360_CONFIG && window.AD360_CONFIG.apiBase) ||
-    (function () { try { return localStorage.getItem("ad360-api-base") || ""; } catch (e) { return ""; } })()
-  ).replace(/\/$/, "");
+  /* Security: the API base comes only from the deployed config.js
+     (same-origin by default). There is NO ?api= or localStorage override:
+     a crafted link must never redirect a cashier's login to another
+     server. Clear any override stored by an older version. */
+  try { localStorage.removeItem("ad360-api-base"); } catch (e) {}
+  var BASE = ((window.AD360_CONFIG && window.AD360_CONFIG.apiBase) || "")
+    .replace(/\/$/, "");
   /* Security: access token memory-only (never localStorage — XSS cannot
      steal it); session lives in httpOnly refresh cookie + CSRF token. */
   var token = null, csrf = null;
@@ -1229,8 +1231,7 @@
     checkHealth: checkHealth, refreshMetrics: refreshMetrics, get online() { return online; },
     status: statusInfo,
     statusText: function () { var st = statusInfo();
-      return st.apiText + " · " + st.dbText; },
-    setApiBase: function (u) { try { localStorage.setItem("ad360-api-base", u); } catch (e) {} location.reload(); } };
+      return st.apiText + " · " + st.dbText; } };
 
   /* boot: one health check -> LIVE + bootstrap, else API DOWN badge.
      No poll after this — recovery via Retry / Server Info / real request. */

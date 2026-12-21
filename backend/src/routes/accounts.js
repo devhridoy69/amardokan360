@@ -3,7 +3,7 @@ const crypto=require('crypto');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqStr,reqId,id,notFound,bad,audit,like,paging,pageOut,dateRange,
- ledger,supplierDue,defaultAccountId}=require('../helpers');
+ ledger,supplierDue,resolveAccountId,ledgerAccountId}=require('../helpers');
 const {cents,taka}=require('../money');
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
@@ -34,7 +34,7 @@ module.exports=async app=>{
     throw bad('Payment cannot exceed purchase total + supplier due');
    const appliedC=Math.min(paymentC,totalC);const dueC=totalC-appliedC;
    if(dueC>0&&!supplier)throw bad('Select supplier for due purchase');
-   const accountId=id(b.account_id)||await defaultAccountId(conn);
+   const accountId=await resolveAccountId(conn,b.account_id,branchId);
    const prevDue=supplier?await supplierDue(supplier.id,conn):0;
    const dueDate=/^\d{4}-\d{2}-\d{2}$/.test(b.due_collection_date||'')?b.due_collection_date:null;
    const r=await q(`INSERT INTO purchases(purchase_no,challan_no,supplier_note,
@@ -115,7 +115,8 @@ module.exports=async app=>{
     await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
      [remain,p.branch_id,it.product_id],conn);}
    await q(`UPDATE purchases SET status='deleted' WHERE id=?`,[pid],conn);
-   await ledger(conn,{accountId:p.account_id,branchId:p.branch_id,type:'purchase_delete',
+   await ledger(conn,{accountId:await ledgerAccountId(conn,p.account_id,p.branch_id),
+    branchId:p.branch_id,type:'purchase_delete',
     amount:Number(p.payment),refType:'purchase',refId:pid,userId:req.user.id});});
   await audit(req,'Purchase Delete',String(pid));return{ok:true};});
  app.post('/purchases/:id/return',{preHandler:requirePerm('purchaseinvoicelist','edit')},async req=>{
@@ -176,7 +177,8 @@ module.exports=async app=>{
     [taka(fullyReturned?0:newSubtotalC),taka(newDiscountC),taka(newVatC),
      taka(newTransportC),taka(newTotalC),taka(paymentC),taka(dueC),
      taka(retValueC),fullyReturned?'returned':'completed',pid],conn);
-   if(refundC>0)await ledger(conn,{accountId:pur.account_id,branchId:pur.branch_id,
+   if(refundC>0)await ledger(conn,{accountId:await ledgerAccountId(conn,pur.account_id,pur.branch_id),
+    branchId:pur.branch_id,
     type:'purchase_return',amount:taka(refundC),refType:'purchase',refId:pid,
     userId:req.user.id});
    return{purchase_no:pur.purchase_no,returned:taka(retValueC),refund:taka(refundC),
@@ -194,7 +196,7 @@ module.exports=async app=>{
    if(!s)throw notFound('Supplier not found');
    const due=await supplierDue(supplierId,conn);
    if(amountC>cents(due))throw bad(`Payment cannot exceed supplier due ${due}`);
-   const accountId=id(req.body.account_id)||await defaultAccountId(conn);
+   const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO supplier_payments(supplier_id,branch_id,account_id,purchase_id,
      amount,payment_date,note,created_by) VALUES(?,?,?,?,?,?,?,?)`,
     [supplierId,branchId,accountId,id(req.body.purchase_id),taka(amountC),date,
@@ -247,7 +249,7 @@ module.exports=async app=>{
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Expense amount required');
   const date=req.body.date||new Date().toISOString().slice(0,10);
   const out=await tx(async conn=>{
-   const accountId=id(req.body.account_id)||await defaultAccountId(conn);
+   const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO expenses(branch_id,account_id,title,category,subcategory,
      amount,expense_date,created_by) VALUES(?,?,?,?,?,?,?,?)`,
     [branchId,accountId,reqStr(req.body.title,'Expense title',160),
@@ -274,7 +276,8 @@ module.exports=async app=>{
    if(!e||e.status==='deleted')throw notFound('Expense not found');
    if(e.branch_id)resolveBranch(req,e.branch_id);
    await q(`UPDATE expenses SET status='deleted' WHERE id=?`,[eid],conn);
-   await ledger(conn,{accountId:e.account_id,branchId:e.branch_id,type:'expense_delete',
+   await ledger(conn,{accountId:await ledgerAccountId(conn,e.account_id,e.branch_id),
+    branchId:e.branch_id,type:'expense_delete',
     amount:Number(e.amount),refType:'expense',refId:eid,userId:req.user.id});});
   await audit(req,'Expense Delete',String(eid));return{ok:true};});
  app.post('/transfers',{preHandler:requirePerm('transfer','create')},async(req,reply)=>{
@@ -285,6 +288,10 @@ module.exports=async app=>{
   const branchId=resolveBranch(req,req.body.branch_id);
   const date=req.body.date||new Date().toISOString().slice(0,10);
   const out=await tx(async conn=>{
+   // Both sides must be active accounts, otherwise one ledger leg would
+   // land on a dead account and balances would silently desync.
+   await resolveAccountId(conn,fromId,branchId);
+   await resolveAccountId(conn,toId,branchId);
    const r=await q(`INSERT INTO transfers(from_account_id,to_account_id,branch_id,amount,
      transfer_date,note,created_by) VALUES(?,?,?,?,?,?,?)`,
     [fromId,toId,branchId,taka(amountC),date,clean(req.body.note),req.user.id],conn);

@@ -43,7 +43,8 @@ Recommended MariaDB tuning (my.cnf): `innodb_buffer_pool_size` = 50–70% RAM,
 cd backend
 cp .env.example .env   # DB_* + JWT_SECRET (32+ random chars) + CORS_ORIGIN
 npm install
-npm run seed:users     # demo users — CHANGE passwords before production
+npm run seed:users     # demo users (local only) — or SEED_DEMO=0 +
+                       # ADMIN_USERNAME/ADMIN_PASSWORD for production
 npm start              # API :4000, GET /health
 npm test               # unit tests
 npm run test:integration   # needs MariaDB with schema+seed+seed:users
@@ -55,8 +56,11 @@ npm run test:integration   # needs MariaDB with schema+seed+seed:users
 cd frontend && npm install && npm run dev   # :5173, proxies /api to :4000
 ```
 
-Demo logins (change before production): `admin/admin123` (all branches),
-`manager1/manager123` (Branch 1), `staff1/staff123` (Branch 2).
+Demo logins exist only with explicit `SEED_DEMO=1` / `seed:users`
+(local/demo): `admin/admin123` (all branches), `manager1/manager123`
+(Branch 1), `staff1/staff123` (Branch 2). Production fresh install:
+`SEED_DEMO=0` + strong `ADMIN_PASSWORD` creates only the first Admin
+(+ Main Branch + Cash account); no demo users are created.
 Demo barcode **1006** Pran Chips ৳10 − ৳2 discount = ৳8.
 
 ## Backend API (all under `/api`, Bearer JWT)
@@ -97,7 +101,9 @@ Demo barcode **1006** Pran Chips ৳10 − ৳2 discount = ৳8.
   log redaction of passwords/tokens
 - SQL injection: prepared statements everywhere (`execute()`), LIKE escaping;
   stored-text sanitization; logo upload type/size validation
-- Env secrets only; production refuses weak/missing `JWT_SECRET`/`DB_PASSWORD`;
+- Env secrets only; app refuses to start with weak/missing `JWT_SECRET`
+  in every environment (explicit `NODE_ENV=test` gets an ephemeral random
+  secret); production also requires `DB_PASSWORD`;
   DB app user needs only DML grants; audit log for admin/money actions
 
 ## Optimization (fast scan / billing / search)
@@ -137,8 +143,9 @@ The approved single-file demo UI is the frontend (`frontend/public/app.html`,
 regenerated from the demo by `frontend/scripts/sync-demo.mjs` on every
 dev/build; production `dist/index.html` is that UI). `frontend/public/api-client.js`
 is the API layer, `frontend/public/config.js` sets the API base URL
-(empty = same origin `/api`; or set `apiBase`, `localStorage ad360-api-base`,
-or `?api=https://...`).
+(empty = same origin `/api`; a separate API host can only be set in the
+deployed `config.js` `apiBase` — there is no `?api=`/localStorage override,
+so a crafted link cannot redirect logins to another server).
 
 - LIVE badge (bottom-right) = Node/MariaDB connected; amber DEMO MODE =
   API offline, localStorage demo data, nothing is lost silently.

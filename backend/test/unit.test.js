@@ -41,3 +41,61 @@ test('app inject: health, 404, 401, validation',async()=>{
  const cors=await app.inject({method:'GET',url:'/health',headers:{origin:'https://evil.example'}});
  assert.notEqual(cors.headers['access-control-allow-origin'],'https://evil.example');
  await app.close();await require('../src/db').pool.end();});
+
+// ---- Critical-fix regressions (2026-12-21) ----
+const {execFileSync}=require('node:child_process');
+const configLoads=env=>{try{execFileSync(process.execPath,
+ ['-e',"require('./src/config')"],{cwd:require('path').join(__dirname,'..'),
+  env:{PATH:process.env.PATH,...env},stdio:'pipe'});return true;}catch{return false;}};
+test('JWT secret fail-closed in every environment',()=>{
+ assert.equal(configLoads({}),false); // NODE_ENV unset, no secret
+ assert.equal(configLoads({NODE_ENV:'development'}),false);
+ assert.equal(configLoads({NODE_ENV:'production',DB_PASSWORD:'x'}),false);
+ assert.equal(configLoads({JWT_SECRET:'short'}),false); // weak anywhere
+ assert.equal(configLoads({JWT_SECRET:'dev-only-local-secret-do-not-use-in-production'}),false);
+ assert.equal(configLoads({NODE_ENV:'test'}),true); // explicit test: ephemeral
+ assert.equal(configLoads({JWT_SECRET:'a'.repeat(48)}),true);});
+test('ledger: non-zero movement without account fails, zero is a no-op',async()=>{
+ const {ledger}=require('../src/helpers');
+ await assert.rejects(()=>ledger(null,{accountId:null,branchId:1,type:'sale',
+  amount:100,refType:'invoice',refId:1}),/No active cash account/);
+ await ledger(null,{accountId:null,branchId:1,type:'sale',amount:0,
+  refType:'invoice',refId:1});});
+test('seed users: SEED_DEMO=0 never creates demo users',async()=>{
+ const {seedUsersIfEmpty}=require('../src/migrate');
+ const log={info(){},warn(){},error(){}};
+ const fakeConn=()=>{const inserts=[];
+  return{inserts,
+   query:async()=>[ [{n:0}] ],
+   execute:async(sql,params)=>{inserts.push([sql,params]);return[{insertId:inserts.length}];}};};
+ const saved={...process.env};
+ try{
+  // No ADMIN_PASSWORD: nobody created.
+  delete process.env.ADMIN_PASSWORD;process.env.SEED_DEMO='0';
+  let conn=fakeConn();await seedUsersIfEmpty(conn,log);
+  assert.equal(conn.inserts.length,0);
+  // Weak ADMIN_PASSWORD: nobody created.
+  process.env.ADMIN_PASSWORD='admin123';
+  conn=fakeConn();await seedUsersIfEmpty(conn,log);
+  assert.equal(conn.inserts.length,0);
+  // Strong ADMIN_PASSWORD: exactly one Admin, no manager1/staff1.
+  process.env.ADMIN_PASSWORD='StrongPass123';process.env.ADMIN_USERNAME='owner';
+  conn=fakeConn();await seedUsersIfEmpty(conn,log);
+  const userInserts=conn.inserts.filter(([sql])=>sql.includes('INSERT INTO users'));
+  assert.equal(userInserts.length,1);
+  assert.equal(userInserts[0][1][0],'owner');
+  assert.equal(userInserts[0][1][3],'admin');
+  // Explicit SEED_DEMO=1 still seeds the three demo users.
+  process.env.SEED_DEMO='1';delete process.env.ADMIN_PASSWORD;
+  delete process.env.ADMIN_USERNAME;
+  conn=fakeConn();await seedUsersIfEmpty(conn,log);
+  assert.equal(conn.inserts.filter(([sql])=>sql.includes('INSERT INTO users')).length,3);
+ }finally{process.env={...saved};}});
+test('api-client: no ?api=/localStorage API override',()=>{
+ const fs=require('node:fs');const path=require('node:path');
+ const src=fs.readFileSync(path.join(__dirname,
+  '../../frontend/public/api-client.js'),'utf8');
+ assert.ok(!src.includes('qs.get("api")'));
+ assert.ok(!src.includes('localStorage.getItem("ad360-api-base")'));
+ assert.ok(!src.includes('setApiBase'));
+ assert.ok(src.includes('localStorage.removeItem("ad360-api-base")'));});

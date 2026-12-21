@@ -150,7 +150,11 @@ module.exports=async app=>{
   const branchIds=parseAccess(b,role);
   const rolePerms=resolved.roleRow&&!resolved.roleRow.is_system
    ?sanitizePerms(parsePerms(resolved.roleRow.permissions),role):null;
-  const grantPerms=sanitizePerms(b.permissions||rolePerms||preset(b.preset||(role==='manager'?'manager':'staff')),role);
+  // A custom role grants its FULL permission set live (middleware reads the
+  // role, not user_permissions), so a small b.permissions subset must not
+  // hide it from the delegated-grant check.
+  const grantPerms=rolePerms
+   ||sanitizePerms(b.permissions||preset(b.preset||(role==='manager'?'manager':'staff')),role);
   enforceGrant(req,role,branchIds,grantPerms,!!b.can_create_users);
   const hash=await hashPassword(b.password);
   try{const uid=await tx(async conn=>{
@@ -159,7 +163,7 @@ module.exports=async app=>{
      reqStr(b.full_name,'Full name',120),clean(b.email,160),clean(b.mobile,30),role,resolved.roleId,
      role==='admin'?null:branchIds[0],b.status||'active',
      role==='admin'?0:(b.can_create_users?1:0),req.user.id],conn);
-   await saveAccess(conn,r.insertId,role,branchIds,b.permissions||rolePerms,b.preset);
+   await saveAccess(conn,r.insertId,role,branchIds,rolePerms||b.permissions,b.preset);
    return r.insertId;});
    await audit(req,'User Create',b.username);reply.code(201);return{id:uid};}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Username already exists');throw e;}});
@@ -180,11 +184,20 @@ module.exports=async app=>{
    :(await q(`SELECT branch_id FROM user_branches WHERE user_id=?`,[uid])).map(r=>r.branch_id);
   if(role!=='admin'&&!branchIds.length)throw bad('Select at least one branch for this user');
   if(b.password){const pwErr=passwordError(b.password,target.username);if(pwErr)throw bad(pwErr);}
-  const rolePerms=resolved.roleRow&&!resolved.roleRow.is_system
-   ?sanitizePerms(parsePerms(resolved.roleRow.permissions),role):null;
-  const newPerms=(b.permissions||b.preset||rolePerms)
-    ?sanitizePerms(b.permissions||rolePerms||preset(b.preset),role):null;
-  enforceGrant(req,role,branchIds,newPerms||{},!!b.can_create_users);
+  // Effective permissions after this edit: a custom role (newly assigned OR
+  // already on the user and unchanged) grants its full set live, whatever
+  // subset b.permissions claims. Check that full set whenever this edit
+  // touches role/permissions; a name/password-only edit grants nothing new.
+  let roleRow=resolved.roleRow;
+  const roleChanging=b.role_id!==undefined||!!b.role;
+  if(!roleRow&&!roleChanging&&target.role_id)
+   roleRow=await one(`SELECT * FROM roles WHERE id=?`,[target.role_id]).catch(()=>null);
+  const rolePerms=roleRow&&!roleRow.is_system
+   ?sanitizePerms(parsePerms(roleRow.permissions),role):null;
+  const granting=roleChanging||!!b.permissions||!!b.preset;
+  const newPerms=rolePerms
+    ||((b.permissions||b.preset)?sanitizePerms(b.permissions||preset(b.preset),role):null);
+  enforceGrant(req,role,branchIds,granting?(newPerms||{}):{},!!b.can_create_users);
   await tx(async conn=>{
    await q(`UPDATE users SET full_name=?,email=?,mobile=?,role=?,role_id=?,branch_id=?,status=?,
      can_create_users=?,token_version=token_version+1 WHERE id=?`,
@@ -193,8 +206,8 @@ module.exports=async app=>{
      role==='admin'?0:(b.can_create_users!==undefined?(b.can_create_users?1:0):target.can_create_users),uid],conn);
    if(b.password){await q(`UPDATE users SET password_hash=? WHERE id=?`,
     [await hashPassword(b.password),uid],conn);await revokeAllSessions(uid);}
-   if(b.permissions||b.preset||rolePerms||b.branch_ids||b.branch_id!==undefined||role!==target.role||resolved.roleId!==target.role_id)
-    await saveAccess(conn,uid,role,branchIds,b.permissions||rolePerms,b.preset);});
+   if(granting||b.branch_ids||b.branch_id!==undefined||role!==target.role||resolved.roleId!==target.role_id)
+    await saveAccess(conn,uid,role,branchIds,rolePerms||b.permissions,b.preset);});
   await audit(req,'User Update',target.username);return{ok:true};});
  app.post('/users/:id/reset-password',{config:{rateLimit:{max:20,timeWindow:'15 minutes'}},
   schema:{body:{type:'object',required:['password'],additionalProperties:false,

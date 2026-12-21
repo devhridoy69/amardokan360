@@ -3,7 +3,7 @@ const crypto=require('crypto');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange,
- ledger,customerDue,defaultAccountId}=require('../helpers');
+ ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId}=require('../helpers');
 const {cents,taka}=require('../money');
 const amountOf=(v,unit,baseC)=>unit==='%'?Math.round(baseC*(Number(v)||0)/100):cents(v);
 async function loyalty(conn){
@@ -111,7 +111,12 @@ module.exports=async app=>{
    const loy=await loyalty(conn);
    const pointsEarned=!isDraft&&customer&&loy.enabled&&loy.money_amount>0
     ?Math.floor(taka(totalC)/loy.money_amount)*loy.points:0;
-   const accountId=id(b.account_id)||await defaultAccountId(conn);
+   // Completed sale must have a valid active account (cash ledger sync);
+   // a draft moves no money, so it may keep a null account when none exists,
+   // but a supplied account is still validated.
+   const accountId=isDraft&&!id(b.account_id)
+    ?await defaultAccountId(conn,branchId)
+    :await resolveAccountId(conn,b.account_id,branchId);
    if(!isDraft)await deductStock(conn,branchId,lines,1);
    const r=await q(`INSERT INTO invoices(invoice_no,branch_id,customer_id,customer_name,
      customer_mobile,customer_address,created_by,account_id,subtotal,discount,vat,transport,
@@ -219,7 +224,8 @@ module.exports=async app=>{
    const refund=Number(inv.payment);
    await q(`UPDATE invoices SET status='returned',return_date=CURDATE(),
      returned_amount=total_bill,due=0 WHERE id=?`,[invId],conn);
-   await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,type:'sale_return',
+   await ledger(conn,{accountId:await ledgerAccountId(conn,inv.account_id,inv.branch_id),
+    branchId:inv.branch_id,type:'sale_return',
     amount:-refund,refType:'invoice',refId:invId,userId:req.user.id});
    if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points-?+?)
      WHERE id=?`,[inv.points_earned,inv.points_used,inv.customer_id],conn);
@@ -299,10 +305,12 @@ module.exports=async app=>{
    if(inv.customer_id&&pointsEarned!==inv.points_earned)
     await q(`UPDATE customers SET points=GREATEST(0,points+?) WHERE id=?`,
      [pointsEarned-inv.points_earned,inv.customer_id],conn);
-   if(refundC)await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,
-    type:'exchange_refund',amount:-taka(refundC),refType:'invoice',refId:invId,userId:req.user.id});
-   if(extraC)await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,
-    type:'exchange_payment',amount:taka(extraC),refType:'invoice',refId:invId,userId:req.user.id});
+   if(refundC||extraC){
+    const exchAccountId=await ledgerAccountId(conn,inv.account_id,inv.branch_id);
+    if(refundC)await ledger(conn,{accountId:exchAccountId,branchId:inv.branch_id,
+     type:'exchange_refund',amount:-taka(refundC),refType:'invoice',refId:invId,userId:req.user.id});
+    if(extraC)await ledger(conn,{accountId:exchAccountId,branchId:inv.branch_id,
+     type:'exchange_payment',amount:taka(extraC),refType:'invoice',refId:invId,userId:req.user.id});}
    return{invoice_no:inv.invoice_no,returned:taka(returnedC),new_value:taka(newC),
     difference:taka(diffC),refund:taka(refundC),extra_paid:taka(extraC),
     total_bill:taka(totalC),due:taka(dueC)};});
@@ -314,35 +322,59 @@ module.exports=async app=>{
    const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
    if(!inv)throw notFound('Invoice not found');resolveBranch(req,inv.branch_id);
    if(inv.status==='deleted')throw bad('Invoice already deleted');
+   // Only a completed invoice holds stock/cash/points to reverse. A draft
+   // never moved anything and a returned invoice was already refunded and
+   // restocked by the return, so deleting those changes status only.
+   // deleted_from_status remembers the exact status for restore.
    if(inv.status==='completed'){
     const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invId],conn);
     for(const it of items){const back=Number(it.qty)-Number(it.returned_qty);
-     if(back>0)await q(`UPDATE branch_stock SET qty=qty+? WHERE branch_id=? AND product_id=?`,
-      [back,inv.branch_id,it.product_id],conn);}
-    await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,type:'invoice_delete',
+     if(back>0)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+       VALUES(?,?,?,0) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,
+      [inv.branch_id,it.product_id,back],conn);}
+    await ledger(conn,{accountId:await ledgerAccountId(conn,inv.account_id,inv.branch_id),
+     branchId:inv.branch_id,type:'invoice_delete',
      amount:-Number(inv.payment),refType:'invoice',refId:invId,userId:req.user.id});
     if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points-?+?) WHERE id=?`,
      [inv.points_earned,inv.points_used,inv.customer_id],conn);}
-   await q(`UPDATE invoices SET status='deleted' WHERE id=?`,[invId],conn);});
+   await q(`UPDATE invoices SET status='deleted',deleted_from_status=? WHERE id=?`,
+    [inv.status,invId],conn);});
   await audit(req,'Invoice Delete',String(invId));return{ok:true};});
  app.post('/invoices/:id/restore',{preHandler:requirePerm('recyclebin','delete')},async req=>{
   const invId=reqId(req.params.id,'Invoice');
-  await tx(async conn=>{
+  const restoredStatus=await tx(async conn=>{
    const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
    if(!inv)throw notFound('Invoice not found');resolveBranch(req,inv.branch_id);
    if(inv.status!=='deleted')throw bad('Only deleted invoice can be restored');
-   const items=await q(`SELECT ii.*,bs.qty stock FROM invoice_items ii
-     LEFT JOIN branch_stock bs ON bs.branch_id=? AND bs.product_id=ii.product_id
-     WHERE ii.invoice_id=?`,[inv.branch_id,invId],conn);
-   for(const it of items){const need=Number(it.qty)-Number(it.returned_qty);
-    if(need>0&&Number(it.stock||0)<need)throw bad(`Not enough stock to restore ${it.product_name}`);}
-   for(const it of items){const need=Number(it.qty)-Number(it.returned_qty);
-    if(need>0)await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
-     [need,inv.branch_id,it.product_id],conn);}
-   await q(`UPDATE invoices SET status='completed' WHERE id=?`,[invId],conn);
-   await ledger(conn,{accountId:inv.account_id,branchId:inv.branch_id,type:'invoice_restore',
-    amount:Number(inv.payment),refType:'invoice',refId:invId,userId:req.user.id});});
-  await audit(req,'Invoice Restore',String(invId));return{ok:true};});
+   const prev=inv.deleted_from_status;
+   // Deleted before status tracking existed: the pre-delete status is
+   // unknown, and guessing 'completed' could resurrect a returned/draft
+   // invoice as a sale and double-count cash. Block it; the invoice
+   // stays deleted and its stock/cash already match that state.
+   if(!['completed','draft','returned'].includes(prev))
+    throw bad('This invoice was deleted before restore status tracking, so it cannot be restored safely — ask Admin to check it manually');
+   if(prev==='completed'){
+    // Reverse exactly what delete reversed: stock out, cash in, points.
+    const items=await q(`SELECT ii.*,bs.qty stock FROM invoice_items ii
+      LEFT JOIN branch_stock bs ON bs.branch_id=? AND bs.product_id=ii.product_id
+      WHERE ii.invoice_id=? ORDER BY ii.product_id FOR UPDATE`,[inv.branch_id,invId],conn);
+    for(const it of items){const need=Number(it.qty)-Number(it.returned_qty);
+     if(need>0&&Number(it.stock||0)<need)throw bad(`Not enough stock to restore ${it.product_name}`);}
+    for(const it of items){const need=Number(it.qty)-Number(it.returned_qty);
+     if(need>0)await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
+      [need,inv.branch_id,it.product_id],conn);}
+    await ledger(conn,{accountId:await ledgerAccountId(conn,inv.account_id,inv.branch_id),
+     branchId:inv.branch_id,type:'invoice_restore',
+     amount:Number(inv.payment),refType:'invoice',refId:invId,userId:req.user.id});
+    if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points+?-?) WHERE id=?`,
+     [inv.points_earned,inv.points_used,inv.customer_id],conn);}
+   // Draft/returned restore is status-only: no stock, cash or points move,
+   // so a returned invoice can never become a completed sale again.
+   await q(`UPDATE invoices SET status=?,deleted_from_status=NULL WHERE id=?`,
+    [prev,invId],conn);
+   return prev;});
+  await audit(req,'Invoice Restore',String(invId));
+  return{ok:true,status:restoredStatus};});
  // Due collection: allocate opening -> oldest invoice, ledger sync.
  app.post('/collections',{preHandler:requirePerm('collection','create')},async(req,reply)=>{
   const customerId=reqId(req.body.customer_id,'Customer');
@@ -354,7 +386,7 @@ module.exports=async app=>{
    if(!cust)throw notFound('Customer not found');
    const due=await customerDue(customerId,conn);
    if(amountC>cents(due))throw bad(`Collection cannot exceed customer due ${due}`);
-   const accountId=id(req.body.account_id)||await defaultAccountId(conn);
+   const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO collections(customer_id,branch_id,account_id,amount,
      collection_date,note,created_by) VALUES(?,?,?,?,?,?,?)`,
     [customerId,branchId,accountId,taka(amountC),date,clean(req.body.note),req.user.id],conn);

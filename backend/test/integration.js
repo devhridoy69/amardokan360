@@ -425,6 +425,141 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('system role delete blocked',r.status===400);
  r=await call('POST','/api/roles',cashierTok,{name:'Hacker Role',permissions:{home:['view']}});
  ok('non-admin cannot create role 403',r.status===403);
+
+ // ===== Critical fixes 2026-12-21 =====
+ // 1) Invoice restore preserves pre-delete status (no double-count cash)
+ const invRow=async id=>(await pool.query(
+  `SELECT status,deleted_from_status,payment,due FROM invoices WHERE id=?`,[id]))[0][0];
+ const invLedger=async id=>ledgerSum(`ref_type='invoice' AND ref_id=?`,[id]);
+ // completed: sale -> delete -> restore = completed again, ledger/stock exact
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,payment:16,
+  items:[{product_id:1,qty:2}]}); // 2 x 8
+ ok('restore-test completed sale 16',r.status===201&&r.body.invoice.total_bill===16);
+ const rcId=r.body.invoice.id;
+ const rcStock0=await stockQty(1,1);
+ r=await call('DELETE',`/api/invoices/${rcId}`,admin);
+ ok('completed invoice delete',r.status===200);
+ ok('delete stores deleted_from_status=completed',
+  (await invRow(rcId)).deleted_from_status==='completed');
+ ok('delete restocks +2 and ledger nets 0',
+  await stockQty(1,1)===rcStock0+2&&await invLedger(rcId)===0);
+ r=await call('POST',`/api/invoices/${rcId}/restore`,admin,{});
+ ok('completed restore back to completed',
+  r.status===200&&r.body.status==='completed'&&(await invRow(rcId)).status==='completed');
+ ok('completed restore stock/ledger exact',
+  await stockQty(1,1)===rcStock0&&await invLedger(rcId)===16);
+ // returned: sale -> return -> delete -> restore must stay returned
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,payment:16,
+  items:[{product_id:1,qty:2}]});
+ const rrId=r.body.invoice.id;
+ r=await call('POST',`/api/invoices/${rrId}/return`,admin,{});
+ ok('restore-test return refund 16',r.status===200&&r.body.refund===16);
+ const rrStock0=await stockQty(1,1);
+ r=await call('DELETE',`/api/invoices/${rrId}`,admin);
+ ok('returned invoice delete',r.status===200
+  &&(await invRow(rrId)).deleted_from_status==='returned');
+ r=await call('POST',`/api/invoices/${rrId}/restore`,admin,{});
+ const rrRow=await invRow(rrId);
+ ok('returned restore stays returned (not a sale)',
+  r.status===200&&r.body.status==='returned'&&rrRow.status==='returned');
+ ok('returned restore: no cash double-count, stock untouched',
+  await invLedger(rrId)===0&&await stockQty(1,1)===rrStock0);
+ // draft: draft -> delete -> restore must stay draft, no ledger/stock move
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,status:'draft',payment:0,
+  items:[{product_id:1,qty:2}]});
+ ok('restore-test draft created',r.status===201&&r.body.invoice.status==='draft');
+ const rdId=r.body.invoice.id;
+ const rdStock0=await stockQty(1,1);
+ r=await call('DELETE',`/api/invoices/${rdId}`,admin);
+ ok('draft invoice delete',r.status===200
+  &&(await invRow(rdId)).deleted_from_status==='draft');
+ r=await call('POST',`/api/invoices/${rdId}/restore`,admin,{});
+ ok('draft restore stays draft, no ledger/stock move',
+  r.status===200&&r.body.status==='draft'
+  &&(await invRow(rdId)).status==='draft'
+  &&await invLedger(rdId)===0&&await stockQty(1,1)===rdStock0);
+ // legacy deleted invoice (no status tracking): restore blocked, stays deleted
+ await pool.query(`UPDATE invoices SET deleted_from_status=NULL WHERE id=?`,[rdId]);
+ r=await call('DELETE',`/api/invoices/${rdId}`,admin); // draft -> deleted again
+ await pool.query(`UPDATE invoices SET deleted_from_status=NULL WHERE id=?`,[rdId]);
+ r=await call('POST',`/api/invoices/${rdId}/restore`,admin,{});
+ ok('legacy deleted invoice restore blocked 400',
+  r.status===400&&(await invRow(rdId)).status==='deleted');
+ // 2) Delegated creator cannot grant beyond own via custom role
+ r=await call('POST','/api/roles',admin,{name:'Power Role',base_role:'manager',
+  permissions:{home:['view'],expense:['view','create','edit','delete'],
+   invoicelist:['view','create','edit','print']}});
+ ok('power custom role created',r.status===201);
+ const powerRoleId=r.body.role.id;
+ r=await call('POST','/api/roles',admin,{name:'Small Role',base_role:'staff',
+  permissions:{home:['view'],newinvoice:['view']}});
+ const smallRoleId=r.body.role.id;
+ r=await call('POST','/api/users',admin,{username:'deleg1',password:'Delegpass123',
+  full_name:'Delegated One',role:'staff',branch_ids:[1],can_create_users:true,
+  permissions:{home:['view'],newinvoice:['view','create'],invoicelist:['view','print']}});
+ ok('delegated creator created',r.status===201);
+ const delegTok=(await login('deleg1','Delegpass123')).body.token;
+ r=await call('POST','/api/users',delegTok,{username:'sneak1',password:'Sneakpass123',
+  full_name:'Sneak One',role_id:powerRoleId,branch_ids:[1],
+  permissions:{home:['view']}});
+ ok('delegated create with power role + small subset blocked 403',r.status===403);
+ r=await call('POST','/api/users',delegTok,{username:'small1',password:'Smallpass123',
+  full_name:'Small One',role_id:smallRoleId,branch_ids:[1]});
+ ok('delegated create with subset role allowed',r.status===201);
+ const small1Id=r.body.id;
+ r=await call('PUT',`/api/users/${small1Id}`,delegTok,{role_id:powerRoleId,
+  branch_ids:[1],permissions:{home:['view']}});
+ ok('delegated edit to power role + small subset blocked 403',r.status===403);
+ r=await call('PUT',`/api/users/${small1Id}`,delegTok,
+  {permissions:{home:['view']},branch_ids:[1]});
+ ok('delegated edit permissions on subset-role user allowed',r.status===200);
+ // 3) Ledger account validation: inactive/missing/foreign-branch account
+ r=await call('POST','/api/accounts',admin,{name:'Dead Account',type:'cash'});
+ const deadAcc=r.body.id;
+ r=await call('DELETE',`/api/accounts/${deadAcc}`,admin);
+ ok('test account deactivated',r.status===200);
+ const accStock0=await stockQty(1,1);
+ r=await call('POST','/api/sales',admin,{branch_id:1,payment:8,account_id:deadAcc,
+  items:[{product_id:1,qty:1}]});
+ ok('sale with inactive account blocked 400',r.status===400
+  &&/not active/.test(r.body.error.message));
+ r=await call('POST','/api/sales',admin,{branch_id:1,payment:8,account_id:999999,
+  items:[{product_id:1,qty:1}]});
+ ok('sale with missing account blocked 400',r.status===400);
+ ok('blocked sales: stock unchanged',await stockQty(1,1)===accStock0);
+ r=await call('POST','/api/accounts',admin,
+  {name:'Branch One Account',type:'cash',branch_id:1});
+ const b1Acc=r.body.id;
+ r=await call('POST','/api/sales',admin,{branch_id:2,payment:8,account_id:b1Acc,
+  items:[{product_id:1,qty:1}]});
+ ok('sale with other-branch account blocked 400',r.status===400
+  &&/another branch/.test(r.body.error.message));
+ r=await call('POST','/api/expenses',admin,
+  {branch_id:1,title:'Bad Account Expense',amount:10,account_id:deadAcc});
+ ok('expense with inactive account blocked 400',r.status===400);
+ r=await call('POST','/api/transfers',admin,
+  {from_account_id:1,to_account_id:deadAcc,branch_id:1,amount:10});
+ ok('transfer to inactive account blocked 400',r.status===400);
+ // stale default_account_id setting falls back to an active account
+ await pool.query(`INSERT INTO settings(k,v) VALUES('default_account_id',?)
+  ON DUPLICATE KEY UPDATE v=VALUES(v)`,[String(deadAcc)]);
+ r=await call('POST','/api/sales',admin,{branch_id:1,payment:8,
+  items:[{product_id:1,qty:1}]});
+ ok('stale default account: POS sale still works on active fallback',
+  r.status===201&&r.body.invoice.account_id!==deadAcc);
+ await pool.query(`UPDATE settings SET v='1' WHERE k='default_account_id'`);
+ // no active account at all: sale fails clearly, nothing changes
+ await pool.query(`UPDATE accounts SET status='inactive'`);
+ const noAccStock0=await stockQty(1,1);
+ r=await call('POST','/api/sales',admin,{branch_id:1,payment:8,
+  items:[{product_id:1,qty:1}]});
+ ok('no active account: sale blocked with clear message',r.status===400
+  &&/No active cash account/.test(r.body.error.message));
+ ok('no active account: stock unchanged',await stockQty(1,1)===noAccStock0);
+ await pool.query(`UPDATE accounts SET status='active' WHERE id IN (1,2)`);
+ r=await call('POST','/api/sales',admin,{branch_id:1,payment:8,
+  items:[{product_id:1,qty:1}]});
+ ok('account reactivated: POS sale works again',r.status===201);
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);

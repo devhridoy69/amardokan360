@@ -11,9 +11,11 @@ restart. `.env` and `node_modules` in the app root are never touched.
 1. **Database** (done 2026-12-19): MySQL database
    `lokman_amardokan360`, user `lokman_ad360`, ALL PRIVILEGES.
    Nothing to import: on first start the app auto-migrates —
-   fresh DB gets `database/schema.sql` + `seed.sql` + demo users
-   (admin/admin123 — change before real use, or set
-   `ADMIN_USERNAME`/`ADMIN_PASSWORD` env; `SEED_DEMO=0` skips demo data).
+   fresh DB gets `database/schema.sql`; with `SEED_DEMO=0` (production)
+   only Main Branch + Cash account are seeded and the first Admin is
+   created from `ADMIN_USERNAME`/`ADMIN_PASSWORD` env (strong password
+   required — no demo users). Demo data/users seed only with explicit
+   `SEED_DEMO=1` (local/demo only). Existing DBs are never re-seeded.
 2. **Clone**: cPanel → Git Version Control → Create → clone
    `https://github.com/devhridoy69/amardokan360.git`
    (repo is public; path e.g. `/home/lokman/repositories/amardokan360`).

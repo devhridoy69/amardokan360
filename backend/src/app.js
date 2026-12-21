@@ -24,7 +24,7 @@ function buildApp(opts={}){
   origin:(origin,cb)=>{
    if(!origin||cfg.corsOrigins.includes(origin))return cb(null,true);
    return cb(new Error('CORS origin not allowed'),false);},
-  methods:['GET','POST','PUT','DELETE','OPTIONS'],
+  methods:['GET','POST','PUT','PATCH','DELETE','OPTIONS'],
   allowedHeaders:['Content-Type','Authorization','X-CSRF-Token'],credentials:true,maxAge:86400});
  app.register(require('@fastify/compress'),{global:true,threshold:1024,encodings:['gzip','deflate']});
  app.register(require('@fastify/rate-limit'),{global:true,max:600,timeWindow:'1 minute',
@@ -46,6 +46,12 @@ function buildApp(opts={}){
    .send({error:{code:err.code,message:err.message,...(err.details?{details:err.details}:{})}});
   if(err.code==='ER_DUP_ENTRY')return reply.code(409)
    .send({error:{code:'DUPLICATE',message:'Already exists'}});
+  // FK guard (delete of a record still used elsewhere) is a user-facing
+  // reason, never a generic database/server error.
+  if(err.code==='ER_ROW_IS_REFERENCED_2'||err.code==='ER_ROW_IS_REFERENCED'||
+     err.code==='ER_NO_REFERENCED_ROW_2'||err.code==='ER_NO_REFERENCED_ROW')
+   return reply.code(409).send({error:{code:'IN_USE',
+    message:'This record is used in other data — it cannot be deleted. Set it Inactive instead.'}});
   if(err.code&&String(err.code).startsWith('ER_')){
    req.log.error(err);
    return reply.code(503).send({error:{code:'DATABASE',message:'Database unavailable'}});}

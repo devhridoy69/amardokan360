@@ -31,10 +31,21 @@ module.exports=async app=>{
    return{ok:true,branch:await one(`SELECT * FROM branches WHERE id=?`,[bid])};});
  app.delete('/branches/:id',{preHandler:[adminOnly,requirePerm('branches','delete')]},
   async req=>{const bid=reqId(req.params.id,'Branch');
+   const cur=await one(`SELECT id FROM branches WHERE id=?`,[bid]);
+   if(!cur)throw notFound('Branch not found');
    const c=await one(`SELECT COUNT(*) c FROM branches`);
    if(c.c<=1)throw bad('Cannot delete the last branch');
    const used=await one(`SELECT (SELECT COUNT(*) FROM users WHERE branch_id=?)+
-     (SELECT COUNT(*) FROM invoices WHERE branch_id=?) u`,[bid,bid]);
+     (SELECT COUNT(*) FROM invoices WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM purchases WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM warehouses WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM employees WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM racks WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM custom_barcode_products WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM advance_bookings WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM cashier_shifts WHERE branch_id=?)+
+     (SELECT COUNT(*) FROM stock_transfers WHERE from_branch_id=? OR to_branch_id=?) u`,
+    [bid,bid,bid,bid,bid,bid,bid,bid,bid,bid,bid]);
    if(used.u>0)throw bad('Branch has users/data — set it Inactive instead');
    await q(`DELETE FROM user_branches WHERE branch_id=?`,[bid]);
    await q(`DELETE FROM branch_stock WHERE branch_id=?`,[bid]);

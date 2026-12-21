@@ -80,7 +80,9 @@ async function resolveAccountId(conn,suppliedId,branchId){
   if(!a)throw bad('Selected account was not found — select an active account and try again');
   if(a.status!=='active')
    throw bad('Selected account is not active — select an active account and try again');
-  if(a.branch_id&&branchId&&Number(a.branch_id)!==Number(branchId))
+  // Branch check is never skipped: a branch account used without a
+  // branch context is rejected instead of silently passing.
+  if(a.branch_id&&(!branchId||Number(a.branch_id)!==Number(branchId)))
    throw bad('Selected account belongs to another branch — select an account of this branch');
   return a.id;}
  const fallback=await defaultAccountId(conn,branchId);
@@ -99,6 +101,48 @@ async function ledgerAccountId(conn,storedId,branchId){
   const a=await one(`SELECT id FROM accounts WHERE id=?`,[stored],conn);
   if(a)return a.id;}
  return resolveAccountId(conn,null,branchId);}
+// Branch for a NEW money document (collection / supplier payment /
+// expense / transfer): a branch is always required so the cash ledger
+// row is branch-scoped and the account branch check can never be
+// skipped. Order: explicit branch_id (must be assigned) -> the user's
+// only branch (single-branch user) -> the selected account's branch
+// (frontend transfer/admin-all flows send no branch_id; a branch
+// account pins the document to its branch). A multi-branch/admin user
+// with only global accounts must select a branch explicitly.
+async function moneyBranch(req,requested,accountIds){
+ const u=req.user;const explicit=id(requested);
+ if(requested!=null&&requested!==''&&requested!=='all'&&!explicit)
+  throw bad('Invalid branch_id');
+ const assigned=b=>u.role==='admin'||u.branch_ids.includes(Number(b));
+ if(explicit){
+  if(!assigned(explicit))
+   throw forbidden('You can only access your assigned branch');
+  req.branchId=explicit;return explicit;}
+ if(u.role!=='admin'&&u.branch_ids.length===1){
+  req.branchId=u.branch_ids[0];return req.branchId;}
+ const ids=[...new Set((accountIds||[]).map(id).filter(Boolean))];
+ if(ids.length){
+  const rows=await q(`SELECT branch_id FROM accounts
+   WHERE id IN (${ids.map(()=>'?').join(',')})`,ids);
+  if(!rows.length)
+   throw bad('Selected account was not found — select an active account and try again');
+  const branches=[...new Set(rows.map(r=>r.branch_id).filter(Boolean).map(Number))];
+  if(branches.length>1)
+   throw bad('Selected accounts belong to different branches — select accounts of the same branch');
+  if(branches.length===1){
+   if(!assigned(branches[0]))
+    throw forbidden('You can only access your assigned branch');
+   req.branchId=branches[0];return branches[0];}}
+ throw bad('branch_id is required — select a branch for this entry');}
+// Delete gate for money documents: branch record = assigned branch only;
+// legacy null-branch record = Admin only (no branch to lock against).
+function assertMoneyDeleteBranch(req,branchId){
+ if(branchId){
+  if(req.user.role!=='admin'&&!req.user.branch_ids.includes(Number(branchId)))
+   throw forbidden('You can only access your assigned branch');
+  req.branchId=Number(branchId);return;}
+ if(req.user.role!=='admin')
+  throw forbidden('Only Admin can delete this old entry without a branch');}
 module.exports={HttpError,bad,notFound,forbidden,conflict,clean,reqStr,id,reqId,
  paging,pageOut,dateRange,like,audit,ledger,customerDue,supplierDue,defaultAccountId,
- resolveAccountId,ledgerAccountId};
+ resolveAccountId,ledgerAccountId,moneyBranch,assertMoneyDeleteBranch};

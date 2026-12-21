@@ -2,8 +2,9 @@
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
-const {clean,reqStr,reqId,id,notFound,bad,audit,like,paging,pageOut,dateRange,
- ledger,supplierDue,resolveAccountId,ledgerAccountId}=require('../helpers');
+const {clean,reqStr,reqId,id,notFound,bad,forbidden,audit,like,paging,pageOut,dateRange,
+ ledger,supplierDue,resolveAccountId,ledgerAccountId,
+ moneyBranch,assertMoneyDeleteBranch}=require('../helpers');
 const {cents,taka}=require('../money');
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
@@ -189,7 +190,7 @@ module.exports=async app=>{
  app.post('/supplier-payments',{preHandler:requirePerm('supplierpayment','create')},async(req,reply)=>{
   const supplierId=reqId(req.body.supplier_id,'Supplier');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Payment amount required');
-  const branchId=resolveBranch(req,req.body.branch_id);
+  const branchId=await moneyBranch(req,req.body.branch_id,[req.body.account_id]);
   const date=req.body.date||new Date().toISOString().slice(0,10);
   const out=await tx(async conn=>{
    const s=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,[supplierId],conn);
@@ -221,31 +222,65 @@ module.exports=async app=>{
    LEFT JOIN users u ON u.id=sp.created_by WHERE ${scope.sql}
    ORDER BY sp.id DESC LIMIT 200`,scope.params);
   return{data:rows};});
+ // Account visibility scope: own assigned branch accounts + global
+ // (branch_id NULL) accounts; Admin without a branch filter sees all.
+ // Ledger/balance sums follow the same branch scope so a global
+ // account's balance never reveals other branches' cash movement.
+ function accountScope(req){
+  if(req.branchId)return{
+   acc:{sql:`(a.branch_id=? OR a.branch_id IS NULL)`,params:[req.branchId]},
+   led:{sql:`l.branch_id=?`,params:[req.branchId]}};
+  if(req.user.role==='admin')return{
+   acc:{sql:'1=1',params:[]},led:{sql:'1=1',params:[]}};
+  if(!req.user.branch_ids.length)return{
+   acc:{sql:`a.branch_id IS NULL`,params:[]},led:{sql:'1=0',params:[]}};
+  const ph=req.user.branch_ids.map(()=>'?').join(',');
+  return{acc:{sql:`(a.branch_id IN (${ph}) OR a.branch_id IS NULL)`,
+    params:[...req.user.branch_ids]},
+   led:{sql:`l.branch_id IN (${ph})`,params:[...req.user.branch_ids]}};}
+ // Entity gate for account edit/delete: branch account = assigned
+ // branch only; global account = Admin only (it serves every branch).
+ function assertAccountEntity(req,cur){
+  if(cur.branch_id)resolveBranch(req,cur.branch_id);
+  else if(req.user.role!=='admin')
+   throw forbidden('Only Admin can edit or delete a global account');}
  // Accounts + balance from opening + ledger (single source)
- app.get('/accounts',{preHandler:requirePerm('newaccount','view')},async()=>{
+ app.get('/accounts',{preHandler:requirePerm('newaccount','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);
+  const scope=accountScope(req);
   const rows=await q(`SELECT a.*,a.opening_balance+COALESCE((SELECT SUM(l.amount)
-    FROM cash_ledger l WHERE l.account_id=a.id),0) balance
-   FROM accounts a WHERE a.status='active' ORDER BY a.id`);
+    FROM cash_ledger l WHERE l.account_id=a.id AND ${scope.led.sql}),0) balance
+   FROM accounts a WHERE a.status='active' AND ${scope.acc.sql} ORDER BY a.id`,
+   [...scope.led.params,...scope.acc.params]);
   return{data:rows,accounts:rows};});
  app.post('/accounts',{preHandler:requirePerm('newaccount','create')},async(req,reply)=>{
+  // A branch account can only be created for an assigned branch;
+  // no branch_id keeps the existing global-account design.
+  const branchId=req.body.branch_id!=null&&req.body.branch_id!==''
+   ?resolveBranch(req,req.body.branch_id,{required:true}):null;
   try{const r=await q(`INSERT INTO accounts(name,type,opening_balance,branch_id) VALUES(?,?,?,?)`,
     [reqStr(req.body.name,'Account name',100),clean(req.body.type,40)||'cash',
-     Number(req.body.opening_balance)||0,id(req.body.branch_id)]);
-   await audit(req,'Account Create',req.body.name);reply.code(201);return{id:r.insertId};}
+     Number(req.body.opening_balance)||0,branchId]);
+   await audit(req,'Account Create',req.body.name,branchId);reply.code(201);return{id:r.insertId};}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw bad('Account name already exists');throw e;}});
  app.put('/accounts/:id',{preHandler:requirePerm('newaccount','edit')},async req=>{
   const aid=reqId(req.params.id,'Account');
   const cur=await one(`SELECT * FROM accounts WHERE id=?`,[aid]);
   if(!cur)throw notFound('Account not found');
+  assertAccountEntity(req,cur);
   await q(`UPDATE accounts SET name=?,type=?,status=? WHERE id=?`,
    [clean(req.body.name,100)||cur.name,clean(req.body.type,40)||cur.type,
     req.body.status||cur.status,aid]);
-  await audit(req,'Account Update',cur.name);return{ok:true};});
+  await audit(req,'Account Update',cur.name,cur.branch_id);return{ok:true};});
  app.delete('/accounts/:id',{preHandler:requirePerm('newaccount','delete')},async req=>{
-  await q(`UPDATE accounts SET status='inactive' WHERE id=?`,[reqId(req.params.id,'Account')]);
-  return{ok:true};});
+  const aid=reqId(req.params.id,'Account');
+  const cur=await one(`SELECT * FROM accounts WHERE id=?`,[aid]);
+  if(!cur)throw notFound('Account not found');
+  assertAccountEntity(req,cur);
+  await q(`UPDATE accounts SET status='inactive' WHERE id=?`,[aid]);
+  await audit(req,'Account Delete',String(aid),cur.branch_id);return{ok:true};});
  app.post('/expenses',{preHandler:requirePerm('expense','create')},async(req,reply)=>{
-  const branchId=resolveBranch(req,req.body.branch_id);
+  const branchId=await moneyBranch(req,req.body.branch_id,[req.body.account_id]);
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Expense amount required');
   const date=req.body.date||new Date().toISOString().slice(0,10);
   const out=await tx(async conn=>{
@@ -274,7 +309,7 @@ module.exports=async app=>{
   await tx(async conn=>{
    const e=await one(`SELECT * FROM expenses WHERE id=? FOR UPDATE`,[eid],conn);
    if(!e||e.status==='deleted')throw notFound('Expense not found');
-   if(e.branch_id)resolveBranch(req,e.branch_id);
+   assertMoneyDeleteBranch(req,e.branch_id);
    await q(`UPDATE expenses SET status='deleted' WHERE id=?`,[eid],conn);
    await ledger(conn,{accountId:await ledgerAccountId(conn,e.account_id,e.branch_id),
     branchId:e.branch_id,type:'expense_delete',
@@ -285,7 +320,7 @@ module.exports=async app=>{
   const toId=reqId(req.body.to_account_id,'To account');
   if(fromId===toId)throw bad('From and To account cannot be same');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Transfer amount required');
-  const branchId=resolveBranch(req,req.body.branch_id);
+  const branchId=await moneyBranch(req,req.body.branch_id,[fromId,toId]);
   const date=req.body.date||new Date().toISOString().slice(0,10);
   const out=await tx(async conn=>{
    // Both sides must be active accounts, otherwise one ledger leg would
@@ -301,16 +336,72 @@ module.exports=async app=>{
     refType:'transfer',refId:r.insertId,date,userId:req.user.id});
    return{id:r.insertId};});
   await audit(req,'Transfer',String(amountC/100),branchId);reply.code(201);return out;});
+ app.delete('/supplier-payments/:id',{preHandler:requirePerm('supplierpayment','delete')},
+  async req=>{
+  const spid=reqId(req.params.id,'Supplier payment');
+  await tx(async conn=>{
+   const sp=await one(`SELECT * FROM supplier_payments WHERE id=? FOR UPDATE`,[spid],conn);
+   if(!sp)throw notFound('Supplier payment not found');
+   assertMoneyDeleteBranch(req,sp.branch_id);
+   // Reverse the allocation: due goes back to completed purchases
+   // (newest first), remainder back to supplier opening due. Total
+   // supplier due + cash ledger net exactly to before the payment.
+   let left=cents(sp.amount);
+   const olds=await q(`SELECT id,payment FROM purchases WHERE supplier_id=?
+     AND status='completed' AND payment>0 ORDER BY purchase_date DESC,id DESC
+     FOR UPDATE`,[sp.supplier_id],conn);
+   for(const o of olds){if(left<=0)break;
+    const back=Math.min(left,cents(o.payment));
+    await q(`UPDATE purchases SET payment=payment-?,due=due+? WHERE id=?`,
+     [taka(back),taka(back),o.id],conn);left-=back;}
+   if(left>0)await q(`UPDATE suppliers SET opening_due=opening_due+? WHERE id=?`,
+    [taka(left),sp.supplier_id],conn);
+   await ledger(conn,{accountId:await ledgerAccountId(conn,sp.account_id,sp.branch_id),
+    branchId:sp.branch_id,type:'supplier_payment_delete',amount:Number(sp.amount),
+    refType:'supplier_payment',refId:spid,userId:req.user.id});
+   await q(`DELETE FROM supplier_payments WHERE id=?`,[spid],conn);});
+  await audit(req,'Supplier Payment Delete',String(spid));return{ok:true};});
+ app.delete('/transfers/:id',{preHandler:requirePerm('transfer','delete')},async req=>{
+  const tid=reqId(req.params.id,'Transfer');
+  await tx(async conn=>{
+   const t=await one(`SELECT * FROM transfers WHERE id=? FOR UPDATE`,[tid],conn);
+   if(!t)throw notFound('Transfer not found');
+   assertMoneyDeleteBranch(req,t.branch_id);
+   await ledger(conn,{accountId:t.from_account_id,branchId:t.branch_id,
+    type:'transfer_delete',amount:Number(t.amount),refType:'transfer',
+    refId:tid,userId:req.user.id});
+   await ledger(conn,{accountId:t.to_account_id,branchId:t.branch_id,
+    type:'transfer_delete',amount:-Number(t.amount),refType:'transfer',
+    refId:tid,userId:req.user.id});
+   await q(`DELETE FROM transfers WHERE id=?`,[tid],conn);});
+  await audit(req,'Transfer Delete',String(tid));return{ok:true};});
  app.get('/statement',{preHandler:requirePerm('statement','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'l.branch_id');
   const{from,to}=dateRange(req.query);const p=paging(req.query);
   const where=[`l.entry_date BETWEEN ? AND ?`,scope.sql];const args=[from,to,...scope.params];
-  if(id(req.query.account_id)){where.push('l.account_id=?');args.push(id(req.query.account_id));}
+  const accountId=id(req.query.account_id);
+  if(accountId){
+   // Filtering by another branch's account is not allowed; global ok.
+   const acc=await one(`SELECT branch_id FROM accounts WHERE id=?`,[accountId]);
+   if(!acc)throw notFound('Account not found');
+   if(acc.branch_id&&((req.branchId&&Number(acc.branch_id)!==Number(req.branchId))
+     ||(req.user.role!=='admin'
+       &&!req.user.branch_ids.includes(Number(acc.branch_id)))))
+    throw forbidden('You can only access your assigned branch');
+   where.push('l.account_id=?');args.push(accountId);}
+  // Opening balance follows the exact same branch scope as the rows:
+  // opening_balance of in-scope accounts (own branch + global; the
+  // filtered account even if inactive) plus in-scope ledger before
+  // `from`. Other branches' cash never enters the opening figure.
+  const accScope=accountScope(req);
+  const ledScope=branchScope(req,'l2.branch_id');
   const opening=await one(`SELECT COALESCE(SUM(a.opening_balance),0)+
     COALESCE((SELECT SUM(l2.amount) FROM cash_ledger l2
-      WHERE l2.entry_date<? ${id(req.query.account_id)?'AND l2.account_id=?':''}),0) bal
-   FROM accounts a WHERE a.status='active' ${id(req.query.account_id)?'AND a.id=?':''}`,
-   id(req.query.account_id)?[from,id(req.query.account_id),id(req.query.account_id)]:[from]);
+      WHERE l2.entry_date<? AND ${ledScope.sql}
+      ${accountId?'AND l2.account_id=?':''}),0) bal
+   FROM accounts a WHERE ${accountId?'a.id=?':`a.status='active' AND ${accScope.acc.sql}`}`,
+   accountId?[from,...ledScope.params,accountId,accountId]
+    :[from,...ledScope.params,...accScope.acc.params]);
   const rows=await q(`SELECT l.*,a.name account_name,b.name branch_name,u.full_name created_by_name
    FROM cash_ledger l JOIN accounts a ON a.id=l.account_id
    LEFT JOIN branches b ON b.id=l.branch_id LEFT JOIN users u ON u.id=l.created_by

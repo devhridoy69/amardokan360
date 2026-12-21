@@ -583,6 +583,97 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('PUT',`/api/users/${small1Id}`,delegTok,
   {permissions:{home:['view']},branch_ids:[1]});
  ok('delegated edit permissions on subset-role user allowed',r.status===200);
+ // 2b) Permission-fix regressions: preset escalation via edit, branch-only
+ // edit keeping permissions, reset of a promoted user, branch validation,
+ // revoked creator detail access.
+ r=await call('POST','/api/users',delegTok,{username:'child1',password:'Childpass123',
+  full_name:'Child One',role:'staff',branch_ids:[1],
+  permissions:{home:['view'],newinvoice:['view']}});
+ ok('delegated creates plain subset child',r.status===201);
+ const child1Id=r.body.id;
+ r=await call('PUT',`/api/users/${child1Id}`,delegTok,
+  {preset:'manager',branch_ids:[1]});
+ ok('delegated edit explicit manager preset blocked 403',r.status===403);
+ r=await call('PUT',`/api/users/${child1Id}`,delegTok,
+  {role:'manager',branch_ids:[1]});
+ ok('delegated role-only edit allowed, no implicit preset',r.status===200);
+ r=await call('GET',`/api/users/${child1Id}`,admin);
+ ok('role-only edit: permissions unchanged, not manager preset',
+  r.body.user.role==='manager'
+  &&JSON.stringify(r.body.user.permissions.home)===JSON.stringify(['view'])
+  &&JSON.stringify(r.body.user.permissions.newinvoice)===JSON.stringify(['view'])
+  &&!r.body.user.permissions.expense&&!r.body.user.permissions.collection);
+ r=await call('PUT',`/api/users/${child1Id}`,admin,{branch_ids:[1]});
+ ok('admin branch-only edit allowed',r.status===200);
+ r=await call('GET',`/api/users/${child1Id}`,admin);
+ ok('branch-only edit: permissions unchanged, not staff preset',
+  JSON.stringify(r.body.user.permissions.newinvoice)===JSON.stringify(['view'])
+  &&!r.body.user.permissions.collection&&!r.body.user.permissions.expense);
+ r=await call('POST',`/api/users/${child1Id}/reset-password`,delegTok,
+  {password:'Childpass456'});
+ ok('creator reset within scope allowed',r.status===200);
+ r=await call('PUT',`/api/users/${child1Id}`,admin,
+  {permissions:{home:['view'],expense:['view','delete']},branch_ids:[1]});
+ ok('admin promotes child beyond creator',r.status===200);
+ r=await call('POST',`/api/users/${child1Id}/reset-password`,delegTok,
+  {password:'Childpass789'});
+ ok('creator reset promoted user blocked 403',r.status===403);
+ r=await call('POST',`/api/users/${child1Id}/reset-password`,admin,
+  {password:'Childpass789'});
+ ok('admin reset promoted user allowed',r.status===200);
+ r=await call('PUT',`/api/users/${child1Id}`,admin,
+  {permissions:{home:['view']},branch_ids:[1,2]});
+ ok('admin adds foreign branch to child',r.status===200);
+ r=await call('POST',`/api/users/${child1Id}/reset-password`,delegTok,
+  {password:'Childpass000'});
+ ok('creator reset branch-promoted user blocked 403',r.status===403);
+ r=await call('PUT',`/api/users/${child1Id}`,admin,{branch_ids:[1]});
+ ok('admin restores child branch',r.status===200);
+ r=await call('POST','/api/users',admin,{username:'badbranch1',
+  password:'Badbranch123',full_name:'Bad Branch',role:'staff',
+  branch_ids:[999999],permissions:{home:['view']}});
+ ok('create with missing branch clean 400',r.status===400
+  &&/branch/i.test(r.body.error.message)
+  &&!/Something went wrong/.test(r.body.error.message));
+ r=await call('POST','/api/branches',admin,
+  {name:'Inactive Branch Test',status:'inactive'});
+ ok('inactive branch created',r.status===201);
+ const inactiveBranchId=r.body.id;
+ r=await call('POST','/api/users',admin,{username:'badbranch2',
+  password:'Badbranch123',full_name:'Bad Branch Two',role:'staff',
+  branch_ids:[inactiveBranchId],permissions:{home:['view']}});
+ ok('create with inactive branch blocked 400',r.status===400
+  &&/inactive/i.test(r.body.error.message));
+ r=await call('PUT',`/api/users/${child1Id}`,admin,{branch_ids:[999999]});
+ ok('edit to missing branch clean 400',r.status===400
+  &&/branch/i.test(r.body.error.message));
+ r=await call('PUT',`/api/users/${child1Id}`,admin,
+  {branch_ids:[1,inactiveBranchId]});
+ ok('edit assigning inactive branch blocked 400',r.status===400
+  &&/inactive/i.test(r.body.error.message));
+ r=await call('POST','/api/users',admin,{username:'deleg2',
+  password:'Deleg2pass123',full_name:'Delegated Two',role:'staff',
+  branch_ids:[1],can_create_users:true,
+  permissions:{home:['view'],newinvoice:['view','create']}});
+ ok('second delegated creator created',r.status===201);
+ const deleg2Id=r.body.id;
+ let deleg2Tok=(await login('deleg2','Deleg2pass123')).body.token;
+ r=await call('POST','/api/users',deleg2Tok,{username:'child2',
+  password:'Child2pass123',full_name:'Child Two',role:'staff',
+  branch_ids:[1],permissions:{home:['view']}});
+ ok('deleg2 creates child2',r.status===201);
+ const child2Id=r.body.id;
+ r=await call('GET',`/api/users/${child2Id}`,deleg2Tok);
+ ok('creator detail allowed while can_create_users',r.status===200);
+ r=await call('PUT',`/api/users/${deleg2Id}`,admin,{can_create_users:false});
+ ok('admin revokes can_create_users',r.status===200);
+ deleg2Tok=(await login('deleg2','Deleg2pass123')).body.token;
+ r=await call('GET',`/api/users/${child2Id}`,deleg2Tok);
+ ok('revoked creator detail of own created user blocked 403',r.status===403);
+ r=await call('GET',`/api/users/${deleg2Id}`,deleg2Tok);
+ ok('self detail still allowed without can_create_users',r.status===200);
+ r=await call('GET',`/api/users/${child2Id}`,admin);
+ ok('admin detail allowed',r.status===200);
  // 3) Ledger account validation: inactive/missing/foreign-branch account
  r=await call('POST','/api/accounts',admin,{name:'Dead Account',type:'cash'});
  const deadAcc=r.body.id;
@@ -645,6 +736,147 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('custom barcode no stock effect',await stockQty(1,1)===cbStock0);
  r=await call('DELETE','/api/custom-barcodes/'+cbId,admin);
  ok('custom barcode delete',r.status===200);
+
+ // ---- Delete audit: every entity, browser-style body-less DELETE ----
+ const callDel=async(url,token)=>{const r=await app.inject({method:'DELETE',url,
+  headers:{authorization:`Bearer ${token}`,'content-type':'application/json'}});
+  return{status:r.statusCode,body:r.json()};};
+ const noGeneric=r=>!/Something went wrong/.test(r.body?.error?.message||'');
+ r=await call('POST','/api/customers',admin,{name:'Delete Test Customer',mobile:'01900000001'});
+ const dcId=r.body.customer.id;
+ r=await callDel('/api/customers/'+dcId,admin);
+ ok('customer delete body-less',r.status===200);
+ r=await callDel('/api/customers/999999',admin);
+ ok('customer delete missing: clear 404',r.status===404&&noGeneric(r)
+  &&/Customer not found/.test(r.body.error.message));
+ r=await call('POST','/api/suppliers',admin,{company_name:'Delete Test Supplier'});
+ const dsId=r.body.id;
+ r=await callDel('/api/suppliers/'+dsId,admin);
+ ok('supplier delete body-less',r.status===200);
+ r=await call('POST','/api/products',admin,{name:'Delete Test Product',barcode:'DEL001',
+  group_name:'General',unit:'Pcs',buy_price:5,sell_price:10,stocks:[{branch_id:1,qty:3}]});
+ const dpId=r.body.id||r.body.product?.id;
+ r=await callDel('/api/products/'+dpId,admin);
+ ok('product delete body-less',r.status===200);
+ r=await call('POST','/api/product-groups',admin,{name:'DeleteCat'});
+ const dgId=r.body.id;
+ r=await callDel('/api/product-groups/'+dgId,admin);
+ ok('product category delete',r.status===200);
+ r=await call('POST','/api/product-units',admin,{name:'DeleteUnit'});
+ r=await callDel('/api/product-units/'+r.body.id,admin);
+ ok('product unit delete',r.status===200);
+ r=await call('POST','/api/customer-groups',admin,{name:'DeleteCustCat'});
+ r=await callDel('/api/customer-groups/'+r.body.id,admin);
+ ok('customer category delete',r.status===200);
+ for(const route of['supplier-groups','income-heads','expense-heads','expense-subheads']){
+  await call('POST','/api/'+route,admin,{name:'DeleteHead'});
+  r=await callDel('/api/'+route+'/DeleteHead',admin);
+  ok(route+' delete by name',r.status===200);
+  r=await callDel('/api/'+route+'/DeleteHead',admin);
+  ok(route+' delete again idempotent',r.status===200);}
+ r=await call('POST','/api/accounts',admin,{name:'Delete Test Account'});
+ r=await callDel('/api/accounts/'+r.body.id,admin);
+ ok('account delete',r.status===200);
+ r=await call('POST','/api/expenses',admin,{branch_id:1,title:'Delete Expense',amount:25});
+ const deId=r.body.id;
+ const expLedger0=await ledgerSum(
+  `ref_type='expense' AND ref_id=?`,[deId]);
+ r=await callDel('/api/expenses/'+deId,admin);
+ ok('expense delete + ledger nets zero',r.status===200&&expLedger0===-25
+  &&await ledgerSum(`ref_type='expense' AND ref_id=?`,[deId])===0);
+ r=await call('POST','/api/transfers',admin,
+  {from_account_id:1,to_account_id:2,branch_id:1,amount:40});
+ const dtId=r.body.id;
+ r=await callDel('/api/transfers/'+dtId,admin);
+ ok('transfer delete + ledger nets zero',r.status===200
+  &&await ledgerSum(`ref_type='transfer' AND ref_id=?`,[dtId])===0);
+ // collection delete: due returns exactly
+ r=await call('POST','/api/customers',admin,{name:'Collect Delete Customer',mobile:'01900000002'});
+ const ccId=r.body.customer.id;
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:ccId,payment:0,
+  items:[{product_id:1,qty:2}]}); // due 16
+ const ccInv=r.body.invoice.id;
+ r=await call('POST','/api/collections',admin,{customer_id:ccId,branch_id:1,amount:16});
+ const colId=r.body.id;
+ ok('collection clears due before delete',r.body.current_due===0);
+ r=await callDel('/api/collections/'+colId,admin);
+ ok('collection delete',r.status===200);
+ r=await call('GET','/api/customers/'+ccId,admin);
+ ok('collection delete: due back 16',Number(r.body.customer.previous_due)===16);
+ r=await callDel('/api/invoices/'+ccInv,admin); // cleanup due invoice
+ ok('invoice delete body-less',r.status===200);
+ r=await callDel('/api/invoices/'+ccInv+'/permanent',admin);
+ ok('recycle permanent delete',r.status===200);
+ r=await call('POST','/api/invoices/'+ccInv+'/restore',admin,{});
+ ok('permanent deleted invoice gone 404 clear',r.status===404&&noGeneric(r));
+ // supplier payment delete: due returns
+ r=await call('POST','/api/suppliers',admin,{company_name:'Pay Delete Supplier',opening_due:90});
+ const psId=r.body.id;
+ r=await call('POST','/api/supplier-payments',admin,{supplier_id:psId,branch_id:1,amount:90});
+ const spId=r.body.id;
+ ok('supplier payment clears due',r.body.current_due===0);
+ r=await callDel('/api/supplier-payments/'+spId,admin);
+ ok('supplier payment delete',r.status===200);
+ r=await call('GET','/api/suppliers/'+psId+'/report',admin);
+ ok('supplier payment delete: due back 90',Number(r.body.current_due)===90);
+ // warehouse / rack / employee / salary delete
+ r=await call('POST','/api/warehouses',admin,{branch_id:1,name:'Delete Warehouse'});
+ r=await callDel('/api/warehouses/'+r.body.id,admin);
+ ok('warehouse delete',r.status===200);
+ r=await call('POST','/api/racks',admin,{branch_id:1,name:'Delete Rack',code:'DR1'});
+ r=await callDel('/api/racks/'+r.body.id,admin);
+ ok('rack delete',r.status===200);
+ r=await call('POST','/api/employees',admin,{branch_id:1,name:'Delete Employee',salary:1000});
+ const delEmpId=r.body.id;
+ r=await call('POST','/api/salary-payments',admin,
+  {employee_id:delEmpId,amount:1000,month_label:'Dec 2026'});
+ const delSalId=r.body.id;
+ r=await callDel('/api/salary-payments/'+delSalId,admin);
+ ok('salary payment delete + ledger nets zero',r.status===200
+  &&await ledgerSum(`ref_type='salary_payment' AND ref_id=?`,[delSalId])===0);
+ r=await callDel('/api/employees/'+delEmpId,admin);
+ ok('employee delete',r.status===200);
+ // branch + user delete; branch with data blocked clearly
+ r=await call('POST','/api/branches',admin,{name:'Delete Branch Test'});
+ const dbId=r.body.id;
+ r=await callDel('/api/branches/'+dbId,admin);
+ ok('empty branch delete',r.status===200);
+ r=await callDel('/api/branches/1',admin);
+ ok('branch with data delete blocked clear',r.status===400&&noGeneric(r));
+ r=await call('POST','/api/users',admin,{username:'deluser',password:'Deluser1234',
+  full_name:'Delete User',role:'staff',branch_ids:[1],permissions:{home:['view']}});
+ const duId=r.body.id||r.body.user?.id;
+ r=await callDel('/api/users/'+duId,admin);
+ ok('user delete body-less',r.status===200);
+ // Sync audit: damage create/edit/delete moves stock on server
+ r=await call('GET','/api/products/barcode/1006?branch_id=2',admin);
+ const dmgStock0=Number(r.body.product.branch_qty);
+ r=await call('POST','/api/products/1/damage',admin,{branch_id:2,qty:3,note:'sync test'});
+ ok('damage create',r.status===200&&r.body.id);const dmgId=r.body.id;
+ r=await call('GET','/api/products/barcode/1006?branch_id=2',admin);
+ ok('damage stock minus',Number(r.body.product.branch_qty)===dmgStock0-3);
+ r=await call('PUT','/api/product-damage/'+dmgId,admin,{qty:5,note:'sync test edit'});
+ ok('damage edit',r.status===200);
+ r=await call('GET','/api/products/barcode/1006?branch_id=2',admin);
+ ok('damage edit stock adjust',Number(r.body.product.branch_qty)===dmgStock0-5);
+ r=await callDel('/api/product-damage/'+dmgId,admin);
+ ok('damage delete',r.status===200);
+ r=await call('GET','/api/products/barcode/1006?branch_id=2',admin);
+ ok('damage delete stock restored',Number(r.body.product.branch_qty)===dmgStock0);
+ r=await call('GET','/api/bootstrap',admin);
+ ok('bootstrap damages array',Array.isArray(r.body.damages));
+ // Sync audit: per-user preferences + default account/customer + logo
+ r=await call('PUT','/api/me/preferences',admin,{colorTheme:'rose',mode:'dark',labelOrient:'portrait',paperSize:'58mm'});
+ ok('preferences save',r.status===200&&r.body.preferences.colorTheme==='rose');
+ r=await call('PUT','/api/settings/default_account',admin,{value:'Cash'});
+ ok('default account save',r.status===200);
+ r=await call('PUT','/api/settings/logo',admin,{value:''});
+ ok('logo save',r.status===200);
+ r=await call('GET','/api/bootstrap',admin);
+ ok('bootstrap preferences for device change',r.body.preferences&&r.body.preferences.mode==='dark'&&r.body.preferences.paperSize==='58mm');
+ ok('bootstrap default account',r.body.settings.default_account==='Cash');
+ ok('bootstrap hides other pref keys',!Object.keys(r.body.settings).some(k=>k.startsWith('pref_')));
+ ok('bootstrap barcode history array',Array.isArray(r.body.barcode_history));
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);

@@ -3,7 +3,9 @@ const crypto=require('crypto');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,requireAnyPerm,requireExcRet,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange,
- ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId}=require('../helpers');
+ ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId,
+ moneyBranch,assertMoneyDeleteBranch}=require('../helpers');
+const {can}=require('../permissions');
 const {cents,taka}=require('../money');
 const amountOf=(v,unit,baseC)=>unit==='%'?Math.round(baseC*(Number(v)||0)/100):cents(v);
 async function loyalty(conn){
@@ -203,14 +205,32 @@ module.exports=async app=>{
   reply.code(201);return{invoice};}
  app.post('/sales',{preHandler:requirePerm('newinvoice','create'),schema:saleSchema},createSale);
  app.post('/invoices',{preHandler:requirePerm('newinvoice','create'),schema:saleSchema},createSale);
- app.get('/invoices',{preHandler:requirePerm('invoicelist','view')},async req=>{
+ // Invoice list gate by status: deleted = Recycle Bin view only,
+ // draft = Draft List view (staff: own drafts only), everything else =
+ // Invoice List view. 'all' never leaks deleted, and draft rows inside
+ // 'all' follow the same draft gate.
+ app.get('/invoices',async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'i.branch_id');
   const p=paging(req.query);const where=[scope.sql];const args=[...scope.params];
   const status=req.query.status;
-  if(status==='all')where.push(`i.status!='deleted'`);
-  else if(['completed','draft','returned','deleted'].includes(status)){
-   where.push('i.status=?');args.push(status);}
-  else where.push(`i.status='completed'`);
+  const deny=()=>{throw new HttpError(403,'FORBIDDEN','Permission required — ask Admin');};
+  const draftGate=()=>{
+   if(!can(req.user,'draftlist','view'))deny();
+   if(req.user.role==='staff'){where.push('i.created_by=?');args.push(req.user.id);}};
+  if(status==='deleted'){
+   if(!can(req.user,'recyclebin','view'))deny();
+   where.push(`i.status='deleted'`);}
+  else if(status==='draft'){draftGate();where.push(`i.status='draft'`);}
+  else if(status==='all'){
+   if(!can(req.user,'invoicelist','view'))deny();
+   where.push(`i.status!='deleted'`);
+   if(!can(req.user,'draftlist','view'))where.push(`i.status!='draft'`);
+   else if(req.user.role==='staff'){
+    where.push(`(i.status!='draft' OR i.created_by=?)`);args.push(req.user.id);}}
+  else{
+   if(!can(req.user,'invoicelist','view'))deny();
+   where.push('i.status=?');
+   args.push(['completed','returned'].includes(status)?status:'completed');}
   if(req.query.from||req.query.to){const{from,to}=dateRange(req.query);
    where.push('i.sale_date BETWEEN ? AND ?');args.push(from,to);}
   if(id(req.query.user_id)){where.push('i.created_by=?');args.push(id(req.query.user_id));}
@@ -228,8 +248,18 @@ module.exports=async app=>{
    JOIN branches b ON b.id=i.branch_id WHERE i.id=?`,[invoiceId],conn);
   if(!inv)throw notFound('Invoice not found');
   resolveBranch(req,inv.branch_id);return inv;}
- app.get('/invoices/:id',{preHandler:requirePerm('invoicelist','view')},async req=>{
+ app.get('/invoices/:id',async req=>{
   const invoice=await getInvoice(req,reqId(req.params.id,'Invoice'));
+  // Same status gate as the list: a deleted/draft invoice detail is
+  // not readable with plain Invoice List view.
+  const deny=()=>{throw new HttpError(403,'FORBIDDEN','Permission required — ask Admin');};
+  if(invoice.status==='deleted'){
+   if(!can(req.user,'recyclebin','view'))deny();}
+  else if(invoice.status==='draft'){
+   if(!can(req.user,'draftlist','view'))deny();
+   if(req.user.role==='staff'&&Number(invoice.created_by)!==Number(req.user.id))
+    throw new HttpError(403,'FORBIDDEN','You can only view your own draft');}
+  else if(!can(req.user,'invoicelist','view'))deny();
   invoice.items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invoice.id]);
   invoice.payments=await q(`SELECT * FROM invoice_payments WHERE invoice_id=? ORDER BY id`,[invoice.id]);
   return{invoice};});
@@ -438,6 +468,20 @@ module.exports=async app=>{
    await q(`UPDATE invoices SET status='deleted',deleted_from_status=? WHERE id=?`,
     [inv.status,invId],conn);});
   await audit(req,'Invoice Delete',String(invId));return{ok:true};});
+ app.delete('/invoices/:id/permanent',{preHandler:requirePerm('recyclebin','delete')},
+  async req=>{
+  const invId=reqId(req.params.id,'Invoice');
+  await tx(async conn=>{
+   const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
+   if(!inv)throw notFound('Invoice not found');resolveBranch(req,inv.branch_id);
+   if(inv.status!=='deleted')
+    throw bad('Only a deleted invoice in the Recycle Bin can be deleted permanently');
+   // Stock/cash/points were already reversed by the first delete;
+   // permanent delete only removes the record itself.
+   await q(`DELETE FROM invoice_payments WHERE invoice_id=?`,[invId],conn);
+   await q(`DELETE FROM invoice_items WHERE invoice_id=?`,[invId],conn);
+   await q(`DELETE FROM invoices WHERE id=?`,[invId],conn);});
+  await audit(req,'Invoice Permanent Delete',String(invId));return{ok:true};});
  app.post('/invoices/:id/restore',{preHandler:requirePerm('recyclebin','delete')},async req=>{
   const invId=reqId(req.params.id,'Invoice');
   const restoredStatus=await tx(async conn=>{
@@ -485,7 +529,7 @@ module.exports=async app=>{
  app.post('/collections',{preHandler:requirePerm('collection','create')},async(req,reply)=>{
   const customerId=reqId(req.body.customer_id,'Customer');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Collection amount required');
-  const branchId=resolveBranch(req,req.body.branch_id);
+  const branchId=await moneyBranch(req,req.body.branch_id,[req.body.account_id]);
   const date=req.body.date||new Date().toISOString().slice(0,10);
   const out=await tx(async conn=>{
    const cust=await one(`SELECT * FROM customers WHERE id=? FOR UPDATE`,[customerId],conn);
@@ -511,6 +555,32 @@ module.exports=async app=>{
     refType:'collection',refId:r.insertId,date,userId:req.user.id});
    return{id:r.insertId,amount:taka(amountC),current_due:await customerDue(customerId,conn)};});
   await audit(req,'Collection',String(customerId),branchId);reply.code(201);return out;});
+ app.delete('/collections/:id',{preHandler:requirePerm('collection','delete')},
+  async req=>{
+  const colId=reqId(req.params.id,'Collection');
+  await tx(async conn=>{
+   const col=await one(`SELECT * FROM collections WHERE id=? FOR UPDATE`,[colId],conn);
+   if(!col)throw notFound('Collection not found');
+   assertMoneyDeleteBranch(req,col.branch_id);
+   const allocs=await q(`SELECT ip.*,i.status FROM invoice_payments ip
+     JOIN invoices i ON i.id=ip.invoice_id WHERE ip.collection_id=? FOR UPDATE`,
+    [colId],conn);
+   if(allocs.some(a=>a.status!=='completed'))
+    throw bad('This collection is applied to a returned/deleted invoice — it cannot be deleted');
+   let allocatedC=0;
+   for(const a of allocs){allocatedC+=cents(a.amount);
+    await q(`UPDATE invoices SET payment=payment-?,due=due+? WHERE id=?`,
+     [a.amount,a.amount,a.invoice_id],conn);}
+   const openingBackC=cents(col.amount)-allocatedC;
+   if(openingBackC>0)await q(
+    `UPDATE customers SET opening_due=opening_due+? WHERE id=?`,
+    [taka(openingBackC),col.customer_id],conn);
+   await ledger(conn,{accountId:await ledgerAccountId(conn,col.account_id,col.branch_id),
+    branchId:col.branch_id,type:'collection_delete',amount:-Number(col.amount),
+    refType:'collection',refId:colId,userId:req.user.id});
+   await q(`DELETE FROM invoice_payments WHERE collection_id=?`,[colId],conn);
+   await q(`DELETE FROM collections WHERE id=?`,[colId],conn);});
+  await audit(req,'Collection Delete',String(colId));return{ok:true};});
  app.get('/collections',{preHandler:requirePerm('collection','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'c.branch_id');
   const p=paging(req.query);

@@ -46,8 +46,9 @@ module.exports=async app=>{
     COALESCE(SUM(i.total_bill),0) today_sales,COUNT(i.id) today_invoices
    FROM branches b LEFT JOIN invoices i ON i.branch_id=b.id
      AND i.status='completed' AND i.sale_date BETWEEN ? AND ?
-   ${req.branchId?'WHERE b.id=?':req.user.role!=='admin'&&req.user.branch_ids.length
-     ?`WHERE b.id IN (${req.user.branch_ids.map(()=>'?').join(',')})`:''}
+   ${req.branchId?'WHERE b.id=?':req.user.role==='admin'?''
+     :req.user.branch_ids.length
+      ?`WHERE b.id IN (${req.user.branch_ids.map(()=>'?').join(',')})`:'WHERE 1=0'}
    GROUP BY b.id,b.name ORDER BY b.id`,
    [from,to,...(req.branchId?[req.branchId]
      :req.user.role!=='admin'?req.user.branch_ids:[])]);

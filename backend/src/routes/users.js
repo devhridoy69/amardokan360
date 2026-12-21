@@ -5,21 +5,38 @@ const {requireAuth,adminOnly,requirePerm}=require('../middleware');
 const {forbidden}=require('../helpers');
 const {preset,sanitizePerms,PAGES,excessPerms}=require('../permissions');
 const {reqStr,clean,reqId,id,notFound,bad,audit,conflict,like,paging,pageOut}=require('../helpers');
-async function saveAccess(conn,userId,role,branchIds,permissions,presetName){
+const parsePerms=v=>{try{return typeof v==='string'?JSON.parse(v):(v||{})}catch{return{}}};
+// Writes exactly the permission set the caller resolved + grant-checked.
+// No implicit preset fallback here: an edit that omits permissions must
+// keep the existing set (caller passes it), never silently reset to the
+// manager/staff preset (that was a delegated-creator escalation hole).
+async function saveAccess(conn,userId,role,branchIds,permissions){
  await q(`DELETE FROM user_branches WHERE user_id=?`,[userId],conn);
  await q(`DELETE FROM user_permissions WHERE user_id=?`,[userId],conn);
  if(role!=='admin'){
   for(const bid of branchIds)
    await q(`INSERT IGNORE INTO user_branches(user_id,branch_id) VALUES(?,?)`,[userId,bid],conn);
-  const perms=sanitizePerms(permissions||preset(presetName||(role==='manager'?'manager':'staff')),role);
+  const perms=sanitizePerms(permissions||{},role);
   for(const [page,acts]of Object.entries(perms))
    await q(`INSERT INTO user_permissions(user_id,page,actions) VALUES(?,?,?)`,
     [userId,page,JSON.stringify(acts)],conn);}}
-function parseAccess(b,role){
+// Branch ids being assigned must exist and be active (clean 400, never an
+// FK 500). A branch already assigned to this user is grandfathered if it
+// was deactivated later, so unrelated edits are not blocked; newly
+// assigning an inactive branch is blocked.
+async function parseAccess(b,role,existingBranchIds=[]){
  let branchIds=Array.isArray(b.branch_ids)?b.branch_ids.map(id).filter(Boolean):[];
  if(!branchIds.length&&id(b.branch_id))branchIds=[id(b.branch_id)];
  branchIds=[...new Set(branchIds)];
  if(role!=='admin'&&!branchIds.length)throw bad('Select at least one branch for this user');
+ if(branchIds.length){
+  const rows=await q(`SELECT id,status FROM branches
+   WHERE id IN (${branchIds.map(()=>'?').join(',')})`,branchIds);
+  const byId=new Map(rows.map(r=>[Number(r.id),r.status]));
+  for(const bid of branchIds){
+   if(!byId.has(bid))throw bad('Selected branch was not found');
+   if(byId.get(bid)!=='active'&&!existingBranchIds.includes(bid))
+    throw bad('Inactive branch cannot be assigned to a user');}}
  return branchIds;}
 const userSelect=`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,u.role_id,r.name role_name,r.slug role_slug,u.branch_id,
  u.status,u.last_login_at,u.created_at,u.can_create_users,u.created_by,b.name branch_name,
@@ -45,11 +62,40 @@ function manageGuard(req,target){
  if(target.role==='admin')throw forbidden('Only Admin can manage an Admin user');
  if(Number(target.created_by)!==Number(req.user.id))
   throw forbidden('You can only manage users you created');}
+async function storedPerms(userId,role){
+ const out={};
+ for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[userId]))
+  out[r.page]=parsePerms(r.actions);
+ return sanitizePerms(out,role);}
+// What the target can actually do right now: a custom role grants its
+// full set live; otherwise the stored user_permissions (sanitized).
+async function effectivePerms(target){
+ if(target.role==='admin')return preset('all');
+ if(target.role_id){
+  const rr=await one(`SELECT is_system,permissions FROM roles WHERE id=?`,
+   [target.role_id]).catch(()=>null);
+  if(rr&&!rr.is_system)return sanitizePerms(parsePerms(rr.permissions),target.role);}
+ return storedPerms(target.id,target.role);}
+async function targetBranchIds(target){
+ const rows=await q(`SELECT branch_id FROM user_branches WHERE user_id=?`,[target.id]);
+ const ids=new Set(rows.map(r=>Number(r.branch_id)));
+ if(target.branch_id)ids.add(Number(target.branch_id));
+ return[...ids];}
+// Delegated creator may only act on a target whose CURRENT permissions,
+// branches and can_create_users flag are within their own subset. If
+// Admin later promoted the target beyond the creator, password reset
+// (and password change via edit) is Admin-only in practice.
+async function assertWithinCreatorScope(req,target){
+ if(isAdmin(req))return;
+ const[perms,branchIds]=await Promise.all(
+  [effectivePerms(target),targetBranchIds(target)]);
+ try{enforceGrant(req,target.role,branchIds,perms,!!target.can_create_users);}
+ catch{throw forbidden(
+  'You can only manage users within your own permission and branch access');}}
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  app.get('/admin/permissions/catalog',{preHandler:adminOnly},async()=>({modules:PAGES,
   presets:{manager:preset('manager'),staff:preset('staff'),view:preset('view'),all:preset('all')}}));
- const parsePerms=v=>{try{return typeof v==='string'?JSON.parse(v):(v||{})}catch{return{}}};
  const shapeRole=r=>({...r,is_system:!!r.is_system,
   permissions:r.is_system?preset(r.slug==='admin'?'all':r.slug==='custom'?'clear':r.slug)
    :sanitizePerms(parsePerms(r.permissions),r.base_role),
@@ -125,7 +171,11 @@ module.exports=async app=>{
  app.get('/users/:id',async req=>{
   const u=await one(`${userSelect} WHERE u.id=?`,[reqId(req.params.id,'User')]);
   if(!u)throw notFound('User not found');
-  if(!isAdmin(req)&&Number(u.created_by)!==Number(req.user.id)&&u.id!==req.user.id)throw forbidden('You can only view users you created');
+  // Self + Admin always; a delegated creator only while they still hold
+  // can_create_users (revoked creators lose detail access to their users).
+  if(!isAdmin(req)&&u.id!==req.user.id
+   &&!(canCreate(req)&&Number(u.created_by)===Number(req.user.id)))
+   throw forbidden('You can only view users you created');
   const permissions={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    permissions[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;
@@ -147,7 +197,7 @@ module.exports=async app=>{
   const role=resolved.role;
   if(!b.password)throw bad('Password is required');
   const pwErr=passwordError(b.password,b.username);if(pwErr)throw bad(pwErr);
-  const branchIds=parseAccess(b,role);
+  const branchIds=await parseAccess(b,role);
   const rolePerms=resolved.roleRow&&!resolved.roleRow.is_system
    ?sanitizePerms(parsePerms(resolved.roleRow.permissions),role):null;
   // A custom role grants its FULL permission set live (middleware reads the
@@ -163,7 +213,7 @@ module.exports=async app=>{
      reqStr(b.full_name,'Full name',120),clean(b.email,160),clean(b.mobile,30),role,resolved.roleId,
      role==='admin'?null:branchIds[0],b.status||'active',
      role==='admin'?0:(b.can_create_users?1:0),req.user.id],conn);
-   await saveAccess(conn,r.insertId,role,branchIds,rolePerms||b.permissions,b.preset);
+   await saveAccess(conn,r.insertId,role,branchIds,grantPerms);
    return r.insertId;});
    await audit(req,'User Create',b.username);reply.code(201);return{id:uid};}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Username already exists');throw e;}});
@@ -180,24 +230,37 @@ module.exports=async app=>{
   if(target.role==='admin'&&role!=='admin'){
    const c=await one(`SELECT COUNT(*) c FROM users WHERE role='admin' AND status='active'`);
    if(c.c<=1)throw bad('Cannot demote the last active Admin');}
-  const branchIds=(b.branch_ids||b.branch_id!==undefined)?parseAccess(b,role)
-   :(await q(`SELECT branch_id FROM user_branches WHERE user_id=?`,[uid])).map(r=>r.branch_id);
+  const existingBranchIds=await targetBranchIds(target);
+  const branchSupplied=!!b.branch_ids||b.branch_id!==undefined;
+  const branchIds=branchSupplied
+   ?await parseAccess(b,role,existingBranchIds):existingBranchIds;
   if(role!=='admin'&&!branchIds.length)throw bad('Select at least one branch for this user');
-  if(b.password){const pwErr=passwordError(b.password,target.username);if(pwErr)throw bad(pwErr);}
-  // Effective permissions after this edit: a custom role (newly assigned OR
-  // already on the user and unchanged) grants its full set live, whatever
-  // subset b.permissions claims. Check that full set whenever this edit
-  // touches role/permissions; a name/password-only edit grants nothing new.
+  if(b.password){const pwErr=passwordError(b.password,target.username);if(pwErr)throw bad(pwErr);
+   // Password change via edit is a reset: same creator-scope limit.
+   await assertWithinCreatorScope(req,target);}
+  // Permission set that will actually be in effect after this edit:
+  //  - custom role (newly assigned OR already on the user): its full set
+  //    live, whatever subset b.permissions claims;
+  //  - explicit permissions/preset: exactly that (sanitized);
+  //  - neither (role-only / branch-only edit): the EXISTING stored set,
+  //    unchanged — never an implicit manager/staff preset reset.
+  // Whatever set results is what enforceGrant checks, so a delegated
+  // creator cannot land a manager preset (explicit or implicit) or keep
+  // re-assigning a promoted user beyond their own subset.
   let roleRow=resolved.roleRow;
   const roleChanging=b.role_id!==undefined||!!b.role;
   if(!roleRow&&!roleChanging&&target.role_id)
    roleRow=await one(`SELECT * FROM roles WHERE id=?`,[target.role_id]).catch(()=>null);
   const rolePerms=roleRow&&!roleRow.is_system
    ?sanitizePerms(parsePerms(roleRow.permissions),role):null;
-  const granting=roleChanging||!!b.permissions||!!b.preset;
-  const newPerms=rolePerms
-    ||((b.permissions||b.preset)?sanitizePerms(b.permissions||preset(b.preset),role):null);
-  enforceGrant(req,role,branchIds,granting?(newPerms||{}):{},!!b.can_create_users);
+  const explicitPerms=(b.permissions||b.preset)
+   ?sanitizePerms(b.permissions||preset(b.preset),role):null;
+  const resultingPerms=rolePerms||explicitPerms
+   ||await storedPerms(uid,role);
+  const accessChanging=roleChanging||!!b.permissions||!!b.preset
+   ||branchSupplied||role!==target.role||resolved.roleId!==target.role_id;
+  enforceGrant(req,role,branchIds,accessChanging?resultingPerms:{},
+   !!b.can_create_users);
   await tx(async conn=>{
    await q(`UPDATE users SET full_name=?,email=?,mobile=?,role=?,role_id=?,branch_id=?,status=?,
      can_create_users=?,token_version=token_version+1 WHERE id=?`,
@@ -206,8 +269,8 @@ module.exports=async app=>{
      role==='admin'?0:(b.can_create_users!==undefined?(b.can_create_users?1:0):target.can_create_users),uid],conn);
    if(b.password){await q(`UPDATE users SET password_hash=? WHERE id=?`,
     [await hashPassword(b.password),uid],conn);await revokeAllSessions(uid);}
-   if(granting||b.branch_ids||b.branch_id!==undefined||role!==target.role||resolved.roleId!==target.role_id)
-    await saveAccess(conn,uid,role,branchIds,rolePerms||b.permissions,b.preset);});
+   if(accessChanging)
+    await saveAccess(conn,uid,role,branchIds,resultingPerms);});
   await audit(req,'User Update',target.username);return{ok:true};});
  app.post('/users/:id/reset-password',{config:{rateLimit:{max:20,timeWindow:'15 minutes'}},
   schema:{body:{type:'object',required:['password'],additionalProperties:false,
@@ -216,6 +279,7 @@ module.exports=async app=>{
   const target=await one(`SELECT * FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
   manageGuard(req,target);
+  await assertWithinCreatorScope(req,target);
   const pwErr=passwordError(req.body.password,target.username);if(pwErr)throw bad(pwErr);
   const r=await q(`UPDATE users SET password_hash=?,token_version=token_version+1,
    failed_attempts=0,locked_until=NULL WHERE id=?`,
@@ -231,6 +295,9 @@ module.exports=async app=>{
   if(target.role==='admin'){
    const c=await one(`SELECT COUNT(*) c FROM users WHERE role='admin' AND status='active'`);
    if(c.c<=1)throw bad('Cannot delete the last active Admin');}
+  const shifts=await one(`SELECT COUNT(*) c FROM cashier_shifts WHERE user_id=?`,[uid])
+   .catch(()=>({c:0}));
+  if(shifts.c>0)throw bad('This user has cashier shift history — set the user Inactive instead of deleting');
   await q(`DELETE FROM users WHERE id=?`,[uid]);
   await audit(req,'User Delete',String(uid));return{ok:true};});
 };

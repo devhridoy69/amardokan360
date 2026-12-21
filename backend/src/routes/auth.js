@@ -13,9 +13,10 @@ async function publicUser(u){
   if(rr){roleName=rr.name;
    if(u.role!=='admin'&&!rr.is_system&&rr.permissions)
     permissions=sanitizePerms(typeof rr.permissions==='string'?JSON.parse(rr.permissions):rr.permissions,u.role);}}
- if(permissions===null){permissions={};
+ if(permissions===null){const raw={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
-   permissions[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;}
+   raw[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;
+  permissions=sanitizePerms(raw,u.role);}
  return{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
   role_id:u.role_id||null,role_name:roleName,
   branch_id:u.branch_id,branches,permissions,can_create_users:u.role==='admin'||!!u.can_create_users};}

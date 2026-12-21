@@ -36,19 +36,24 @@ function preset(name){
 function sanitizePerms(input,role){
  const out={};if(!input||typeof input!=='object')return out;
  for(const [page,acts]of Object.entries(input)){
-  if(!ALL[page]||!Array.isArray(acts))continue;
+  // hasOwn: 'constructor'/'__proto__'/'toString' pages must be dropped,
+  // not resolved through the prototype chain (ALL[page].includes crash).
+  if(!Object.hasOwn(ALL,page)||!Array.isArray(acts))continue;
   if((page==='adminpanel'||page==='serverinfo')&&role!=='admin')continue;
   const ok=[...new Set(acts.filter(a=>ALL[page].includes(a)))];
   if(ok.length)out[page]=ok;}
  return out;}
-const can=(user,page,action)=>user.role==='admin'||!!(user.permissions?.[page]?.includes(action));
+const can=(user,page,action)=>user.role==='admin'
+ ||(Object.hasOwn(ALL,page)&&Array.isArray(user.permissions?.[page])
+  &&user.permissions[page].includes(action));
 // Delegated creation limit: a non-admin creator may only grant a subset of
 // their own permissions. Returns list of excess "page:action" (empty = ok).
 function excessPerms(grant,own){
  const out=[];
  for(const [page,acts] of Object.entries(grant||{}))
-  for(const a of acts||[])
-   if(!(own&&own[page]&&own[page].includes(a)))out.push(page+':'+a);
+  for(const a of Array.isArray(acts)?acts:[])
+   if(!(own&&Object.hasOwn(own,page)&&Array.isArray(own[page])
+     &&own[page].includes(a)))out.push(page+':'+a);
  return out;}
 // Exchange & Return merged module: exchangereturn perms (view/create/edit +
 // exchange/return toggles) win when present; legacy exchangeproduct /

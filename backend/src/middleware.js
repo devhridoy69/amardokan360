@@ -26,9 +26,14 @@ async function requireAuth(request,reply){
  if(user.branch_id&&!user.branch_ids.includes(Number(user.branch_id)))
   user.branch_ids.push(Number(user.branch_id));
  const rolePerms=parse(user.role_permissions);
+ // Stored user_permissions are sanitized on load too: a stale/planted
+ // adminpanel/serverinfo (or unknown/prototype) page must never become
+ // effective for a non-admin just because it sits in the DB.
+ const storedPerms=Object.fromEntries(Object.entries(parse(user.perms)||{})
+  .map(([page,acts])=>[page,typeof acts==='string'?parse(acts):acts]));
  user.permissions=user.role==='admin'?preset('all')
   :(user.role_id&&!user.role_is_system&&rolePerms
-    ?sanitizePerms(rolePerms,user.role):(parse(user.perms)||{}));
+    ?sanitizePerms(rolePerms,user.role):sanitizePerms(storedPerms,user.role));
  delete user.perms;delete user.role_permissions;request.user=user;}
 function requirePerm(page,action){return async(request,reply)=>{
  if(!can(request.user,page,action))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}

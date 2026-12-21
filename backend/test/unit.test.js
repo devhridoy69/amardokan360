@@ -18,6 +18,19 @@ test('new module pages: manager all-but-delete, staff shift+booking',()=>{
 test('sanitize perms drops unknown + adminpanel for staff',()=>{
  assert.deepEqual(sanitizePerms({adminpanel:['view'],home:['view','hack'],nope:['view']},'staff'),
   {home:['view']});});
+test('sanitize perms: prototype pages dropped, no crash/pollution',()=>{
+ const input=JSON.parse('{"__proto__":["view"],"constructor":["view"],'
+  +'"toString":["view"],"hasOwnProperty":["view"],"serverinfo":["view"],'
+  +'"adminpanel":["view"],"home":["view"]}');
+ assert.deepEqual(sanitizePerms(input,'staff'),{home:['view']});
+ assert.deepEqual(sanitizePerms(input,'manager'),{home:['view']});
+ assert.equal({}.view,undefined);
+ const {excessPerms}=require('../src/permissions');
+ assert.deepEqual(excessPerms(JSON.parse('{"constructor":["view"]}'),{}),
+  ['constructor:view']);
+ assert.equal(can({role:'staff',permissions:{}},'constructor','view'),false);
+ assert.equal(can({role:'staff',
+  permissions:JSON.parse('{"__proto__":["view"]}')},'__proto__','view'),false);});
 test('crossbranch: grantable action, staff preset lacks it',()=>{
  assert.deepEqual(sanitizePerms({stocktransfer:['view','create','crossbranch','hack']},'staff'),
   {stocktransfer:['view','create','crossbranch']});
@@ -43,6 +56,20 @@ test('app inject: health, 404, 401, validation',async()=>{
  const del=await app.inject({method:'DELETE',url:'/api/drafts/1',
   headers:{'content-type':'application/json'}});
  assert.equal(del.statusCode,401);
+ // Full delete audit: EVERY delete route, browser-style body-less
+ // JSON content-type, must reach auth (401) — never parser 400.
+ for(const url of['/api/customers/1','/api/suppliers/1','/api/products/1',
+  '/api/product-groups/1','/api/product-units/1','/api/customer-groups/1',
+  '/api/supplier-groups/Test','/api/income-heads/Test','/api/expense-heads/Test',
+  '/api/expense-subheads/Test','/api/invoices/1','/api/invoices/1/permanent',
+  '/api/purchases/1','/api/collections/1','/api/supplier-payments/1',
+  '/api/expenses/1','/api/transfers/1','/api/accounts/1','/api/branches/1',
+  '/api/users/1','/api/roles/1','/api/warehouses/1','/api/racks/1',
+  '/api/product-racks','/api/employees/1','/api/salary-payments/1',
+  '/api/custom-barcodes/1']){
+  const d=await app.inject({method:'DELETE',url,
+   headers:{'content-type':'application/json'}});
+  assert.equal(d.statusCode,401,url+' -> '+d.statusCode+' '+d.body);}
  const badJson=await app.inject({method:'POST',url:'/api/auth/login',
   headers:{'content-type':'application/json'},payload:'{bad'});
  assert.equal(badJson.statusCode,400);

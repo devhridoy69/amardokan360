@@ -181,6 +181,14 @@ module.exports=async app=>{
    if(!allowed)throw new HttpError(403,'FORBIDDEN',action==='cancel'
     ?'Only the creator, From branch or Admin can cancel this transfer'
     :'Only the destination branch or Admin can approve or reject this transfer');
+   // Self-approve block: creator cannot approve own transfer (a
+   // multi-branch user assigned to both sides included). Admin is
+   // exempt so a single-admin shop never gets stuck. Reject/cancel
+   // by the creator stays allowed.
+   if(action==='approve'&&req.user.role!=='admin'
+     &&Number(t.created_by)===Number(req.user.id))
+    throw new HttpError(403,'FORBIDDEN',
+     'You cannot approve your own stock transfer — another user or Admin must approve it');
    req.branchId=t.from_branch_id;
    if(t.status!=='pending')
     throw bad(`Only pending transfer can be ${action==='approve'?'approved':action+'ed'}`);
@@ -316,6 +324,27 @@ module.exports=async app=>{
    if(!r.affectedRows)throw notFound('Product rack assignment not found');
    await audit(req,'Product Rack Remove',String(productId),branchId);
    return{ok:true};});
+
+ app.delete('/salary-payments/:id',{preHandler:requirePerm('salary','delete')},
+  async req=>{
+   const spid=reqId(req.params.id,'Salary payment');
+   await tx(async conn=>{
+    const sp=await one(`SELECT sp.*,e.name employee_name FROM salary_payments sp
+      JOIN employees e ON e.id=sp.employee_id WHERE sp.id=? FOR UPDATE`,[spid],conn);
+    if(!sp)throw notFound('Salary payment not found');
+    resolveBranch(req,sp.branch_id);
+    // Remove the matching Salary expense row (dashboard/report sync),
+    // reverse the ledger (account sync), then the payment itself.
+    await q(`UPDATE expenses SET status='deleted' WHERE branch_id=? AND account_id=?
+      AND category='Salary' AND amount=? AND expense_date=? AND status='active'
+      AND title=? LIMIT 1`,
+     [sp.branch_id,sp.account_id,sp.amount,sp.payment_date,
+      `Salary - ${sp.employee_name} (${sp.month_label})`],conn);
+    await ledger(conn,{accountId:await ledgerAccountId(conn,sp.account_id,sp.branch_id),
+     branchId:sp.branch_id,type:'salary_delete',amount:Number(sp.amount),
+     refType:'salary_payment',refId:spid,userId:req.user.id});
+    await q(`DELETE FROM salary_payments WHERE id=?`,[spid],conn);});
+   await audit(req,'Salary Payment Delete',String(spid));return{ok:true};});
 
  // ---------- Cashier shifts ----------
  const shiftSums=`COALESCE((SELECT SUM(l.amount) FROM cash_ledger l

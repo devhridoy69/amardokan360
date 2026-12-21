@@ -9,7 +9,7 @@
    GET /transfers, GET /product-damage. */
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
-const {can}=require('../permissions');
+const {can,sanitizePerms}=require('../permissions');
 const {clean,reqStr,notFound,dateRange,audit}=require('../helpers');
 const {cents,taka}=require('../money');
 const parseJson=v=>{if(v==null)return null;
@@ -17,7 +17,8 @@ const parseJson=v=>{if(v==null)return null;
 const asArray=v=>{const p=parseJson(v);return Array.isArray(p)?p:[];};
 // Settings keys a non-businessinfo user may still see (receipt/POS needs).
 const SAFE_SETTINGS=['business','business_info','shop','logo','receipt',
- 'loyalty','default_account_id','vat','currency'];
+ 'loyalty','default_account_id','default_account','default_customer',
+ 'vat','currency'];
 const LOYALTY_DEFAULTS={enabled:true,money_amount:100,points:1,
  validity_days:365,expiry_date:null};
 // Settings-backed name lists (no dedicated table): ['Name',...] JSON.
@@ -47,12 +48,26 @@ module.exports=async app=>{
   const invScope=sc('i.branch_id'),plainScope=sc('branch_id');
   const canProducts=view('newproduct')||view('newinvoice');
   const crossTransfer=can(u,'stocktransfer','crossbranch');
-  const canTransferProducts=canProducts||view('stocktransfer');
+  const canTransferProducts=canProducts||view('stocktransfer')
+   ||view('stock')||view('stockcheck')||view('multishopstock')
+   ||view('multishopdiscount')||view('barcode')||view('barcodecustom')
+   ||view('purchase')||view('advancebooking');
+  // Buy price only with a product/purchase/stock/profit related permission;
+  // a POS-only (newinvoice) user gets buy_price 0.
+  const canBuyPrice=view('newproduct')||view('purchase')
+   ||view('purchaseinvoicelist')||view('stock')||view('multishopstock')
+   ||view('multishopdiscount')||view('productdamage')||view('salesprofit');
   const canCustomers=view('customerlist')||view('newcustomer')
    ||view('customerdue')||view('newinvoice');
   const canSuppliers=view('supplier')||view('purchase')||view('supplierpayment');
-  const canAccounts=view('newaccount')||view('collection')
-   ||view('expense')||view('statement')||view('newinvoice');
+  // Account balance/opening only with New Account or Statement view;
+  // other account pickers (POS, collection, expense, ...) get minimal
+  // id/name/branch rows with no balance.
+  const canAccountBalance=view('newaccount')||view('statement');
+  const canAccounts=canAccountBalance||view('newinvoice')
+   ||view('collection')||view('expense')||view('transfer')
+   ||view('supplierpayment')||view('salary')||view('advancebooking')
+   ||view('cashiershift')||view('purchase');
   const canUsers=u.role==='admin'||!!u.can_create_users;
   const dash=view('home');
   const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
@@ -61,7 +76,7 @@ module.exports=async app=>{
    invoices,invoiceItems,purchases,purchaseItems,collections,expenses,
    supplierPayments,transfers,drafts,draftItems,settingsRows,
    productGroups,productUnits,customerGroups,supplierGroupNames,logs,
-   stockUpdates,discountUpdates,damages,loyaltyHistory,
+   stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
    dCash,dStock,dBranches,
    warehouses,stockTransfers,stockTransferItems,cashierShifts,employees,
@@ -74,15 +89,17 @@ module.exports=async app=>{
      ?q(`SELECT * FROM branches WHERE id IN (${u.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,u.branch_ids)
      :Promise.resolve([]),
    P(canUsers,()=>q(`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,u.role_id,
-     r.name role_name,r.slug role_slug,
+     r.name role_name,r.slug role_slug,r.is_system role_is_system,
+     r.permissions role_permissions,
      u.branch_id,u.status,u.last_login_at,u.created_at,u.can_create_users,u.created_by,b.name branch_name,
      (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
      (SELECT JSON_OBJECTAGG(up.page,up.actions) FROM user_permissions up WHERE up.user_id=u.id) permissions
      FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN roles r ON r.id=u.role_id
      ${u.role==='admin'?'':'WHERE u.created_by=? OR u.id=?'} ORDER BY u.id LIMIT 500`,
      u.role==='admin'?[]:[u.id,u.id])),
-   // Transfer-only users get minimal product fields (no purchase price).
-   P(canTransferProducts,()=>q(canProducts
+   // No buy-price permission (e.g. POS-only): minimal product fields
+   // with buy_price 0, never the real purchase price.
+   P(canTransferProducts,()=>q(canBuyPrice
      ?`SELECT * FROM products WHERE status='active' ORDER BY name LIMIT 10000`
      :`SELECT id,name,barcode,group_name,unit,description,0 buy_price,
        sell_price,alert_qty,status FROM products WHERE status='active'
@@ -103,9 +120,12 @@ module.exports=async app=>{
      s.opening_due+COALESCE((SELECT SUM(p.due) FROM purchases p
        WHERE p.supplier_id=s.id AND p.status='completed'),0) total_due
      FROM suppliers s WHERE s.status='active' ORDER BY s.company_name LIMIT 10000`)),
-   P(canAccounts,()=>q(`SELECT a.*,a.opening_balance+COALESCE(
-     (SELECT SUM(l.amount) FROM cash_ledger l WHERE l.account_id=a.id),0) balance
-     FROM accounts a WHERE a.status='active' ORDER BY a.id`)),
+   P(canAccounts,()=>q(canAccountBalance
+     ?`SELECT a.*,a.opening_balance+COALESCE(
+       (SELECT SUM(l.amount) FROM cash_ledger l WHERE l.account_id=a.id),0) balance
+       FROM accounts a WHERE a.status='active' ORDER BY a.id`
+     :`SELECT a.id,a.name,a.branch_id,a.status FROM accounts a
+       WHERE a.status='active' ORDER BY a.id`)),
    P(view('invoicelist'),()=>q(`SELECT i.*,b.name branch_name,
      u.full_name created_by_name,u.username created_by_username FROM invoices i
      JOIN branches b ON b.id=i.branch_id LEFT JOIN users u ON u.id=i.created_by
@@ -158,7 +178,8 @@ module.exports=async app=>{
      ORDER BY i.id DESC LIMIT 200`,invScope.params)),
    P(view('draftlist'),()=>q(`SELECT ii.* FROM invoice_items ii
      JOIN (SELECT id FROM invoices WHERE ${plainScope.sql}
-       AND status='draft' ORDER BY id DESC LIMIT 200) recent
+       AND status='draft'${u.role==='staff'?` AND created_by=${Number(u.id)}`:''}
+       ORDER BY id DESC LIMIT 200) recent
        ON recent.id=ii.invoice_id`,plainScope.params)),
    q(`SELECT k,v FROM settings`),
    P(view('productgroup')||view('newproduct'),
@@ -193,6 +214,9 @@ module.exports=async app=>{
      LEFT JOIN users u ON u.id=d.created_by
      WHERE ${sc('d.branch_id').sql} ORDER BY d.id DESC LIMIT 200`,
      sc('d.branch_id').params)),
+   P(view('barcode')||view('barcodecustom'),()=>q(`SELECT bh.*,u.full_name printed_by
+     FROM barcode_history bh LEFT JOIN users u ON u.id=bh.created_by
+     ORDER BY bh.id DESC LIMIT 50`)),
    P(view('loyaltypoints'),()=>q(`SELECT ph.*,c.name customer_name,
      u.full_name created_by_name FROM point_history ph
      JOIN customers c ON c.id=ph.customer_id
@@ -388,8 +412,25 @@ module.exports=async app=>{
   for(const s of cashierShifts)s.live_expected_cash=
    taka(cents(s.opening_cash)+cents(s.ledger_total));
   for(const usr of users)usr.branch_ids=asArray(usr.branch_ids).map(Number);
+  // Effective permissions: a custom-role user's permissions come from the
+  // role (live), not stale user_permissions rows.
+  for(const usr of users){
+   usr.permissions=parseJson(usr.permissions)||{};
+   if(usr.role_id&&!usr.role_is_system&&usr.role_permissions)
+    usr.permissions=sanitizePerms(parseJson(usr.role_permissions),usr.role);
+   delete usr.role_permissions;delete usr.role_is_system;}
+  // Salary only with Salary view (attendance-only gets salary 0).
+  if(!view('salary'))for(const e of employees)e.salary=0;
+  // Item buy price follows the same buy-price permission as products.
+  if(!canBuyPrice){
+   for(const it of invoiceItems)it.buy_price=0;
+   for(const it of draftItems)it.buy_price=0;}
   const allSettings={};
-  for(const r of settingsRows)allSettings[r.k]=parseJson(r.v);
+  for(const r of settingsRows)
+   if(!String(r.k).startsWith('pref_'))allSettings[r.k]=parseJson(r.v);
+  const prefRow=settingsRows.find(r=>r.k==='pref_'+u.id);
+  const preferences=prefRow&&typeof parseJson(prefRow.v)==='object'
+   ?parseJson(prefRow.v):{};
   const settings=view('businessinfo')?allSettings
    :Object.fromEntries(Object.entries(allSettings)
      .filter(([k])=>SAFE_SETTINGS.includes(k)));
@@ -415,7 +456,8 @@ module.exports=async app=>{
   return{
    user:{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
     role_id:u.role_id||null,role_name:u.role_name||null,
-    branch_id:u.branch_id,
+    role_slug:u.role_slug||null,
+    branch_id:u.branch_id,branch_ids:u.branch_ids||[],
     branches:branches.filter(b=>b.status==='active')
      .map(b=>({id:b.id,name:b.name})),
     permissions:u.permissions,can_create_users:u.role==='admin'||!!u.can_create_users},
@@ -423,7 +465,8 @@ module.exports=async app=>{
    branches,users,products,customers,suppliers,accounts,dashboard,
    invoices,purchases,collections,expenses,
    supplier_payments:supplierPayments,transfers,drafts,
-   settings,loyalty,loyalty_history:loyaltyHistory,
+   settings,preferences,loyalty,loyalty_history:loyaltyHistory,
+   barcode_history:barcodeHistory,
    product_groups:productGroups,product_units:productUnits,
    customer_groups:customerGroups,supplier_groups:supplierGroups,
    income_heads:view('incomehead')?nameList('income_heads'):[],
@@ -467,8 +510,8 @@ module.exports=async app=>{
     const name=clean(req.params.name,80);
     const list=await getNameList(key);
     const next=list.filter(n=>n.toLowerCase()!==String(name).toLowerCase());
-    if(next.length===list.length&&key!=='supplier_groups')
-     throw notFound('Not found');
+    // Idempotent: deleting an already-removed head/category is ok,
+    // never a generic sync-failed toast on a double diff pass.
     await setNameList(key,next,req.user.id);
     if(key==='supplier_groups')await q(`UPDATE suppliers
      SET group_name='General' WHERE group_name=?`,[name]);

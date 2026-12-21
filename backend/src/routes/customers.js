@@ -1,7 +1,7 @@
 'use strict';
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
-const {reqStr,clean,reqId,id,notFound,bad,audit,conflict,like,paging,pageOut,customerDue,supplierDue}=require('../helpers');
+const {reqStr,clean,reqId,id,notFound,bad,forbidden,audit,conflict,like,paging,pageOut,customerDue,supplierDue}=require('../helpers');
 const dueSelect=`c.opening_due+COALESCE((SELECT SUM(i.due) FROM invoices i
  WHERE i.customer_id=c.id AND i.status='completed'),0) previous_due`;
 module.exports=async app=>{
@@ -36,13 +36,20 @@ module.exports=async app=>{
   email:{type:['string','null'],maxLength:160},address:{type:['string','null'],maxLength:255},
   group_name:{type:'string',maxLength:80},opening_due:{type:'number',minimum:0},
   branch_id:{type:['integer','null']}}};
+ // Global master design stays (branch_id NULL = all branches), but a
+ // supplied branch_id must be one of the user's assigned branches —
+ // nobody assigns a customer/supplier to another branch.
+ const assignedBranch=(req,branchId)=>{
+  if(branchId==null||branchId==='')return null;
+  return resolveBranch(req,branchId,{required:true});};
  app.post('/customers',{preHandler:requirePerm('newcustomer','create'),schema:{body:cbody}},
   async(req,reply)=>{const b=req.body;
+   const branchId=assignedBranch(req,b.branch_id);
    if(b.mobile){const dup=await one(`SELECT id FROM customers WHERE mobile=? AND status='active'`,[clean(b.mobile,30)]);
     if(dup)throw conflict('Customer with this mobile already exists');}
    const r=await q(`INSERT INTO customers(name,mobile,email,address,group_name,opening_due,branch_id)
      VALUES(?,?,?,?,?,?,?)`,[reqStr(b.name,'Customer name',120),clean(b.mobile,30),clean(b.email,160),
-     clean(b.address),clean(b.group_name,80)||'General',b.opening_due||0,id(b.branch_id)]);
+     clean(b.address),clean(b.group_name,80)||'General',b.opening_due||0,branchId]);
    await audit(req,'Customer Create',b.name);reply.code(201);
    return{customer:{id:r.insertId,name:clean(b.name,120),mobile:clean(b.mobile,30),
     address:clean(b.address),points:0,previous_due:b.opening_due||0}};});
@@ -50,12 +57,24 @@ module.exports=async app=>{
   const cid=reqId(req.params.id,'Customer');const b=req.body;
   const cur=await one(`SELECT * FROM customers WHERE id=?`,[cid]);
   if(!cur)throw notFound('Customer not found');
+  // branch_id absent = keep current assignment (frontend edit sends
+  // none); supplied branch must be assigned; making a branch customer
+  // global (explicit null) is Admin only.
+  let branchId=cur.branch_id;
+  if(b.branch_id!==undefined){
+   if(b.branch_id===null){
+    if(cur.branch_id&&req.user.role!=='admin')
+     throw forbidden('Only Admin can make this customer global');
+    branchId=null;}
+   else branchId=assignedBranch(req,b.branch_id);}
   await q(`UPDATE customers SET name=?,mobile=?,email=?,address=?,group_name=?,opening_due=?,branch_id=?
    WHERE id=?`,[clean(b.name,120)||cur.name,clean(b.mobile,30),clean(b.email,160),clean(b.address),
-   clean(b.group_name,80)||cur.group_name,b.opening_due??cur.opening_due,id(b.branch_id),cid]);
+   clean(b.group_name,80)||cur.group_name,b.opening_due??cur.opening_due,branchId,cid]);
   await audit(req,'Customer Update',cur.name);return{ok:true};});
  app.delete('/customers/:id',{preHandler:requirePerm('newcustomer','delete')},async req=>{
   const cid=reqId(req.params.id,'Customer');
+  const cur=await one(`SELECT id,status FROM customers WHERE id=?`,[cid]);
+  if(!cur)throw notFound('Customer not found');
   if(await customerDue(cid)>0)throw bad('Customer has due — collect due before deleting');
   await q(`UPDATE customers SET status='inactive' WHERE id=?`,[cid]);
   await audit(req,'Customer Delete',String(cid));return{ok:true};});
@@ -67,7 +86,8 @@ module.exports=async app=>{
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Category already exists');throw e;}});
  app.delete('/customer-groups/:id',{preHandler:requirePerm('newgroup','delete')},async req=>{
   const g=await one(`SELECT name FROM customer_groups WHERE id=?`,[reqId(req.params.id,'Category')]);
-  if(g)await q(`UPDATE customers SET group_name='General' WHERE group_name=?`,[g.name]);
+  if(g&&g.name!=='Other'){await q(`INSERT IGNORE INTO customer_groups(name) VALUES('Other')`);
+   await q(`UPDATE customers SET group_name='Other' WHERE group_name=?`,[g.name]);}
   await q(`DELETE FROM customer_groups WHERE id=?`,[req.params.id]);return{ok:true};});
  app.get('/reports/customer-due',{preHandler:requirePerm('customerdue','view')},async req=>{
   const rows=await q(`SELECT c.id,c.name,c.mobile,c.address,c.group_name,${dueSelect}
@@ -99,9 +119,12 @@ module.exports=async app=>{
   proprietor_name:{type:['string','null'],maxLength:120},
   mobile:{type:['string','null'],maxLength:30},email:{type:['string','null'],maxLength:160},
   address:{type:['string','null'],maxLength:255},group_name:{type:'string',maxLength:80},
-  opening_due:{type:'number',minimum:0}}};
+  opening_due:{type:'number',minimum:0},branch_id:{type:['integer','null']}}};
  app.post('/suppliers',{preHandler:requirePerm('supplier','create'),schema:{body:sbody}},
   async(req,reply)=>{const b=req.body;
+   // Suppliers are a global master (no branch_id column); a supplied
+   // branch_id is still validated against assigned branches.
+   assignedBranch(req,b.branch_id);
    const r=await q(`INSERT INTO suppliers(company_name,proprietor_name,mobile,email,address,group_name,opening_due)
      VALUES(?,?,?,?,?,?,?)`,[reqStr(b.company_name,'Company name',160),clean(b.proprietor_name,120),
      clean(b.mobile,30),clean(b.email,160),clean(b.address),clean(b.group_name,80)||'General',b.opening_due||0]);
@@ -110,6 +133,7 @@ module.exports=async app=>{
   const sid=reqId(req.params.id,'Supplier');const b=req.body;
   const cur=await one(`SELECT * FROM suppliers WHERE id=?`,[sid]);
   if(!cur)throw notFound('Supplier not found');
+  assignedBranch(req,b.branch_id);
   await q(`UPDATE suppliers SET company_name=?,proprietor_name=?,mobile=?,email=?,address=?,
    group_name=?,opening_due=? WHERE id=?`,
    [clean(b.company_name,160)||cur.company_name,clean(b.proprietor_name,120),clean(b.mobile,30),
@@ -118,6 +142,8 @@ module.exports=async app=>{
   await audit(req,'Supplier Update',cur.company_name);return{ok:true};});
  app.delete('/suppliers/:id',{preHandler:requirePerm('supplier','delete')},async req=>{
   const sid=reqId(req.params.id,'Supplier');
+  const cur=await one(`SELECT id FROM suppliers WHERE id=?`,[sid]);
+  if(!cur)throw notFound('Supplier not found');
   if(await supplierDue(sid)>0)throw bad('Supplier has due — pay due before deleting');
   await q(`UPDATE suppliers SET status='inactive' WHERE id=?`,[sid]);return{ok:true};});
 };

@@ -1,7 +1,8 @@
 'use strict';
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
-const {id,like,paging,pageOut,dateRange,audit,clean,bad}=require('../helpers');
+const {id,like,paging,pageOut,dateRange,audit,clean,bad,forbidden}=require('../helpers');
+const {can}=require('../permissions');
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  const invWhere=(req,alias='i')=>{
@@ -103,9 +104,11 @@ module.exports=async app=>{
  app.get('/reports/branch-sales',{preHandler:requirePerm('branchsales','view')},async req=>{
   resolveBranch(req,req.query.branch_id);
   const{from,to}=dateRange(req.query);
+  // 0-branch user gets no rows (1=0), never every branch.
   const branchFilter=req.branchId?'WHERE b.id=?'
-   :req.user.role!=='admin'&&req.user.branch_ids.length
-    ?`WHERE b.id IN (${req.user.branch_ids.map(()=>'?').join(',')})`:'';
+   :req.user.role==='admin'?''
+   :req.user.branch_ids.length
+    ?`WHERE b.id IN (${req.user.branch_ids.map(()=>'?').join(',')})`:'WHERE 1=0';
   const bArgs=req.branchId?[req.branchId]:req.user.role!=='admin'?req.user.branch_ids:[];
   const rows=await q(`SELECT b.id branch_id,b.name branch_name,
     (SELECT COUNT(*) FROM invoices i WHERE i.branch_id=b.id AND i.status='completed'
@@ -166,14 +169,37 @@ module.exports=async app=>{
     SUM(i.total_bill-i.cost_total) profit
    FROM invoices i WHERE ${where} GROUP BY month ORDER BY month`,args);
   return{from,to,data:rows};});
- // Settings / loyalty / logo
- app.get('/settings',{preHandler:requirePerm('businessinfo','view')},async()=>{
+ // Settings / loyalty / logo. Key whitelist: each settings key belongs
+ // to exactly one permission — business profile keys to Business Info,
+ // loyalty to Loyalty Points, head lists to their head page,
+ // default_account_id (and any unknown key) to Admin only. A
+ // businessinfo:edit user can no longer rewrite loyalty/heads/default
+ // account through the generic key route.
+ const SETTING_KEY_PAGE={
+  business:'businessinfo',business_info:'businessinfo',shop:'businessinfo',
+  logo:'businessinfo',receipt:'businessinfo',vat:'businessinfo',
+  currency:'businessinfo',default_account:'businessinfo',
+  default_customer:'businessinfo',loyalty:'loyaltypoints',
+  income_heads:'incomehead',expense_heads:'expensehead',
+  expense_subheads:'expensesubhead',supplier_groups:'supplier'};
+ const settingPage=key=>SETTING_KEY_PAGE[key]||null; // null = Admin only
+ app.get('/settings',async req=>{
   const rows=await q(`SELECT k,v FROM settings`);const out={};
-  for(const r of rows)try{out[r.k]=JSON.parse(r.v);}catch{out[r.k]=r.v;}
+  for(const r of rows){
+   const page=settingPage(r.k);
+   if(req.user.role!=='admin'&&!(page&&can(req.user,page,'view')))continue;
+   try{out[r.k]=JSON.parse(r.v);}catch{out[r.k]=r.v;}}
+  if(req.user.role!=='admin'&&!Object.keys(out).length
+   &&!Object.values(SETTING_KEY_PAGE).some(p=>can(req.user,p,'view')))
+   throw forbidden('Permission required — ask Admin');
   return{settings:out};});
- app.put('/settings/:key',{preHandler:requirePerm('businessinfo','edit')},async req=>{
+ app.put('/settings/:key',async req=>{
   const key=clean(req.params.key,80);
   if(!/^[a-z0-9_]+$/i.test(key))throw bad('Invalid setting key');
+  const page=settingPage(key);
+  if(req.user.role!=='admin'&&!(page&&can(req.user,page,'edit')))
+   throw forbidden(page?'Permission required — ask Admin'
+    :'Only Admin can change this setting');
   if(key==='logo'&&req.body?.value){
    const v=String(req.body.value);
    if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(v)||v.length>2_800_000)
@@ -201,6 +227,21 @@ module.exports=async app=>{
    ON DUPLICATE KEY UPDATE v=VALUES(v),updated_by=VALUES(updated_by)`,
    [JSON.stringify(cfg),req.user.id]);
   await audit(req,'Loyalty Settings',JSON.stringify(cfg));return{ok:true,loyalty:cfg};});
+ // Per-user preferences (theme/mode/label orientation/paper size):
+ // stored server-side so a device change keeps the same look.
+ app.put('/me/preferences',async req=>{
+  const b=req.body||{};const pref={};
+  if(['mono','emerald','royal','violet','sunset','rose'].includes(b.colorTheme))pref.colorTheme=b.colorTheme;
+  if(['light','dark'].includes(b.mode))pref.mode=b.mode;
+  if(['landscape','portrait'].includes(b.labelOrient))pref.labelOrient=b.labelOrient;
+  if(['58mm','80mm','A5','A4'].includes(b.paperSize))pref.paperSize=b.paperSize;
+  const cur=await one(`SELECT v FROM settings WHERE k=?`,['pref_'+req.user.id]);
+  let old={};try{old=cur?JSON.parse(cur.v):{}}catch{}
+  const merged={...old,...pref};
+  await q(`INSERT INTO settings(k,v,updated_by) VALUES(?,?,?)
+   ON DUPLICATE KEY UPDATE v=VALUES(v),updated_by=VALUES(updated_by)`,
+   ['pref_'+req.user.id,JSON.stringify(merged),req.user.id]);
+  return{ok:true,preferences:merged};});
  app.get('/activity-logs',{preHandler:requirePerm('activitylogs','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'l.branch_id');
   const p=paging(req.query);const where=[scope.sql];const args=[...scope.params];

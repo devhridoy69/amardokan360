@@ -2,6 +2,7 @@
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
 const {reqStr,clean,reqId,id,notFound,bad,audit,conflict,like,paging,pageOut,dateRange}=require('../helpers');
+const {can}=require('../permissions');
 const {cents,taka}=require('../money');
 function checkPrices(buy,sell){if(cents(buy)<0||cents(sell)<cents(buy))
  throw bad('Sales Price cannot be less than Purchase Price');}
@@ -68,25 +69,31 @@ module.exports=async app=>{
     (LOWER(name)=LOWER(?) OR barcode=?) ORDER BY (barcode=?) DESC LIMIT 1`,
     [clean(b.name,180),clean(b.barcode,64),clean(b.barcode,64)]);
   if(exist){
-   const buy=b.buy_price??exist.buy_price,sell=b.sell_price??exist.sell_price;
+   // Merge master-field change (price/group/unit/description/alert)
+   // needs newproduct:edit. A create-only user only adds stock; the
+   // existing master data and branch discount stay untouched.
+   const canEdit=can(req.user,'newproduct','edit');
+   const buy=canEdit?(b.buy_price??exist.buy_price):exist.buy_price;
+   const sell=canEdit?(b.sell_price??exist.sell_price):exist.sell_price;
    checkPrices(buy,sell);
-   for(const s of stocks)checkDiscount(sell,buy,s.discount||0);
+   if(canEdit)for(const s of stocks)checkDiscount(sell,buy,s.discount||0);
    await tx(async conn=>{
-    await q(`UPDATE products SET group_name=?,unit=?,description=?,buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
+    if(canEdit)await q(`UPDATE products SET group_name=?,unit=?,description=?,buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
      [clean(b.group_name,80)||exist.group_name,clean(b.unit,40)||exist.unit,
       clean(b.description),buy,sell,b.alert_qty??exist.alert_qty,exist.id],conn);
     for(const s of stocks){
-     const cur=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
+     const cur=await one(`SELECT qty,discount FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
       [s.branch_id,exist.id],conn);
      const newQty=(cur?Number(cur.qty):0)+Number(s.qty||0);
+     const newDiscount=canEdit?(s.discount||0):(cur?Number(cur.discount):0);
      await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,?)
       ON DUPLICATE KEY UPDATE qty=VALUES(qty),discount=VALUES(discount)`,
-      [s.branch_id,exist.id,newQty,s.discount||0],conn);
+      [s.branch_id,exist.id,newQty,newDiscount],conn);
      await q(`INSERT INTO stock_updates(branch_id,product_id,qty_added,new_stock,created_by)
       VALUES(?,?,?,?,?)`,[s.branch_id,exist.id,Number(s.qty||0),newQty,req.user.id],conn);
     }});
    await audit(req,'Product Stock Merge',exist.name);
-   return{id:exist.id,merged:true};}
+   return{id:exist.id,merged:true,master_updated:canEdit};}
   try{const pid=await tx(async conn=>{
    const r=await q(`INSERT INTO products(name,barcode,group_name,unit,description,buy_price,sell_price,alert_qty)
      VALUES(?,?,?,?,?,?,?,?)`,[reqStr(b.name,'Product name',180),reqStr(b.barcode,'Barcode',64),
@@ -139,8 +146,11 @@ module.exports=async app=>{
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Barcode already exists');throw e;}
   await audit(req,'Product Update',cur.name);return{ok:true};});
  app.delete('/products/:id',{preHandler:requirePerm('newproduct','delete')},async req=>{
-  await q(`UPDATE products SET status='inactive' WHERE id=?`,[reqId(req.params.id,'Product')]);
-  await audit(req,'Product Delete',req.params.id);return{ok:true};});
+  const pid=reqId(req.params.id,'Product');
+  const cur=await one(`SELECT id FROM products WHERE id=?`,[pid]);
+  if(!cur)throw notFound('Product not found');
+  await q(`UPDATE products SET status='inactive' WHERE id=?`,[pid]);
+  await audit(req,'Product Delete',String(pid));return{ok:true};});
  // Stock update (set or add) + history stamp. Restock flow uses mode:'add'.
  app.put('/products/:id/stock',{preHandler:requirePerm('multishopstock','create')},async req=>{
   const pid=reqId(req.params.id,'Product');
@@ -184,6 +194,37 @@ module.exports=async app=>{
      req.body.date||new Date().toISOString().slice(0,10)],conn);
    return{id:r.insertId,loss_amount:loss};});
   await audit(req,'Product Damage',String(pid),branchId);return{ok:true,...out};});
+ // Damage edit/delete: stock moves back/adjusts in the same
+ // transaction so every device sees the same stock after bootstrap.
+ app.put('/product-damage/:id',{preHandler:requirePerm('productdamage','edit')},async req=>{
+  const did=reqId(req.params.id,'Damage');
+  const qty=Number(req.body.qty||0);if(!(qty>0))throw bad('Damage quantity required');
+  const out=await tx(async conn=>{
+   const d=await one(`SELECT d.*,p.buy_price FROM product_damage d
+     JOIN products p ON p.id=d.product_id WHERE d.id=? FOR UPDATE`,[did],conn);
+   if(!d)throw notFound('Damage record not found');
+   resolveBranch(req,d.branch_id,{required:true});
+   const diff=qty-Number(d.qty);
+   if(diff>0){const bs=await one(`SELECT qty FROM branch_stock
+     WHERE branch_id=? AND product_id=? FOR UPDATE`,[d.branch_id,d.product_id],conn);
+    if(!bs||Number(bs.qty)<diff)throw bad('Damage quantity exceeds stock');}
+   await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
+    [diff,d.branch_id,d.product_id],conn);
+   const loss=taka(Math.round(cents(d.buy_price)*qty));
+   await q(`UPDATE product_damage SET qty=?,loss_amount=?,note=?,damage_date=? WHERE id=?`,
+    [qty,loss,clean(req.body.note),req.body.date||d.damage_date,did],conn);
+   return{loss_amount:loss};});
+  await audit(req,'Product Damage Update',String(did));return{ok:true,...out};});
+ app.delete('/product-damage/:id',{preHandler:requirePerm('productdamage','delete')},async req=>{
+  const did=reqId(req.params.id,'Damage');
+  await tx(async conn=>{
+   const d=await one(`SELECT * FROM product_damage WHERE id=? FOR UPDATE`,[did],conn);
+   if(!d)return; // already gone: idempotent delete
+   resolveBranch(req,d.branch_id,{required:true});
+   await q(`UPDATE branch_stock SET qty=qty+? WHERE branch_id=? AND product_id=?`,
+    [Number(d.qty),d.branch_id,d.product_id],conn);
+   await q(`DELETE FROM product_damage WHERE id=?`,[did],conn);});
+  await audit(req,'Product Damage Delete',String(did));return{ok:true};});
  for(const [route,table,page]of[['product-groups','product_groups','productgroup'],
                                ['product-units','product_units','productunit']]){
   app.get('/'+route,{preHandler:requirePerm(page,'view')},async()=>({data:await q(`SELECT * FROM ${table} ORDER BY name`)}));
@@ -192,7 +233,15 @@ module.exports=async app=>{
     reply.code(201);return{id:r.insertId};}
    catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Already exists');throw e;}});
   app.delete('/'+route+'/:id',{preHandler:requirePerm(page,'delete')},async req=>{
-   await q(`DELETE FROM ${table} WHERE id=?`,[reqId(req.params.id,'Item')]);return{ok:true};});}
+   const rowId=reqId(req.params.id,'Item');
+   const row=await one(`SELECT name FROM ${table} WHERE id=?`,[rowId]);
+   if(row){ // in-use category/unit: move products to the default, then delete
+    if(table==='product_groups')await q(
+     `UPDATE products SET group_name='General' WHERE group_name=?`,[row.name]);
+    else await q(`UPDATE products SET unit='Pcs' WHERE unit=?`,[row.name]);
+    await q(`DELETE FROM ${table} WHERE id=?`,[rowId]);
+    await audit(req,'Category/Unit Delete',`${table}: ${row.name}`);}
+   return{ok:true};});}
  app.get('/stock-warning',{preHandler:requirePerm('stockwarning','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'bs.branch_id');
   const rows=await q(`SELECT p.id,p.name,p.barcode,p.group_name,p.unit,p.alert_qty,

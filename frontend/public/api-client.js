@@ -149,6 +149,7 @@
   }
   function retry(manual) { return checkHealth(manual); }
   function forceLogin(expired) { // clean session -> login screen, never blank shell
+    try { localStorage.removeItem("amardokan360-demo-v3"); } catch (e) {}
     try { if (expired) sessionStorage.setItem("ad360-session-expired", "1"); } catch (e) {}
     token = null; bootLoaded = false;
     csrf = null;
@@ -244,7 +245,10 @@
     return { id: u.username, userId: u.username, apiId: u.id, name: u.full_name || u.username,
       contact: u.mobile || "", role: role, roleId: u.role_id ? sid(u.role_id) : null,
       roleName: u.role_name || null, status: cap(u.status || "active"),
-      shopId: sid(u.branch_id), shopIds: role === "Admin" ? ["all"] : (u.branch_ids || []).map(sid),
+      shopId: sid(u.branch_id),
+      shopIds: role === "Admin" ? ["all"]
+        : ((u.branch_ids && u.branch_ids.length) ? u.branch_ids.map(sid)
+          : (u.branch_id ? [sid(u.branch_id)] : [])),
       permissions: (function(){var p=u.permissions;
         if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){p={}}}
         return p||{};})(),
@@ -281,11 +285,24 @@
       var me = mapUser(b.user);
       S.users = b.users.map(mapUser);
       if (!S.users.some(function (u) { return u.id === me.id; })) S.users.unshift(me);
-      else S.users = S.users.map(function (u) { return u.id === me.id ? Object.assign(u, me) : u; });
+      else S.users = S.users.map(function (u) {
+        if (u.id !== me.id) return u;
+        var keepIds = u.shopIds;
+        var merged = Object.assign(u, me);
+        if ((!merged.shopIds || !merged.shopIds.length) && keepIds && keepIds.length)
+          merged.shopIds = keepIds;
+        return merged; });
     } else if (b.user) S.users = [mapUser(b.user)];
     if (b.user) {
       S.currentUserId = b.user.username;
-      S.activeShopId = b.user.role === "admin" ? "all" : sid(b.current_branch_id || (b.user.branches[0] || {}).id);
+      /* Preserve the branch the user selected (incl. All Branches for
+         multi-branch users) across bootstrap refreshes; only fall back
+         when it is no longer assigned. */
+      var allowedIds = (b.user.branches || []).map(function (x) { return sid(x.id); });
+      if (S.activeShopId === "all" && allowedIds.length > 1) { /* keep All */ }
+      else if (allowedIds.indexOf(S.activeShopId) >= 0) { /* keep branch */ }
+      else S.activeShopId = b.user.role === "admin" && allowedIds.length > 1
+        ? "all" : sid(b.current_branch_id || allowedIds[0] || "");
     }
     if (b.products) {
       S.products = b.products.map(function (p) {
@@ -314,8 +331,9 @@
         type: s.group_name || "General", email: s.email || "", mobile: s.mobile || "",
         address: s.address || "", idcard: "", opening: num(s.opening_due),
         previousDue: num(s.total_due != null ? s.total_due : s.opening_due) }; });
-    if (b.accounts && b.accounts.length) S.accounts = b.accounts.map(function (a) {
-      return { id: sid(a.id), name: a.name, number: a.number || "", balance: num(a.balance),
+    if (b.accounts) S.accounts = b.accounts.map(function (a) {
+      return { id: sid(a.id), name: a.name, number: a.number || "",
+        shopId: sid(a.branch_id), balance: num(a.balance),
         desc: a.type || "", opening: num(a.opening_balance) }; });
     if (b.invoices) {
       S.invoices = b.invoices.filter(function (r) { return r.status === "completed"; })
@@ -363,6 +381,13 @@
       S.groups = b.customer_groups.map(function (g) { return { id: sid(g.id), name: g.name, desc: "" }; });
     if (b.supplier_groups && b.supplier_groups.length)
       S.supplierGroups = b.supplier_groups.map(function (g, i) { return { id: "sg" + i, name: g.name }; });
+    if (b.income_heads && b.income_heads.length)
+      S.incomeCats = b.income_heads.map(function (g, i) { return { id: "ic" + i, name: g.name }; });
+    if (b.expense_heads && b.expense_heads.length)
+      S.expenseCats = b.expense_heads.map(function (g, i) { return { id: "ec" + i, name: g.name }; });
+    if (b.expense_subheads && b.expense_subheads.length)
+      S.expenseSubCats = b.expense_subheads.map(function (g, i) {
+        return { id: "es" + i, cat: "", name: g.name }; });
     if (b.stock_updates) S.stockUpdates = b.stock_updates.map(function (x) {
       return { id: sid(x.id), date: String(x.created_at || "").slice(0, 10),
         product: x.product_name, code: x.barcode || "", shopId: sid(x.branch_id),
@@ -442,7 +467,25 @@
       return { productId: sid(r.product_id), productName: r.product_name || "",
         shopId: sid(r.branch_id), rackId: sid(r.rack_id),
         rackName: r.rack_name || "", bin: r.bin || "" }; });
+    if (b.damages) S.damages = b.damages.map(function (d) {
+      return { id: sid(d.id), shopId: sid(d.branch_id), product: d.product_name || "",
+        date: String(d.damage_date || "").slice(0, 10), qty: num(d.qty),
+        user: d.created_by_name || "", desc: d.note || "" }; });
+    if (b.loyalty_history) S.pointHistory = b.loyalty_history.map(function (h) {
+      return { id: sid(h.id), shopId: sid(h.branch_id),
+        date: String(h.created_at || "").slice(0, 10),
+        customer: h.customer_name || "", points: num(h.points),
+        type: h.type || "", source: h.source || "" }; });
+    if (b.barcode_history && b.barcode_history.length && !(S.barcodeHistory || []).length)
+      S.barcodeHistory = b.barcode_history.map(function (h) {
+        return { id: "bh" + h.id, at: String(h.created_at || "").replace("T", " ").slice(0, 16),
+          name: h.product_name || "", code: h.code || "", qty: num(h.qty),
+          size: h.size || "38x25", sizeLabel: h.size || "", type: h.type || "Barcode",
+          by: h.printed_by || "", labels: [] }; });
     var st = b.settings || {};
+    if (st.default_account) S.defaultAccount = st.default_account;
+    if (st.default_customer) S.defaultCustomer = st.default_customer;
+    if (b.preferences) applyPreferences(b.preferences);
     if (st.business && typeof st.business === "object") Object.assign(S.business, st.business);
     if (st.logo) S.business.logo = st.logo;
     if (b.loyalty) S.business.loyalty = { enabled: !!b.loyalty.enabled,
@@ -551,6 +594,43 @@
     else if (nb) { nb.focus(); try { nb.select(); } catch (e) {} }
     return ok;
   }
+  var prefsApplying = false, prefsTimer = null;
+  function applyPreferences(pref) {
+    if (!pref || typeof pref !== "object") return;
+    prefsApplying = true;
+    try {
+      if (pref.colorTheme) window.COLOR_THEME = pref.colorTheme;
+      if (pref.mode) window.THEME = pref.mode;
+      if (window.applyTheme) applyTheme();
+      if (pref.labelOrient && window.setLabelOrient) setLabelOrient(pref.labelOrient);
+      if (pref.paperSize && S.business) S.business.paperSize = pref.paperSize;
+    } catch (e) {}
+    prefsApplying = false;
+  }
+  function syncPreferences() {
+    if (prefsApplying || !online || !token) return;
+    clearTimeout(prefsTimer);
+    prefsTimer = setTimeout(function () {
+      api("/api/me/preferences", { method: "PUT", body: {
+        colorTheme: window.COLOR_THEME, mode: window.THEME,
+        labelOrient: window.LABEL_ORIENT,
+        paperSize: S.business && S.business.paperSize } }).catch(function () {});
+    }, 600);
+  }
+  function syncLogo() {
+    if (!online || !token) return;
+    sync("Logo", async function () {
+      await api("/api/settings/logo", { method: "PUT",
+        body: { value: S.business.logo || "" } }); });
+  }
+  function syncBarcodeHistory(groups) {
+    if (!online || !token || !groups || !groups.length) return;
+    api("/api/barcode-history", { method: "POST", body: { items: groups.map(function (g) {
+      var prod = byName(S.products, g.name) || barcodeCache[g.code];
+      return { product_id: prod && /^\d+$/.test(prod.id) ? Number(prod.id) : null,
+        product_name: g.name, code: g.code, qty: g.qty, size: g.size, type: g.type }; }) } })
+      .catch(function () {});
+  }
   async function sync(label, fn) {
     if (!online || !token) return false;
     syncing++; badge();
@@ -558,6 +638,7 @@
     catch (e) {
       if (isOffline(e)) { setOnline(false); apiDownError(); }
       else if (window.toast) toast(label + " sync failed: " + e.message);
+      refreshSoon(); // server truth replaces the optimistic local row
       return false;
     } finally { syncing--; badge(); }
   }
@@ -810,7 +891,14 @@
       role: String(r.role || "Staff").toLowerCase() === "custom" ? "staff" : String(r.role).toLowerCase(),
       role_id: /^\d+$/.test(String(r.roleId || "")) ? Number(r.roleId) : null,
       status: String(r.status || "Active").toLowerCase(),
-      branch_ids: (r.shopIds || []).filter(function (x) { return /^\d+$/.test(x); }).map(Number),
+      branch_ids: (function () {
+        var ids = (r.shopIds || []).indexOf("all") >= 0
+          ? (S.shops || []).map(function (sh) { return sh.id; })
+          : (r.shopIds || []);
+        var seen = {}, out = [];
+        ids.forEach(function (x) {
+          if (/^\d+$/.test(x) && !seen[x]) { seen[x] = 1; out.push(Number(x)); } });
+        return out; })(),
       permissions: r.permissions || {}, can_create_users: !!r.canCreateUsers }; },
     products: function (r) { return { name: r.name, barcode: r.code, group_name: r.group,
       unit: r.unit, description: r.desc, buy_price: num(r.buy), sell_price: num(r.sell),
@@ -838,12 +926,36 @@
     transfers: function (r) { return { from_account_id: apiIdOf(S.accounts, r.from),
       to_account_id: apiIdOf(S.accounts, r.to), amount: num(r.amount),
       method: r.method, note: r.desc, reference: r.ref, date: r.date }; },
+    prodGroups: function (r) { return { name: r.name }; },
+    units: function (r) { return { name: r.name }; },
+    groups: function (r) { return { name: r.name }; },
+    supplierGroups: function (r) { return { name: r.name }; },
+    incomeCats: function (r) { return { name: r.name }; },
+    expenseCats: function (r) { return { name: r.name }; },
+    expenseSubCats: function (r) { return { name: r.name }; },
+    damages: function (r) { return {
+      branch_id: /^\d+$/.test(r.shopId) ? Number(r.shopId) : undefined,
+      qty: num(r.qty), note: r.desc, date: r.date }; },
   };
   var ENDPOINTS = { shops: "/api/branches", users: "/api/users", products: "/api/products",
     customers: "/api/customers", suppliers: "/api/suppliers", accounts: "/api/accounts",
     collections: "/api/collections", expenses: "/api/expenses",
-    supplierPayments: "/api/supplier-payments", transfers: "/api/transfers" };
-  var CREATE_ONLY = { collections: 1, expenses: 1, supplierPayments: 1, transfers: 1 };
+    supplierPayments: "/api/supplier-payments", transfers: "/api/transfers",
+    prodGroups: "/api/product-groups", units: "/api/product-units",
+    groups: "/api/customer-groups", supplierGroups: "/api/supplier-groups",
+    incomeCats: "/api/income-heads", expenseCats: "/api/expense-heads",
+    expenseSubCats: "/api/expense-subheads", damages: "/api/product-damage" };
+  // Money documents have no PUT endpoint (edit = delete + re-add), but
+  // DELETE exists for all of them and must sync, else bootstrap
+  // brings the deleted row back.
+  var NO_PUT = { collections: 1, expenses: 1, supplierPayments: 1, transfers: 1 };
+  // Name-list stores delete by NAME, not numeric id.
+  var DELETE_BY_NAME = { supplierGroups: 1, incomeCats: 1, expenseCats: 1,
+    expenseSubCats: 1 };
+  // Simple name stores have no PUT either; rename = delete old + add new
+  // is handled by create/delete diff, so skip PUT for them.
+  var NO_PUT_SIMPLE = { prodGroups: 1, units: 1, groups: 1, supplierGroups: 1,
+    incomeCats: 1, expenseCats: 1, expenseSubCats: 1 };
   function snapshot() {
     var snap = {};
     Object.keys(ENDPOINTS).forEach(function (k) {
@@ -851,48 +963,156 @@
     return snap;
   }
   var diffInFlight = {};
+  function diffOnce(key, fn) { // the 60ms + 1200ms double pass must not
+    if (diffInFlight[key]) return; // double-POST/PUT/DELETE the same row
+    diffInFlight[key] = 1;
+    // Keep the tombstone past the 1200ms second diff pass (and a slow
+    // confirm), else a fast first call lets the second pass re-fire.
+    fn().finally(function () {
+      setTimeout(function () { delete diffInFlight[key]; }, 10000); });
+  }
+  /* User password captured at form submit / confirm time (never stored
+     in S or localStorage). The confirm modal can sit open past the
+     60ms/1200ms diff passes, so the capture is stashed here and the
+     applyUser argument (which still carries it after Confirm) is the
+     authoritative source for the diff payload. */
+  var pendingUserPassword = null, resetNonce = 0;
+  function captureUserPassword(extra, method, args) {
+    try {
+      var data = args && args[0];
+      if (method === "applyUser" && data && typeof data === "object" && data.userId) {
+        extra.userKey = data.id || data.userId;
+        extra.isEdit = !!data.id;
+        extra.fromApplyUser = true;
+        extra.resetNonce = ++resetNonce;
+        if (data.password) extra.password = data.password;
+      } else if (method === "doConfirm" && window.App &&
+          App._pendingUser && App._pendingUser.password) {
+        // Confirm modal: the form is gone, _pendingUser carries it.
+        extra.password = App._pendingUser.password;
+        extra.userKey = App._pendingUser.id || App._pendingUser.userId;
+        extra.isEdit = !!App._pendingUser.id;
+      } else {
+        var pwEl = document.getElementById("uf-password");
+        if (pwEl && pwEl.value) {
+          extra.password = pwEl.value;
+          var idEl = document.getElementById("uf-userid");
+          extra.userKey = (method === "saveUser" && args[1]) ||
+            (idEl ? idEl.value : null);
+          extra.isEdit = method === "saveUser" ? !!args[1] : false;
+        } else if (data && data.target) {
+          var fd = new FormData(data.target);
+          extra.password = fd.get("password") || fd.get("newPassword") || undefined;
+        }
+      }
+      if (extra.password) {
+        pendingUserPassword = { password: extra.password,
+          userKey: extra.userKey || null, isEdit: !!extra.isEdit,
+          at: Date.now() };
+      } else if (pendingUserPassword &&
+          Date.now() - pendingUserPassword.at < 300000 &&
+          method === "doConfirm") {
+        extra.password = pendingUserPassword.password;
+        extra.userKey = extra.userKey || pendingUserPassword.userKey;
+        extra.isEdit = extra.isEdit || pendingUserPassword.isEdit;
+      }
+    } catch (e) {}
+  }
+  function clearPendingPassword(userKey) {
+    if (pendingUserPassword &&
+        (!userKey || pendingUserPassword.userKey === userKey))
+      pendingUserPassword = null;
+  }
   function diffSync(before, extra) {
     if (!online || !token) return;
+    /* Edit with a new password: reset-password API, never silently
+       ignored (the row itself may be unchanged, so this cannot ride
+       on the PUT diff below). */
+    if (extra && extra.fromApplyUser && extra.isEdit && extra.password) {
+      var target = (S.users || []).filter(function (u) {
+        return u.id === extra.userKey || u.userId === extra.userKey; })[0];
+      if (target && target.apiId) {
+        diffOnce("users:reset:" + target.apiId + ":" + extra.resetNonce,
+          function () {
+            return sync("Password reset", async function () {
+              // Let a parallel user PUT land first (reset revokes sessions).
+              await new Promise(function (r) { setTimeout(r, 400); });
+              for (var i = 0; i < 50 && syncing > 1; i++)
+                await new Promise(function (r) { setTimeout(r, 100); });
+              await api("/api/users/" + target.apiId + "/reset-password",
+                { method: "POST", body: { password: extra.password } });
+              clearPendingPassword(extra.userKey);
+              if (window.toast) toast("Password reset: " + target.userId +
+                " — the user must log in again");
+            }); });
+      } else if (!extra._resetWarned) {
+        extra._resetWarned = true;
+        if (window.toast) toast("Password was not reset — this user is " +
+          "not synced to the server yet. Please use Reset Password.");
+      }
+    }
     Object.keys(ENDPOINTS).forEach(function (k) {
       var now = {}; (S[k] || []).forEach(function (r) { now[r.id] = r; });
       Object.keys(now).forEach(function (idKey) {
         var r = now[idKey], isApi = /^\d+$/.test(idKey) || (k === "users" && r.apiId);
-        if (!before[k][idKey]) { // added (guard: double pass != double POST)
-          var dk = k + ":" + idKey;
-          if (diffInFlight[dk]) return;
-          diffInFlight[dk] = 1;
-          sync(k, async function () {
-            try {
+        if (!before[k][idKey]) { // added
+          diffOnce(k + ":add:" + idKey, function () {
+            return sync(k, async function () {
               var body = PAYLOADS[k](r);
-              if (k === "users" && extra && extra.password) body.password = extra.password;
-              await api(ENDPOINTS[k], { method: "POST", body: body });
-            } finally { delete diffInFlight[dk]; } });
-        } else if (before[k][idKey] !== JSON.stringify(r) && isApi && !CREATE_ONLY[k]) {
-          sync(k, async function () {
-            await api(ENDPOINTS[k] + "/" + (k === "users" ? r.apiId : idKey),
-              { method: "PUT", body: PAYLOADS[k](r) }); });
+              if (k === "users") {
+                var pw = extra && extra.password &&
+                  (!extra.userKey || extra.userKey === r.userId ||
+                   extra.userKey === r.id) ? extra.password
+                  : (pendingUserPassword &&
+                     (!pendingUserPassword.userKey ||
+                      pendingUserPassword.userKey === r.userId)
+                     ? pendingUserPassword.password : null);
+                if (!pw) throw new Error("Password is required — " +
+                  "please create the user again with a password");
+                body.password = pw;
+              }
+              if (k === "damages") { // create lives under the product
+                var prod = byName(S.products, r.product);
+                if (!prod || !/^\d+$/.test(prod.id))
+                  throw new Error("Product not found on server");
+                await api("/api/products/" + prod.id + "/damage",
+                  { method: "POST", body: body });
+              } else await api(ENDPOINTS[k], { method: "POST", body: body });
+              if (k === "users") clearPendingPassword(r.userId);
+            }); });
+        } else if (before[k][idKey] !== JSON.stringify(r) && isApi &&
+            !NO_PUT[k] && !NO_PUT_SIMPLE[k]) {
+          diffOnce(k + ":put:" + idKey + ":" + JSON.stringify(r), function () {
+            return sync(k, async function () {
+              await api(ENDPOINTS[k] + "/" + (k === "users" ? r.apiId : idKey),
+                { method: "PUT", body: PAYLOADS[k](r) }); }); });
         }
       });
       Object.keys(before[k]).forEach(function (idKey) {
-        if (!now[idKey] && /^\d+$/.test(idKey) && !CREATE_ONLY[k])
-          sync(k, async function () { await api(ENDPOINTS[k] + "/" + idKey, { method: "DELETE" }); });
+        if (now[idKey]) return;
+        var oldRow = null;
+        try { oldRow = JSON.parse(before[k][idKey]); } catch (e) {}
+        var delPath = null;
+        if (DELETE_BY_NAME[k] && oldRow && oldRow.name)
+          delPath = ENDPOINTS[k] + "/" + encodeURIComponent(oldRow.name);
+        else if (k === "users" && oldRow && oldRow.apiId)
+          delPath = ENDPOINTS[k] + "/" + oldRow.apiId;
+        else if (/^\d+$/.test(idKey)) delPath = ENDPOINTS[k] + "/" + idKey;
+        if (!delPath) return; // local-only row, nothing on server
+        diffOnce(k + ":del:" + delPath, function () {
+          return sync(k, async function () {
+            await api(delPath, { method: "DELETE" }); }); });
       });
     });
   }
   ["submitCrud", "submitModal", "submitSupplierPayment", "saveBranch", "toggleBranch",
-   "delBranch", "saveUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit", "doConfirm",
+   "delBranch", "saveUser", "applyUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit", "doConfirm",
    "simpleDel", "deleteCustomerGroup", "saveQuickProduct"].forEach(function (m) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
     App[m] = function () {
       var before = snapshot(), extra = {};
-      try { // capture new-user password from the form (never stored in S)
-        var pwEl = document.getElementById("uf-password");
-        if (pwEl && pwEl.value) extra.password = pwEl.value;
-        else if (arguments[0] && arguments[0].target) {
-          var fd = new FormData(arguments[0].target);
-          extra.password = fd.get("password") || fd.get("newPassword") || undefined;
-        } } catch (e) {}
+      captureUserPassword(extra, m, arguments);
       var out = orig.apply(this, arguments);
       // confirm-modal deletes complete later; diff again shortly after
       setTimeout(function () { diffSync(before, extra); }, 60);
@@ -999,8 +1219,16 @@
     };
   }
   wrapInvoiceAction("invDelete", function (a) {
-    if (a[0] === "invoices" && /^\d+$/.test(String(a[1]))) sync("Delete", async function () {
-      await api("/api/invoices/" + a[1], { method: "DELETE" }); }); });
+    if (!/^\d+$/.test(String(a[1]))) return;
+    if (a[0] === "invoices") sync("Delete", async function () {
+      await api("/api/invoices/" + a[1], { method: "DELETE" }); });
+    else if (a[0] === "purchases") sync("Delete", async function () {
+      await api("/api/purchases/" + a[1], { method: "DELETE" }); });
+    else if (a[0] === "recycle") sync("Delete", async function () {
+      await api("/api/invoices/" + a[1] + "/permanent", { method: "DELETE" }); }); });
+  wrapInvoiceAction("delStaffPayment", function (a) {
+    if (/^\d+$/.test(String(a[0]))) sync("Delete", async function () {
+      await api("/api/salary-payments/" + a[0], { method: "DELETE" }); }); });
   wrapInvoiceAction("invRestore", function (a) {
     if (/^\d+$/.test(String(a[0]))) sync("Restore", async function () {
       await api("/api/invoices/" + a[0] + "/restore", { method: "POST", body: {} }); }); });
@@ -1035,6 +1263,17 @@
       return out;
     };
   });
+
+  if (typeof App.saveDefault === "function") {
+    var origSaveDefault = App.saveDefault;
+    App.saveDefault = function (e, kind) {
+      var out = origSaveDefault.apply(this, arguments);
+      if (online && token) sync("Settings", async function () {
+        await api("/api/settings/" + (kind === "account" ? "default_account" : "default_customer"),
+          { method: "PUT", body: { value: kind === "account" ? S.defaultAccount : S.defaultCustomer } }); });
+      return out;
+    };
+  }
 
   /* ---------- password change (own) + reset (admin/delegated) ---------- */
   App.changePassword = async function (e) {
@@ -1258,7 +1497,21 @@
   window.addEventListener("hashchange",function(){setTimeout(metricsTick,50);});
   setTimeout(metricsTick,1000); // direct load on #/serverinfo
 
-  window.AD360 = { api: api, refresh: refresh, refreshStock: refreshStock, retry: retry, safeExit: safeExit,
+  var lastFocusRefresh = 0;
+  function focusRefresh() {
+    if (document.hidden || !token || !online || !bootLoaded) return;
+    var h = location.hash || "";
+    if (h.indexOf("newinvoice") >= 0 || h.indexOf("purchase") >= 0) return;
+    if (Date.now() - lastFocusRefresh < 60000) return;
+    if (Date.now() - lastRefreshAt < 60000) return;
+    lastFocusRefresh = Date.now();
+    refresh(true);
+  }
+  document.addEventListener("visibilitychange", focusRefresh);
+  window.addEventListener("focus", focusRefresh);
+
+  window.AD360 = { api: api, syncLogo: syncLogo, syncPreferences: syncPreferences,
+    syncBarcodeHistory: syncBarcodeHistory, refresh: refresh, refreshStock: refreshStock, retry: retry, safeExit: safeExit,
     closeStockPopup: closeStockPopup,
     checkHealth: checkHealth, refreshMetrics: refreshMetrics, get online() { return online; },
     status: statusInfo,

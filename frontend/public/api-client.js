@@ -1142,13 +1142,47 @@
       return out;
     };
   });
-  /* return / exchange / delete / restore / pay due */
-  function wrapInvoiceAction(m, fn) {
+  /* return / exchange / delete / restore / pay due.
+     Confirm-gated actions (invReturn / invDelete / delStaffPayment) only
+     OPEN a confirm modal in the original handler — the local change runs
+     inside the confirm callback. The API sync must therefore fire from
+     inside that callback, never on a timer after the first click:
+     previously a 1200ms setTimeout sent the return/delete to the server
+     even when the user never pressed Confirm (or pressed Cancel), so the
+     invoice came back returned/deleted on the next refresh.
+     Immediate actions (invRestore, no confirm) pass opts.before /
+     opts.done so sync fires only when the local change actually happened
+     (not when validation blocked it). */
+  function wrapInvoiceAction(m, fn, opts) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
     App[m] = function () {
-      var args = arguments, out = orig.apply(this, args);
-      setTimeout(function () { if (online && token) fn(args); }, 1200); // after confirm
+      var args = arguments, fired = false, confirmSeen = false;
+      var pre = opts && opts.before ? opts.before(args) : null;
+      function fire() {
+        if (fired) return; // double Confirm click = one API call
+        fired = true;
+        if (online && token) fn(args);
+      }
+      var origConfirm = window.confirmModal;
+      if (typeof origConfirm === "function") {
+        window.confirmModal = function (msg, cb, label) {
+          confirmSeen = true;
+          window.confirmModal = origConfirm;
+          origConfirm(msg, function () {
+            var r = cb ? cb() : undefined;
+            fire();
+            return r;
+          }, label);
+        };
+      }
+      var out;
+      try { out = orig.apply(this, args); }
+      finally {
+        if (window.confirmModal !== origConfirm)
+          window.confirmModal = origConfirm;
+      }
+      if (!confirmSeen && opts && opts.done && opts.done(args, pre)) fire();
       return out;
     };
   }
@@ -1233,7 +1267,12 @@
       await api("/api/salary-payments/" + a[0], { method: "DELETE" }); }); });
   wrapInvoiceAction("invRestore", function (a) {
     if (/^\d+$/.test(String(a[0]))) sync("Restore", async function () {
-      await api("/api/invoices/" + a[0] + "/restore", { method: "POST", body: {} }); }); });
+      await api("/api/invoices/" + a[0] + "/restore", { method: "POST", body: {} }); }); },
+    { before: function (a) {
+        return (S.recycle || []).some(function (r) { return r.id === a[0]; }); },
+      done: function (a, wasInRecycle) {
+        return !!wasInRecycle &&
+          (S.invoices || []).some(function (r) { return r.id === a[0]; }); } });
   if (typeof App.doPay === "function") {
     var origDoPay = App.doPay;
     App.doPay = function (e, store, id) {

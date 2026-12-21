@@ -5758,7 +5758,7 @@ function openModal(title,body,wide,opts){MODAL_DISMISSIBLE=!!(opts&&opts.dismiss
  secureInputs(box);
  document.getElementById("overlay").classList.add("open");
 }
-function closeModal(){if(typeof stopScanner==="function")stopScanner();document.getElementById("overlay").classList.remove("open");document.body.classList.remove("printing");MODAL_CFG=null;MODAL_DISMISSIBLE=false;
+function closeModal(){if(typeof stopScanner==="function")stopScanner();document.getElementById("overlay").classList.remove("open");document.body.classList.remove("printing");MODAL_CFG=null;MODAL_DISMISSIBLE=false;CONFIRM_FN=null;/* Cancel/X/backdrop/Esc: pending confirm is discarded, never runs later */
  if(typeof focusScan==="function")setTimeout(function(){focusScan(false)},60)}
 function confirmModal(msg,fn,label){CONFIRM_FN=fn;openModal("Confirm",'<p>'+esc(msg)+'</p><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button><button type="button" class="btn red" onclick="App.doConfirm()">'+esc(label||"Yes, Delete")+'</button></div>')}
 function formValues(form,fields){var fd=new FormData(form),o={};
@@ -6128,7 +6128,7 @@ var App={
  setQ:function(r,v){ui(r).q=v;ui(r).page=1;clearTimeout(App._qt);App._qt=setTimeout(function(){render(false);
    var inp=document.querySelector('[data-q="'+r+'"]')||document.querySelector('input[placeholder="Search..."]');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}},380)},
  closeModal:closeModal,
- doConfirm:function(){var fn=CONFIRM_FN;closeModal();if(fn)fn()},
+ doConfirm:function(){var fn=CONFIRM_FN;CONFIRM_FN=null;closeModal();if(fn)fn()},/* clear first: double click runs confirm once */
  submitModal:function(e){e.preventDefault();var c=MODAL_CFG;if(!c)return false;
   var storeRoute={accounts:"newaccount",incomeCats:"incomehead",expenseCats:"expensehead",customers:"newcustomer",suppliers:"supplier",supplierGroups:"supplier",groups:"newgroup",prodGroups:"productgroup",units:"productunit"}[c.store];
   if(storeRoute&&!can(storeRoute,c.editId?"edit":"create")&&!(c.store==="groups"&&CUS_DRAFT&&can("newcustomer","create")))return denyPerm(storeRoute,c.editId?"edit":"create"),false;

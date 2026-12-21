@@ -426,7 +426,7 @@
     if (b.cashier_shifts) S.cashierShifts = b.cashier_shifts.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), userName: x.user_name || "",
         account: x.account_name || "Cash", opening: num(x.opening_cash),
-        expected: x.expected_cash == null ? null : num(x.expected_cash),
+        expected: x.expected_cash != null ? num(x.expected_cash) : (x.live_expected_cash == null ? null : num(x.live_expected_cash)),
         counted: x.counted_cash == null ? null : num(x.counted_cash),
         difference: x.difference == null ? null : num(x.difference),
         status: x.status, openedAt: String(x.opened_at || "").slice(0, 16).replace("T", " "),

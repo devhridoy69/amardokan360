@@ -353,7 +353,7 @@ module.exports=async app=>{
     AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) ledger_total,
    COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-    AND l.created_by=s.user_id AND l.type='sale'
+    AND l.created_by=s.user_id AND l.type IN ('sale','exchange_payment','exchange_refund','sale_return')
     AND l.created_at>=s.opened_at
     AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) sales_total,
    COALESCE((SELECT SUM(l.amount) FROM cash_ledger l

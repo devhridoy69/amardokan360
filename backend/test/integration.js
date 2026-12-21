@@ -877,6 +877,117 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('bootstrap default account',r.body.settings.default_account==='Cash');
  ok('bootstrap hides other pref keys',!Object.keys(r.body.settings).some(k=>k.startsWith('pref_')));
  ok('bootstrap barcode history array',Array.isArray(r.body.barcode_history));
+
+ // Exchange/return cash sync: salesman shift + dashboard + profit + stock + due.
+ // Fresh branch so every number is exact. Prices (no branch discount):
+ // Milk Powder 450 (buy 380), Tea Leaf 120 (buy 95), Rice 380 (buy 320).
+ r=await call('POST','/api/branches',admin,{name:'Exchange Sync Test Branch'});
+ const excB=r.body.id;ok('exchange-sync branch',r.status===201);
+ r=await call('POST','/api/purchases',admin,{branch_id:excB,supplier_id:auditSup,
+  payment:0,items:[{product_id:5,qty:5,buy_price:380,sell_price:450},
+   {product_id:6,qty:5,buy_price:95,sell_price:120},
+   {product_id:2,qty:5,buy_price:320,sell_price:380}]});
+ ok('exchange-sync stock purchase',r.status===201);
+ r=await call('POST','/api/customers',admin,
+  {name:'Exchange Sync Customer',mobile:'01900000003'});
+ const excCust=r.body.customer.id;
+ r=await call('POST','/api/cashier-shifts',admin,{branch_id:excB,opening_cash:1000});
+ ok('exchange-sync shift open 1000',r.status===201);const excShift=r.body.id;
+ const excDash=async()=> (await call('GET',`/api/dashboard?branch_id=${excB}`,admin)).body.today;
+ const excShiftRow=async()=> (await call('GET',`/api/cashier-shifts?branch_id=${excB}`,admin))
+  .body.data.find(x=>x.id===excShift);
+ const excDue=async()=>Number((await call('GET',
+  `/api/customers/${excCust}/report`,admin)).body.current_due);
+ // (a) Expensive -> cheap exchange, cash refund 330.
+ r=await call('POST','/api/sales',admin,{branch_id:excB,customer_id:excCust,
+  payment:450,items:[{product_id:5,qty:1}]});
+ ok('expensive sale 450',r.status===201&&r.body.invoice.total_bill===450);
+ const excInvA=r.body.invoice.id;
+ let d=await excDash();let sh=await excShiftRow();
+ ok('expensive sale dashboard/shift 450',
+  d.sales===450&&d.profit===70&&d.cash_flow===450&&d.due===0
+  &&Number(sh.sales_total)===450&&sh.live_expected_cash===1450);
+ r=await call('POST',`/api/invoices/${excInvA}/exchange`,admin,
+  {returned_items:[{product_id:5,qty:1}],new_items:[{product_id:6,qty:1}],
+   settle:'cash'});
+ ok('expensive->cheap refund 330 total 120',
+  r.status===200&&r.body.refund===330&&r.body.total_bill===120&&r.body.due===0);
+ const excRowA=(await pool.query(
+  `SELECT total_bill,cost_total,payment,due FROM invoices WHERE id=?`,
+  [excInvA]))[0][0];
+ d=await excDash();sh=await excShiftRow();
+ ok('exchange minus dashboard/profit/cash/due',
+  d.sales===120&&d.profit===25&&d.cash_flow===120&&d.due===0&&await excDue()===0);
+ ok('exchange invoice/ledger/stock sync',
+  Number(excRowA.total_bill)===120&&Number(excRowA.cost_total)===95
+  &&Number(excRowA.payment)===120&&Number(excRowA.due)===0
+  &&await ledgerSum(`ref_type='invoice' AND ref_id=?`,[excInvA])===120
+  &&await stockQty(excB,5)===5&&await stockQty(excB,6)===4);
+ ok('exchange minus salesman shift (sales net, live expected)',
+  Number(sh.sales_total)===120&&Number(sh.ledger_total)===120
+  &&sh.live_expected_cash===1120&&sh.expected_cash===null);
+ r=await call('GET',`/api/bootstrap?branch_id=${excB}`,admin);
+ const bootShift=r.body.cashier_shifts.find(x=>x.id===excShift);
+ ok('bootstrap shift sales net + live expected for open shift',
+  Number(bootShift.sales_total)===120&&bootShift.live_expected_cash===1120);
+ // (b) Full return, cash refund 380.
+ r=await call('POST','/api/sales',admin,{branch_id:excB,customer_id:excCust,
+  payment:380,items:[{product_id:2,qty:1}]});
+ const excInvB=r.body.invoice.id;
+ d=await excDash();sh=await excShiftRow();
+ ok('return-base sale dashboard/shift 500',
+  r.status===201&&d.sales===500&&d.profit===85&&d.cash_flow===500
+  &&Number(sh.sales_total)===500&&sh.live_expected_cash===1500);
+ r=await call('POST',`/api/invoices/${excInvB}/return`,admin,{});
+ ok('full return refund 380',r.status===200&&r.body.refund===380);
+ d=await excDash();sh=await excShiftRow();
+ ok('full return minus dashboard/profit/cash/due/stock/ledger',
+  d.sales===120&&d.profit===25&&d.cash_flow===120&&d.invoices===1&&d.due===0
+  &&await excDue()===0&&await stockQty(excB,2)===5
+  &&await ledgerSum(`ref_type='invoice' AND ref_id=?`,[excInvB])===0);
+ ok('full return minus salesman shift',
+  Number(sh.sales_total)===120&&Number(sh.ledger_total)===120
+  &&sh.live_expected_cash===1120);
+ // (c) Cheap -> expensive exchange, extra cash paid 330.
+ r=await call('POST','/api/sales',admin,{branch_id:excB,customer_id:excCust,
+  payment:120,items:[{product_id:6,qty:1}]});
+ const excInvC=r.body.invoice.id;
+ r=await call('POST',`/api/invoices/${excInvC}/exchange`,admin,
+  {returned_items:[{product_id:6,qty:1}],new_items:[{product_id:5,qty:1}],
+   settle:'cash'});
+ ok('cheap->expensive extra paid 330 total 450',
+  r.status===200&&r.body.extra_paid===330&&r.body.refund===0
+  &&r.body.total_bill===450&&r.body.due===0);
+ d=await excDash();sh=await excShiftRow();
+ ok('cheap->expensive plus dashboard/profit/cash/stock/ledger/due',
+  d.sales===570&&d.profit===95&&d.cash_flow===570&&d.due===0
+  &&await excDue()===0&&await stockQty(excB,6)===4&&await stockQty(excB,5)===4
+  &&await ledgerSum(`ref_type='invoice' AND ref_id=?`,[excInvC])===450);
+ ok('cheap->expensive plus salesman shift',
+  Number(sh.sales_total)===570&&Number(sh.ledger_total)===570
+  &&sh.live_expected_cash===1570);
+ // Date attribution: return next day restates sale-date sales/profit,
+ // cash refund lands on the refund date (documented accounting model).
+ r=await call('POST','/api/sales',admin,{branch_id:excB,customer_id:excCust,
+  payment:380,items:[{product_id:2,qty:1}]});
+ const excInvD=r.body.invoice.id;
+ await pool.query(`UPDATE invoices SET sale_date=DATE_SUB(CURDATE(),INTERVAL 1 DAY)
+  WHERE id=?`,[excInvD]);
+ const excDates=(await pool.query(
+  `SELECT DATE_FORMAT(DATE_SUB(CURDATE(),INTERVAL 1 DAY),'%Y-%m-%d') y,
+          DATE_FORMAT(CURDATE(),'%Y-%m-%d') t`))[0][0];
+ const excDashOn=async day=> (await call('GET',
+  `/api/dashboard?branch_id=${excB}&from=${day}&to=${day}`,admin)).body.today;
+ let dy=await excDashOn(excDates.y);let dt=await excDashOn(excDates.t);
+ ok('backdated sale on sale date, cash on entry date',
+  dy.sales===380&&dy.profit===60&&dy.cash_flow===0
+  &&dt.sales===570&&dt.cash_flow===950);
+ r=await call('POST',`/api/invoices/${excInvD}/return`,admin,{});
+ dy=await excDashOn(excDates.y);dt=await excDashOn(excDates.t);sh=await excShiftRow();
+ ok('next-day return: sales minus original date, cash minus refund date',
+  r.body.refund===380&&dy.sales===0&&dy.profit===0&&dy.invoices===0
+  &&dt.sales===570&&dt.profit===95&&dt.cash_flow===570
+  &&Number(sh.sales_total)===570&&sh.live_expected_cash===1570);
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);

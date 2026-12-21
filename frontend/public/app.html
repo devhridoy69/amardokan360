@@ -399,19 +399,25 @@ table.tbl tfoot td{background:#eaf6f0;color:#124b55}
 .saleswide table.tbl th:nth-child(n+6){text-align:right}
 .saleswide table.tbl tfoot td{font-weight:800}
 @media(max-width:860px){.saleswide table.tbl{min-width:1320px}.saleswide table.tbl th,.saleswide table.tbl td{padding:7px 8px;font-size:13px}}
-/* Stock report: fit all columns inside panel on desktop */
-.stockfit .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.stockfit table.tbl{min-width:0;width:100%;table-layout:fixed;font-size:11.5px}
-.stockfit table.tbl th,.stockfit table.tbl td{padding:7px 6px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;vertical-align:middle}
-.stockfit table.tbl th:nth-child(1){width:2.5%}.stockfit table.tbl th:nth-child(2){width:9%}
-.stockfit table.tbl th:nth-child(3){width:6.5%}.stockfit table.tbl th:nth-child(4){width:4%}
-.stockfit table.tbl th:nth-child(5),.stockfit table.tbl th:nth-child(6),.stockfit table.tbl th:nth-child(7),.stockfit table.tbl th:nth-child(8),.stockfit table.tbl th:nth-child(9){width:5.5%}
-.stockfit table.tbl th:nth-child(10){width:6%}
-.stockfit table.tbl th:nth-last-child(5){width:6.5%}.stockfit table.tbl th:nth-last-child(4){width:5%}
-.stockfit table.tbl th:nth-last-child(3){width:6.5%}.stockfit table.tbl th:nth-last-child(2){width:7%}
-.stockfit table.tbl th:nth-last-child(1){width:8%}
-@media(max-width:1100px){.stockfit table.tbl{min-width:1180px}}
-@media(max-width:860px){.stockfit table.tbl{min-width:900px}}
+/* Stock report: organized wide table — proper column widths, neat horizontal scroll */
+.stockfit .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-gutter:stable}
+.stockfit table.tbl{min-width:var(--stock-min,1666px);width:100%;table-layout:fixed;font-size:12.5px}
+.stockfit table.tbl th,.stockfit table.tbl td{padding:9px 8px;white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;vertical-align:middle;line-height:1.35}
+.stockfit table.tbl th{text-align:center;font-size:12px;line-height:1.3}
+.stockfit table.tbl th.c-prod,.stockfit table.tbl th.c-disc,.stockfit table.tbl th.c-user{text-align:left}
+.stockfit table.tbl td.c-num,.stockfit table.tbl td.c-unit{text-align:center;font-variant-numeric:tabular-nums}
+.stockfit table.tbl td.c-money{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stockfit table.tbl td.c-close{font-weight:800}
+.stockfit table.tbl tbody tr:nth-child(even) td{background:rgba(127,127,127,.05)}
+.stockfit table.tbl tfoot td{border-top:2px solid var(--line);font-weight:800}
+.stockfit .prod-name{font-weight:700;overflow-wrap:break-word}
+.stockfit .prod-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;opacity:.65;margin-top:2px;overflow-wrap:anywhere}
+.stockfit .disc-line{white-space:normal;overflow-wrap:normal;word-break:normal;font-size:12px}
+.stockfit .disc-line b{font-weight:700}
+.stockfit .stock-out{color:#c0392b;font-weight:700;font-size:11px}
+.stockfit .na{opacity:.45}
+@media(max-width:860px){.stockfit table.tbl{font-size:12px}.stockfit table.tbl th,.stockfit table.tbl td{padding:8px 7px}}
+@media print{.stockfit .tblwrap{overflow:visible}.stockfit table.tbl{min-width:0!important;width:100%;font-size:8px}.stockfit table.tbl th,.stockfit table.tbl td{padding:3px 4px}}
 /* POS header actions: keep Default Customer icon clear of Default Account pill */
 .inv-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-left:auto;min-width:0}
 .inv-head-actions>*{flex:0 0 auto}
@@ -3105,11 +3111,16 @@ function fieldHtml(f,val){
  if(f.plus||f.minus)inner='<div class="withplus">'+inner+(f.plus?'<button type="button" class="plusbtn" aria-label="Add" title="Add Category" onclick="'+f.plus+'">'+ic("plus")+'</button>':"")+(f.minus?'<button type="button" class="plusbtn" aria-label="Delete Category" title="Delete Category" style="background:#d32f2f" onclick="'+f.minus+'">'+ic("trash")+'</button>':"")+'</div>';
  return '<div class="field"><label class="fl">'+esc(f.label)+star+'</label>'+inner+(f.after||"")+(f.helper?'<div class="helper">'+esc(f.helper)+'</div>':"")+'</div>';
 }
-function tableHtml(cols,rows,footer){
- if(!rows.length){var _ea=emptyActionHtml();return '<div class="tblwrap"><table class="tbl"><thead><tr>'+cols.map(function(c){return "<th>"+esc(c)+"</th>"}).join("")+'</tr></thead><tbody><tr><td colspan="'+cols.length+'"><div class="empty">No data found'+_ea+'</div></td></tr></tbody></table></div>'}
- return '<div class="tblwrap"><table class="tbl"><thead><tr>'+cols.map(function(c){return "<th>"+esc(c)+"</th>"}).join("")+'</tr></thead><tbody>'+
-  rows.map(function(r){return '<tr'+(r.cls?' class="'+esc(r.cls)+'"':"")+'>'+r.cells.map(function(c){return "<td>"+c+"</td>"}).join("")+"</tr>"}).join("")+'</tbody>'+
-  (footer?'<tfoot><tr>'+footer.map(function(c){return "<td>"+c+"</td>"}).join("")+"</tr></tfoot>":"")+'</table></div>';
+function tableHtml(cols,rows,footer,opts){
+ var meta=(opts&&opts.colMeta)||[];
+ var _tw=meta.reduce(function(a,m){return a+(+m.w||0)},0);
+ var cg=meta.length?'<colgroup>'+meta.map(function(m){return '<col'+(m.w&&_tw?' style="width:'+(m.w/_tw*100).toFixed(2)+'%"':"")+'>'}).join("")+'</colgroup>':"";
+ var head=cols.map(function(c,i){var m=meta[i]||{};return '<th'+(m.cls?' class="'+esc(m.cls)+'"':"")+(m.title?' title="'+esc(m.title)+'"':"")+'>'+esc(c)+"</th>"}).join("");
+ function td(c,i){var m=meta[i]||{};return '<td'+(m.cls?' class="'+esc(m.cls)+'"':"")+'>'+c+"</td>"}
+ if(!rows.length){var _ea=emptyActionHtml();return '<div class="tblwrap"><table class="tbl">'+cg+'<thead><tr>'+head+'</tr></thead><tbody><tr><td colspan="'+cols.length+'"><div class="empty">No data found'+_ea+'</div></td></tr></tbody></table></div>'}
+ return '<div class="tblwrap"><table class="tbl">'+cg+'<thead><tr>'+head+'</tr></thead><tbody>'+
+  rows.map(function(r){return '<tr'+(r.cls?' class="'+esc(r.cls)+'"':"")+'>'+r.cells.map(td).join("")+"</tr>"}).join("")+'</tbody>'+
+  (footer?'<tfoot><tr>'+footer.map(td).join("")+"</tr></tfoot>":"")+'</table></div>';
 }
 function emptyActionHtml(){var r=currentRoute();var map={newproduct:["newproduct","Add Product"],stock:["newproduct","Add Product"],stockwarning:["multishopstock","Restock"],newcustomer:["newcustomer","Add Customer"],customerlist:["newcustomer","Add Customer"],customerdue:["newcustomer","Add Customer"],supplier:["supplier","Add Supplier"],invoicelist:["newinvoice","New Invoice"],draftlist:["newinvoice","New Invoice"],collection:["collection","New Collection"],expense:["expense","New Expense"],newaccount:["newaccount","Add Account"]};
  var m=map[r];if(!m||!can(m[0],"create"))return "";
@@ -3247,9 +3258,10 @@ function renderReport(route){
  var c=REPORTS[route],u=ui(route);
  if(c.per&&!u.perTouched)u.per=c.per;
  var data=c.rows(u.f);var rows=data.rows;var cols=typeof c.cols==="function"?c.cols():c.cols;
+ var colMeta=c.colMeta?c.colMeta():null;
  regTable(route,cols,data.raw||rows.map(function(r){return r.cells.map(function(x){return String(x).replace(/<[^>]+>/g,"")})}));
  var range=c.dateRange?dateRangeLabel(u.f):"";
- LAST_REPORT[route]={cols:cols,rows:rows,footer:data.footer,title:c.reportTitle||c.title,range:range,raw:data.raw||[],noBanner:!!c.noBanner,sub:((c.subHead?c.subHead(u.f):"")+(c.note?" | "+c.note:"")+" | "+generatedByText()).replace(/^ \| /,""),pdfOnly:!!c.pdfOnly};
+ LAST_REPORT[route]={cols:cols,rows:rows,footer:data.footer,title:c.reportTitle||c.title,range:range,raw:data.raw||[],noBanner:!!c.noBanner,sub:((c.subHead?c.subHead(u.f):"")+(c.note?" | "+c.note:"")+" | "+generatedByText()).replace(/^ \| /,""),pdfOnly:!!c.pdfOnly,fit:!!c.fit,colMeta:colMeta};
  var shown=c.paginate?pageSlice(route,rows):rows;
  var printBtns=c.printOpts&&can(route,"print")?(c.pdfOnly?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.downloadCsv('+jsArg(route)+')">Download Excel</button></div>'
   :'<div class="exportrow no-print"><button type="button" onclick="App.reportPreview('+jsArg(route)+')">Print Preview</button><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv('+jsArg(route)+')">Download Excel</button><button type="button" onclick="App.copyTable('+jsArg(route)+')">Copy</button></div>'):exportRow(route);
@@ -3262,13 +3274,17 @@ function renderReport(route){
   (c.noBanner?'<div class="repdate" style="text-align:center">'+esc(generatedByText())+(range?" &nbsp;|&nbsp; "+esc(range):"")+'</div>':"")+
   (c.note?'<p class="helper" style="text-align:center;margin:2px 0 8px">'+esc(c.note)+'</p>':"")+
   (c.export===false?"":'<div class="toolbar no-print">'+printBtns+'<div class="sp"></div></div>'))+
- (c.wide?'<div class="saleswide">'+tableHtml(cols,shown,data.footer)+'</div>':c.fit?'<div class="stockfit">'+tableHtml(cols,shown,data.footer)+'</div>':tableHtml(cols,shown,data.footer))+
+ (c.wide?'<div class="saleswide">'+tableHtml(cols,shown,data.footer)+'</div>':c.fit?'<div class="stockfit"'+(c.tableMinWidth?' style="--stock-min:'+c.tableMinWidth()+'px"':"")+'>'+tableHtml(cols,shown,data.footer,{colMeta:colMeta})+'</div>':tableHtml(cols,shown,data.footer))+
   (c.paginate&&rows.length>(u.per||10)?'<p class="helper no-print">Footer total is the grand total of the full filtered report ('+rows.length+' rows).</p>':"")+
   (c.paginate?pagerHtml(route,rows.length,u):"");
  return card(c.title,c.icon||"chart",body);
 }
-function reportPdfHtml(d){return '<style>@page{size:A4 landscape;margin:8mm}.rep-pdf table.tbl{min-width:0!important;width:100%;font-size:9.5px}.rep-pdf table.tbl th,.rep-pdf table.tbl td{padding:4px 5px;white-space:normal;word-break:break-word}.rep-pdf .tblwrap{overflow:visible}</style>'+
- '<div class="rep-pdf">'+bizHead(d.title,d.range,d.noBanner)+(d.sub?'<div class="repdate" style="text-align:center;font-weight:700">'+esc(d.sub)+'</div>':"")+tableHtml(d.cols,d.rows,d.footer)+'</div>'}
+function reportPdfHtml(d){var fit=d.fit;return '<style>@page{size:A4 landscape;margin:'+(fit?"7mm":"8mm")+'}'+
+ '.rep-pdf table.tbl{min-width:0!important;width:100%;font-size:'+(fit?"7.8px":"9.5px")+(fit?';table-layout:fixed':"")+'}'+
+ '.rep-pdf table.tbl th,.rep-pdf table.tbl td{padding:'+(fit?"3px 4px":"4px 5px")+';white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;line-height:1.3}'+
+ (fit?'.rep-pdf table.tbl th{text-align:center}.rep-pdf td.c-num,.rep-pdf td.c-unit{text-align:center}.rep-pdf td.c-money{text-align:right;white-space:nowrap}.rep-pdf .disc-line{white-space:normal;font-size:7.5px}.rep-pdf .prod-code{font-size:7px;opacity:.65}':"")+
+ '.rep-pdf .tblwrap{overflow:visible}</style>'+
+ '<div class="rep-pdf'+(fit?" stockfit":"")+'">'+bizHead(d.title,d.range,d.noBanner)+(d.sub?'<div class="repdate" style="text-align:center;font-weight:700">'+esc(d.sub)+'</div>':"")+tableHtml(d.cols,d.rows,d.footer,{colMeta:d.colMeta})+'</div>'}
 function reportPosHtml(d){var b=S.business;
  function line(k,v){return '<div class="rp-line"><span>'+esc(k)+'</span><span>'+esc(v)+'</span></div>'}
  var body=d.rows.map(function(r,i){var raw=d.raw[i]||r.cells.map(function(x){return String(x).replace(/<[^>]+>/g,"").trim()});
@@ -4307,6 +4323,7 @@ function stockReportShops(f){var allowed=userAllowedShops();
  return allowed}
 function stockBranchOptions(){return userAllowedShops().map(function(sh){return{value:sh.id,label:sh.name}})}
 function stockBranchDefault(){var a=userAllowedShops();return a.length>1?"":((a[0]||{}).id||"")}
+function stockBranchShort(name){var s=String(name||"").replace(/\b(super\s*shop|supershop|shop)\b/gi," ").replace(/\s+/g," ").trim();return s||String(name||"Branch")}
 REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",paginate:true,per:20,fit:true,printOpts:true,noBanner:true,biz:false,compactBar:true,
  note:"Opening Stock is back-calculated from current Closing Stock and all recorded movements. Closing Stock is the current stock.",
  subHead:function(f){var shops=stockReportShops(f);return "Branch: "+((f&&f.branch&&shops.length===1)?shops[0].name:(shops.length>1?"All Branch":shops.map(function(sh){return sh.name}).join(", ")))},
@@ -4315,7 +4332,12 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
   {k:"group",label:"Category Name",type:"catsearch",ph:"Search category",allLabel:"All Categories",options:function(){return S.prodGroups}},
   {k:"branch",label:"Branch",type:"select",ph:"All Branch",def:stockBranchDefault,
    noPh:function(){return userAllowedShops().length<=1},options:stockBranchOptions}],
- cols:function(){var shops=stockReportShops(ui("stock").f);return ["SL","Product Name","Category Name","Unit","Opening Stock","Purchase Qty","Purchase Return Qty","Sale Qty","Return Qty","Damage Qty","Closing Stock"].concat(shops.map(function(sh){return sh.name+" Stock"})).concat(["Discount","Alert Quantity","Purchase Price","Stock Value","Last User"])},
+ cols:function(){var shops=stockReportShops(ui("stock").f);return ["SL","Product","Category","Unit","Opening","Purchase","Purchase Return","Sale","Return","Damage","Closing"].concat(shops.map(function(sh){return stockBranchShort(sh.name)+" Stock"})).concat(["Discount","Alert Qty","Purchase Price","Stock Value","Last User"])},
+ colMeta:function(){var shops=stockReportShops(ui("stock").f);
+  var base=[{w:38,cls:"c-num"},{w:150,cls:"c-prod"},{w:92},{w:52,cls:"c-unit"},{w:74,cls:"c-num",title:"Opening Stock"},{w:74,cls:"c-num",title:"Purchase Quantity"},{w:84,cls:"c-num",title:"Purchase Return Quantity"},{w:62,cls:"c-num",title:"Sale Quantity"},{w:62,cls:"c-num",title:"Return Quantity"},{w:68,cls:"c-num",title:"Damage Quantity"},{w:80,cls:"c-num c-close",title:"Closing Stock"}];
+  return base.concat(shops.map(function(sh){return{w:96,cls:"c-num",title:sh.name+" Stock"}}))
+   .concat([{w:190,cls:"c-disc"},{w:64,cls:"c-num",title:"Alert Quantity"},{w:88,cls:"c-money"},{w:100,cls:"c-money"},{w:110,cls:"c-user"}])},
+ tableMinWidth:function(){return 1388+96*stockReportShops(ui("stock").f).length},
  rows:function(f){
   var shops=stockReportShops(f),shopIds=shops.map(function(sh){return String(sh.id)});
   function scoped(store){return (S[store]||[]).filter(function(r){return shopIds.indexOf(String(r.shopId||operatingShopId()))>=0})}
@@ -4341,8 +4363,15 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
    scoped("exchanges").forEach(function(r){consider(r.date,r.user,(r.returnedItems||[]).concat(r.newItems||[]))});
    scoped("damages").forEach(function(r){if(r.product===p.name)consider(r.date,r.user,null)});
    return best}
-  function shopCells(p){return shops.map(function(sh){var e=shopEntry(p,sh.id);return e?num(e.qty)+( +e.qty<=0?" (Stock out)":""):"Not available"})}
-  function discCell(p){var parts=shops.map(function(sh){var e=shopEntry(p,sh.id);return e&&discountAmount(p,e)>0?esc(sh.name)+": "+esc(discountText(p,e)):null}).filter(Boolean);return parts.length?parts.join("<br>"):"—"}
+  function shopCells(p){return shops.map(function(sh){var e=shopEntry(p,sh.id);
+   if(!e)return '<span class="na" title="Not available in '+esc(sh.name)+'">—</span>';
+   return num(e.qty)+(+e.qty<=0?'<div class="stock-out">Stock out</div>':"")})}
+  function discCell(p){var parts=shops.map(function(sh){var e=shopEntry(p,sh.id);
+    return e&&discountAmount(p,e)>0?{sh:sh,txt:discountText(p,e)}:null}).filter(Boolean);
+   if(!parts.length)return '<span class="na">—</span>';
+   if(parts.length===shops.length&&parts.every(function(x){return x.txt===parts[0].txt}))
+    return '<div class="disc-line" title="'+esc(parts.map(function(x){return x.sh.name}).join(", "))+'"><b>All branches:</b> '+esc(parts[0].txt)+'</div>';
+   return parts.map(function(x){return '<div class="disc-line" title="'+esc(x.sh.name)+'"><b>'+esc(stockBranchShort(x.sh.name))+':</b> '+esc(x.txt)+'</div>'}).join("")}
   var t={open:0,pur:0,pret:0,sale:0,ret:0,dmg:0,close:0,val:0};
   var data=rs.map(function(p){
    var pur=qtyIn("purchases",p);
@@ -4358,7 +4387,7 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
    var lu=lastUser(p);
    t.open+=open;t.pur+=pur;t.pret+=pret;t.sale+=sale;t.ret+=ret;t.dmg+=dmg;t.close+=close;t.val+=close*(+p.buy||0);
    return{p:p,open:open,pur:pur,pret:pret,sale:sale,ret:ret,dmg:dmg,close:close,lu:lu}});
-  return{rows:data.map(function(x,i){var p=x.p;return{cells:[i+1,esc(p.name)+(p.code?'<div class="meta">'+esc(p.code)+"</div>":""),esc(p.group),esc(p.unit),
+  return{rows:data.map(function(x,i){var p=x.p;return{cells:[i+1,'<div class="prod-name">'+esc(p.name)+'</div>'+(p.code?'<div class="prod-code">'+esc(p.code)+"</div>":""),esc(p.group),esc(p.unit),
      num(x.open),num(x.pur),num(x.pret),num(x.sale),num(x.ret),num(x.dmg),num(x.close)].concat(shopCells(p))
      .concat([discCell(p),p.alert,money(p.buy),money(x.close*(+p.buy||0)),
       x.lu?esc(x.lu.user)+'<div class="meta">'+fmtDate(x.lu.date)+"</div>":"—"])}}),
@@ -4366,7 +4395,7 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
      .concat(shops.map(function(sh){var e=shopEntry(p,sh.id);return e?e.qty:"Not available"}))
      .concat([shops.map(function(sh){var e=shopEntry(p,sh.id);return e?sh.name+": "+discountText(p,e):""}).join("; "),
       p.alert,p.buy,x.close*(+p.buy||0),x.lu?x.lu.user+" ("+x.lu.date+")":""])}),
-   footer:["","","","Total",num(t.open),num(t.pur),num(t.pret),num(t.sale),num(t.ret),num(t.dmg),num(t.close)]
+   footer:["","Total","","",num(t.open),num(t.pur),num(t.pret),num(t.sale),num(t.ret),num(t.dmg),num(t.close)]
      .concat(shops.map(function(sh){return num(data.reduce(function(a,x){var e=shopEntry(x.p,sh.id);return a+(e?+e.qty||0:0)},0))}))
      .concat(["","","",money(t.val),"Generated by: "+currentUser().name])}}};
 REPORTS.staffpaymentlist={title:"Staff Payment List",icon:"brief",reportTitle:"Staff Payment List",paginate:true,

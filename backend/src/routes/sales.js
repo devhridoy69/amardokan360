@@ -358,8 +358,11 @@ module.exports=async app=>{
   await audit(req,'Sale Return',out.invoice_no);return{ok:true,...out};});
  app.post('/invoices/:id/exchange',{preHandler:requireExcRet('exchange')},async req=>{
   const invId=reqId(req.params.id,'Invoice');
-  const returned=req.body.returned_items||[];const newItems=req.body.new_items||[];
+  const returned=Array.isArray(req.body.returned_items)?req.body.returned_items:[];
+  const newItems=Array.isArray(req.body.new_items)?req.body.new_items:[];
   if(!returned.length)throw bad('Select returned product');
+  if(!newItems.length)
+   throw bad('Add a new product to exchange.');
   const out=await tx(async conn=>{
    const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
    if(!inv)throw notFound('Invoice not found');
@@ -439,7 +442,7 @@ module.exports=async app=>{
    return{invoice_no:inv.invoice_no,returned:taka(returnedC),new_value:taka(newC),
     difference:taka(diffC),refund:taka(refundC),extra_paid:taka(extraC),
     total_bill:taka(totalC),due:taka(dueC)};});
-  await audit(req,newItems.length?'Exchange':'Partial Return',out.invoice_no);
+  await audit(req,'Exchange',out.invoice_no);
   return{ok:true,...out};});
  app.delete('/invoices/:id',{preHandler:requirePerm('invoicelist','delete')},async req=>{
   const invId=reqId(req.params.id,'Invoice');

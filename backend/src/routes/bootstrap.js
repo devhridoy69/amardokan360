@@ -78,7 +78,7 @@ module.exports=async app=>{
    productGroups,productUnits,customerGroups,supplierGroupNames,logs,
    stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
-   dCash,dStock,dBranches,
+   dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,
    warehouses,stockTransfers,stockTransferItems,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
    productRacks,transferBranches,roles,customBarcodes,
@@ -265,6 +265,17 @@ module.exports=async app=>{
        ?`WHERE b.id IN (${u.branch_ids.map(()=>'?').join(',')})`:''}
      GROUP BY b.id,b.name ORDER BY b.id`,
      [from,to,...(branchId?[branchId]:u.role!=='admin'?u.branch_ids:[])]),null),
+   // Opening/Closing Balance cards: daily net from the single cash ledger
+   // + account opening balances, branch-scoped (global rows included).
+   // Frontend derives opening (before range) / closing (range end) for any
+   // date range or branch switch without another request.
+   P(dash,()=>q(`SELECT entry_date,branch_id,COALESCE(SUM(amount),0) net
+     FROM cash_ledger WHERE (branch_id IS NULL OR ${dScope.sql})
+     GROUP BY entry_date,branch_id ORDER BY entry_date`,dScope.params),null),
+   P(dash,()=>q(`SELECT branch_id,COALESCE(SUM(opening_balance),0) opening
+     FROM accounts WHERE status='active'
+     AND (branch_id IS NULL OR ${dScope.sql})
+     GROUP BY branch_id`,dScope.params),null),
    // New modules (2026-12-20) — permission-gated, branch-scoped, LIMIT 200.
    P(view('warehouses')||view('stocktransfer')||view('rackmanagement'),
     ()=>crossTransfer?q(`SELECT w.*,b.name branch_name FROM warehouses w
@@ -452,7 +463,13 @@ module.exports=async app=>{
     due_collection:Number(dCollection.total),
     supplier_payment:Number(dSupplierPay.total),
     cash_flow:Number(dCash.net),balance:Number(dCash.net)},
-   stock:dStock,branches:dBranches}:null;
+   stock:dStock,branches:dBranches,
+   ledger_daily:(dLedgerDaily||[]).map(r=>({
+    date:String(r.entry_date instanceof Date
+     ?r.entry_date.toISOString():r.entry_date).slice(0,10),
+    branch_id:r.branch_id,net:Number(r.net)})),
+   account_opening:(dAccountOpening||[]).map(r=>({
+    branch_id:r.branch_id,opening:Number(r.opening)}))}:null;
   return{
    user:{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
     role_id:u.role_id||null,role_name:u.role_name||null,

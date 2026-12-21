@@ -3350,7 +3350,7 @@ function renderInvList(route,kind){
   if(kind==="return")return '<div class="acts">'+b+'</div>';
   if(kind==="recycle"&&can(route,"edit"))b+='<button type="button" class="act" title="RESTORE" aria-label="Restore" onclick="App.invRestore('+jsArg(r.id)+')">'+ic("undo")+'</button>';
   if(kind!=="recycle"&&canEditInv)b+='<button type="button" class="act wide" title="Update / Edit Invoice" aria-label="Update invoice" onclick="App.invEdit('+jsArg(store)+','+jsArg(r.id)+')">'+ic("edit")+'Update</button>';
-  if((kind==="sale"||kind==="exchange")&&canExchangeReturn("exchange"))b+='<button type="button" class="act wide" title="Exchange / Partial Return" aria-label="Exchange invoice" onclick="App.invExchange('+jsArg(r.id)+')">'+ic("swap")+'Exchange</button>';
+  if((kind==="sale"||kind==="exchange")&&canExchangeReturn("exchange"))b+='<button type="button" class="act wide" title="Exchange" aria-label="Exchange invoice" onclick="App.invExchange('+jsArg(r.id)+')">'+ic("swap")+'Exchange</button>';
   if((kind==="sale"||kind==="returninv")&&canExchangeReturn("return"))b+='<button type="button" class="act wide" title="Return whole invoice" aria-label="Return invoice" onclick="App.invReturn('+jsArg(r.id)+')">'+ic("undo")+'Return</button>';
   if(kind==="purchase"&&r.status!=="returned"&&canEditInv)b+='<button type="button" class="act wide" title="Return purchase to supplier" aria-label="Return purchase" onclick="App.purReturn('+jsArg(r.id)+')">'+ic("undo")+'Return</button>';
   if(kind!=="exchange"&&kind!=="returninv"&&can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete('+jsArg(store)+','+jsArg(r.id)+')">'+ic("trash")+'</button>';
@@ -3387,6 +3387,31 @@ function dashRangeDates(preset,f){var t=today();f=f||{};
  if(preset==="all")return["0000-01-01",t];
  if(preset==="custom"){var a=f.__start||t,b=f.__end||t;if(a>b){var x=a;a=b;b=x}return[a,b]}
  return[t,t]}
+/* Opening = account opening balances + ledger net before range start;
+   Closing = Opening + ledger net inside range. Server mode reads the
+   single cash ledger daily series from bootstrap (branch-scoped, global
+   account/ledger rows included in every branch view); demo mode derives
+   the same from account balances + cashEvents so statement reconciles. */
+function dashBalances(start,end){
+ var d=(typeof window!=="undefined")?window.AD360_DASHBOARD:null;
+ if(d&&d.ledger_daily){
+  var a=activeShopId();
+  var inScope=function(bid){return a==="all"||bid==null||bid===""||String(bid)===String(a)};
+  var opening=(d.account_opening||[]).filter(function(r){return inScope(r.branch_id)})
+   .reduce(function(s,r){return s+(+r.opening||0)},0);
+  var rangeNet=0;
+  (d.ledger_daily||[]).forEach(function(r){if(!inScope(r.branch_id))return;
+   if(r.date<start)opening+=+r.net||0;
+   else if(r.date<=end)rangeNet+=+r.net||0});
+  return{opening:r2(opening),closing:r2(opening+rangeNet)}}
+ var ev=cashEvents();
+ var base=S.accounts.reduce(function(s,x){return s+(+x.balance||0)},0)
+  -ev.reduce(function(s,r){return s+r.credit-r.debit},0);
+ var op=base+ev.filter(function(r){return r.date<start})
+  .reduce(function(s,r){return s+r.credit-r.debit},0);
+ var net=ev.filter(function(r){return r.date>=start&&r.date<=end})
+  .reduce(function(s,r){return s+r.credit-r.debit},0);
+ return{opening:r2(op),closing:r2(op+net)}}
 function renderHome(){
  var u=ui("home"),t=today();
  var allInv=scopedRows(S.invoices);
@@ -3415,7 +3440,8 @@ function renderHome(){
  else if(u.tab==="Stock Warning")cards=[["STOCK WARNING PRODUCT",num(warn.length),"c-pink","stockwarning","Open Stock Warning"],["TOTAL STOCK QUANTITY",num(stockQty),"c-blue","stock","Open Stock Report"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal","stock","Open Stock Report"],["TOTAL PRODUCT",num(S.products.length),"c-green","newproduct","Open Product List"]];
  else{var pre=_preset==="today"?"TODAY":_preset==="month"?"THIS MONTH":"TOTAL";
   cards=[[pre+" SALES","৳ "+money(sales),"c-teal","salesreport","Open Sales Report"],[pre+" PROFIT","৳ "+money(profit),"c-green","salesprofit","Open Sales Profit Report"],[pre+" PURCHASE","৳ "+money(totalPurchase),"c-blue","purchaseinvoicelist","Open Purchase Invoice List"],[pre+" RECEIVE","৳ "+money(receive),"c-orange","statement","Open Statement"],[pre+" EXPENSE","৳ "+money(expense),"c-pink","expense","Open Expense List"],[pre+" CASH FLOW","৳ "+money(_cash.net),"c-purple","statement","Open Statement"],
-  [pre+" INVOICE",num(set.length),"c-blue","invoicelist","Open Invoice List"],[pre+" SOLD QUANTITY",num(qty),"c-green","productwisesale","Open Product Wise Sales Report"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink","collection","Open Collection List"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange","supplierpayment","Open Supplier Payment List"]]}
+  [pre+" INVOICE",num(set.length),"c-blue","invoicelist","Open Invoice List"],[pre+" SOLD QUANTITY",num(qty),"c-green","productwisesale","Open Product Wise Sales Report"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink","collection","Open Collection List"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange","supplierpayment","Open Supplier Payment List"],
+  ["OPENING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).opening),"c-blue","statement","Open Statement"],["CLOSING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).closing),"c-teal","statement","Open Statement"]]}
  var custMap={};invM.forEach(function(r){custMap[r.customer]=(custMap[r.customer]||0)+r.totalBill});
  var topCust=Object.keys(custMap).map(function(k){return{name:k,amt:custMap[k]}}).sort(function(a,b){return b.amt-a.amt}).slice(0,10);
  var prodMap={};allInv.forEach(function(r){r.items.forEach(function(i){prodMap[i.name]=(prodMap[i.name]||0)+i.qty})});
@@ -3446,7 +3472,8 @@ function renderHome(){
    {cells:["Due Collection",money(sum(scopedRows(S.collections).filter(function(r){return r.date===t}),"amount"))]},
    {cells:["Total Due",money(S.customers.reduce(function(a,c){return a+Math.max(0,customerDue(c.name))},0))]},
    {cells:["Total Expense",money(sum(scopedRows(S.expenses).filter(function(r){return r.date===t}),"amount"))]},
-   {cells:["Closing Balance",money(dc.net)]}])})();
+   {cells:["Opening Balance",money(dashBalances(t,t).opening)]},
+   {cells:["Closing Balance",money(dashBalances(t,t).closing)]}])})();
  var branchSummary="";
  if(currentUser().role==="Admin"){
   branchSummary=card("Branch Summary — "+shopName(activeShopId()),"store",
@@ -5937,11 +5964,10 @@ function excBodyHtml(){
   '<button type="button" class="act" onclick="App.excNewQty('+idx+',-1)">−</button><b>'+num(it.qty)+'</b>'+
   '<button type="button" class="act" onclick="App.excNewQty('+idx+',1)">+</button>'+
   '<button type="button" class="act del" title="Remove" onclick="App.excNewRemove('+idx+')">'+ic("trash")+'</button></div>'}).join("")
-  :'<p class="helper">No new product — this will be a partial return only.</p>';
+  :'<p class="helper">Add a new product to exchange.</p>';
  var diffLabel=t.diff>0.004?"Customer pays extra":t.diff<-0.004?"Customer gets back":"No difference";
- var remainQty=(inv.items||[]).reduce(function(a,it,idx){return a+Math.max(0,(+it.qty||0)-(+EXC.ret[idx]||0))},0);
  var excWarn=t.retQty<=0?"Enter returned product quantity first to save.":
-  (remainQty<=0&&!EXC.newItems.length?"All items returning — use the Return button for whole invoice return.":
+  (!EXC.newItems.length?"Add a new product to exchange.":
   (isWalkInCustomer(inv.customer)&&st.dueNew>0.004?"Walk-in Customer cannot keep due — choose Cash settlement.":""));
  return '<div class="exc-scroll"><p class="helper" style="margin-top:0">Invoice <b>'+esc(inv.no)+'</b> · '+esc(inv.customer)+' · '+esc(shopName(inv.shopId))+
   ' · Total Bill ৳'+money(inv.totalBill)+' · Paid ৳'+money(inv.payment)+' · Due ৳'+money(inv.due)+'</p>'+
@@ -5962,7 +5988,7 @@ function excBodyHtml(){
   '<div class="field"><label class="fl">Account</label><select class="in" onchange="App.excAccount(this.value)">'+opts(S.accounts,EXC.account)+'</select></div></div></div></div>'+
   '<div class="modalfoot no-print exc-foot">'+(excWarn?'<span class="exc-warn">'+esc(excWarn)+'</span>':'<span class="exc-ok">Ready to save — print preview will open after saving.</span>')+
   '<button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
-  '<button type="button" class="btn" id="excSaveBtn" '+(excWarn?"disabled":"")+' onclick="App.excSave(false)">Save '+(EXC.newItems.length?"Exchange":"Partial Return")+'</button>'+
+  '<button type="button" class="btn" id="excSaveBtn" '+(excWarn?"disabled":"")+' onclick="App.excSave(false)">Save Exchange</button>'+
   '<button type="button" class="btn green" id="excSavePrintBtn" '+(excWarn?"disabled":"")+' onclick="App.excSave(true)">'+ic("print")+' Save + Print</button></div>'}
 
 var App={
@@ -6937,7 +6963,7 @@ var App={
  invExchange:function(id){if(!canExchangeReturn("exchange"))return denyPerm("exchangereturn","exchange");
   var inv=S.invoices.filter(function(r){return r.id===id})[0];if(!inv)return;
   EXC={id:id,ret:{},newItems:[],mode:"cash",account:inv.account||"Cash",q:""};
-  openModal("Exchange / Partial Return — "+inv.no,excBodyHtml(),true)},
+  openModal("Exchange — "+inv.no,excBodyHtml(),true)},
  excRender:function(){var b=document.getElementById("modalBody");if(b)b.innerHTML=excBodyHtml()},
  excRetQty:function(idx,v){var inv=excInvoice();if(!inv)return;
   var max=+(inv.items[idx]||{}).qty||0;EXC.ret[idx]=Math.min(max,Math.max(0,parseFloat(v)||0));App.excRender()},
@@ -6991,8 +7017,7 @@ var App={
   var inv=excInvoice();if(!inv)return;
   var t=excTotals(inv,EXC.ret,EXC.newItems);
   if(t.retQty<=0){toast("Enter returned product quantity first");return}
-  var remainQty=(inv.items||[]).reduce(function(a,it,idx){return a+Math.max(0,(+it.qty||0)-(+EXC.ret[idx]||0))},0);
-  if(remainQty<=0&&!EXC.newItems.length){toast("All items returning — use the Return button for whole invoice return");return}
+  if(!EXC.newItems.length){toast("Add a new product to exchange.");return}
   for(var ni=0;ni<EXC.newItems.length;ni++){var nit=EXC.newItems[ni];
    var np=S.products.filter(function(x){return x.name===nit.name})[0];
    var retBack=(inv.items||[]).reduce(function(a,x,i2){return a+(x.name===nit.name?(+EXC.ret[i2]||0):0)},0);
@@ -7027,7 +7052,7 @@ var App={
   if(!Array.isArray(S.exchanges))S.exchanges=[];
   var rec={id:uid("exc"),no:"EXC-"+String(1001+S.exchanges.length),date:today(),
    invoiceId:inv.id,invoiceNo:inv.no,invoiceDate:inv.date,shopId:inv.shopId,
-   customer:inv.customer,contact:inv.contact||"",type:newItems.length?"Exchange":"Partial Return",
+   customer:inv.customer,contact:inv.contact||"",type:"Exchange",
    returnedItems:returnedItems,newItems:newItems,returnedValue:t.retVal,newValue:t.newVal,
    diff:t.diff,cashDiff:st.cashDiff,mode:EXC.mode,account:EXC.account,
    billOld:t.billOld,billNew:t.billNew,dueNew:st.dueNew,user:currentUser().name};

@@ -143,17 +143,33 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   items:[{product_id:6,qty:10,discount:0}]});
  ok('exchange base invoice total 1260',r.status===201&&r.body.invoice.total_bill===1260);
  const excInv=r.body.invoice.id;
+ // Exchange requires a new product: return-only via exchange is rejected
+ // and changes nothing (partial return goes through the Return path).
  r=await call('POST',`/api/invoices/${excInv}/exchange`,admin,
   {returned_items:[{product_id:6,qty:5}],new_items:[],settle:'cash'});
- ok('exchange scales discount/VAT: total 655 refund 605',
-  r.status===200&&r.body.total_bill===655&&r.body.refund===605&&r.body.due===0);
+ ok('exchange without new product rejected',
+  r.status===400&&/Add a new product to exchange/.test(r.body.error.message));
+ const excGuardRow=(await pool.query(
+  `SELECT total_bill,payment,returned_amount FROM invoices WHERE id=?`,
+  [excInv]))[0][0];
+ ok('rejected exchange changes nothing',
+  Number(excGuardRow.total_bill)===1260&&Number(excGuardRow.payment)===1260
+  &&Number(excGuardRow.returned_amount)===0);
+ // Return 5 Tea (600), add 1 Pran Chips (final 8): line 608, discount/VAT
+ // scale to 50.67/55.73, transport fixed: total 663.06, refund 596.94.
+ r=await call('POST',`/api/invoices/${excInv}/exchange`,admin,
+  {returned_items:[{product_id:6,qty:5}],
+   new_items:[{product_id:1,qty:1}],settle:'cash'});
+ ok('exchange scales discount/VAT: total 663.06 refund 596.94',
+  r.status===200&&r.body.total_bill===663.06&&r.body.refund===596.94
+  &&r.body.due===0);
  const excRow=(await pool.query(
   `SELECT subtotal,discount,vat,transport,total_bill,payment,due,cost_total
    FROM invoices WHERE id=?`,[excInv]))[0][0];
  ok('exchange invoice fields sync',
-  Number(excRow.subtotal)===600&&Number(excRow.discount)===50
-  &&Number(excRow.vat)===55&&Number(excRow.transport)===50
-  &&Number(excRow.payment)===655&&Number(excRow.cost_total)===50);
+  Number(excRow.subtotal)===608&&Number(excRow.discount)===50.67
+  &&Number(excRow.vat)===55.73&&Number(excRow.transport)===50
+  &&Number(excRow.payment)===663.06&&Number(excRow.cost_total)===57);
  // Stock report counts purchase returns
  r=await call('GET','/api/reports/stock',admin);
  const teaRow=(r.body.data||[]).find(x=>x.id===6&&x.branch_id===1);

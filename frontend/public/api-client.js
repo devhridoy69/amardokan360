@@ -1182,7 +1182,9 @@
         sync("Exchange", async function () {
           await api("/api/invoices/" + cap.id + "/exchange", { method: "POST",
             body: { returned_items: cap.returned_items, new_items: cap.new_items,
-              settle: cap.settle } }); });
+              settle: cap.settle } }); })
+          .then(function (ok) { if (App.excPrintReady) App.excPrintReady(!!ok); });
+      else if (!window.EXC && App.excPrintReady) App.excPrintReady(true);
       return out;
     };
   }

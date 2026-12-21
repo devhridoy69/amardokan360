@@ -250,6 +250,7 @@ td input.cell.wide{min-width:150px}
 .pos .rcpt-items td{text-align:center}
 .pos .rcpt-items td:first-child{text-align:left}
 .pos .rcpt-group{display:block;font-size:12px}
+.pos .rcpt-items td.rcpt-amt{font-size:12.5px;font-weight:800}
 .pos .rcpt-total td{font-weight:800;text-align:center}
 .pos .rcpt-total td:first-child{text-align:center}
 .pos .rcpt-sum{border:1.5px solid #000;border-top:0;padding:12px 14px}
@@ -1432,6 +1433,7 @@ html[data-theme="dark"] .topdrop a{color:#e8f4f1}
 .exc-row .grow{flex:1;min-width:0}
 .exc-row input[type=number]{width:74px;min-height:38px}
 .exc-summary{background:var(--mint);border-radius:16px;padding:14px 16px;margin-top:14px}
+.exc-summary .sumrow .k{width:auto;flex:1 1 auto;min-width:0}
 .exc-results{border:1px solid var(--line);border-radius:12px;margin-top:8px;overflow:hidden;background:#fff;max-height:260px;overflow-y:auto}
 .exc-results:empty{display:none}
 @media(max-width:760px){.exc-grid{grid-template-columns:1fr}}
@@ -5849,11 +5851,15 @@ function loadZXing(){return new Promise(function(resolve,reject){
    Cash difference is a dated payment entry (extra pay + / refund -). */
 var EXC=null;
 function excInvoice(){return EXC?S.invoices.filter(function(r){return r.id===EXC.id})[0]:null}
+function excLeft(it){return Math.max(0,(+it.qty||0)-(+it.returnedQty||0))}
 function excTotals(inv,retQtys,newItems){
- var lineOld=r2((inv.items||[]).reduce(function(a,i){return a+(+i.price||0)*(+i.qty||0)},0));
- var buyOld=(inv.items||[]).reduce(function(a,i){return a+(+i.buy||0)*(+i.qty||0)},0);
+ /* Remaining lines only: qty minus already-returned qty from earlier
+    exchanges/returns. Using full qty made the modal open with a phantom
+    Difference (earlier returned value) before anything was entered. */
+ var lineOld=r2((inv.items||[]).reduce(function(a,i){return a+(+i.price||0)*excLeft(i)},0));
+ var buyOld=(inv.items||[]).reduce(function(a,i){return a+(+i.buy||0)*excLeft(i)},0);
  var retVal=0,retBuy=0,retQty=0;
- (inv.items||[]).forEach(function(it,idx){var q=Math.min(+it.qty||0,Math.max(0,+retQtys[idx]||0));
+ (inv.items||[]).forEach(function(it,idx){var q=Math.min(excLeft(it),Math.max(0,+retQtys[idx]||0));
   retVal+=q*(+it.price||0);retBuy+=q*(+it.buy||0);retQty+=q});
  var newVal=(newItems||[]).reduce(function(a,i){return a+(+i.price||0)*(+i.qty||0)},0);
  var newBuy=(newItems||[]).reduce(function(a,i){return a+(+i.buy||0)*(+i.qty||0)},0);
@@ -5862,9 +5868,16 @@ function excTotals(inv,retQtys,newItems){
  var buyNet=buyOld-retBuy+newBuy;
  discNew=Math.min(discNew,Math.max(0,r2(lineNew-buyNet)));
  var vatNew=lineOld>0?r2((+inv.vat||0)*lineNew/lineOld):0;
- var billNew=r2(lineNew-discNew+(+inv.transport||0)+vatNew-(+inv.pointsUsed||0));
+ var billCalc=r2(lineNew-discNew+(+inv.transport||0)+vatNew-(+inv.pointsUsed||0));
+ /* Anchor to the invoice total: diff is only this exchange's delta vs the
+    same formula at no-change, so opening the modal always shows
+    Difference 0 and Final Bill = invoice total. */
+ var discOld=Math.min(+inv.discount||0,Math.max(0,r2(lineOld-buyOld)));
+ var billBase=r2(lineOld-discOld+(+inv.transport||0)+(+inv.vat||0)-(+inv.pointsUsed||0));
+ var diff=r2(billCalc-billBase);
+ var billNew=r2((+inv.totalBill||0)+diff);
  return{lineOld:lineOld,retVal:r2(retVal),retQty:retQty,newVal:r2(newVal),lineNew:lineNew,
-  discNew:discNew,vatNew:vatNew,billOld:+inv.totalBill||0,billNew:billNew,diff:r2(billNew-(+inv.totalBill||0))}}
+  discNew:discNew,vatNew:vatNew,billOld:+inv.totalBill||0,billNew:billNew,diff:diff}}
 function excAutoMode(inv){return (+inv.due||0)>0.004?"due":"cash"}
 function excSettlement(inv,t,mode){
  var payOld=+inv.payment||0,cashDiff=0;
@@ -5890,14 +5903,14 @@ function posItemsTableHtml(items,title){
   var rate=i.rate!=null?+i.rate:(+i.sell||+prod.sell||price);
   var dis=i.discAmt!=null?Math.max(0,+i.discAmt):Math.max(0,rate-price);
   price=Math.max(0,rate-dis);tq+=qty;gross+=rate*qty;disc+=dis*qty;net+=price*qty;
-  return '<tr><td>'+esc(i.name)+'</td><td>'+num(rate)+'</td><td>'+num(qty)+'</td><td>'+num(rate*qty)+
-   '</td><td>'+num(dis)+'</td><td>'+num(dis*qty)+'</td><td>'+num(price*qty)+'</td></tr>'}).join("");
+  return '<tr><td>'+esc(i.name)+'</td><td class="rcpt-amt">'+num(rate)+'</td><td>'+num(qty)+'</td><td class="rcpt-amt">'+num(rate*qty)+
+   '</td><td class="rcpt-amt">'+num(dis)+'</td><td class="rcpt-amt">'+num(dis*qty)+'</td><td class="rcpt-amt">'+num(price*qty)+'</td></tr>'}).join("");
  return (title?'<div style="font-weight:900;margin-top:1vw">'+esc(title)+'</div>':"")+
   '<table class="rcpt-items"><colgroup><col style="width:22%"><col style="width:11%"><col style="width:7%">'+
   '<col style="width:12%"><col style="width:15%"><col style="width:17%"><col style="width:16%"></colgroup>'+
   '<tr><th>Name</th><th>Rate</th><th>Pcs</th><th>Total</th><th>Discount</th><th>Total Discount</th><th>Total Price</th></tr>'+
-  rows+'<tr class="rcpt-total"><td>Items Total</td><td></td><td>'+num(tq)+'</td><td>'+num(gross)+
-  '</td><td></td><td>'+num(disc)+'</td><td>'+num(net)+'</td></tr></table>';
+  rows+'<tr class="rcpt-total"><td>Items Total</td><td></td><td>'+num(tq)+'</td><td class="rcpt-amt">'+num(gross)+
+  '</td><td></td><td class="rcpt-amt">'+num(disc)+'</td><td class="rcpt-amt">'+num(net)+'</td></tr></table>';
 }
 function excReceiptHtml(rec){
  var b=S.business||{};var sh=shopById(rec.shopId)||{};
@@ -5912,7 +5925,7 @@ function excReceiptHtml(rec){
  '.pos td,.pos th{border:clamp(.75px,.18vw,1.25px) solid #000;color:#000;padding:.6vw .25vw;vertical-align:top;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}'+
  '.pos .rcpt-head{padding:1.5vw 1vw;border:clamp(1px,.22vw,1.5px) solid #000;text-align:center}'+
  '.pos .rcpt-shop{font-size:4.7vw;font-weight:900;color:#000}.pos .rcpt-phone{font-weight:800}.pos .rcpt-branch{font-size:.9em;font-weight:700}'+
- '.pos .rcpt-items{font-size:3.15vw}.pos .rcpt-meta{font-size:4vw}'+
+ '.pos .rcpt-items{font-size:3.15vw}.pos .rcpt-items td.rcpt-amt{font-size:1.18em;font-weight:800}.pos .rcpt-meta{font-size:4vw}'+
  '.pos .rcpt-sum{padding:1.5vw 2vw;border:clamp(1px,.22vw,1.5px) solid #000;font-size:4.3vw;font-weight:800}'+
  '.pos .rcpt-sum .row{display:flex;justify-content:space-between;padding:.5vw 0;gap:2vw}'+
  '.pos .rcpt-brand{font-size:3.4vw;font-weight:900;color:#000;text-align:center;padding:1.4vw .5vw .4vw;margin-top:1.2vw;border-top:clamp(.75px,.18vw,1.25px) dashed #000}</style>'+
@@ -5937,8 +5950,8 @@ function excA4Html(rec){
  function itemsTable(title,items){
   if(!items||!items.length)return "";
   return '<h4 style="margin:16px 0 8px;font-size:14px">'+esc(title)+'</h4>'+tableHtml(["#","Product","Code","Rate","Qty","Total"],
-   items.map(function(i,x){return{cells:[x+1,"<b>"+esc(i.name)+"</b>",esc(i.code||"—"),money(i.price),num(i.qty),money(i.price*i.qty)]}}),
-   ["","","","","Total",money(items.reduce(function(a,i){return a+i.price*i.qty},0))]);
+   items.map(function(i,x){return{cells:[x+1,"<b>"+esc(i.name)+"</b>",esc(i.code||"—"),'<span style="font-size:1.18em;font-weight:800">'+money(i.price)+'</span>',num(i.qty),'<span style="font-size:1.18em;font-weight:800">'+money(i.price*i.qty)+'</span>']}}),
+   ["","","","","Total",'<span style="font-size:1.18em;font-weight:800">'+money(items.reduce(function(a,i){return a+i.price*i.qty},0))+'</span>']);
  }
  var diffLabel=rec.diff>0.004?"Customer pays extra":rec.diff<-0.004?"Customer gets back":"No money movement";
  return '<style>@page{size:A4 portrait;margin:10mm}.exc-a4{color:#111}.exc-a4 .meta-grid{display:flex;justify-content:space-between;gap:24px;margin:10px 0 4px}.exc-a4 .sumbox{max-width:380px;margin:16px 0 0 auto;border:1px solid #ddd;border-radius:12px;padding:12px 16px}.exc-a4 table.tbl{min-width:0!important;width:100%}</style>'+
@@ -5958,16 +5971,16 @@ function excBodyHtml(){
  var inv=excInvoice();if(!inv)return '<p>Invoice not found</p>';
  var walkIn=isWalkInCustomer(inv.customer);EXC.mode=excAutoMode(inv);
  var t=excTotals(inv,EXC.ret,EXC.newItems),st=excSettlement(inv,t,EXC.mode);
- var retRows=(inv.items||[]).map(function(it,idx){
-  return '<div class="exc-row"><div class="grow"><b>'+esc(it.name)+'</b><div class="meta">Code: '+esc(it.code||"—")+' · Rate ৳'+money(it.price)+' · Sold Qty '+num(it.qty)+'</div></div>'+
-  '<input class="in" type="number" min="0" max="'+(+it.qty||0)+'" step="1" value="'+(EXC.ret[idx]||0)+'" aria-label="Return qty" onchange="App.excRetQty('+idx+',this.value)"></div>'}).join("");
+ var retRows=(inv.items||[]).map(function(it,idx){var left=excLeft(it);if(left<=0)return "";
+  return '<div class="exc-row"><div class="grow"><b>'+esc(it.name)+'</b><div class="meta">Code: '+esc(it.code||"—")+' · Rate ৳'+money(it.price)+' · Sold Qty '+num(left)+((+it.returnedQty||0)>0?' · Already returned '+num(it.returnedQty):"")+'</div></div>'+
+  '<input class="in" type="number" min="0" max="'+left+'" step="1" value="'+(EXC.ret[idx]||0)+'" aria-label="Return qty" onchange="App.excRetQty('+idx+',this.value)"></div>'}).join("")||'<p class="helper">No product left to exchange.</p>';
  var newRows=EXC.newItems.length?EXC.newItems.map(function(it,idx){
   return '<div class="exc-row"><div class="grow"><b>'+esc(it.name)+'</b><div class="meta">Code: '+esc(it.code||"—")+' · Rate ৳'+money(it.price)+' · Total ৳'+money(it.price*it.qty)+'</div></div>'+
   '<button type="button" class="act" onclick="App.excNewQty('+idx+',-1)">−</button><b>'+num(it.qty)+'</b>'+
   '<button type="button" class="act" onclick="App.excNewQty('+idx+',1)">+</button>'+
   '<button type="button" class="act del" title="Remove" onclick="App.excNewRemove('+idx+')">'+ic("trash")+'</button></div>'}).join("")
   :'<p class="helper">Add a new product to exchange.</p>';
- var diffLabel=t.diff>0.004?"Customer pays extra":t.diff<-0.004?"Customer gets back":"No money movement";
+ var diffLabel=t.diff>0.004?"Difference — Customer Pays":t.diff<-0.004?"Difference — Customer Gets Back":"No Difference";
  var excWarn=t.retQty<=0?"Enter returned product quantity first to save.":
   (!EXC.newItems.length?"Add a new product to exchange.":
   (isWalkInCustomer(inv.customer)&&st.dueNew>0.004?"Walk-in Customer cannot keep due.":""));
@@ -5979,11 +5992,11 @@ function excBodyHtml(){
   '<input class="in" id="exc-barcode" placeholder="Scan barcode" autocomplete="off" style="margin-top:8px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.excScan(this.value)}">'+
   '<div class="exc-results" id="exc-results"></div>'+newRows+'</div></div>'+
   '<div class="exc-summary">'+
-  '<div class="sumrow"><span class="k">Returned Value</span><span class="v">৳'+money(t.retVal)+'</span></div>'+
+  '<div class="sumrow"><span class="k">Return Value</span><span class="v">৳'+money(t.retVal)+'</span></div>'+
   '<div class="sumrow"><span class="k">New Value</span><span class="v">৳'+money(t.newVal)+'</span></div>'+
-  '<div class="sumrow"><span class="k">Difference</span><span class="v">৳'+money(t.diff)+' ('+diffLabel+')</span></div>'+
-  '<div class="sumrow"><span class="k">New Total Bill</span><span class="v">৳'+money(t.billNew)+'</span></div>'+
-  '<div class="sumrow"><span class="k">Due After</span><span class="v">৳'+money(st.dueNew)+'</span></div>'+
+  '<div class="sumrow"><span class="k">'+diffLabel+'</span><span class="v">৳'+money(Math.abs(t.diff))+'</span></div>'+
+  (EXC.mode==="due"?'<div class="sumrow" style="font-size:12px;opacity:.75"><span class="k">Due After</span><span class="v">৳'+money(st.dueNew)+'</span></div>':"")+
+  '<div class="sumrow"><span class="k">Final Bill</span><span class="v">৳'+money(t.billNew)+'</span></div>'+
   '<div class="grid2r" style="margin-top:10px"><div class="field"><label class="fl">Settlement</label>'+
   '<select class="in" onchange="App.excMode(this.value)"><option value="'+EXC.mode+'" selected>'+(EXC.mode==="due"?"Exchange with Due":"Cash — pay extra / refund now")+'</option>'+
   '</select></div>'+
@@ -6968,7 +6981,7 @@ var App={
   openModal("Exchange — "+inv.no,excBodyHtml(),true)},
  excRender:function(){var b=document.getElementById("modalBody");if(b)b.innerHTML=excBodyHtml()},
  excRetQty:function(idx,v){var inv=excInvoice();if(!inv)return;
-  var max=+(inv.items[idx]||{}).qty||0;EXC.ret[idx]=Math.min(max,Math.max(0,parseFloat(v)||0));App.excRender()},
+  var max=excLeft(inv.items[idx]||{});EXC.ret[idx]=Math.min(max,Math.max(0,parseFloat(v)||0));App.excRender()},
  excMode:function(v){var inv=excInvoice();EXC.mode=inv?excAutoMode(inv):"cash";App.excRender()},
  excAccount:function(v){EXC.account=v},
  excSearch:function(q){EXC.q=q;var list=document.getElementById("exc-results");if(!list)return;
@@ -7027,8 +7040,8 @@ var App={
   EXC.mode=excAutoMode(inv);var st=excSettlement(inv,t,EXC.mode);
   if(isWalkInCustomer(inv.customer)&&st.dueNew>0.004){toast("Walk-in Customer cannot keep due");return}
   EXC.saving=true;var returnedItems=[],oldPoint=+inv.pointEarned||0;
-  (inv.items||[]).forEach(function(it,idx){var q=Math.min(+it.qty||0,Math.max(0,+EXC.ret[idx]||0));
-   if(q>0)returnedItems.push(Object.assign({},it,{qty:q}))});
+  (inv.items||[]).forEach(function(it,idx){var q=Math.min(excLeft(it),Math.max(0,+EXC.ret[idx]||0));
+   if(q>0)returnedItems.push(Object.assign({},it,{qty:q,returnedQty:0}))});
   var newItems=JSON.parse(JSON.stringify(EXC.newItems));
   /* stock + counters */
   returnedItems.forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];
@@ -7038,8 +7051,8 @@ var App={
    if(p){adjustBranchStock(p,-it.qty,inv.shopId);p.saleQty=(p.saleQty||0)+(+it.qty||0)}});
   /* net invoice items */
   var netItems=[];
-  (inv.items||[]).forEach(function(it,idx){var q=(+it.qty||0)-Math.min(+it.qty||0,Math.max(0,+EXC.ret[idx]||0));
-   if(q>0)netItems.push(Object.assign({},it,{qty:q}))});
+  (inv.items||[]).forEach(function(it,idx){var q=excLeft(it)-Math.min(excLeft(it),Math.max(0,+EXC.ret[idx]||0));
+   if(q>0)netItems.push(Object.assign({},it,{qty:q,returnedQty:0}))});
   newItems.forEach(function(it){var ex=netItems.filter(function(x){return x.name===it.name&&(+x.price||0)===(+it.price||0)})[0];
    if(ex)ex.qty=(+ex.qty||0)+(+it.qty||0);else netItems.push(Object.assign({},it))});
   inv.items=netItems;inv.lineTotal=t.lineNew;inv.discount=t.discNew;inv.vat=t.vatNew;
@@ -7084,7 +7097,7 @@ var App={
  invReturn:function(id){if(!canExchangeReturn("return"))return denyPerm("exchangereturn","return");var _rr=S.invoices.filter(function(r){return r.id===id})[0];confirmModal("Return invoice "+(_rr?_rr.no:"")+" — "+(_rr?_rr.customer:"")+", total ৳"+money(_rr?_rr.totalBill:0)+", refund ৳"+money(_rr?_rr.payment:0)+"?",function(){
    var i=S.invoices.findIndex(function(r){return r.id===id});if(i<0)return;
    var r=S.invoices.splice(i,1)[0];unallocateInvoiceCollections(r);r.returnDate=today();r.returnUser=currentUser().name;r.refundPayments=payHist(r).map(function(h){return{date:today(),account:h.account||r.account||"Cash",amount:+h.amount||0}});S.returns.unshift(r);
-   (r.items||[]).forEach(function(it){var p=S.products.filter(function(x){return x.name===it.name})[0];if(p){adjustBranchStock(p,it.qty,r.shopId);p.returnQty=(p.returnQty||0)+(+it.qty||0);p.saleQty=Math.max(0,(p.saleQty||0)-(+it.qty||0))}});
+   (r.items||[]).forEach(function(it){var back=excLeft(it);var p=S.products.filter(function(x){return x.name===it.name})[0];if(p&&back>0){adjustBranchStock(p,back,r.shopId);p.returnQty=(p.returnQty||0)+back;p.saleQty=Math.max(0,(p.saleQty||0)-back)}});
    reversePayments(r,"invoices");
    var _rc=S.customers.filter(function(x){return x.name===r.customer})[0];
    if(_rc)removeLoyaltyPoints(_rc,+r.pointEarned||0,"Return "+r.no);
@@ -8071,7 +8084,7 @@ function posHtml(r,template,paperSize,mode,opts){opts=opts||{};var sh=shopById(r
   price=Math.max(0,rate-dis);
   totalQty+=qty;gross+=rate*qty;discTotal+=dis*qty;net+=price*qty;
   return '<tr><td>'+esc(i.name)+(prod.group&&prod.group!=="General"?'<span class="rcpt-group">Category: '+esc(prod.group)+'</span>':"")+'</td>'+
-   '<td>'+num(rate)+'</td><td>'+num(qty)+'</td><td>'+num(rate*qty)+'</td><td>'+num(dis)+'</td><td>'+num(dis*qty)+'</td><td>'+num(price*qty)+'</td></tr>'}).join("");
+   '<td class="rcpt-amt">'+num(rate)+'</td><td>'+num(qty)+'</td><td class="rcpt-amt">'+num(rate*qty)+'</td><td class="rcpt-amt">'+num(dis)+'</td><td class="rcpt-amt">'+num(dis*qty)+'</td><td class="rcpt-amt">'+num(price*qty)+'</td></tr>'}).join("");
  expireLoyaltyPoints();
  var invPoint=r.pointEarned!=null?+r.pointEarned||0:pointsForBill(r.totalBill);
  var totalPoint=+cust.point||0; /* cust.point already includes this invoice after save */
@@ -8099,7 +8112,7 @@ function posHtml(r,template,paperSize,mode,opts){opts=opts||{};var sh=shopById(r
    '<tr><td>'+esc(L.invoicePoint)+': '+invPoint+'</td><td>'+esc(L.totalPoint)+' : '+totalPoint+'</td></tr></table>'},
   items:function(b){return '<table class="rcpt-items" style="'+blockStyle(b,SZ.items)+'"><colgroup><col style="width:22%"><col style="width:11%"><col style="width:7%"><col style="width:12%"><col style="width:15%"><col style="width:17%"><col style="width:16%"></colgroup><tr><th>'+esc(L.colName)+'</th><th>'+esc(L.colRate)+'</th><th>'+esc(L.colPcs)+'</th><th>'+esc(L.colTotal)+'</th><th>'+esc(L.colDiscount)+'</th><th>'+esc(L.colTotalDiscount)+'</th><th>'+esc(L.colTotalPrice)+'</th></tr>'+
    rows+
-   '<tr class="rcpt-total"><td>'+esc(L.itemsTotal)+'</td><td></td><td>'+num(totalQty)+'</td><td>'+num(gross)+'</td><td></td><td>'+num(discTotal)+'</td><td>'+num(net)+'</td></tr></table>'},
+   '<tr class="rcpt-total"><td>'+esc(L.itemsTotal)+'</td><td></td><td>'+num(totalQty)+'</td><td class="rcpt-amt">'+num(gross)+'</td><td></td><td class="rcpt-amt">'+num(discTotal)+'</td><td class="rcpt-amt">'+num(net)+'</td></tr></table>'},
   totals:function(b){function row(label,v){return '<div class="row"><span>'+esc(label)+'</span><span>'+tk(v)+'</span></div>'}
    if(opts.totals)return '<div class="rcpt-sum" style="'+blockStyle(b,SZ.totals)+'">'+
     opts.totals.map(function(x){return row(x[0],x[1])}).join("")+'</div>';
@@ -8123,12 +8136,13 @@ function posHtml(r,template,paperSize,mode,opts){opts=opts||{};var sh=shopById(r
   '.pos td,.pos th{border:clamp(.75px,.18vw,1.25px) solid #000;color:#000;padding:.65vw .4vw;vertical-align:top;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}'+
   '.pos .rcpt-meta td{font-size:1em}.pos .rcpt-items th,.pos .rcpt-items td{font-size:1em;padding:.6vw .25vw;white-space:normal;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}'+
   '.pos .rcpt-items td:first-child,.pos .rcpt-items th:first-child{white-space:normal;word-break:break-word}'+
+  '.pos .rcpt-items td.rcpt-amt{font-size:1.18em;font-weight:800}'+
   '.pos .rcpt-group{font-size:.85em}.pos .rcpt-sum{padding:1.5vw 2vw;border-width:clamp(1px,.22vw,1.5px)}'+
   '.pos .rcpt-sum .row{font-size:1em;padding:.5vw 0;gap:2vw;overflow:hidden}.pos .rcpt-sum .row span{min-width:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-sum .row span:last-child{text-align:right}'+
   '.pos .rcpt-thanks{font-size:1em;font-weight:700;color:#000;padding:1.2vw .5vw;border-top:clamp(.75px,.18vw,1.25px) dashed #000;margin-top:1vw}'+
   '.pos .rcpt-brand{font-size:3.4vw;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;padding:1.4vw .5vw .4vw;margin-top:1.2vw;border-top:clamp(.75px,.18vw,1.25px) dashed #000}'+
   '.pos tr{page-break-inside:avoid;break-inside:avoid}</style><div class="pos fluid">'+body+'</div>';
- return '<style>@page{size:'+pp.page+';margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.pos{width:'+pp.w+';max-width:'+pp.w+';box-sizing:border-box;margin:0 auto;padding:'+pp.pad+';font-size:'+pp.fs+'px;color:#000;background:#fff;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:600;line-height:1.32;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pos,.pos *{box-sizing:border-box;max-width:100%}.pos{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse}.pos .rcpt-head,.pos .rcpt-shop,.pos .rcpt-phone,.pos .rcpt-branch,.pos .rcpt-sum,.pos .rcpt-thanks,.pos .rcpt-brand{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos td,.pos th{border:1px solid #000;color:#000;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}.pos .rcpt-sum .row span{min-width:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-sum .row span:last-child{text-align:right}.pos .rcpt-shop{font-size:'+pp.shop+'px;font-weight:900;color:#000}.pos .rcpt-items th,.pos .rcpt-items td{font-size:'+(pp.fs-1.5)+'px;padding:4px 1px}.pos .rcpt-sum .row{font-size:'+(pp.fs+2)+'px;font-weight:800}.pos .rcpt-thanks{font-weight:700;color:#000}.pos .rcpt-brand{font-size:'+(pp.fs+1)+'px;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;border-top:1.5px dashed #000}</style><div class="pos">'+body+'</div>'}
+ return '<style>@page{size:'+pp.page+';margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.pos{width:'+pp.w+';max-width:'+pp.w+';box-sizing:border-box;margin:0 auto;padding:'+pp.pad+';font-size:'+pp.fs+'px;color:#000;background:#fff;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:600;line-height:1.32;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pos,.pos *{box-sizing:border-box;max-width:100%}.pos{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse}.pos .rcpt-head,.pos .rcpt-shop,.pos .rcpt-phone,.pos .rcpt-branch,.pos .rcpt-sum,.pos .rcpt-thanks,.pos .rcpt-brand{overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos td,.pos th{border:1px solid #000;color:#000;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;white-space:normal}.pos .rcpt-sum .row span{min-width:0;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}.pos .rcpt-sum .row span:last-child{text-align:right}.pos .rcpt-shop{font-size:'+pp.shop+'px;font-weight:900;color:#000}.pos .rcpt-items th,.pos .rcpt-items td{font-size:'+(pp.fs-1.5)+'px;padding:4px 1px}.pos .rcpt-items td.rcpt-amt{font-size:'+(pp.fs+0.5)+'px;font-weight:800}.pos .rcpt-sum .row{font-size:'+(pp.fs+2)+'px;font-weight:800}.pos .rcpt-thanks{font-weight:700;color:#000}.pos .rcpt-brand{font-size:'+(pp.fs+1)+'px;font-weight:900;color:#000;text-align:center;letter-spacing:.02em;border-top:1.5px dashed #000}</style><div class="pos">'+body+'</div>'}
 /* A4 document footer: left bottom on every printed page. POS/thermal/label prints excluded. */
 function a4FooterHtml(html){
  var h=String(html||"");

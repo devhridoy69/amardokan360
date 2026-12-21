@@ -412,9 +412,17 @@ module.exports=async app=>{
    let discountC=lineOldC>0?Math.round(cents(inv.discount)*lineNewC/lineOldC):0;
    discountC=Math.min(discountC,Math.max(0,lineNewC-costC));
    const vatC=lineOldC>0?Math.round(cents(inv.vat)*lineNewC/lineOldC):0;
-   const totalC=Math.max(0,lineNewC-discountC+cents(inv.transport)+vatC
+   const billCalcC=Math.max(0,lineNewC-discountC+cents(inv.transport)+vatC
     -(inv.points_used||0)*100);
-   const diffC=totalC-cents(inv.total_bill);
+   // Anchor to the invoice total (same as screen excTotals): diff is only
+   // this exchange's delta vs the no-change baseline, so an earlier
+   // exchange's returned value never re-enters the difference.
+   const discountOldC=Math.min(cents(inv.discount),
+    Math.max(0,lineOldC-buyOldC));
+   const billBaseC=Math.max(0,lineOldC-discountOldC+cents(inv.transport)
+    +cents(inv.vat)-(inv.points_used||0)*100);
+   const diffC=billCalcC-billBaseC;
+   const totalC=Math.max(0,cents(inv.total_bill)+diffC);
    let paymentC=cents(inv.payment);let refundC=0,extraC=0;
    // Settlement is automatic: due invoice adjusts due, paid invoice cash.
    const settleMode=cents(inv.due)>0?'due':'cash';

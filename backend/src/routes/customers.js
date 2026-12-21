@@ -62,11 +62,11 @@ module.exports=async app=>{
  app.get('/customer-groups',{preHandler:requirePerm('newgroup','view')},
   async()=>({data:await q(`SELECT * FROM customer_groups ORDER BY name`)}));
  app.post('/customer-groups',{preHandler:requirePerm('newgroup','create')},async(req,reply)=>{
-  try{const r=await q(`INSERT INTO customer_groups(name) VALUES(?)`,[reqStr(req.body.name,'Group name',80)]);
+  try{const r=await q(`INSERT INTO customer_groups(name) VALUES(?)`,[reqStr(req.body.name,'Category name',80)]);
    reply.code(201);return{id:r.insertId};}
-  catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Group already exists');throw e;}});
+  catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Category already exists');throw e;}});
  app.delete('/customer-groups/:id',{preHandler:requirePerm('newgroup','delete')},async req=>{
-  const g=await one(`SELECT name FROM customer_groups WHERE id=?`,[reqId(req.params.id,'Group')]);
+  const g=await one(`SELECT name FROM customer_groups WHERE id=?`,[reqId(req.params.id,'Category')]);
   if(g)await q(`UPDATE customers SET group_name='General' WHERE group_name=?`,[g.name]);
   await q(`DELETE FROM customer_groups WHERE id=?`,[req.params.id]);return{ok:true};});
  app.get('/reports/customer-due',{preHandler:requirePerm('customerdue','view')},async req=>{

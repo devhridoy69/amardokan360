@@ -345,11 +345,16 @@
         method: x.method || "Cash", amount: num(x.amount), desc: x.note || "", ref: x.reference || "" }; });
     if (b.drafts) S.drafts = b.drafts.map(function (r) {
       var m = mapInvoice(r, "sale");
-      return { id: sid(r.id), kind: "sale", party: m.customer, shopId: m.shopId,
-        items: m.items, savedBy: r.created_by_name || "", savedAt: m.date,
+      return { id: sid(r.id), no: r.invoice_no || "", kind: "sale", party: m.customer,
+        phone: r.customer_mobile || m.contact || "", shopId: m.shopId,
+        items: m.items, total: num(r.total_bill), savedBy: r.created_by_name || "",
+        createdById: r.created_by, savedAt: String(r.created_at || m.date || "").replace("T", " ").slice(0, 16),
         draft: { kind: "sale", shopId: m.shopId, party: m.customer, account: m.account,
-          items: m.items, discount: m.discount, discUnit: "৳", transport: m.transport,
-          transUnit: "৳", vat: m.vat, vatUnit: "৳", payment: 0, receive: 0, note: m.note } }; });
+          category: r.account || "sale", items: m.items, discount: m.discount, discUnit: "৳",
+          transport: m.transport, transUnit: "৳", vat: m.vat, vatUnit: "৳",
+          payment: num(r.payment), receive: num(r.receive), paymentManual: num(r.payment) > 0,
+          receiveManual: num(r.receive) > 0, note: m.note || r.customer_note || "",
+          dueDate: String(r.due_collection_date || "").slice(0, 10) } }; });
     if (b.product_groups && b.product_groups.length)
       S.prodGroups = b.product_groups.map(function (g) { return { id: sid(g.id), name: g.name }; });
     if (b.product_units && b.product_units.length)
@@ -430,6 +435,9 @@
       return { id: sid(r.id), shopId: sid(r.branch_id), name: r.name,
         code: r.code || "", desc: r.description || "",
         status: cap(r.status || "active") }; });
+    if (b.custom_barcodes) S.customBarcodes = b.custom_barcodes.map(function (c) {
+      return { id: sid(c.id), shopId: sid(c.branch_id), name: c.name,
+        code: c.code || "", price: num(c.price), discount: num(c.discount) }; });
     if (b.product_racks) S.productRacks = b.product_racks.map(function (r) {
       return { productId: sid(r.product_id), productName: r.product_name || "",
         shopId: sid(r.branch_id), rackId: sid(r.rack_id),
@@ -727,7 +735,10 @@
             transport_value: num(d.transport), transport_unit: d.transUnit === "%" ? "%" : "tk",
             vat: d.vatUnit === "%" ? undefined : num(d.vat),
             vat_percent: d.vatUnit === "%" ? num(d.vat) : undefined,
-            payment: num(d.payment), receive: num(d.receive), items: items } });
+            payment: num(d.payment), receive: num(d.receive), items: items,
+            draft_id: /^\d+$/.test(String(d.draftId || "")) ? Number(d.draftId) : undefined,
+            customer_note: d.note || undefined,
+            due_collection_date: d.dueDate || undefined } });
           refreshSoon();
           if (typeof origToast === "function")
             capturedToasts.forEach(function (m) { origToast(m); });
@@ -770,10 +781,15 @@
           payment: num(rec.payment), discount: num(rec.discount), transport: num(rec.transport),
           vat: num(rec.vat), items: items } });
       } else {
-        await api("/api/sales", { method: "POST", body: {
+        var draftNumId = /^\d+$/.test(String(d.draftId || "")) ? Number(d.draftId) : null;
+        await api(mode === "draft" && draftNumId ? "/api/drafts/" + draftNumId : "/api/sales",
+          { method: mode === "draft" && draftNumId ? "PUT" : "POST", body: {
           branch_id: Number(d.shopId), customer_id: apiIdOf(S.customers, d.party),
           account_id: apiIdOf(S.accounts, d.account),
           status: mode === "draft" ? "draft" : "completed",
+          draft_id: mode !== "draft" && draftNumId ? draftNumId : undefined,
+          customer_note: d.note || undefined,
+          due_collection_date: d.dueDate || undefined,
           discount_value: num(d.discount), discount_unit: d.discUnit === "%" ? "%" : "tk",
           transport_value: num(d.transport), transport_unit: d.transUnit === "%" ? "%" : "tk",
           vat: d.vatUnit === "%" ? undefined : num(d.vat),
@@ -1093,6 +1109,22 @@
       } catch (err) { toast(err.message); } });
   };
 
+  /* Draft delete must reach server, else bootstrap brings it back. */
+  var origDraftDelete = App.draftDelete;
+  App.draftDelete = function (id) {
+    if (!online || !token || !/^\d+$/.test(String(id))) return origDraftDelete(id);
+    var origConfirm = window.confirmModal;
+    window.confirmModal = function (msg, fn, label) {
+      window.confirmModal = origConfirm;
+      origConfirm(msg, async function () {
+        try { await api("/api/drafts/" + id, { method: "DELETE" }); fn(); refreshSoon(); }
+        catch (e) { toast(e.message); }
+      }, label);
+    };
+    try { return origDraftDelete(id); }
+    finally { window.confirmModal = origConfirm; }
+  };
+
   /* ---------- API DOWN guard: block every work/mutation action ----------
      Wrapped last, outside all sync wrappers, so when the API is down the
      original demo action never runs and local/demo data never changes.
@@ -1116,7 +1148,7 @@
     "addUnitModal", "defaultAccountModal", "defaultCustomerModal", "saveDefault",
     // stock / discount / barcode write
     "saveMultiStock", "saveMultiDiscount", "saveStockUpdate", "createBarcode", "generateLabels",
-    "printLabels", "barcodeReprint",
+    "printLabels", "barcodeReprint", "cbAdd", "cbSaveEdit", "cbDelete",
     // admin panel: branch / user / permission
     "branchModal", "saveBranch", "applyBranch", "toggleBranch", "delBranch",
     "userModal", "saveUser", "applyUser", "toggleUser", "delUser",

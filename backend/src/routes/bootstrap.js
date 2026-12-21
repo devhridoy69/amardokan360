@@ -66,7 +66,7 @@ module.exports=async app=>{
    dCash,dStock,dBranches,
    warehouses,stockTransfers,stockTransferItems,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
-   productRacks,transferBranches,roles,
+   productRacks,transferBranches,roles,customBarcodes,
   ]=await Promise.all([
    u.role==='admin'
     ?q(`SELECT * FROM branches ORDER BY id`)
@@ -151,9 +151,10 @@ module.exports=async app=>{
      LEFT JOIN users u ON u.id=t.created_by
      WHERE ${sc('t.branch_id').sql} ORDER BY t.id DESC LIMIT 200`,
      sc('t.branch_id').params)),
-   P(view('draftlist'),()=>q(`SELECT i.*,b.name branch_name FROM invoices i
-     JOIN branches b ON b.id=i.branch_id
-     WHERE i.status='draft' AND ${invScope.sql}
+   P(view('draftlist'),()=>q(`SELECT i.*,b.name branch_name,u.full_name created_by_name
+     FROM invoices i JOIN branches b ON b.id=i.branch_id
+     LEFT JOIN users u ON u.id=i.created_by
+     WHERE i.status='draft' AND ${invScope.sql}${u.role==='staff'?` AND i.created_by=${Number(u.id)}`:''}
      ORDER BY i.id DESC LIMIT 200`,invScope.params)),
    P(view('draftlist'),()=>q(`SELECT ii.* FROM invoice_items ii
      JOIN (SELECT id FROM invoices WHERE ${plainScope.sql}
@@ -364,6 +365,10 @@ module.exports=async app=>{
       :Promise.resolve([])),
    P(canUsers,()=>q(`SELECT r.*,(SELECT COUNT(*) FROM users uu WHERE uu.role_id=r.id) user_count
      FROM roles r ORDER BY r.is_system DESC,r.id`)),
+   P(view('barcodecustom'),()=>q(`SELECT c.*,b.name branch_name
+     FROM custom_barcode_products c JOIN branches b ON b.id=c.branch_id
+     WHERE ${sc('c.branch_id').sql} ORDER BY c.id DESC LIMIT 500`,
+     sc('c.branch_id').params)),
   ]);
   // Attach branch stock (+ current-branch convenience fields for POS).
   const stockBy={};for(const s of stock)(stockBy[s.product_id]||=[]).push(s);
@@ -431,7 +436,7 @@ module.exports=async app=>{
    warehouses,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,
    advance_bookings:advanceBookings,racks,product_racks:productRacks,
-   transfer_branches:transferBranches,
+   transfer_branches:transferBranches,custom_barcodes:customBarcodes,
    roles:(roles||[]).map(r=>({...r,is_system:!!r.is_system,
     permissions:parseJson(r.permissions)||null,user_count:Number(r.user_count||0)}))};});
 
@@ -455,7 +460,7 @@ module.exports=async app=>{
     const list=await getNameList(key);
     if(!list.some(n=>n.toLowerCase()===name.toLowerCase())){
      list.push(name);await setNameList(key,list,req.user.id);}
-    await audit(req,'Group/Head Create',`${key}: ${name}`);
+    await audit(req,'Category/Head Create',`${key}: ${name}`);
     reply.code(201);return{name};});
   app.delete('/'+route+'/:name',{preHandler:requirePerm(page,'delete')},
    async req=>{
@@ -467,7 +472,7 @@ module.exports=async app=>{
     await setNameList(key,next,req.user.id);
     if(key==='supplier_groups')await q(`UPDATE suppliers
      SET group_name='General' WHERE group_name=?`,[name]);
-    await audit(req,'Group/Head Delete',`${key}: ${name}`);
+    await audit(req,'Category/Head Delete',`${key}: ${name}`);
     return{ok:true};});}
  app.get('/transfers',{preHandler:requirePerm('transfer','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'t.branch_id');

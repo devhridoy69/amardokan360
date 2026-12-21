@@ -1,6 +1,6 @@
 'use strict';
 const {verifyToken}=require('./auth');const {one}=require('./db');
-const {can,preset,sanitizePerms}=require('./permissions');const {HttpError,forbidden,id}=require('./helpers');
+const {can,preset,sanitizePerms,canExchangeReturn}=require('./permissions');const {HttpError,forbidden,id}=require('./helpers');
 function fail(reply,status,code,message){return reply.code(status).send({error:{code,message}});}
 // Auth: verify JWT, then load live user + branch access + granular
 // permissions from MariaDB (one indexed query). Deactivation, permission
@@ -57,4 +57,6 @@ function branchScope(request,column='branch_id'){
  if(u.role==='admin')return{sql:'1=1',params:[]};
  if(!u.branch_ids.length)return{sql:'1=0',params:[]};
  return{sql:`${column} IN (${u.branch_ids.map(()=>'?').join(',')})`,params:[...u.branch_ids]};}
-module.exports={fail,requireAuth,requirePerm,requireAnyPerm,requireRole,adminOnly,resolveBranch,branchScope};
+function requireExcRet(kind){return async(request,reply)=>{
+ if(!canExchangeReturn(request.user,kind))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
+module.exports={fail,requireAuth,requirePerm,requireAnyPerm,requireExcRet,requireRole,adminOnly,resolveBranch,branchScope};

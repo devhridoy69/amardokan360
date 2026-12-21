@@ -695,4 +695,51 @@ module.exports=async app=>{
      refund:Number(bk.advance),branch_id:bk.branch_id};});
    await audit(req,'Advance Booking Cancel',out.booking_no,out.branch_id);
    return{ok:true,...out};});
+
+ // ---------- Custom Barcode (label-only, no stock effect) ----------
+ const cbValidate=b=>{
+  const name=reqStr(b.name,'Product name',180);
+  const price=cents(b.price),discount=cents(b.discount||0);
+  if(!(price>=0)||price>100000000)throw bad('Price must be 0 or more');
+  if(!(discount>=0))throw bad('Discount must be 0 or more');
+  if(discount>price)throw bad('Discount cannot be more than price');
+  return{name,price:taka(price),discount:taka(discount)};};
+ app.get('/custom-barcodes',{preHandler:requirePerm('barcodecustom','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'c.branch_id');
+  const rows=await q(`SELECT c.*,b.name branch_name FROM custom_barcode_products c
+   JOIN branches b ON b.id=c.branch_id WHERE ${scope.sql}
+   ORDER BY c.id DESC LIMIT 500`,scope.params);
+  return{data:rows,custom_barcodes:rows};});
+ app.post('/custom-barcodes',{preHandler:requirePerm('barcodecustom','create')},
+  async(req,reply)=>{
+   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+   const v=cbValidate(req.body||{});
+   const tmp='CB'+Date.now().toString(36).toUpperCase()+Math.floor(Math.random()*1e6);
+   const r=await q(`INSERT INTO custom_barcode_products
+    (branch_id,name,code,price,discount,created_by) VALUES(?,?,?,?,?,?)`,
+    [branchId,v.name,tmp,v.price,v.discount,req.user.id]);
+   const code='CB'+String(r.insertId).padStart(8,'0');
+   await q(`UPDATE custom_barcode_products SET code=? WHERE id=?`,[code,r.insertId]);
+   await audit(req,'Custom Barcode Create',v.name+' '+code,branchId);
+   reply.code(201);return{ok:true,id:r.insertId,code};});
+ app.put('/custom-barcodes/:id',{preHandler:requirePerm('barcodecustom','edit')},
+  async req=>{
+   const rowId=reqId(req.params.id,'Custom barcode');
+   const row=await one(`SELECT * FROM custom_barcode_products WHERE id=?`,[rowId]);
+   if(!row)throw notFound('Custom barcode not found');
+   resolveBranch(req,row.branch_id);
+   const v=cbValidate(req.body||{});
+   await q(`UPDATE custom_barcode_products SET name=?,price=?,discount=? WHERE id=?`,
+    [v.name,v.price,v.discount,rowId]);
+   await audit(req,'Custom Barcode Edit',v.name+' '+row.code,row.branch_id);
+   return{ok:true,id:rowId};});
+ app.delete('/custom-barcodes/:id',{preHandler:requirePerm('barcodecustom','delete')},
+  async req=>{
+   const rowId=reqId(req.params.id,'Custom barcode');
+   const row=await one(`SELECT * FROM custom_barcode_products WHERE id=?`,[rowId]);
+   if(!row)throw notFound('Custom barcode not found');
+   resolveBranch(req,row.branch_id);
+   await q(`DELETE FROM custom_barcode_products WHERE id=?`,[rowId]);
+   await audit(req,'Custom Barcode Delete',row.name+' '+row.code,row.branch_id);
+   return{ok:true,id:rowId};});
 };

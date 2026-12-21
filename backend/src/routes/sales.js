@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
-const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
+const {requireAuth,requirePerm,requireAnyPerm,requireExcRet,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange,
  ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId}=require('../helpers');
 const {cents,taka}=require('../money');
@@ -11,7 +11,7 @@ async function loyalty(conn){
  let cfg={enabled:true,money_amount:100,points:1,validity_days:365,expiry_date:null};
  if(s)try{cfg={...cfg,...JSON.parse(s.v)};}catch{}
  return cfg;}
-async function buildLines(conn,branchId,items,isDraft){
+async function buildLines(conn,branchId,items,isDraft,extraAvail={}){
  const merged=new Map();
  for(const it of items){const pid=reqId(it.product_id,'Product');
   const qty=Number(it.qty);if(!(qty>0)||qty>100000)throw bad('Invalid quantity');
@@ -22,10 +22,10 @@ async function buildLines(conn,branchId,items,isDraft){
   const row=await one(`SELECT p.name,p.sell_price,p.buy_price,bs.qty,bs.discount
    FROM products p LEFT JOIN branch_stock bs
      ON bs.product_id=p.id AND bs.branch_id=?
-   WHERE p.id=? AND p.status='active' ${isDraft?'':'FOR UPDATE'}`,[branchId,it.product_id],conn);
+   WHERE p.id=? AND p.status='active' FOR UPDATE`,[branchId,it.product_id],conn);
   if(!row)throw bad('A product is not available in this branch');
-  if(!isDraft&&Number(row.qty||0)<it.qty){
-   const available=Number(row.qty||0);
+  if(Number(row.qty||0)+(extraAvail[it.product_id]||0)<it.qty){
+   const available=Number(row.qty||0)+(extraAvail[it.product_id]||0);
    throw new HttpError(400,available<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
     available<=0
      ?`Out of stock: ${row.name} — available 0`
@@ -42,8 +42,21 @@ async function buildLines(conn,branchId,items,isDraft){
   subtotalC+=lineC;costC+=Math.round(cents(row.buy_price)*it.qty);}
  return{lines,subtotalC,costC};}
 async function deductStock(conn,branchId,lines,sign=1){
- for(const l of lines)await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
-  [sign*l.qty,branchId,l.product_id],conn);}
+ for(const l of lines)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+   VALUES(?,?,?,0) ON DUPLICATE KEY UPDATE qty=qty-VALUES(qty)`,
+  [branchId,l.product_id,sign*l.qty],conn);}
+// Draft reserve adjust: move branch_stock from old draft items to new lines.
+async function adjustReserve(conn,oldBranch,oldItems,newBranch,newLines){
+ const oldMap={},newMap={};
+ for(const it of oldItems)oldMap[it.product_id]=(oldMap[it.product_id]||0)+Number(it.qty);
+ for(const l of newLines)newMap[l.product_id]=(newMap[l.product_id]||0)+Number(l.qty);
+ if(oldBranch===newBranch){
+  for(const pid of new Set([...Object.keys(oldMap),...Object.keys(newMap)])){
+   const diff=(newMap[pid]||0)-(oldMap[pid]||0);
+   if(diff)await deductStock(conn,newBranch,[{product_id:Number(pid),qty:diff}],1);}
+ }else{
+  await deductStock(conn,oldBranch,Object.entries(oldMap).map(([pid,qty])=>({product_id:Number(pid),qty})),-1);
+  await deductStock(conn,newBranch,newLines,1);}}
 async function applyExtraToDue(conn,customerId,extraC,excludeInvoiceId){
  // Extra payment beyond bill: opening due first, then oldest invoice due.
  let left=extraC;
@@ -91,7 +104,19 @@ module.exports=async app=>{
    const pointsUsed=isDraft?0:(b.points_used||0);
    if(pointsUsed>0&&(!customer||pointsUsed>customer.points))
     throw bad('Customer does not have that many points');
-   const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,isDraft);
+   let resumeDraft=null,resumeItems=[];
+   if(!isDraft&&b.draft_id){
+    resumeDraft=await one(`SELECT * FROM invoices WHERE id=? AND status='draft' FOR UPDATE`,
+     [reqId(b.draft_id,'Draft')],conn);
+    if(!resumeDraft)throw bad('Draft not found');
+    resolveBranch(req,resumeDraft.branch_id);
+    if(req.user.role==='staff'&&Number(resumeDraft.created_by)!==Number(req.user.id))
+     throw new HttpError(403,'FORBIDDEN','You can only complete your own draft');
+    resumeItems=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[resumeDraft.id],conn);}
+   const extraAvail={};
+   if(resumeDraft&&resumeDraft.branch_id===branchId)
+    for(const it of resumeItems)extraAvail[it.product_id]=(extraAvail[it.product_id]||0)+Number(it.qty);
+   const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,isDraft,extraAvail);
    let billDiscountC=b.discount_value!==undefined
     ?amountOf(b.discount_value,b.discount_unit,subtotalC):cents(b.bill_discount||0);
    billDiscountC=Math.min(billDiscountC,Math.max(0,subtotalC-costC));
@@ -100,11 +125,11 @@ module.exports=async app=>{
    const vatC=b.vat_percent!==undefined
     ?amountOf(b.vat_percent,'%',Math.max(0,subtotalC-billDiscountC)):cents(b.vat||0);
    const totalC=Math.max(0,subtotalC-billDiscountC+vatC+transportC-pointsUsed*100);
-   let paymentC=isDraft?0:cents(b.payment??taka(totalC));
+   let paymentC=isDraft?cents(b.payment||0):cents(b.payment??taka(totalC));
    const appliedC=Math.min(paymentC,totalC);
    const dueC=totalC-appliedC;
-   if(dueC>0&&!customer)throw bad('Walking customer cannot keep due — take full payment');
-   if(paymentC>totalC+cents(previousDue))
+   if(!isDraft&&dueC>0&&!customer)throw bad('Walking customer cannot keep due — take full payment');
+   if(!isDraft&&paymentC>totalC+cents(previousDue))
     throw bad('Payment cannot exceed Total Bill + Previous Due');
    const receiveC=cents(b.receive||0);
    const changeC=Math.max(0,receiveC-paymentC);
@@ -117,7 +142,14 @@ module.exports=async app=>{
    const accountId=isDraft&&!id(b.account_id)
     ?await defaultAccountId(conn,branchId)
     :await resolveAccountId(conn,b.account_id,branchId);
-   if(!isDraft)await deductStock(conn,branchId,lines,1);
+   // Draft creation reserves stock; completing a resumed draft only moves
+   // the difference, so reserved qty is never deducted twice.
+   if(isDraft)await deductStock(conn,branchId,lines,1);
+   else if(resumeDraft){
+    await adjustReserve(conn,resumeDraft.branch_id,resumeItems,branchId,lines);
+    await q(`DELETE FROM invoice_items WHERE invoice_id=?`,[resumeDraft.id],conn);
+    await q(`DELETE FROM invoices WHERE id=?`,[resumeDraft.id],conn);}
+   else await deductStock(conn,branchId,lines,1);
    const r=await q(`INSERT INTO invoices(invoice_no,branch_id,customer_id,customer_name,
      customer_mobile,customer_address,created_by,account_id,subtotal,discount,vat,transport,
      total_bill,cost_total,payment,due,receive,change_amount,points_earned,points_used,
@@ -198,17 +230,70 @@ module.exports=async app=>{
   invoice.payments=await q(`SELECT * FROM invoice_payments WHERE invoice_id=? ORDER BY id`,[invoice.id]);
   return{invoice};});
  app.get('/drafts',{preHandler:requirePerm('draftlist','view')},async req=>{
-  req.query.status='draft';
-  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
-  const rows=await q(`SELECT * FROM invoices WHERE status='draft' AND ${scope.sql}
-   ORDER BY id DESC LIMIT 200`,scope.params);
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'i.branch_id');
+  const own=req.user.role==='staff'?` AND i.created_by=${Number(req.user.id)}`:'';
+  const rows=await q(`SELECT i.*,u.full_name created_by_name FROM invoices i
+   LEFT JOIN users u ON u.id=i.created_by
+   WHERE i.status='draft' AND ${scope.sql}${own} ORDER BY i.id DESC LIMIT 200`,scope.params);
   return{data:rows,drafts:rows};});
+ app.put('/drafts/:id',{preHandler:requirePerm('draftlist','edit'),schema:saleSchema},async req=>{
+  const draftId=reqId(req.params.id,'Draft');const b=req.body;
+  const out=await tx(async conn=>{
+   const dr=await one(`SELECT * FROM invoices WHERE id=? AND status='draft' FOR UPDATE`,[draftId],conn);
+   if(!dr)throw notFound('Draft not found');
+   resolveBranch(req,dr.branch_id);
+   if(req.user.role==='staff'&&Number(dr.created_by)!==Number(req.user.id))
+    throw new HttpError(403,'FORBIDDEN','You can only edit your own draft');
+   const branchId=resolveBranch(req,b.branch_id||dr.branch_id,{required:true});
+   let customer=null;
+   if(b.customer_id){customer=await one(`SELECT * FROM customers WHERE id=? AND status='active'`,[b.customer_id],conn);
+    if(!customer)throw bad('Selected customer not found');}
+   const oldItems=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[draftId],conn);
+   const extraAvail={};
+   if(dr.branch_id===branchId)for(const it of oldItems)
+    extraAvail[it.product_id]=(extraAvail[it.product_id]||0)+Number(it.qty);
+   const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,true,extraAvail);
+   await adjustReserve(conn,dr.branch_id,oldItems,branchId,lines);
+   let billDiscountC=b.discount_value!==undefined
+    ?amountOf(b.discount_value,b.discount_unit,subtotalC):cents(b.bill_discount||0);
+   billDiscountC=Math.min(billDiscountC,Math.max(0,subtotalC-costC));
+   const transportC=b.transport_value!==undefined
+    ?amountOf(b.transport_value,b.transport_unit,subtotalC):cents(b.transport||0);
+   const vatC=b.vat_percent!==undefined
+    ?amountOf(b.vat_percent,'%',Math.max(0,subtotalC-billDiscountC)):cents(b.vat||0);
+   const totalC=Math.max(0,subtotalC-billDiscountC+vatC+transportC);
+   const paymentC=cents(b.payment||0),appliedC=Math.min(paymentC,totalC);
+   const accountId=id(b.account_id)?await resolveAccountId(conn,b.account_id,branchId):dr.account_id;
+   await q(`UPDATE invoices SET branch_id=?,customer_id=?,customer_name=?,customer_mobile=?,
+     customer_address=?,account_id=?,subtotal=?,discount=?,vat=?,transport=?,total_bill=?,
+     cost_total=?,payment=?,due=?,receive=?,change_amount=?,customer_note=?,
+     due_collection_date=? WHERE id=?`,
+    [branchId,customer?.id||null,customer?.name||clean(b.customer_name,120)||'Walking Customer',
+     customer?.mobile||clean(b.customer_mobile,30),customer?.address||clean(b.customer_address),
+     accountId,taka(subtotalC),taka(billDiscountC),taka(vatC),taka(transportC),taka(totalC),
+     taka(costC),taka(appliedC),taka(totalC-appliedC),taka(cents(b.receive||0)),
+     taka(Math.max(0,cents(b.receive||0)-paymentC)),clean(b.customer_note,500),
+     b.due_collection_date||null,draftId],conn);
+   await q(`DELETE FROM invoice_items WHERE invoice_id=?`,[draftId],conn);
+   for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,product_name,
+     description,rate,discount,price,buy_price,qty,line_total) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+    [draftId,l.product_id,l.name,clean(l.description),l.rate,l.discount,l.price,
+     l.buy_price,l.qty,l.line_total],conn);
+   return{id:draftId,invoice_no:dr.invoice_no,branch_id:branchId,total_bill:taka(totalC)};});
+  await audit(req,'Sale Draft Update',out.invoice_no,out.branch_id);
+  return{ok:true,...out};});
  app.delete('/drafts/:id',{preHandler:requirePerm('draftlist','delete')},async req=>{
   const inv=await getInvoice(req,reqId(req.params.id,'Draft'));
   if(inv.status!=='draft')throw bad('Only draft can be deleted here');
-  await q(`DELETE FROM invoices WHERE id=?`,[inv.id]);
+  if(req.user.role==='staff'&&Number(inv.created_by)!==Number(req.user.id))
+   throw new HttpError(403,'FORBIDDEN','You can only delete your own draft');
+  await tx(async conn=>{
+   const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[inv.id],conn);
+   await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),-1);
+   await q(`DELETE FROM invoice_items WHERE invoice_id=?`,[inv.id],conn);
+   await q(`DELETE FROM invoices WHERE id=?`,[inv.id],conn);});
   await audit(req,'Draft Delete',inv.invoice_no,inv.branch_id);return{ok:true};});
- app.post('/invoices/:id/return',{preHandler:requireAnyPerm([['returnlist','edit'],['returnlist','create'],['returninvoice','create'],['returninvoice','edit'],['invoicelist','edit']])},async req=>{
+ app.post('/invoices/:id/return',{preHandler:requireExcRet('return')},async req=>{
   const invId=reqId(req.params.id,'Invoice');
   const out=await tx(async conn=>{
    const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
@@ -231,7 +316,7 @@ module.exports=async app=>{
      WHERE id=?`,[inv.points_earned,inv.points_used,inv.customer_id],conn);
    return{invoice_no:inv.invoice_no,refund,due_cancelled:Number(inv.due)};});
   await audit(req,'Sale Return',out.invoice_no);return{ok:true,...out};});
- app.post('/invoices/:id/exchange',{preHandler:requireAnyPerm([['returnlist','edit'],['returnlist','create'],['exchangeproduct','create'],['exchangeproduct','edit'],['invoicelist','edit']])},async req=>{
+ app.post('/invoices/:id/exchange',{preHandler:requireExcRet('exchange')},async req=>{
   const invId=reqId(req.params.id,'Invoice');
   const returned=req.body.returned_items||[];const newItems=req.body.new_items||[];
   if(!returned.length)throw bad('Select returned product');
@@ -326,6 +411,9 @@ module.exports=async app=>{
    // never moved anything and a returned invoice was already refunded and
    // restocked by the return, so deleting those changes status only.
    // deleted_from_status remembers the exact status for restore.
+   if(inv.status==='draft'){
+    const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invId],conn);
+    await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),-1);}
    if(inv.status==='completed'){
     const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invId],conn);
     for(const it of items){const back=Number(it.qty)-Number(it.returned_qty);
@@ -368,7 +456,14 @@ module.exports=async app=>{
      amount:Number(inv.payment),refType:'invoice',refId:invId,userId:req.user.id});
     if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points+?-?) WHERE id=?`,
      [inv.points_earned,inv.points_used,inv.customer_id],conn);}
-   // Draft/returned restore is status-only: no stock, cash or points move,
+   if(prev==='draft'){
+    const items=await q(`SELECT ii.*,bs.qty stock FROM invoice_items ii
+      LEFT JOIN branch_stock bs ON bs.branch_id=? AND bs.product_id=ii.product_id
+      WHERE ii.invoice_id=? ORDER BY ii.product_id FOR UPDATE`,[inv.branch_id,invId],conn);
+    for(const it of items)if(Number(it.stock||0)<Number(it.qty))
+     throw bad(`Not enough stock to restore draft ${it.product_name}`);
+    await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),1);}
+   // Returned restore is status-only: no stock, cash or points move,
    // so a returned invoice can never become a completed sale again.
    await q(`UPDATE invoices SET status=?,deleted_from_status=NULL WHERE id=?`,
     [prev,invId],conn);

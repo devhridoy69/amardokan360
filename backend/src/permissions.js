@@ -4,17 +4,17 @@
 const PAGES={
  dashboard:{home:'vp'},
  accounts:{cashiershift:'vcep',collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp'},
- invoice:{advancebooking:'vcep',newinvoice:'vce',invoicelist:'vcedp',exchangeproduct:'vce',returninvoice:'vce',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
+ invoice:{advancebooking:'vcep',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vp',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vp',supplierwisesales:'vp'},
- product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcp',chalanbarcode:'vcp',stockwarning:'vp'},
+ product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
  warehouse:{warehouses:'vced',stocktransfer:'vcepx',rackmanagement:'vced'},
  hrm:{employees:'vced',attendance:'vce',salary:'vcep'},
  morefeatures:{stockcheck:'v'},
  logs:{activitylogs:'vp'}};
-const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print',x:'crossbranch'};
-const ACTIONS=['view','create','edit','delete','print','crossbranch'];
+const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print',x:'crossbranch',g:'exchange',t:'return'};
+const ACTIONS=['view','create','edit','delete','print','crossbranch','exchange','return'];
 const ALL={};for(const m of Object.values(PAGES))for(const [page,codes]of Object.entries(m))
  ALL[page]=codes.split('').map(c=>CODE[c]);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -28,9 +28,9 @@ function preset(name){
   m.businessinfo=['view'];m.branches=['view'];return m;}
  return{home:['view'],collection:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view'],
-  newproduct:['view'],stock:['view'],barcode:['view','create','print'],
+  newproduct:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
   multishopstock:['view','create'],stockupdate:['view','create'],stockcheck:['view'],
-  cashiershift:['view','create'],advancebooking:['view','create']};}
+  cashiershift:['view','create'],advancebooking:['view','create'],draftlist:['view','edit']};}
 // Validate/sanitize a permission map from Admin input. Unknown pages/actions
 // dropped; adminpanel can never be granted to a non-admin.
 function sanitizePerms(input,role){
@@ -50,4 +50,17 @@ function excessPerms(grant,own){
   for(const a of acts||[])
    if(!(own&&own[page]&&own[page].includes(a)))out.push(page+':'+a);
  return out;}
-module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms};
+// Exchange & Return merged module: exchangereturn perms (view/create/edit +
+// exchange/return toggles) win when present; legacy exchangeproduct /
+// returninvoice / returnlist / invoicelist-edit keep old users working.
+function canExchangeReturn(user,kind){
+ if(!user)return false;if(user.role==='admin')return true;
+ const perms=user.permissions||{},p=perms.exchangereturn||[];
+ if(p.length){if(p.includes(kind))return true;
+  const hasToggle=p.includes('exchange')||p.includes('return');
+  return !hasToggle&&(p.includes('create')||p.includes('edit'));}
+ const legacy=perms[kind==='exchange'?'exchangeproduct':'returninvoice']||[];
+ if(legacy.includes('create')||legacy.includes('edit'))return true;
+ const rp=perms.returnlist||[],ip=perms.invoicelist||[];
+ return rp.includes('create')||rp.includes('edit')||ip.includes('edit');}
+module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms,canExchangeReturn};

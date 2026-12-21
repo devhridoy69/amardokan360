@@ -429,7 +429,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  // ===== Critical fixes 2026-12-21 =====
  // 1) Invoice restore preserves pre-delete status (no double-count cash)
  const invRow=async id=>(await pool.query(
-  `SELECT status,deleted_from_status,payment,due FROM invoices WHERE id=?`,[id]))[0][0];
+  `SELECT status,deleted_from_status,payment,due,customer_note FROM invoices WHERE id=?`,[id]))[0][0];
  const invLedger=async id=>ledgerSum(`ref_type='invoice' AND ref_id=?`,[id]);
  // completed: sale -> delete -> restore = completed again, ledger/stock exact
  r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,payment:16,
@@ -474,7 +474,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('draft invoice delete',r.status===200
   &&(await invRow(rdId)).deleted_from_status==='draft');
  r=await call('POST',`/api/invoices/${rdId}/restore`,admin,{});
- ok('draft restore stays draft, no ledger/stock move',
+ ok('draft restore re-reserves, no ledger move',
   r.status===200&&r.body.status==='draft'
   &&(await invRow(rdId)).status==='draft'
   &&await invLedger(rdId)===0&&await stockQty(1,1)===rdStock0);
@@ -485,6 +485,60 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST',`/api/invoices/${rdId}/restore`,admin,{});
  ok('legacy deleted invoice restore blocked 400',
   r.status===400&&(await invRow(rdId)).status==='deleted');
+ // draft hold: save -> update (no duplicate) -> complete deletes draft, stock once
+ const holdStock0=await stockQty(1,1); // baseline BEFORE reserve (2 x 8 = 16)
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,status:'draft',
+  payment:10,receive:10,customer_note:'later',items:[{product_id:1,qty:2}]});
+ const holdId=r.body.invoice.id;
+ ok('hold draft saved, stock reserved',r.status===201&&await stockQty(1,1)===holdStock0-2
+  &&await invLedger(holdId)===0);
+ r=await call('PUT',`/api/drafts/${holdId}`,admin,{branch_id:1,customer_id:2,
+  status:'draft',payment:20,receive:20,customer_note:'later2',
+  items:[{product_id:1,qty:3}]}); // total 24, payment 20 within bill
+ const holdRow=await invRow(holdId);
+ ok('hold draft updated in place',r.status===200&&holdRow.status==='draft'
+  &&Number(holdRow.payment)===20&&holdRow.customer_note==='later2'
+  &&await stockQty(1,1)===holdStock0-3);
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,status:'completed',
+  draft_id:holdId,payment:r.body.total_bill,receive:r.body.total_bill,
+  items:[{product_id:1,qty:3}]});
+ ok('resume complete: draft gone, stock deducted once',r.status===201
+  &&!(await invRow(holdId))&&await stockQty(1,1)===holdStock0-3);
+ // draft delete releases reserve; reserved stock blocks oversell
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,status:'draft',
+  items:[{product_id:1,qty:1}]});
+ const delDraftId=r.body.invoice.id,delStock0=await stockQty(1,1);
+ r=await call('DELETE',`/api/drafts/${delDraftId}`,admin);
+ ok('draft delete releases reserved stock',r.status===200&&await stockQty(1,1)===delStock0+1);
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,status:'draft',
+  items:[{product_id:1,qty:99999}]});
+ ok('draft oversell blocked',r.status===400);
+ // draft delete permission gate: staff preset has draftlist view/edit only,
+ // so own-draft delete is 403 and reserve stays; Admin-granted delete works.
+ const gateStock0=await stockQty(2,1);
+ r=await call('POST','/api/sales',staff,{branch_id:2,customer_id:2,status:'draft',
+  items:[{product_id:1,qty:1}]});
+ ok('staff draft saved, stock reserved',r.status===201
+  &&await stockQty(2,1)===gateStock0-1);
+ const gateDraftId=r.body.invoice.id;
+ r=await call('DELETE',`/api/drafts/${gateDraftId}`,staff);
+ ok('draft delete without permission 403, reserve kept',r.status===403
+  &&await stockQty(2,1)===gateStock0-1&&!!(await invRow(gateDraftId)));
+ r=await call('POST','/api/users',admin,{username:'draftdel',password:'Draftdel123',
+  full_name:'Draft Deleter',role:'staff',branch_ids:[2],
+  permissions:{home:['view'],newinvoice:['view','create'],
+   draftlist:['view','edit','delete']}});
+ ok('admin grants draft delete permission',r.status===201);
+ const draftDelTok=(await login('draftdel','Draftdel123')).body.token;
+ r=await call('POST','/api/sales',draftDelTok,{branch_id:2,customer_id:2,
+  status:'draft',items:[{product_id:1,qty:1}]});
+ const grantedDraftId=r.body.invoice.id;
+ r=await call('DELETE',`/api/drafts/${grantedDraftId}`,draftDelTok);
+ ok('granted draft delete releases reserve',r.status===200
+  &&await stockQty(2,1)===gateStock0-1);
+ r=await call('DELETE',`/api/drafts/${gateDraftId}`,admin); // cleanup staff draft
+ ok('admin draft delete releases reserve',r.status===200
+  &&await stockQty(2,1)===gateStock0);
  // 2) Delegated creator cannot grant beyond own via custom role
  r=await call('POST','/api/roles',admin,{name:'Power Role',base_role:'manager',
   permissions:{home:['view'],expense:['view','create','edit','delete'],
@@ -560,6 +614,21 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST','/api/sales',admin,{branch_id:1,payment:8,
   items:[{product_id:1,qty:1}]});
  ok('account reactivated: POS sale works again',r.status===201);
+
+ // Custom Barcode: label-only, no stock/dashboard effect
+ const cbStock0=await stockQty(1,1);
+ r=await call('POST','/api/custom-barcodes',admin,{branch_id:1,name:'Custom Test Item',price:200,discount:20});
+ ok('custom barcode create 201 + code',r.status===201&&/^CB\d+$/.test(r.body.code));
+ const cbId=r.body.id;
+ r=await call('POST','/api/custom-barcodes',admin,{branch_id:1,name:'Bad',price:100,discount:150});
+ ok('custom barcode discount>price blocked 400',r.status===400);
+ r=await call('GET','/api/custom-barcodes?branch_id=1',admin);
+ ok('custom barcode list has item only',r.body.custom_barcodes.some(c=>c.id===cbId&&Number(c.price)===200));
+ r=await call('PUT','/api/custom-barcodes/'+cbId,admin,{name:'Custom Test Item 2',price:250,discount:50});
+ ok('custom barcode edit',r.status===200);
+ ok('custom barcode no stock effect',await stockQty(1,1)===cbStock0);
+ r=await call('DELETE','/api/custom-barcodes/'+cbId,admin);
+ ok('custom barcode delete',r.status===200);
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);

@@ -539,6 +539,22 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('DELETE',`/api/drafts/${gateDraftId}`,admin); // cleanup staff draft
  ok('admin draft delete releases reserve',r.status===200
   &&await stockQty(2,1)===gateStock0);
+ // Legacy draft (created before stock reserve, flag 0, stock never taken):
+ // admin delete with browser-style empty JSON body must succeed and must
+ // NOT inflate stock.
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,
+  status:'draft',items:[{product_id:1,qty:2}]});
+ const legacyDraftId=r.body.invoice.id;
+ await pool.query(`UPDATE invoices SET stock_reserved=0 WHERE id=?`,[legacyDraftId]);
+ await pool.query(`UPDATE branch_stock SET qty=qty+2
+  WHERE branch_id=1 AND product_id=1`); // undo reserve = legacy state
+ const legacyStock0=await stockQty(1,1);
+ const delRaw=await app.inject({method:'DELETE',
+  url:`/api/drafts/${legacyDraftId}`,
+  headers:{authorization:`Bearer ${admin}`,'content-type':'application/json'}});
+ ok('legacy draft delete (empty JSON body) ok, stock not inflated',
+  delRaw.statusCode===200&&!(await invRow(legacyDraftId))
+  &&await stockQty(1,1)===legacyStock0);
  // 2) Delegated creator cannot grant beyond own via custom role
  r=await call('POST','/api/roles',admin,{name:'Power Role',base_role:'manager',
   permissions:{home:['view'],expense:['view','create','edit','delete'],

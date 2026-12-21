@@ -172,6 +172,7 @@ CREATE TABLE IF NOT EXISTS invoices(
  returned_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
  status ENUM('completed','draft','returned','deleted') NOT NULL DEFAULT 'completed',
  deleted_from_status ENUM('completed','draft','returned') NULL,
+ stock_reserved TINYINT(1) NOT NULL DEFAULT 0,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  CONSTRAINT fk_inv_branch FOREIGN KEY(branch_id) REFERENCES branches(id),

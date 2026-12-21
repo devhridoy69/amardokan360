@@ -10,6 +10,14 @@ function buildApp(opts={}){
   trustProxy:cfg.trustProxy,bodyLimit:3*1024*1024, // logo data-url headroom
   connectionTimeout:30000,keepAliveTimeout:65000,requestTimeout:30000,
   ajv:{customOptions:{removeAdditional:false,coerceTypes:'array'}}});
+ // Browsers send Content-Type: application/json even on body-less DELETEs;
+ // Fastify's default parser rejects the empty body (FST_ERR_CTP_EMPTY_JSON_BODY)
+ // and the client saw a generic "Something went wrong". Treat empty as {}.
+ app.addContentTypeParser('application/json',{parseAs:'string'},(req,body,done)=>{
+  if(!body||!String(body).trim())return done(null,{});
+  try{done(null,JSON.parse(body));}
+  catch{const e=new Error('Invalid JSON in request body');e.statusCode=400;
+   e.code='INVALID_JSON';done(e);}});
  app.register(require('@fastify/helmet'),{contentSecurityPolicy:false,
   crossOriginResourcePolicy:{policy:'same-site'}});
  app.register(require('@fastify/cors'),{
@@ -41,6 +49,9 @@ function buildApp(opts={}){
   if(err.code&&String(err.code).startsWith('ER_')){
    req.log.error(err);
    return reply.code(503).send({error:{code:'DATABASE',message:'Database unavailable'}});}
+  if(err.code==='INVALID_JSON'||String(err.code||'').startsWith('FST_ERR_CTP'))
+   return reply.code(400)
+    .send({error:{code:'VALIDATION',message:'Invalid request body — please try again'}});
   if(err.statusCode===429)return reply.code(429)
    .send({error:{code:'RATE_LIMIT',message:'Too many requests, slow down'}});
   req.log.error(err);

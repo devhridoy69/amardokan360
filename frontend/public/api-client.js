@@ -205,8 +205,8 @@
     try {
       var res = await fetch(BASE + path, {
         method: opts.method || "GET", credentials: "same-origin",
-        headers: Object.assign({ "Content-Type": "application/json",
-            "X-CSRF-Token": csrfFromCookie() || "" },
+        headers: Object.assign(opts.body ? { "Content-Type": "application/json" } : {},
+          { "X-CSRF-Token": csrfFromCookie() || "" },
           token ? { Authorization: "Bearer " + token } : {}),
         body: opts.body ? JSON.stringify(opts.body) : undefined,
         signal: ctrl.signal,

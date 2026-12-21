@@ -38,6 +38,15 @@ test('app inject: health, 404, 401, validation',async()=>{
  assert.equal((await app.inject({method:'GET',url:'/api/products'})).statusCode,401);
  const bad=await app.inject({method:'POST',url:'/api/auth/login',payload:{username:'x'}});
  assert.equal(bad.statusCode,400);
+ // Body-less DELETE with JSON content-type (browser api()): must reach
+ // auth (401), never 400 "Something went wrong" from the body parser.
+ const del=await app.inject({method:'DELETE',url:'/api/drafts/1',
+  headers:{'content-type':'application/json'}});
+ assert.equal(del.statusCode,401);
+ const badJson=await app.inject({method:'POST',url:'/api/auth/login',
+  headers:{'content-type':'application/json'},payload:'{bad'});
+ assert.equal(badJson.statusCode,400);
+ assert.match(badJson.json().error.message,/Invalid request body/);
  const cors=await app.inject({method:'GET',url:'/health',headers:{origin:'https://evil.example'}});
  assert.notEqual(cors.headers['access-control-allow-origin'],'https://evil.example');
  await app.close();await require('../src/db').pool.end();});

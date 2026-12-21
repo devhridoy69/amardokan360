@@ -114,7 +114,7 @@ module.exports=async app=>{
      throw new HttpError(403,'FORBIDDEN','You can only complete your own draft');
     resumeItems=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[resumeDraft.id],conn);}
    const extraAvail={};
-   if(resumeDraft&&resumeDraft.branch_id===branchId)
+   if(resumeDraft&&resumeDraft.stock_reserved&&resumeDraft.branch_id===branchId)
     for(const it of resumeItems)extraAvail[it.product_id]=(extraAvail[it.product_id]||0)+Number(it.qty);
    const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,isDraft,extraAvail);
    let billDiscountC=b.discount_value!==undefined
@@ -146,15 +146,19 @@ module.exports=async app=>{
    // the difference, so reserved qty is never deducted twice.
    if(isDraft)await deductStock(conn,branchId,lines,1);
    else if(resumeDraft){
-    await adjustReserve(conn,resumeDraft.branch_id,resumeItems,branchId,lines);
+    // Legacy draft (created before stock reserve) holds no reserve:
+    // deduct the full sale qty instead of only the difference.
+    if(resumeDraft.stock_reserved)
+     await adjustReserve(conn,resumeDraft.branch_id,resumeItems,branchId,lines);
+    else await deductStock(conn,branchId,lines,1);
     await q(`DELETE FROM invoice_items WHERE invoice_id=?`,[resumeDraft.id],conn);
     await q(`DELETE FROM invoices WHERE id=?`,[resumeDraft.id],conn);}
    else await deductStock(conn,branchId,lines,1);
    const r=await q(`INSERT INTO invoices(invoice_no,branch_id,customer_id,customer_name,
      customer_mobile,customer_address,created_by,account_id,subtotal,discount,vat,transport,
      total_bill,cost_total,payment,due,receive,change_amount,points_earned,points_used,
-     previous_due,account,payment_method,customer_note,due_collection_date,sale_date,status)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     previous_due,account,payment_method,customer_note,due_collection_date,sale_date,status,stock_reserved)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [`TMP-${crypto.randomBytes(10).toString('hex')}`,branchId,customer?.id||null,
      customer?.name||clean(b.customer_name,120)||'Walking Customer',
      customer?.mobile||clean(b.customer_mobile,30),customer?.address||clean(b.customer_address),
@@ -162,7 +166,7 @@ module.exports=async app=>{
      taka(totalC),taka(costC),taka(appliedC),taka(dueC),taka(receiveC),taka(changeC),
      pointsEarned,pointsUsed,previousDue,clean(b.account,60)||'cash',
      clean(b.payment_method,60)||'COD',clean(b.customer_note,500),
-     b.due_collection_date||null,saleDate,isDraft?'draft':'completed'],conn);
+     b.due_collection_date||null,saleDate,isDraft?'draft':'completed',isDraft?1:0],conn);
    const invoiceNo=`INV-${1000+r.insertId}`;
    await q(`UPDATE invoices SET invoice_no=? WHERE id=?`,[invoiceNo,r.insertId],conn);
    for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,product_name,
@@ -250,10 +254,13 @@ module.exports=async app=>{
     if(!customer)throw bad('Selected customer not found');}
    const oldItems=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[draftId],conn);
    const extraAvail={};
-   if(dr.branch_id===branchId)for(const it of oldItems)
+   if(dr.stock_reserved&&dr.branch_id===branchId)for(const it of oldItems)
     extraAvail[it.product_id]=(extraAvail[it.product_id]||0)+Number(it.qty);
    const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,true,extraAvail);
-   await adjustReserve(conn,dr.branch_id,oldItems,branchId,lines);
+   // Legacy draft holds no reserve yet: deduct full qty now and mark
+   // reserved, so a later delete releases exactly what was taken.
+   if(dr.stock_reserved)await adjustReserve(conn,dr.branch_id,oldItems,branchId,lines);
+   else await deductStock(conn,branchId,lines,1);
    let billDiscountC=b.discount_value!==undefined
     ?amountOf(b.discount_value,b.discount_unit,subtotalC):cents(b.bill_discount||0);
    billDiscountC=Math.min(billDiscountC,Math.max(0,subtotalC-costC));
@@ -267,7 +274,7 @@ module.exports=async app=>{
    await q(`UPDATE invoices SET branch_id=?,customer_id=?,customer_name=?,customer_mobile=?,
      customer_address=?,account_id=?,subtotal=?,discount=?,vat=?,transport=?,total_bill=?,
      cost_total=?,payment=?,due=?,receive=?,change_amount=?,customer_note=?,
-     due_collection_date=? WHERE id=?`,
+     due_collection_date=?,stock_reserved=1 WHERE id=?`,
     [branchId,customer?.id||null,customer?.name||clean(b.customer_name,120)||'Walking Customer',
      customer?.mobile||clean(b.customer_mobile,30),customer?.address||clean(b.customer_address),
      accountId,taka(subtotalC),taka(billDiscountC),taka(vatC),taka(transportC),taka(totalC),
@@ -288,8 +295,11 @@ module.exports=async app=>{
   if(req.user.role==='staff'&&Number(inv.created_by)!==Number(req.user.id))
    throw new HttpError(403,'FORBIDDEN','You can only delete your own draft');
   await tx(async conn=>{
-   const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[inv.id],conn);
-   await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),-1);
+   // Release only a reserve that was actually taken. Legacy drafts
+   // (before stock reserve existed) must delete cleanly without
+   // inflating branch stock.
+   if(inv.stock_reserved){const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[inv.id],conn);
+    await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),-1);}
    await q(`DELETE FROM invoice_items WHERE invoice_id=?`,[inv.id],conn);
    await q(`DELETE FROM invoices WHERE id=?`,[inv.id],conn);});
   await audit(req,'Draft Delete',inv.invoice_no,inv.branch_id);return{ok:true};});
@@ -411,7 +421,7 @@ module.exports=async app=>{
    // never moved anything and a returned invoice was already refunded and
    // restocked by the return, so deleting those changes status only.
    // deleted_from_status remembers the exact status for restore.
-   if(inv.status==='draft'){
+   if(inv.status==='draft'&&inv.stock_reserved){
     const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invId],conn);
     await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),-1);}
    if(inv.status==='completed'){
@@ -462,7 +472,8 @@ module.exports=async app=>{
       WHERE ii.invoice_id=? ORDER BY ii.product_id FOR UPDATE`,[inv.branch_id,invId],conn);
     for(const it of items)if(Number(it.stock||0)<Number(it.qty))
      throw bad(`Not enough stock to restore draft ${it.product_name}`);
-    await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),1);}
+    await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),1);
+    await q(`UPDATE invoices SET stock_reserved=1 WHERE id=?`,[invId],conn);}
    // Returned restore is status-only: no stock, cash or points move,
    // so a returned invoice can never become a completed sale again.
    await q(`UPDATE invoices SET status=?,deleted_from_status=NULL WHERE id=?`,

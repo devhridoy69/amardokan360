@@ -97,16 +97,6 @@ module.exports=async app=>{
   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
   const b=req.body;const isDraft=b.status==='draft';
   const saleDate=b.sale_date||new Date().toISOString().slice(0,10);
-  // Idempotency: a retried/offline-replayed sale with the same key returns
-  // the original invoice instead of double stock/ledger/sales.
-  const idemKey=clean(b.idempotency_key,128);
-  if(idemKey&&/^[A-Za-z0-9._:-]+$/.test(idemKey)){
-   const dup=await one(`SELECT * FROM invoices WHERE idempotency_key=?`,[idemKey]);
-   if(dup){resolveBranch(req,dup.branch_id);
-    reply.code(200);return{ok:true,duplicate:true,invoice:{
-     id:dup.id,invoice_no:dup.invoice_no,branch_id:dup.branch_id,
-     status:dup.status,total_bill:Number(dup.total_bill),
-     payment:Number(dup.payment),due:Number(dup.due)}};}}
   const invoice=await tx(async conn=>{
    let customer=null,previousDue=0;
    if(b.customer_id){customer=await one(`SELECT * FROM customers WHERE id=? AND status='active' FOR UPDATE`,
@@ -169,8 +159,8 @@ module.exports=async app=>{
    const r=await q(`INSERT INTO invoices(invoice_no,branch_id,customer_id,customer_name,
      customer_mobile,customer_address,created_by,account_id,subtotal,discount,vat,transport,
      total_bill,cost_total,payment,due,receive,change_amount,points_earned,points_used,
-     previous_due,account,payment_method,customer_note,due_collection_date,sale_date,status,stock_reserved,idempotency_key)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     previous_due,account,payment_method,customer_note,due_collection_date,sale_date,status,stock_reserved)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [`TMP-${crypto.randomBytes(10).toString('hex')}`,branchId,customer?.id||null,
      customer?.name||clean(b.customer_name,120)||'Walking Customer',
      customer?.mobile||clean(b.customer_mobile,30),customer?.address||clean(b.customer_address),
@@ -178,8 +168,7 @@ module.exports=async app=>{
      taka(totalC),taka(costC),taka(appliedC),taka(dueC),taka(receiveC),taka(changeC),
      pointsEarned,pointsUsed,previousDue,clean(b.account,60)||'cash',
      clean(b.payment_method,60)||'COD',clean(b.customer_note,500),
-     b.due_collection_date||null,saleDate,isDraft?'draft':'completed',isDraft?1:0,
-     idemKey&&/^[A-Za-z0-9._:-]+$/.test(idemKey)?idemKey:null],conn);
+     b.due_collection_date||null,saleDate,isDraft?'draft':'completed',isDraft?1:0],conn);
    const invoiceNo=`INV-${1000+r.insertId}`;
    await q(`UPDATE invoices SET invoice_no=? WHERE id=?`,[invoiceNo,r.insertId],conn);
    for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,product_name,

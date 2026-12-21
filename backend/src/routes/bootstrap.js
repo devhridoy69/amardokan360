@@ -325,20 +325,23 @@ module.exports=async app=>{
      u.full_name user_name,a.name account_name,
      COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
        WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-       AND l.created_by=s.user_id AND l.id>s.ledger_start_id
-       AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) ledger_total,
+       AND l.created_by=s.user_id AND l.created_at>=s.opened_at
+       AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) ledger_total,
      COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
        WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
        AND l.created_by=s.user_id AND l.type IN ('sale','exchange_payment','exchange_refund','sale_return')
-       AND l.id>s.ledger_start_id AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) sales_total,
+       AND l.created_at>=s.opened_at
+       AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) sales_total,
      COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
        WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
        AND l.created_by=s.user_id AND l.type='collection'
-       AND l.id>s.ledger_start_id AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) collection_total,
+       AND l.created_at>=s.opened_at
+       AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) collection_total,
      COALESCE((SELECT SUM(-l.amount) FROM cash_ledger l
        WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
        AND l.created_by=s.user_id AND l.type IN ('expense','salary')
-       AND l.id>s.ledger_start_id AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) expense_total
+       AND l.created_at>=s.opened_at
+       AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) expense_total
      FROM cashier_shifts s JOIN branches b ON b.id=s.branch_id
      JOIN users u ON u.id=s.user_id LEFT JOIN accounts a ON a.id=s.account_id
      WHERE ${sc('s.branch_id').sql} ORDER BY s.id DESC LIMIT 200`,
@@ -426,11 +429,8 @@ module.exports=async app=>{
   attach(drafts,draftItems,'invoice_id');
   attach(stockTransfers,stockTransferItems,'transfer_id');
   attach(advanceBookings,advanceBookingItems,'booking_id');
-  for(const s of cashierShifts){s.live_expected_cash=
+  for(const s of cashierShifts)s.live_expected_cash=
    taka(cents(s.opening_cash)+cents(s.ledger_total));
-   // Blind close: a staff cashier does not see expected cash on own open shift.
-   if(s.status==='open'&&req.user.role==='staff'
-    &&Number(s.user_id)===Number(req.user.id)){s.live_expected_cash=null;s.blind=true;}}
   for(const usr of users)usr.branch_ids=asArray(usr.branch_ids).map(Number);
   // Effective permissions: a custom-role user's permissions come from the
   // role (live), not stale user_permissions rows.

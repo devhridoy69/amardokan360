@@ -425,8 +425,6 @@
           productId: sid(i.product_id), name: i.product_name, qty: num(i.qty) }; }) }; });
     if (b.cashier_shifts) S.cashierShifts = b.cashier_shifts.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), userName: x.user_name || "",
-        userId: sid(x.user_id), terminal: x.terminal_id || "",
-        varianceStatus: x.variance_status || "none",
         account: x.account_name || "Cash", opening: num(x.opening_cash),
         expected: x.expected_cash != null ? num(x.expected_cash) : (x.live_expected_cash == null ? null : num(x.live_expected_cash)),
         counted: x.counted_cash == null ? null : num(x.counted_cash),
@@ -814,7 +812,7 @@
       saleConfirming = true; syncing++; badge();
       (async function () {
         try {
-          var saleBody = {
+          await api("/api/sales", { method: "POST", body: {
             branch_id: Number(d.shopId), customer_id: apiIdOf(S.customers, d.party),
             account_id: apiIdOf(S.accounts, d.account),
             status: "completed",
@@ -825,20 +823,7 @@
             payment: num(d.payment), receive: num(d.receive), items: items,
             draft_id: /^\d+$/.test(String(d.draftId || "")) ? Number(d.draftId) : undefined,
             customer_note: d.note || undefined,
-            due_collection_date: d.dueDate || undefined };
-          try {
-            var hash = 0, raw = JSON.stringify(saleBody);
-            for (var hi = 0; hi < raw.length; hi++)
-              hash = ((hash << 5) - hash + raw.charCodeAt(hi)) | 0;
-            var pend = JSON.parse(localStorage.getItem("ad360-pending-sale") || "null");
-            if (!pend || pend.hash !== hash)
-              pend = { hash: hash, key: "sale-" + Date.now() + "-" +
-                Math.random().toString(36).slice(2, 10) };
-            localStorage.setItem("ad360-pending-sale", JSON.stringify(pend));
-            saleBody.idempotency_key = pend.key;
-          } catch (e) {}
-          await api("/api/sales", { method: "POST", body: saleBody });
-          try { localStorage.removeItem("ad360-pending-sale"); } catch (e) {}
+            due_collection_date: d.dueDate || undefined } });
           refreshSoon();
           if (typeof origToast === "function")
             capturedToasts.forEach(function (m) { origToast(m); });

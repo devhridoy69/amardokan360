@@ -346,50 +346,26 @@ module.exports=async app=>{
     await q(`DELETE FROM salary_payments WHERE id=?`,[spid],conn);});
    await audit(req,'Salary Payment Delete',String(spid));return{ok:true};});
 
- // ---------- Cashier shifts (Shift Cash Reconciliation) ----------
- // Expected drawer cash = opening + cash-ledger net on the shift's cash
- // account by this cashier during the shift. Card/MFS sales land on their
- // own account, so they never enter physical drawer cash. Cash movements
- // write ledger rows too, so dashboard / Opening & Closing Balance sync.
- const VARIANCE_THRESHOLD_C=10000; // ৳100
- const DENOMS=[1000,500,200,100,50,20,10,5,2,1];
- const idemKey=v=>{const k=clean(v,128);return k&&/^[A-Za-z0-9._:-]+$/.test(k)?k:null;};
+ // ---------- Cashier shifts ----------
  const shiftSums=`COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-    AND l.created_by=s.user_id AND l.id>s.ledger_start_id
-    AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) ledger_total,
-   COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
-    WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-    AND l.created_by=s.user_id AND l.type IN ('sale','exchange_payment','collection')
-    AND l.id>s.ledger_start_id AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) cash_in_total,
-   COALESCE((SELECT SUM(-l.amount) FROM cash_ledger l
-    WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-    AND l.created_by=s.user_id AND l.type IN ('sale_return','exchange_refund','refund_cash')
-    AND l.id>s.ledger_start_id AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) refund_total,
-   COALESCE((SELECT SUM(amount) FROM cash_movements m WHERE m.shift_id=s.id
-    AND m.type='CASH_IN'),0) movement_in,
-   COALESCE((SELECT SUM(amount) FROM cash_movements m WHERE m.shift_id=s.id
-    AND m.type='CASH_OUT'),0) movement_out,
-   COALESCE((SELECT SUM(amount) FROM cash_movements m WHERE m.shift_id=s.id
-    AND m.type='SAFE_DROP'),0) safe_drop_total,
-   COALESCE((SELECT SUM(amount) FROM cash_movements m WHERE m.shift_id=s.id
-    AND m.type='ADJUSTMENT'),0) adjustment_total,
+    AND l.created_by=s.user_id AND l.created_at>=s.opened_at
+    AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) ledger_total,
    COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
     AND l.created_by=s.user_id AND l.type IN ('sale','exchange_payment','exchange_refund','sale_return')
-    AND l.id>s.ledger_start_id AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) sales_total,
+    AND l.created_at>=s.opened_at
+    AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) sales_total,
    COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
     AND l.created_by=s.user_id AND l.type='collection'
-    AND l.id>s.ledger_start_id AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) collection_total,
+    AND l.created_at>=s.opened_at
+    AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) collection_total,
    COALESCE((SELECT SUM(-l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
     AND l.created_by=s.user_id AND l.type IN ('expense','salary')
-    AND l.id>s.ledger_start_id AND (s.ledger_end_id IS NULL OR l.id<=s.ledger_end_id)),0) expense_total`;
- const blindHide=(req,r)=>{ // cashier cannot see expected before blind close
-  if(r.status==='open'&&req.user.role==='staff'
-   &&Number(r.user_id)===Number(req.user.id)){r.live_expected_cash=null;r.blind=true;}
-  return r;};
+    AND l.created_at>=s.opened_at
+    AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) expense_total`;
  app.get('/cashier-shifts',{preHandler:requirePerm('cashiershift','view')},
   async req=>{
    resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'s.branch_id');
@@ -397,227 +373,64 @@ module.exports=async app=>{
    if(['open','closed'].includes(req.query.status)){
     where.push('s.status=?');args.push(req.query.status);}
    if(id(req.query.user_id)){where.push('s.user_id=?');args.push(id(req.query.user_id));}
-   if(clean(req.query.terminal_id,64)){where.push('s.terminal_id=?');
-    args.push(clean(req.query.terminal_id,64));}
-   if(['none','pending','approved','rejected'].includes(req.query.variance_status)){
-    where.push('s.variance_status=?');args.push(req.query.variance_status);}
-   if(optDate(req.query.date_from)){where.push('DATE(s.opened_at)>=?');
-    args.push(req.query.date_from);}
-   if(optDate(req.query.date_to)){where.push('DATE(s.opened_at)<=?');
-    args.push(req.query.date_to);}
    const rows=await q(`SELECT s.*,b.name branch_name,u.full_name user_name,
      a.name account_name,${shiftSums} FROM cashier_shifts s
      JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=s.user_id
      LEFT JOIN accounts a ON a.id=s.account_id
      WHERE ${where.join(' AND ')} ORDER BY s.id DESC LIMIT 200`,args);
-   for(const r of rows){r.live_expected_cash=
-    taka(cents(r.opening_cash)+cents(r.ledger_total));blindHide(req,r);}
+   for(const r of rows)r.live_expected_cash=
+    taka(cents(r.opening_cash)+cents(r.ledger_total));
    return{data:rows,cashier_shifts:rows,shifts:rows};});
  app.post('/cashier-shifts',{preHandler:requirePerm('cashiershift','create')},
   async(req,reply)=>{
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
-   const terminalId=clean(req.body.terminal_id,64);
-   const key=idemKey(req.body.idempotency_key);
-   let openingC=cents(req.body.opening_cash??0);
+   const openingC=cents(req.body.opening_cash??0);
    if(openingC<0)throw bad('Opening cash cannot be negative');
    const out=await tx(async conn=>{
-    if(key){const dup=await one(
-     `SELECT * FROM cashier_shifts WHERE idempotency_key=?`,[key],conn);
-     if(dup)return{id:dup.id,branch_id:dup.branch_id,user_id:dup.user_id,
-      account_id:dup.account_id,opening_cash:Number(dup.opening_cash),
-      terminal_id:dup.terminal_id,status:dup.status,duplicate:true};}
-    // Lock own user row + branch row: one OPEN shift per cashier+branch
-    // and per branch+terminal, even from two terminals at once.
+    // Lock own user row: two terminals cannot open two shifts at once.
     await one(`SELECT id FROM users WHERE id=? FOR UPDATE`,[req.user.id],conn);
-    await one(`SELECT id FROM branches WHERE id=? FOR UPDATE`,[branchId],conn);
     const open=await one(`SELECT id FROM cashier_shifts
      WHERE user_id=? AND branch_id=? AND status='open' FOR UPDATE`,
      [req.user.id,branchId],conn);
     if(open)throw conflict('A shift is already open for you in this branch');
-    if(terminalId){const tOpen=await one(`SELECT id FROM cashier_shifts
-      WHERE branch_id=? AND terminal_id=? AND status='open' FOR UPDATE`,
-      [branchId,terminalId],conn);
-     if(tOpen)throw conflict('A shift is already open on this terminal');}
-    let carryFrom=null;
-    if(req.body.carry_forward){
-     const prev=await one(`SELECT id,counted_cash FROM cashier_shifts
-      WHERE branch_id=? AND status='closed'
-      ${terminalId?'AND terminal_id=?':''}
-      ORDER BY closed_at DESC,id DESC LIMIT 1`,
-      terminalId?[branchId,terminalId]:[branchId],conn);
-     if(prev){openingC=cents(prev.counted_cash);carryFrom=prev.id;}}
     const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
-    const lastLedger=await one(
-     `SELECT COALESCE(MAX(id),0) id FROM cash_ledger`,[],conn);
     const r=await q(`INSERT INTO cashier_shifts(branch_id,user_id,account_id,
-      opening_cash,status,note,terminal_id,carry_forward_from,idempotency_key,
-      ledger_start_id) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+      opening_cash,status,note) VALUES(?,?,?,?,?,?)`,
      [branchId,req.user.id,accountId,taka(openingC),'open',
-      clean(req.body.note,500),terminalId,carryFrom,key,lastLedger.id],conn);
+      clean(req.body.note,500)],conn);
     return{id:r.insertId,branch_id:branchId,user_id:req.user.id,
-     account_id:accountId,opening_cash:taka(openingC),terminal_id:terminalId,
-     carry_forward_from:carryFrom,status:'open'};});
+     account_id:accountId,opening_cash:taka(openingC),status:'open'};});
    await audit(req,'Cashier Shift Open',String(out.id),branchId);
-   reply.code(out.duplicate?200:201);return{ok:true,...out};});
- app.post('/cashier-shifts/:id/movements',
-  {preHandler:requirePerm('cashiershift','edit')},async(req,reply)=>{
-   const sid=reqId(req.params.id,'Cashier shift');
-   const type=String(req.body.type||'').toUpperCase();
-   if(!['CASH_IN','CASH_OUT','SAFE_DROP','REFUND_CASH'].includes(type))
-    throw bad('Movement type must be CASH_IN, CASH_OUT, SAFE_DROP or REFUND_CASH');
-   const amountC=cents(req.body.amount);
-   if(amountC<=0)throw bad('Movement amount must be greater than zero');
-   const reason=clean(req.body.reason,500);
-   if(!reason)throw bad('Movement reason is required');
-   const key=idemKey(req.body.idempotency_key);
-   const out=await tx(async conn=>{
-    if(key){const dup=await one(
-     `SELECT * FROM cash_movements WHERE idempotency_key=?`,[key],conn);
-     if(dup)return{id:dup.id,shift_id:dup.shift_id,type:dup.type,
-      amount:Number(dup.amount),duplicate:true};}
-    const s=await one(`SELECT * FROM cashier_shifts WHERE id=? FOR UPDATE`,
-     [sid],conn);
-    if(!s)throw notFound('Cashier shift not found');
-    resolveBranch(req,s.branch_id);
-    if(s.status!=='open')throw bad('Shift is already closed');
-    if(req.user.role==='staff'&&Number(s.user_id)!==Number(req.user.id))
-     throw new HttpError(403,'FORBIDDEN','You can only use your own shift');
-    const r=await q(`INSERT INTO cash_movements(shift_id,branch_id,type,
-      amount,reason,idempotency_key,created_by) VALUES(?,?,?,?,?,?,?)`,
-     [sid,s.branch_id,type,taka(amountC),reason,key,req.user.id],conn);
-    const signed=type==='CASH_IN'?amountC:-amountC;
-    await ledger(conn,{accountId:s.account_id,branchId:s.branch_id,
-     type:type.toLowerCase(),amount:taka(signed),refType:'cash_movement',
-     refId:r.insertId,userId:s.user_id});
-    return{id:r.insertId,shift_id:sid,type,amount:taka(amountC)};});
-   await audit(req,'Cash Movement '+type,
-    `#${sid} ${out.amount} ${reason}`,null);
-   reply.code(out.duplicate?200:201);return{ok:true,...out};});
+   reply.code(201);return{ok:true,...out};});
  app.post('/cashier-shifts/:id/close',
   {preHandler:requirePerm('cashiershift','edit')},async req=>{
    const sid=reqId(req.params.id,'Cashier shift');
-   // Denomination count (blind close): counted = sum(denomination x qty).
-   let denoms=null,countedC=null;
-   if(Array.isArray(req.body.denominations)&&req.body.denominations.length){
-    denoms=req.body.denominations.map(d=>{
-     const denC=cents(d.denomination),qty=Math.floor(Number(d.qty)||0);
-     if(denC<=0||qty<0||qty>100000)throw bad('Invalid denomination count');
-     return{denC,qty,amountC:denC*qty};}).filter(d=>d.qty>0);
-    countedC=denoms.reduce((a,d)=>a+d.amountC,0);}
-   else{
-    if(req.body.counted_cash===undefined)throw bad('Counted cash is required');
-    countedC=cents(req.body.counted_cash);}
+   if(req.body.counted_cash===undefined)throw bad('Counted cash is required');
+   const countedC=cents(req.body.counted_cash);
    if(countedC<0)throw bad('Counted cash cannot be negative');
    const out=await tx(async conn=>{
     const s=await one(`SELECT * FROM cashier_shifts WHERE id=? FOR UPDATE`,
      [sid],conn);
     if(!s)throw notFound('Cashier shift not found');
     resolveBranch(req,s.branch_id);
-    if(req.user.role==='staff'&&Number(s.user_id)!==Number(req.user.id))
-     throw new HttpError(403,'FORBIDDEN','You can only close your own shift');
     if(s.status!=='open')throw bad('Shift is already closed');
-    const lastLedger=await one(
-     `SELECT COALESCE(MAX(id),0) id FROM cash_ledger`,[],conn);
     const sum=await one(`SELECT COALESCE(SUM(amount),0) total FROM cash_ledger
-     WHERE account_id=? AND branch_id=? AND created_by=? AND id>? AND id<=?`,
-     [s.account_id,s.branch_id,s.user_id,s.ledger_start_id,lastLedger.id],conn);
+     WHERE account_id=? AND branch_id=? AND created_by=? AND created_at>=?`,
+     [s.account_id,s.branch_id,s.user_id,s.opened_at],conn);
     const expectedC=cents(s.opening_cash)+cents(sum.total);
     const diffC=countedC-expectedC;
-    const variance=Math.abs(diffC)>VARIANCE_THRESHOLD_C?'pending':'none';
     await q(`UPDATE cashier_shifts SET expected_cash=?,counted_cash=?,
-      difference=?,variance_status=?,status='closed',closed_at=NOW(),
-      ledger_end_id=?,note=COALESCE(?,note) WHERE id=?`,
-     [taka(expectedC),taka(countedC),taka(diffC),variance,lastLedger.id,
+      difference=?,status='closed',closed_at=NOW(),
+      note=COALESCE(?,note) WHERE id=?`,
+     [taka(expectedC),taka(countedC),taka(diffC),
       clean(req.body.note,500),sid],conn);
-    if(denoms)for(const d of denoms)
-     await q(`INSERT INTO cash_shift_denominations(shift_id,denomination,
-       qty,amount) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE
-       qty=VALUES(qty),amount=VALUES(amount)`,
-      [sid,taka(d.denC),d.qty,taka(d.amountC)],conn);
     return{id:sid,branch_id:s.branch_id,status:'closed',
      opening_cash:Number(s.opening_cash),ledger_total:taka(cents(sum.total)),
      expected_cash:taka(expectedC),counted_cash:taka(countedC),
-     difference:taka(diffC),variance_status:variance,
-     needs_approval:variance==='pending'};});
+     difference:taka(diffC)};});
    await audit(req,'Cashier Shift Close',
     `#${sid} difference ${out.difference}`,out.branch_id);
    return{ok:true,...out};});
- app.post('/cashier-shifts/:id/approve',
-  {preHandler:requirePerm('cashiershift','edit')},async req=>{
-   if(req.user.role==='staff')
-    throw new HttpError(403,'FORBIDDEN','Manager approval is required');
-   const sid=reqId(req.params.id,'Cashier shift');
-   const decision=req.body.decision==='rejected'?'rejected':'approved';
-   const s=await one(`SELECT * FROM cashier_shifts WHERE id=?`,[sid]);
-   if(!s)throw notFound('Cashier shift not found');
-   resolveBranch(req,s.branch_id);
-   if(s.variance_status!=='pending')
-    throw bad('This shift has no pending variance');
-   await q(`UPDATE cashier_shifts SET variance_status=?,approved_by=?,
-     approved_at=NOW() WHERE id=?`,[decision,req.user.id,sid]);
-   await audit(req,'Cashier Shift Variance '+decision,String(sid),s.branch_id);
-   return{ok:true,id:sid,variance_status:decision};});
- app.post('/cashier-shifts/:id/adjustment',
-  {preHandler:requirePerm('cashiershift','edit')},async(req,reply)=>{
-   // Audit adjustment on a CLOSED shift: closed totals never mutate; the
-   // adjustment is a movement + ledger row, Z-report shows adjusted diff.
-   if(req.user.role==='staff')
-    throw new HttpError(403,'FORBIDDEN','Manager adjustment is required');
-   const sid=reqId(req.params.id,'Cashier shift');
-   const amountC=cents(req.body.amount);
-   if(!amountC)throw bad('Adjustment amount is required');
-   const reason=clean(req.body.reason,500);
-   if(!reason)throw bad('Adjustment reason is required');
-   const key=idemKey(req.body.idempotency_key);
-   const out=await tx(async conn=>{
-    if(key){const dup=await one(
-     `SELECT * FROM cash_movements WHERE idempotency_key=?`,[key],conn);
-     if(dup)return{id:dup.id,shift_id:sid,amount:Number(dup.amount),
-      duplicate:true};}
-    const s=await one(`SELECT * FROM cashier_shifts WHERE id=? FOR UPDATE`,
-     [sid],conn);
-    if(!s)throw notFound('Cashier shift not found');
-    resolveBranch(req,s.branch_id);
-    if(s.status!=='closed')throw bad('Adjustment is only for a closed shift');
-    const r=await q(`INSERT INTO cash_movements(shift_id,branch_id,type,
-      amount,reason,idempotency_key,created_by) VALUES(?,?,'ADJUSTMENT',?,?,?,?)`,
-     [sid,s.branch_id,taka(amountC),reason,key,req.user.id],conn);
-    await ledger(conn,{accountId:s.account_id,branchId:s.branch_id,
-     type:'shift_adjustment',amount:taka(amountC),refType:'cash_movement',
-     refId:r.insertId,userId:s.user_id});
-    return{id:r.insertId,shift_id:sid,amount:taka(amountC)};});
-   await audit(req,'Cashier Shift Adjustment',`#${sid} ${out.amount} ${reason}`,null);
-   reply.code(out.duplicate?200:201);return{ok:true,...out};});
- app.get('/cashier-shifts/:id/z-report',
-  {preHandler:requirePerm('cashiershift','view')},async req=>{
-   const sid=reqId(req.params.id,'Cashier shift');
-   const rows=await q(`SELECT s.*,b.name branch_name,u.full_name user_name,
-     a.name account_name,${shiftSums} FROM cashier_shifts s
-     JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=s.user_id
-     LEFT JOIN accounts a ON a.id=s.account_id WHERE s.id=?`,[sid]);
-   const s=rows[0];if(!s)throw notFound('Cashier shift not found');
-   resolveBranch(req,s.branch_id);
-   s.live_expected_cash=taka(cents(s.opening_cash)+cents(s.ledger_total));
-   blindHide(req,s);
-   const movements=await q(`SELECT m.*,u.full_name created_by_name
-     FROM cash_movements m LEFT JOIN users u ON u.id=m.created_by
-     WHERE m.shift_id=? ORDER BY m.id`,[sid]);
-   const denominations=await q(`SELECT * FROM cash_shift_denominations
-     WHERE shift_id=? ORDER BY denomination DESC`,[sid]);
-   const adjustedDiff=s.difference==null?null:
-    taka(cents(s.difference)+cents(s.adjustment_total));
-   return{ok:true,shift:s,movements,denominations,
-    summary:{opening_cash:Number(s.opening_cash),
-     cash_sales:taka(cents(s.cash_in_total)),
-     refunds:taka(cents(s.refund_total)),
-     movement_in:Number(s.movement_in),movement_out:Number(s.movement_out),
-     safe_drops:Number(s.safe_drop_total),
-     expected_cash:s.status==='closed'?Number(s.expected_cash):s.live_expected_cash,
-     counted_cash:s.counted_cash==null?null:Number(s.counted_cash),
-     difference:s.difference==null?null:Number(s.difference),
-     adjustment_total:Number(s.adjustment_total),
-     adjusted_difference:adjustedDiff,
-     variance_status:s.variance_status}};});
 
  // ---------- HRM: employees / attendance / salary ----------
  app.get('/employees',{preHandler:requirePerm('employees','view')},async req=>{

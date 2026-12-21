@@ -2831,7 +2831,7 @@ function currentUser(){return S.users.filter(function(u){return u.id===S.current
 var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"],["crossbranch","Cross-Branch Transfer"],["exchange","Exchange"],["return","Return"]];
 var PERM_PAGES={
  dashboard:[["home","Dashboard","vp"]],
- accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Shift Reconciliation","vcep"],["openingclosing","Opening & Closing Balance","vp"]],
+ accounts:[["collection","New Collection","vcedp"],["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"],["openingclosing","Opening & Closing Balance","vp"]],
  invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["exchangereturn","Exchange & Return","vcegtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Daily Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vced"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
@@ -3019,7 +3019,7 @@ function themePickerHtml(){return '<div class="themepick">'+COLOR_THEMES.map(fun
  return '<button type="button" class="themecard'+(t.id===COLOR_THEME?" on":"")+'" onclick="App.setColorTheme('+jsArg(t.id)+')"><span class="sw" style="background:'+t.sw+'"></span>'+esc(t.name)+(t.id===COLOR_THEME?" ✓":"")+'<small>'+esc(t.desc)+'</small></button>'}).join("")+'</div><div class="helper" style="margin-top:12px">Theme applies instantly and stays saved to your account on every device. Dark / Light mode button works with every theme.</div>'}
 /* ================= menus ================= */
 var TOP=[
- {label:"Accounts",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Shift Reconciliation","cashiershift"],["Opening & Closing Balance","openingclosing"]]},
+ {label:"Accounts",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"],["Opening & Closing Balance","openingclosing"]]},
  {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Exchange & Return","exchangereturn"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Daily Closing Report","dailyclosing"],["Sales Return Report","salesreturnreport"],["Draft List","draftlist"],["Advance Booking","advancebooking"]]},
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Category","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
@@ -3035,7 +3035,7 @@ var SIDE=[
  {label:"Product",icon:"box",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"]]},
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Category","newgroup"]]},
- {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Daily Closing","dailyclosing"],["Shift Reconciliation","cashiershift"],["Opening & Closing Balance","openingclosing"]]},
+ {label:"Account",icon:"wallet",items:[["New Collection","collection"],["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Daily Closing","dailyclosing"],["Cashier Shift","cashiershift"],["Opening & Closing Balance","openingclosing"]]},
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
@@ -4560,7 +4560,6 @@ function renderInvForm(kind){
   '<button type="button" class="btn gray sm" onclick="App.defaultAccountModal()">'+ic("gear")+' Default Account</button>'+
   (sale?'<button type="button" class="btn gray sm" id="pos-refresh-stock" title="Refresh stock from server" onclick="App.refreshStock(this)">'+ic("refresh")+' Refresh Stock</button>':"")+
   (sale&&can("invoicelist","print")?'<button type="button" class="btn gray sm" title="Reprint last invoice (F8)" onclick="App.lastInvoicePrint()">'+ic("print")+' Last Invoice</button>':"")+
-  (sale&&can("cashiershift","view")?shiftBadgeHtml():"")+
   (sale&&can("draftlist","view")?'<button type="button" class="btn sm" title="Held draft sales" onclick="App.draftSalesModal()">'+ic("file")+' Draft Sales <span class="chip" id="draft-sales-count">'+(S.drafts||[]).filter(function(x){return x.kind!=="purchase"}).length+'</span></button>':"")+'</div></div>'+
   '<div class="branchbar" style="margin-top:14px">'+ic("store")+'<b>'+(sale?"POS Branch":"Purchase Branch")+':</b>'+
   (userAllowedShops().length>1
@@ -5730,51 +5729,21 @@ function renderRackManagement(){
 function rackLabelFor(p,shopId){
  var a=modArr("productRacks").filter(function(x){return String(x.productId)===String(p.id)&&String(x.shopId)===String(shopId)})[0];
  return a?((a.rackName||"Rack")+(a.bin?" · Bin "+a.bin:"")):""}
-var CS_FILTER={terminal:"",status:"",from:"",to:""};
-function myOpenShift(){var me=currentUser();
- return modArr("cashierShifts").filter(function(x){return x.status==="open"&&
-  (String(x.userId||"")===String(me.id)||x.userName===me.name)})[0]||null}
-function shiftBadgeHtml(){var sh=myOpenShift();
- return '<a class="btn gray sm" href="#/cashiershift" title="Cashier shift">'+
-  (sh?"● Shift Open"+(sh.terminal?" · "+esc(sh.terminal):""):"○ No Active Shift")+"</a>"}
 function renderCashierShift(){
  var rows=scopedRows(modArr("cashierShifts"));
- var mine=myOpenShift();
- var f=CS_FILTER;
- var shown=rows.filter(function(x){
-  return (!f.terminal||String(x.terminal||"").toLowerCase().indexOf(f.terminal.toLowerCase())>=0)&&
-   (!f.status||x.status===f.status)&&
-   (!f.from||String(x.openedAt||"").slice(0,10)>=f.from)&&
-   (!f.to||String(x.openedAt||"").slice(0,10)<=f.to)});
- var isMgr=["Admin","Manager"].indexOf(currentUser().role)>=0;
- return card("Shift Reconciliation","wallet",
-  (mine?'<p class="helper" style="font-size:15px">Open shift: <b>'+esc(mine.userName||"")+'</b> · '+esc(shopName(mine.shopId))+(mine.terminal?' · Terminal '+esc(mine.terminal):"")+' · Opening Cash ৳'+money(mine.opening)+' · '+esc(mine.openedAt||"")+'</p>'+
-    (can("cashiershift","edit")?'<button type="button" class="btn" onclick="App.csMoveModal('+jsArg(mine.id)+')">Cash In / Out</button> <button type="button" class="btn gray" onclick="App.csCloseModal('+jsArg(mine.id)+')">Close Shift</button>':"")
+ var mine=rows.filter(function(s){return s.status==="open"})[0];
+ return card("Cashier Shift","wallet",
+  (mine?'<p class="helper" style="font-size:15px">Open shift: <b>'+esc(mine.userName||"")+'</b> · '+esc(shopName(mine.shopId))+' · Opening Cash ৳'+money(mine.opening)+' · '+esc(mine.openedAt||"")+'</p>'
    :'<div class="formgrid">'+modField("Branch",modSel("cs-shop",modShopOpts(operatingShopId())))+
     modField("Account",modSel("cs-account",modAcctOpts()))+
-    modField("Terminal",modIn("cs-terminal","Terminal"))+
     modField("Opening Cash",modIn("cs-opening","Opening Cash","number"))+'</div>'+
-    '<label class="helper"><input type="checkbox" id="cs-carry"> Carry forward previous closing cash</label><br>'+
     (can("cashiershift","create")?'<button type="button" class="btn" onclick="App.csOpen()">Open Shift</button>':""))+
-  '<h2 class="sec" style="margin-top:18px">Shift Audit & Variance Report</h2>'+
-  '<div class="formgrid">'+
-   modField("Terminal",'<input class="in" id="cs-f-terminal" placeholder="Terminal" value="'+esc(f.terminal)+'" oninput="App.csFilter()">')+
-   modField("Status",'<select class="in" id="cs-f-status" onchange="App.csFilter()"><option value="">All Status</option><option value="open"'+(f.status==="open"?" selected":"")+'>Open</option><option value="closed"'+(f.status==="closed"?" selected":"")+'>Closed</option></select>')+
-   modField("From Date",'<input class="in" type="date" id="cs-f-from" value="'+esc(f.from)+'" onchange="App.csFilter()">')+
-   modField("To Date",'<input class="in" type="date" id="cs-f-to" value="'+esc(f.to)+'" onchange="App.csFilter()">')+'</div>'+
-  modTable(["Cashier","Branch","Terminal","Opening","Expected","Counted","Difference","Variance","Status","Action"],shown.map(function(x){
-   var act="";
-   if(x.status==="open"&&can("cashiershift","edit"))
-    act+='<button type="button" class="pillbtn" onclick="App.csMoveModal('+jsArg(x.id)+')">Cash</button> <button type="button" class="pillbtn" onclick="App.csCloseModal('+jsArg(x.id)+')">Close</button> ';
-   if(can("cashiershift","print")||can("cashiershift","view"))
-    act+='<button type="button" class="pillbtn" onclick="App.csZReport('+jsArg(x.id)+')">Z-Report</button> ';
-   if(x.varianceStatus==="pending"&&isMgr)
-    act+='<button type="button" class="pillbtn" onclick="App.csApprove('+jsArg(x.id)+',\'approved\')">Approve</button> <button type="button" class="pillbtn" onclick="App.csApprove('+jsArg(x.id)+',\'rejected\')">Reject</button> ';
-   if(x.status==="closed"&&isMgr)
-    act+='<button type="button" class="pillbtn" onclick="App.csAdjustModal('+jsArg(x.id)+')">Adjust</button>';
-   return [esc(x.userName||""),esc(shopName(x.shopId)),esc(x.terminal||"—"),"৳"+money(x.opening),
-    x.expected==null?"Blind":"৳"+money(x.expected),x.counted==null?"—":"৳"+money(x.counted),
-    x.difference==null?"—":"৳"+money(x.difference),esc(x.varianceStatus||"none"),modStatusPill(x.status),act]})))}
+  '<h2 class="sec" style="margin-top:18px">Shift History</h2>'+
+  modTable(["Cashier","Branch","Opening","Expected","Counted","Difference","Status","Action"],rows.map(function(s){
+   return [esc(s.userName||""),esc(shopName(s.shopId)),"৳"+money(s.opening),
+    s.expected==null?"—":"৳"+money(s.expected),s.counted==null?"—":"৳"+money(s.counted),
+    s.difference==null?"—":"৳"+money(s.difference),modStatusPill(s.status),
+    s.status==="open"&&can("cashiershift","edit")?'<button type="button" class="pillbtn" onclick="App.csCloseModal('+jsArg(s.id)+')">Close Shift</button>':""]})))}
 function renderEmployees(){
  var rows=scopedRows(modArr("staff"));
  return card("Employees","users",
@@ -8428,118 +8397,31 @@ App.rkAssign=async function(){
  list.unshift({productId:pid,shopId:shopId,rackId:rackId,
   rackName:rack?rack.name:"",bin:bin});
  S.productRacks=list;modDone("Rack assigned")};
-App.csFilter=function(){CS_FILTER={terminal:modVal("cs-f-terminal"),
- status:modVal("cs-f-status"),from:modVal("cs-f-from"),to:modVal("cs-f-to")};
- render(false);var el=document.getElementById("cs-f-terminal");
- if(el&&CS_FILTER.terminal){el.focus();el.setSelectionRange(el.value.length,el.value.length)}};
-function csIdem(prefix){return prefix+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,10)}
 App.csOpen=async function(){
  var shopId=modVal("cs-shop"),acct=modVal("cs-account"),opening=modNum("cs-opening");
- var terminal=modVal("cs-terminal"),carry=document.getElementById("cs-carry");
- var r=await modApi("/api/cashier-shifts",{branch_id:+shopId,account_id:+acct||null,
-  opening_cash:opening,terminal_id:terminal||null,
-  carry_forward:!!(carry&&carry.checked),idempotency_key:csIdem("shift-open")});
+ var r=await modApi("/api/cashier-shifts",{branch_id:+shopId,account_id:+acct||null,opening_cash:opening});
  if(r==="blocked")return;if(r)return toast("Cashier shift opened");
- if(modArr("cashierShifts").some(function(x){return x.status==="open"}))
+ if(modArr("cashierShifts").some(function(s){return s.status==="open"}))
   return toast("A shift is already open");
  modArr("cashierShifts").unshift({id:uid("cs"),shopId:shopId,userName:currentUser().name,
-  userId:currentUser().id,terminal:terminal,account:modAcctName(acct),opening:opening,
-  expected:null,counted:null,difference:null,varianceStatus:"none",
+  account:modAcctName(acct),opening:opening,expected:null,counted:null,difference:null,
   status:"open",openedAt:fmtDateTime(Date.now())});
  modDone("Cashier shift opened")};
-App.csMoveModal=function(id){
- openModal("Cash Movement",
-  '<div class="field"><label class="fl">Type</label><select class="in" id="cs-m-type">'+
-  '<option value="CASH_IN">Cash In</option><option value="CASH_OUT">Cash Out</option>'+
-  '<option value="SAFE_DROP">Safe Drop</option><option value="REFUND_CASH">Refund Cash</option></select></div>'+
-  '<div class="field"><label class="fl">Amount</label><input class="in" id="cs-m-amount" type="number" placeholder="Amount" autocomplete="off"></div>'+
-  '<div class="field"><label class="fl">Reason</label><input class="in" id="cs-m-reason" placeholder="Reason" autocomplete="off"></div>'+
-  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
-  '<button type="button" class="btn" onclick="App.csMove('+jsArg(id)+')">Save Movement</button></div>')};
-App.csMove=async function(id){
- var type=modVal("cs-m-type"),amount=modNum("cs-m-amount"),reason=modVal("cs-m-reason");
- if(!(amount>0)||!reason)return toast("Amount and Reason required");
- if(!window.__csMoveKey)window.__csMoveKey=csIdem("cash-move");
- var r=await modApi("/api/cashier-shifts/"+id+"/movements",
-  {type:type,amount:amount,reason:reason,idempotency_key:window.__csMoveKey});
- if(r==="blocked")return;window.__csMoveKey=null;closeModal();
- if(r)return toast("Cash movement saved");
- modDone("Cash movement saved")};
 App.csCloseModal=function(id){
- var denoms=[1000,500,200,100,50,20,10,5,2,1];
- openModal("Close Shift — Blind Count",
-  '<p class="helper">Count the drawer cash by denomination. Expected cash is hidden until you submit.</p>'+
-  '<div class="formgrid">'+denoms.map(function(d){
-   return '<div class="field"><label class="fl">৳'+d+' Note/Coin</label>'+
-   '<input class="in cs-denom" data-denom="'+d+'" type="number" min="0" placeholder="Qty" autocomplete="off" oninput="App.csDenomTotal()"></div>'}).join("")+'</div>'+
-  '<p style="font-size:16px">Counted Cash: <b id="cs-counted-total">৳0.00</b></p>'+
+ openModal("Close Cashier Shift",
+  '<div class="field"><label class="fl">Counted Cash (drawer count)</label>'+
+  '<input class="in" id="cs-counted" type="number" placeholder="Counted Cash" autocomplete="off"></div>'+
   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
   '<button type="button" class="btn" onclick="App.csClose('+jsArg(id)+')">Close Shift</button></div>')};
-App.csDenomTotal=function(){var t=0;
- document.querySelectorAll(".cs-denom").forEach(function(el){
-  t+=Number(el.dataset.denom)*(Number(el.value)||0)});
- var el=document.getElementById("cs-counted-total");
- if(el)el.textContent="৳"+money(t);return t};
 App.csClose=async function(id){
- var denoms=[];document.querySelectorAll(".cs-denom").forEach(function(el){
-  var q=Math.floor(Number(el.value)||0);
-  if(q>0)denoms.push({denomination:Number(el.dataset.denom),qty:q})});
- var counted=App.csDenomTotal();
- var r=await modApi("/api/cashier-shifts/"+id+"/close",
-  denoms.length?{denominations:denoms}:{counted_cash:counted});
+ var counted=modNum("cs-counted");
+ var r=await modApi("/api/cashier-shifts/"+id+"/close",{counted_cash:counted});
  if(r==="blocked")return;
  closeModal();
- if(r)return toast(r.needs_approval?"Shift closed — variance needs manager approval":"Cashier shift closed");
- var x=modArr("cashierShifts").filter(function(y){return String(y.id)===String(id)})[0];
- if(x){x.counted=counted;x.expected=x.opening;x.difference=counted-x.expected;x.status="closed"}
+ if(r)return toast("Cashier shift closed");
+ var s=modArr("cashierShifts").filter(function(x){return String(x.id)===String(id)})[0];
+ if(s){s.counted=counted;s.expected=s.opening;s.difference=counted-s.expected;s.status="closed"}
  modDone("Cashier shift closed")};
-App.csApprove=async function(id,decision){
- var r=await modApi("/api/cashier-shifts/"+id+"/approve",{decision:decision});
- if(r==="blocked")return;if(r)return toast("Variance "+decision);
- modDone("Variance "+decision)};
-App.csAdjustModal=function(id){
- openModal("Shift Audit Adjustment",
-  '<p class="helper">Closed totals will not change. This adds an audit adjustment.</p>'+
-  '<div class="field"><label class="fl">Amount (+ / -)</label><input class="in" id="cs-adj-amount" type="number" placeholder="Amount" autocomplete="off"></div>'+
-  '<div class="field"><label class="fl">Reason</label><input class="in" id="cs-adj-reason" placeholder="Reason" autocomplete="off"></div>'+
-  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
-  '<button type="button" class="btn" onclick="App.csAdjust('+jsArg(id)+')">Save Adjustment</button></div>')};
-App.csAdjust=async function(id){
- var amount=modNum("cs-adj-amount"),reason=modVal("cs-adj-reason");
- if(!amount||!reason)return toast("Amount and Reason required");
- var r=await modApi("/api/cashier-shifts/"+id+"/adjustment",
-  {amount:amount,reason:reason,idempotency_key:csIdem("shift-adj")});
- if(r==="blocked")return;closeModal();
- if(r)return toast("Adjustment saved");modDone("Adjustment saved")};
-App.csZReport=async function(id){
- var x=modArr("cashierShifts").filter(function(y){return String(y.id)===String(id)})[0]||{};
- var sum=null,moves=[],denoms=[];
- if(window.AD360&&AD360.api&&AD360.online){
-  try{var r=await AD360.api("/api/cashier-shifts/"+id+"/z-report",{method:"GET"});
-   sum=r.summary;moves=r.movements||[];denoms=r.denominations||[]}catch(e){toast(e.message||"Z-Report failed");return}}
- if(!sum)sum={opening_cash:x.opening||0,cash_sales:0,refunds:0,movement_in:0,
-  movement_out:0,safe_drops:0,expected_cash:x.expected,counted_cash:x.counted,
-  difference:x.difference,adjustment_total:0,adjusted_difference:x.difference,
-  variance_status:x.varianceStatus||"none"};
- var row=function(k,v){return '<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0"><span>'+k+'</span><b>'+(v==null?"—":"৳"+money(v))+'</b></div>'};
- var html='<div class="pos" style="max-width:420px;margin:auto"><h2 style="text-align:center">Z-Report</h2>'+
-  '<p style="text-align:center">'+esc(shopName(x.shopId))+(x.terminal?' · Terminal '+esc(x.terminal):"")+'<br>'+esc(x.userName||"")+' · '+esc(x.openedAt||"")+'</p>'+
-  row("Opening Cash",sum.opening_cash)+row("Cash Sales + Collection",sum.cash_sales)+
-  row("Cash In",sum.movement_in)+row("Refunds",-Math.abs(sum.refunds||0))+
-  row("Cash Out",-Math.abs(sum.movement_out||0))+row("Safe Drops",-Math.abs(sum.safe_drops||0))+
-  row("Expected Cash",sum.expected_cash)+row("Counted Cash",sum.counted_cash)+
-  row("Difference",sum.difference)+row("Adjustment",sum.adjustment_total)+
-  row("Adjusted Difference",sum.adjusted_difference)+
-  '<p>Variance: '+esc(sum.variance_status||"none")+'</p>'+
-  (denoms.length?'<p><b>Denominations</b><br>'+denoms.map(function(d){
-   return "৳"+money(d.denomination)+" x "+d.qty+" = ৳"+money(d.amount)}).join("<br>")+'</p>':"")+
-  (moves.length?'<p><b>Movements</b><br>'+moves.map(function(m){
-   return esc(m.type)+" ৳"+money(m.amount)+" — "+esc(m.reason||"")}).join("<br>")+'</p>':"")+
-  '<p style="text-align:center">AmarDokan360</p></div>';
- openModal("Z-Report",html+'<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
-  '<button type="button" class="btn" onclick="App.csZPrint()">Print</button></div>');
- window.__csZHtml=html};
-App.csZPrint=function(){if(window.__csZHtml)printHtml(window.__csZHtml,true)};
 App.empAdd=async function(){
  var name=modVal("emp-name");if(!name)return toast("Employee name required");
  var body={branch_id:+modVal("emp-shop")||null,name:name,phone:modVal("emp-mobile"),

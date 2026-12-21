@@ -1198,7 +1198,7 @@
       try {
         if (window.EXC && /^\d+$/.test(String(EXC.id))) {
           var inv = S.invoices.filter(function (r) { return r.id === EXC.id; })[0];
-          if (inv) cap = { id: EXC.id, settle: EXC.mode === "due" ? "due" : "cash",
+          if (inv) cap = { id: EXC.id, settle: (+inv.due || 0) > 0.004 ? "due" : "cash",
             returned_items: (inv.items || []).map(function (it, idx) {
               var prod = byName(S.products, it.name);
               return { product_id: prod && /^\d+$/.test(prod.id) ? Number(prod.id) : null,

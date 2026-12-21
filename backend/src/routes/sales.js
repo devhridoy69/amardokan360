@@ -416,7 +416,9 @@ module.exports=async app=>{
     -(inv.points_used||0)*100);
    const diffC=totalC-cents(inv.total_bill);
    let paymentC=cents(inv.payment);let refundC=0,extraC=0;
-   if(req.body.settle!=='due'){
+   // Settlement is automatic: due invoice adjusts due, paid invoice cash.
+   const settleMode=cents(inv.due)>0?'due':'cash';
+   if(settleMode!=='due'){
     if(diffC<0){refundC=Math.min(-diffC,paymentC);paymentC-=refundC;}
     if(diffC>0){extraC=diffC;paymentC+=extraC;}}
    else if(totalC<paymentC){refundC=paymentC-totalC;paymentC-=refundC;}
@@ -439,7 +441,7 @@ module.exports=async app=>{
      type:'exchange_refund',amount:-taka(refundC),refType:'invoice',refId:invId,userId:req.user.id});
     if(extraC)await ledger(conn,{accountId:exchAccountId,branchId:inv.branch_id,
      type:'exchange_payment',amount:taka(extraC),refType:'invoice',refId:invId,userId:req.user.id});}
-   return{invoice_no:inv.invoice_no,returned:taka(returnedC),new_value:taka(newC),
+   return{invoice_no:inv.invoice_no,settle:settleMode,returned:taka(returnedC),new_value:taka(newC),
     difference:taka(diffC),refund:taka(refundC),extra_paid:taka(extraC),
     total_bill:taka(totalC),due:taka(dueC)};});
   await audit(req,'Exchange',out.invoice_no);

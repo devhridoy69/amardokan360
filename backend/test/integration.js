@@ -1004,6 +1004,64 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   r.body.refund===380&&dy.sales===0&&dy.profit===0&&dy.invoices===0
   &&dt.sales===570&&dt.profit===95&&dt.cash_flow===570
   &&Number(sh.sales_total)===570&&sh.live_expected_cash===1570);
+ // (d) Due invoice cheap->expensive: settlement auto Exchange with Due.
+ // Wrong settle:'cash' sent on purpose — server forces due mode, cash
+ // ledger untouched, due 100 + 330 = 430.
+ r=await call('POST','/api/sales',admin,{branch_id:excB,customer_id:excCust,
+  payment:20,items:[{product_id:6,qty:1}]});
+ const excInvE=r.body.invoice.id;
+ ok('due sale 120 paid 20 due 100',
+  r.status===201&&r.body.invoice.total_bill===120&&r.body.invoice.due===100);
+ r=await call('POST',`/api/invoices/${excInvE}/exchange`,admin,
+  {returned_items:[{product_id:6,qty:1}],new_items:[{product_id:5,qty:1}],
+   settle:'cash'});
+ ok('due invoice exchange plus: due 430, no cash extra',
+  r.status===200&&r.body.settle==='due'&&r.body.total_bill===450
+  &&r.body.due===430&&r.body.extra_paid===0&&r.body.refund===0);
+ d=await excDash();sh=await excShiftRow();
+ ok('due exchange plus dashboard/cash/due/ledger/shift sync',
+  d.sales===1020&&d.profit===165&&d.cash_flow===590
+  &&await excDue()===430
+  &&await ledgerSum(`ref_type='invoice' AND ref_id=?`,[excInvE])===20
+  &&Number(sh.sales_total)===590&&Number(sh.ledger_total)===590
+  &&sh.live_expected_cash===1590);
+ // (e) Due invoice expensive->cheap: due minus 350 - 330 = 20, no refund.
+ r=await call('POST','/api/sales',admin,{branch_id:excB,customer_id:excCust,
+  payment:100,items:[{product_id:5,qty:1}]});
+ const excInvF=r.body.invoice.id;
+ ok('due sale 450 paid 100 due 350',
+  r.status===201&&r.body.invoice.total_bill===450&&r.body.invoice.due===350);
+ r=await call('POST',`/api/invoices/${excInvF}/exchange`,admin,
+  {returned_items:[{product_id:5,qty:1}],new_items:[{product_id:6,qty:1}],
+   settle:'cash'});
+ ok('due invoice exchange minus: due 20, no cash refund',
+  r.status===200&&r.body.settle==='due'&&r.body.total_bill===120
+  &&r.body.due===20&&r.body.refund===0&&r.body.extra_paid===0);
+ d=await excDash();sh=await excShiftRow();
+ ok('due exchange minus dashboard/cash/due/ledger/shift sync',
+  d.sales===1140&&d.profit===190&&d.cash_flow===690
+  &&await excDue()===450
+  &&await ledgerSum(`ref_type='invoice' AND ref_id=?`,[excInvF])===100
+  &&Number(sh.sales_total)===690&&Number(sh.ledger_total)===690
+  &&sh.live_expected_cash===1690);
+ // (f) Paid invoice: wrong settle:'due' sent, server forces cash refund,
+ // customer due unchanged.
+ r=await call('POST','/api/sales',admin,{branch_id:excB,customer_id:excCust,
+  payment:380,items:[{product_id:2,qty:1}]});
+ const excInvG=r.body.invoice.id;
+ r=await call('POST',`/api/invoices/${excInvG}/exchange`,admin,
+  {returned_items:[{product_id:2,qty:1}],new_items:[{product_id:6,qty:1}],
+   settle:'due'});
+ ok('paid invoice exchange forced cash refund 260 due 0',
+  r.status===200&&r.body.settle==='cash'&&r.body.total_bill===120
+  &&r.body.refund===260&&r.body.due===0);
+ d=await excDash();sh=await excShiftRow();
+ ok('paid exchange cash dashboard/due/ledger/shift sync',
+  d.sales===1260&&d.profit===215&&d.cash_flow===810
+  &&await excDue()===450
+  &&await ledgerSum(`ref_type='invoice' AND ref_id=?`,[excInvG])===120
+  &&Number(sh.sales_total)===810&&Number(sh.ledger_total)===810
+  &&sh.live_expected_cash===1810);
  // Login lockout: 5 fails on pos4
  for(let i=0;i<5;i++)await login('pos4','wrongpass');
  r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);

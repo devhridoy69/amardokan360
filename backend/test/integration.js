@@ -495,6 +495,81 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   await ledgerSum(`type='advance_refund' AND ref_id=?`,[bk2])===-50);
  r=await call('POST',`/api/advance-bookings/${bk2}/cancel`,admin,{});
  ok('booking re-cancel blocked',r.status===400);
+ // Booking rate locked to final price, discount floor = purchase price
+ // (Tea Leaf sell 120 branch1 final 120; buy may be mutated by earlier
+ // product-update tests, so read it live)
+ const bkBuy=Number((await pool.query(
+  `SELECT buy_price FROM products WHERE id=6`))[0][0].buy_price);
+ const bkMaxDisc=120-bkBuy;
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,
+  customer_name:'Booking Named',phone:'01700000001',advance:0,
+  items:[{product_id:6,qty:1,rate:1}]});
+ ok('booking typed name creates customer, rate tamper ignored total 120',
+  r.status===201&&r.body.total===120&&!!r.body.customer_id
+  &&r.body.items[0].rate===120);const bkNamed=r.body.id;
+ const bkNamedCust=r.body.customer_id;
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,
+  customer_name:'Booking Named',phone:'01700000001',advance:0,
+  items:[{product_id:6,qty:1,discount:bkMaxDisc+1}]});
+ ok('booking discount below purchase blocked',r.status===400);
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,
+  customer_name:'Booking Named',phone:'01700000001',advance:0,
+  items:[{product_id:6,qty:1,discount:bkMaxDisc}]});
+ ok('booking max discount total = purchase price, customer reused',
+  r.status===201&&r.body.total===bkBuy&&r.body.customer_id===bkNamedCust);
+ const bkDisc=r.body.id;
+ // Screenshot case: named customer, extra payment later, due remains ->
+ // converts, no walking message, due stays on the customer
+ const bkStock1=await stockQty(1,6);
+ r=await call('POST',`/api/advance-bookings/${bkNamed}/convert`,admin,
+  {payment:50});
+ ok('named booking extra 50 converts due 70 no walking block',
+  r.status===200&&r.body.due===70&&r.body.customer_id===bkNamedCust);
+ ok('named convert stock -1 ledger +50',
+  await stockQty(1,6)===bkStock1-1
+  &&await ledgerSum(`type='sale' AND ref_type='invoice' AND ref_id=?`,
+   [r.body.invoice_id])===50);
+ const namedDue=(await pool.query(
+  `SELECT COALESCE(SUM(due),0) d FROM invoices
+   WHERE customer_id=? AND status='completed'`,[bkNamedCust]))[0][0];
+ ok('named customer due sync 70',Number(namedDue.d)===70);
+ r=await call('POST',`/api/advance-bookings/${bkDisc}/convert`,admin,
+  {payment:bkBuy});
+ ok('discount booking extra covers due converts due 0',
+  r.status===200&&r.body.due===0);
+ const discInv=(await pool.query(
+  `SELECT subtotal,discount,total_bill FROM invoices WHERE id=?`,
+  [r.body.invoice_id]))[0][0];
+ ok('discount invoice subtotal 120 discount max total = buy',
+  Number(discInv.subtotal)===120&&Number(discInv.discount)===bkMaxDisc
+  &&Number(discInv.total_bill)===bkBuy);
+ // Legacy booking: typed name but customer_id NULL -> convert links it
+ const legacy=await pool.query(
+  `INSERT INTO advance_bookings(booking_no,branch_id,customer_id,
+   customer_name,phone,total,advance,due,status)
+   VALUES('BKG-LEGACY1',1,NULL,'Legacy Named','01700000002',120,0,120,'booked')`);
+ const legacyId=legacy[0].insertId;
+ await pool.query(`INSERT INTO advance_booking_items
+  (booking_id,product_id,product_name,rate,discount,qty,line_total)
+  VALUES(?,6,'Tea Leaf 200g',120,0,1,120)`,[legacyId]);
+ r=await call('POST',`/api/advance-bookings/${legacyId}/convert`,admin,
+  {payment:50});
+ ok('legacy named booking converts due 70 customer linked',
+  r.status===200&&r.body.due===70&&!!r.body.customer_id
+  &&r.body.customer_name==='Legacy Named');
+ // True walking customer: partial extra blocked, full extra converts
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,
+  customer_name:'Walking Customer',advance:0,
+  items:[{product_id:6,qty:1}]});
+ ok('walking booking no customer id',r.status===201&&!r.body.customer_id);
+ const bkWalk=r.body.id;
+ r=await call('POST',`/api/advance-bookings/${bkWalk}/convert`,admin,
+  {payment:50});
+ ok('walking partial extra blocked due message',r.status===400
+  &&/Walking customer cannot keep due/.test(r.body.error.message));
+ r=await call('POST',`/api/advance-bookings/${bkWalk}/convert`,admin,
+  {payment:120});
+ ok('walking full extra converts due 0',r.status===200&&r.body.due===0);
  // Bootstrap carries every new section with items attached
  r=await call('GET','/api/bootstrap',admin);
  ok('bootstrap new sections',

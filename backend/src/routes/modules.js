@@ -43,8 +43,8 @@ function mergeItems(items){
  for(const it of items||[]){const pid=reqId(it.product_id,'Product');
   const qty=Number(it.qty);
   if(!(qty>0)||qty>100000)throw bad('Invalid quantity');
-  const key=it.rate===undefined?String(pid):`${pid}@${cents(it.rate)}`;
-  const cur=merged.get(key)||{product_id:pid,qty:0,rate:it.rate};
+  const key=`${pid}@${cents(it.discount||0)}`;
+  const cur=merged.get(key)||{product_id:pid,qty:0,discount:it.discount};
   cur.qty+=qty;merged.set(key,cur);}
  return[...merged.values()].sort((a,b)=>a.product_id-b.product_id);}
 async function productRow(conn,pid){
@@ -1486,6 +1486,28 @@ module.exports=async app=>{
    payroll:pay||null};});
 
  // ---------- Advance bookings ----------
+ // A typed customer name is a real named customer (never walking):
+ // find the saved customer or create one so booking/invoice due syncs
+ // to that customer. Only blank / Walk-in names stay walking (null id).
+ const isWalkingName=n=>/^(walking|walk[- ]?in)( customer)?$/i.test(
+  String(n||'').trim());
+ async function resolveBookingCustomer(conn,{customerId,customerName,phone,branchId}){
+  if(customerId){const c=await one(
+    `SELECT * FROM customers WHERE id=? AND status='active'`,[customerId],conn);
+   if(!c)throw bad('Selected customer not found');return c;}
+  const name=String(customerName||'').trim();
+  if(!name||isWalkingName(name))return null;
+  const mobile=clean(phone,30);
+  let c=mobile?await one(`SELECT * FROM customers WHERE status='active'
+    AND LOWER(name)=LOWER(?) AND mobile=? ORDER BY id LIMIT 1`,
+    [name,mobile],conn):null;
+  if(!c)c=await one(`SELECT * FROM customers WHERE status='active'
+    AND LOWER(name)=LOWER(?) AND (branch_id IS NULL OR branch_id=?)
+    ORDER BY branch_id IS NULL,id LIMIT 1`,[name,branchId],conn);
+  if(c)return c;
+  const r=await q(`INSERT INTO customers(name,mobile,branch_id)
+   VALUES(?,?,?)`,[name,mobile,branchId],conn);
+  return{id:r.insertId,name,mobile};}
  app.get('/advance-bookings',{preHandler:requirePerm('advancebooking','view')},
   async req=>{
    resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'ab.branch_id');
@@ -1508,25 +1530,34 @@ module.exports=async app=>{
    const advanceC=cents(req.body.advance??0);
    if(advanceC<0)throw bad('Advance cannot be negative');
    const out=await tx(async conn=>{
-    let customer=null;
-    if(req.body.customer_id){customer=await one(
-      `SELECT * FROM customers WHERE id=? AND status='active'`,
-      [req.body.customer_id],conn);
-     if(!customer)throw bad('Selected customer not found');}
-    const customerName=customer?.name||reqStr(req.body.customer_name,'Customer name',120);
+    const typedName=clean(req.body.customer_name,120);
+    if(!req.body.customer_id&&!typedName)
+     throw bad('Customer name is required');
+    const customer=await resolveBookingCustomer(conn,{
+     customerId:req.body.customer_id,customerName:typedName,
+     phone:req.body.phone,branchId});
+    const customerName=customer?.name||typedName;
     let totalC=0;const named=[];
     for(const l of lines){
      const row=await one(`SELECT p.*,bs.discount branch_discount FROM products p
        LEFT JOIN branch_stock bs ON bs.product_id=p.id AND bs.branch_id=?
        WHERE p.id=? AND p.status='active'`,[branchId,l.product_id],conn);
      if(!row)throw bad('A product is not available in this branch');
-     const rateC=l.rate!==undefined?cents(l.rate)
-      :cents(row.sell_price)-cents(row.branch_discount||0);
-     if(rateC<cents(row.buy_price))
-      throw bad(`Rate for ${row.name} cannot take price below Purchase Price`);
-     const lineC=Math.round(rateC*l.qty);totalC+=lineC;
+     // Rate is locked to the product final price (sell - branch
+     // discount); client-sent rate is ignored. Extra discount is
+     // allowed but never below Purchase Price.
+     const buyC=cents(row.buy_price);
+     const rateC=Math.max(buyC,
+      cents(row.sell_price)-cents(row.branch_discount||0));
+     const discC=cents(l.discount||0);
+     if(discC<0)throw bad('Discount cannot be negative');
+     if(rateC-discC<buyC)throw bad(
+      `Discount for ${row.name} cannot take price below Purchase Price`+
+      ` — maximum discount ${taka(rateC-buyC)}`);
+     const lineC=Math.round((rateC-discC)*l.qty);totalC+=lineC;
      named.push({product_id:l.product_id,product_name:row.name,
-      rate:taka(rateC),qty:l.qty,line_total:taka(lineC)});}
+      rate:taka(rateC),discount:taka(discC),qty:l.qty,
+      line_total:taka(lineC)});}
     if(totalC<=0)throw bad('Booking total required');
     if(advanceC>totalC)throw bad('Advance cannot exceed booking total');
     const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
@@ -1542,8 +1573,10 @@ module.exports=async app=>{
     await q(`UPDATE advance_bookings SET booking_no=? WHERE id=?`,
      [bookingNo,r.insertId],conn);
     for(const l of named)await q(`INSERT INTO advance_booking_items
-      (booking_id,product_id,product_name,rate,qty,line_total) VALUES(?,?,?,?,?,?)`,
-     [r.insertId,l.product_id,l.product_name,l.rate,l.qty,l.line_total],conn);
+      (booking_id,product_id,product_name,rate,discount,qty,line_total)
+      VALUES(?,?,?,?,?,?,?)`,
+     [r.insertId,l.product_id,l.product_name,l.rate,l.discount,l.qty,
+      l.line_total],conn);
     await ledger(conn,{accountId,branchId,type:'advance_booking',
      amount:taka(advanceC),refType:'advance_booking',refId:r.insertId,
      userId:req.user.id});
@@ -1572,6 +1605,15 @@ module.exports=async app=>{
     const paymentC=Math.min(totalC,advanceC+extraInC);
     const extraC=paymentC-advanceC; // only this hits the ledger now
     const dueC=totalC-paymentC;
+    // Named customer (typed name, legacy booking without customer_id)
+    // is not walking: link/create the customer so due stays on them.
+    // Extra payment covering the due also converts with no message.
+    if(!bk.customer_id&&!isWalkingName(bk.customer_name)){
+     const c=await resolveBookingCustomer(conn,{customerName:bk.customer_name,
+      phone:bk.phone,branchId:bk.branch_id});
+     if(c){bk.customer_id=c.id;bk.customer_name=c.name;
+      await q(`UPDATE advance_bookings SET customer_id=?,customer_name=?
+       WHERE id=?`,[c.id,c.name,bid],conn);}}
     if(dueC>0&&!bk.customer_id)
      throw bad('Walking customer cannot keep due — take full payment');
     let costC=0;const lines=[];
@@ -1593,6 +1635,9 @@ module.exports=async app=>{
     const accountId=id(req.body.account_id)
      ?await resolveAccountId(conn,req.body.account_id,bk.branch_id)
      :await ledgerAccountId(conn,bk.account_id,bk.branch_id);
+    const subtotalC=items.reduce((a,it)=>
+     a+Math.round(cents(it.rate)*Number(it.qty)),0);
+    const discountC=Math.max(0,subtotalC-totalC);
     const previousDue=bk.customer_id?await customerDue(bk.customer_id,conn):0;
     const saleDate=today();
     const r=await q(`INSERT INTO invoices(invoice_no,branch_id,customer_id,
@@ -1603,7 +1648,8 @@ module.exports=async app=>{
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
      [`TMP-${crypto.randomBytes(10).toString('hex')}`,bk.branch_id,
       bk.customer_id||null,bk.customer_name,bk.phone||null,null,req.user.id,
-      accountId,taka(totalC),0,0,0,taka(totalC),taka(costC),taka(paymentC),
+      accountId,taka(subtotalC),taka(discountC),0,0,taka(totalC),
+      taka(costC),taka(paymentC),
       taka(dueC),taka(extraC),0,0,0,previousDue,'cash','Advance Booking',
       `Advance booking ${bk.booking_no}`,null,saleDate,'completed'],conn);
     const invoiceNo=`INV-${1000+r.insertId}`;
@@ -1611,7 +1657,9 @@ module.exports=async app=>{
     for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,
       product_name,description,rate,discount,price,buy_price,qty,line_total)
       VALUES(?,?,?,?,?,?,?,?,?,?)`,
-     [r.insertId,l.product_id,l.product_name,null,l.rate,0,l.rate,l.buy_price,
+     [r.insertId,l.product_id,l.product_name,null,l.rate,
+      taka(cents(l.discount||0)),
+      taka(cents(l.rate)-cents(l.discount||0)),l.buy_price,
       l.qty,l.line_total],conn);
     await ledger(conn,{accountId,branchId:bk.branch_id,type:'sale',
      amount:taka(extraC),refType:'invoice',refId:r.insertId,date:saleDate,
@@ -1620,6 +1668,7 @@ module.exports=async app=>{
      WHERE id=?`,[r.insertId,taka(dueC),bid],conn);
     return{id:bid,booking_no:bk.booking_no,status:'converted',
      invoice_id:r.insertId,invoice_no:invoiceNo,branch_id:bk.branch_id,
+     customer_id:bk.customer_id||null,customer_name:bk.customer_name,
      total:taka(totalC),advance:taka(advanceC),extra_paid:taka(extraC),
      payment:taka(paymentC),due:taka(dueC)};});
    await audit(req,'Advance Booking Convert',

@@ -6335,19 +6335,30 @@ function renderSalary(){
    scopedRows(modArr("staffPayments")).map(function(s){
     return [esc(s.staff||""),esc(s.month||""),esc(shopName(s.shopId)),
      esc(s.payMethod||"Cash"),"৳"+money(s.amount),esc(s.date||""),hrmPill(hrmCap(s.payStatus||"paid"))]})))}
+function bkFinalPrice(p,shopId){if(!p)return 0;
+ var fp=bestPrice(p,shopId);return Math.max(+p.buy||0,fp)}
+function bkRateHtml(p,shopId){
+ return '<input class="in" id="bk-rate" type="number" readonly value="'+
+  bkFinalPrice(p,shopId)+'" autocomplete="off">'}
 function renderAdvanceBooking(){
  var rows=scopedRows(modArr("advanceBookings"));
+ var shopId=operatingShopId(),firstP=S.products[0];
  return card("Advance Booking","file",moduleErrorBanner(["advance_bookings","advance_booking_items"],"Advance Booking")+
-  '<p class="helper" style="font-size:15px">Advance booking / order — the advance payment is added to the account; converting it creates an invoice and reduces stock.</p>'+
-  '<div class="formgrid">'+modField("Customer Name",modIn("bk-customer","Customer Name"))+
+  '<p class="helper" style="font-size:15px">Advance booking / order — the advance payment is added to the account; converting it creates an invoice and reduces stock. Rate is the product final price; discount cannot go below Purchase Price.</p>'+
+  '<div class="formgrid">'+modField("Customer Name",
+   '<input class="in" id="bk-customer" list="bk-customer-list" autocomplete="off" placeholder="Search customer" onchange="App.bkCustomerPick()">'+
+   '<datalist id="bk-customer-list">'+S.customers.map(function(c){
+    return '<option value="'+esc(c.name)+'">'+esc(c.mobile||c.contact||"")+'</option>'}).join("")+'</datalist>')+
   modField("Mobile",modIn("bk-phone","Mobile","tel"))+
-  modField("Branch",modSel("bk-shop",modShopOpts(operatingShopId())))+
-  modField("Product",modSel("bk-product",modProdOpts()))+
+  modField("Branch",modSel("bk-shop",modShopOpts(shopId),'onchange="App.bkProductChange()"'))+
+  modField("Product",modSel("bk-product",modProdOpts(),'onchange="App.bkProductChange()"'))+
   modField("Quantity",modIn("bk-qty","Quantity","number",1))+
-  modField("Rate",modIn("bk-rate","Rate","number"))+
+  modField("Rate (Final Price)",bkRateHtml(firstP,shopId))+
+  modField("Discount",'<input class="in" id="bk-discount" type="number" min="0" step="any" placeholder="Discount" autocomplete="off" oninput="App.bkProductChange(1)">')+
   modField("Advance Payment",modIn("bk-advance","Advance Payment","number"))+
   modField("Account",modSel("bk-account",modAcctOpts()))+
   modField("Delivery Date",modIn("bk-delivery","","date"))+'</div>'+
+  '<p class="helper" id="bk-price-preview" style="font-size:15px"></p>'+
   (can("advancebooking","create")?'<button type="button" class="btn" onclick="App.bkCreate()">Create Booking</button>':"")+
   '<h2 class="sec" style="margin-top:18px">Booking List</h2>'+
   modTable(["Booking No","Customer","Items","Total","Advance","Due","Delivery","Status","Action"],rows.map(function(b){
@@ -9669,31 +9680,68 @@ App.salPay=async function(){
   amount:amount,desc:"Monthly salary",desig:emp.desig||"",
   payMethod:modVal("sal-method"),txnRef:modVal("sal-ref"),payStatus:"paid"});
  modDone("Salary paid")};
+App.bkCustomerPick=function(){
+ var name=modVal("bk-customer").toLowerCase();
+ var cust=S.customers.filter(function(c){
+  return String(c.name||"").toLowerCase()===name})[0];
+ var ph=document.getElementById("bk-phone");
+ if(cust&&ph&&!ph.value)ph.value=cust.mobile||cust.contact||""};
+App.bkProductChange=function(keepDiscount){
+ var p=modProd(modVal("bk-product")),shopId=modVal("bk-shop");
+ var rateEl=document.getElementById("bk-rate");
+ var rate=bkFinalPrice(p,shopId);
+ if(rateEl)rateEl.value=rate;
+ var disc=modNum("bk-discount"),qty=modNum("bk-qty")||1;
+ var out=document.getElementById("bk-price-preview");
+ if(out&&p)out.textContent="Final Price ৳"+money(rate)+
+  (disc>0?" − Discount ৳"+money(disc)+" = ৳"+money(Math.max(0,rate-disc)):"")+
+  " × "+num(qty)+" = Total ৳"+money(Math.max(0,rate-disc)*qty)+
+  " · Maximum discount ৳"+money(Math.max(0,rate-(+p.buy||0)))};
 App.bkCreate=async function(){
  var customer=modVal("bk-customer");if(!customer)return toast("Customer name required");
  var pid=modVal("bk-product"),p=modProd(pid);if(!p)return toast("Product required");
- var qty=modNum("bk-qty")||1,rate=modNum("bk-rate")||(+p.sell||0),
-  advance=modNum("bk-advance"),shopId=modVal("bk-shop"),acct=modVal("bk-account");
- var total=rate*qty;
+ var qty=modNum("bk-qty")||1,shopId=modVal("bk-shop"),acct=modVal("bk-account");
+ var rate=bkFinalPrice(p,shopId),discount=modNum("bk-discount"),
+  advance=modNum("bk-advance");
+ if(discount<0)return toast("Discount cannot be negative");
+ if(rate-discount<(+p.buy||0))return toast(
+  "Discount cannot take price below Purchase Price — maximum discount ৳"+
+  money(Math.max(0,rate-(+p.buy||0))));
+ var total=(rate-discount)*qty;
  if(advance>total)return toast("Advance cannot exceed total");
- var cust=S.customers.filter(function(c){return c.name===customer})[0];
+ var phone=modVal("bk-phone");
+ var cust=S.customers.filter(function(c){
+  return String(c.name||"").toLowerCase()===customer.toLowerCase()&&
+   (!phone||String(c.mobile||c.contact||"")===phone)})[0]||
+  S.customers.filter(function(c){
+   return String(c.name||"").toLowerCase()===customer.toLowerCase()})[0];
  var r=await modApi("/api/advance-bookings",{branch_id:+shopId,
   customer_id:cust&&/^\d+$/.test(cust.id)?+cust.id:null,customer_name:customer,
-  phone:modVal("bk-phone"),advance:advance,account_id:+acct||null,
+  phone:phone,advance:advance,account_id:+acct||null,
   delivery_date:modVal("bk-delivery")||null,
-  items:[{product_id:+pid,qty:qty,rate:rate}]});
+  items:[{product_id:+pid,qty:qty,discount:discount}]});
  if(r==="blocked")return;if(r)return toast("Advance booking created");
+ if(!cust&&!/^(walking|walk[- ]?in)( customer)?$/i.test(customer)){
+  cust={id:uid("cus"),name:customer,mobile:phone,contact:phone,group:"General"};
+  S.customers.push(cust)}
  modArr("advanceBookings").unshift({id:uid("bk"),
   no:"BK-"+(1001+modArr("advanceBookings").length),shopId:shopId,customer:customer,
-  phone:modVal("bk-phone"),total:total,advance:advance,due:total-advance,
+  customerId:cust?cust.id:"",phone:phone,total:total,advance:advance,due:total-advance,
   deliveryDate:modVal("bk-delivery"),status:"booked",date:today(),account:modAcctName(acct),
-  items:[{productId:pid,name:p.name,qty:qty,rate:rate}]});
+  items:[{productId:pid,name:p.name,qty:qty,rate:rate,discount:discount}]});
  if(advance>0)modArr("collections").unshift({id:uid("col"),shopId:shopId,
   customer:customer,date:today(),category:"Advance Booking",
   account:modAcctName(acct),amount:advance,desc:"Advance booking payment"});
  modDone("Advance booking created")};
 App.bkConvertModal=function(id){
+ var b=modArr("advanceBookings").filter(function(x){
+  return String(x.id)===String(id)})[0]||{};
+ var named=b.customer&&!/^(walking|walk[- ]?in)( customer)?$/i.test(b.customer);
  openModal("Convert Booking to Invoice",
+  '<p class="helper" style="font-size:15px">'+esc(b.customer||"")+
+  ' · Total ৳'+money(b.total||0)+' · Advance ৳'+money(b.advance||0)+
+  ' · Due ৳'+money(b.due||0)+
+  (named?'<br>Remaining due will stay on this customer.':"")+'</p>'+
   '<div class="field"><label class="fl">Extra Payment Now</label>'+
   '<input class="in" id="bk-extra" type="number" placeholder="Extra Payment" value="0" autocomplete="off"></div>'+
   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
@@ -9706,6 +9754,10 @@ App.bkConvert=async function(id){
  if(r)return toast("Booking converted to invoice");
  var b=modArr("advanceBookings").filter(function(x){return String(x.id)===String(id)})[0];
  if(!b||b.status!=="booked")return toast("Booking not open");
+ var namedCust=b.customerId||(b.customer&&
+  !/^(walking|walk[- ]?in)( customer)?$/i.test(b.customer));
+ if(b.total-Math.min(b.total,b.advance+extra)>0&&!namedCust)
+  return toast("Walking customer cannot keep due — take full payment");
  for(var i=0;i<b.items.length;i++){var p=modProd(b.items[i].productId);
   if(!p||branchStockQty(p,b.shopId)<b.items[i].qty)
    return toast("Not enough stock for "+b.items[i].name)}
@@ -9715,8 +9767,11 @@ App.bkConvert=async function(id){
   no:"INV-"+(1001+S.invoices.length),date:today(),customer:b.customer,contact:b.phone||"",
   group:"General",user:currentUser().name,
   items:b.items.map(function(it){var p=modProd(it.productId);
-   return{name:it.name,code:p?p.code:"",desc:"",price:it.rate,qty:it.qty,buy:p?+p.buy||0:0}}),
-  prevDue:0,discount:0,transport:0,vat:0,lineTotal:b.total,totalBill:b.total,
+   return{name:it.name,code:p?p.code:"",desc:"",price:it.rate-(it.discount||0),
+    rate:it.rate,discAmt:it.discount||0,qty:it.qty,buy:p?+p.buy||0:0}}),
+  prevDue:0,discount:b.items.reduce(function(a,it){
+   return a+(it.discount||0)*it.qty},0),transport:0,vat:0,
+  lineTotal:b.total,totalBill:b.total,
   payment:payment,due:b.total-payment,account:b.account||"Cash",note:"Advance booking "+b.no});
  if(extra>0)modArr("collections").unshift({id:uid("col"),shopId:b.shopId,
   customer:b.customer,date:today(),category:"Advance Booking",

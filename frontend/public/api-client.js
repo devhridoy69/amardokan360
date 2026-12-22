@@ -598,14 +598,16 @@
         end: String(x.end_time || "").slice(0, 5) }; });
     if (b.advance_bookings) S.advanceBookings = b.advance_bookings.map(function (x) {
       return { id: sid(x.id), no: x.booking_no || "", shopId: sid(x.branch_id),
-        customer: x.customer_name, phone: x.phone || "", total: num(x.total),
+        customer: x.customer_name, customerId: x.customer_id ? sid(x.customer_id) : "",
+        phone: x.phone || "", total: num(x.total),
         advance: num(x.advance), due: num(x.due),
         deliveryDate: String(x.delivery_date || "").slice(0, 10),
         status: x.status, date: String(x.created_at || "").slice(0, 10),
         account: x.account_name || "Cash",
         items: (x.items || []).map(function (i) { return {
           productId: sid(i.product_id), name: i.product_name,
-          qty: num(i.qty), rate: num(i.rate) }; }) }; });
+          qty: num(i.qty), rate: num(i.rate),
+          discount: num(i.discount) }; }) }; });
     if (b.racks) S.racks = b.racks.map(function (r) {
       return { id: sid(r.id), shopId: sid(r.branch_id), name: r.name,
         warehouseId: sid(r.warehouse_id), warehouseName: r.warehouse_name || "",

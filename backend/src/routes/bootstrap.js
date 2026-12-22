@@ -420,7 +420,7 @@ module.exports=async app=>{
        AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) collection_total,
      COALESCE((SELECT SUM(-l.amount) FROM cash_ledger l
        WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-       AND l.created_by=s.user_id AND l.type IN ('expense','salary')
+       AND l.created_by=s.user_id AND l.type='expense'
        AND l.created_at>=s.opened_at
        AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) expense_total
      FROM cashier_shifts s JOIN branches b ON b.id=s.branch_id

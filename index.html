@@ -2644,7 +2644,7 @@ var S={
  S.supplierPayments.push({id:uid("sp"),shopId:"shop-a",supplier:"Demo Supplier 1",date:ms,account:"Bank",amount:5500,desc:"Purchase payment",category:"Purchase",sub:""});
  S.damages.push({id:uid("dm"),shopId:"shop-a",product:"Demo Jeans Pant",date:ms,qty:1,user:"Admin",desc:"Damaged in store"});
  var d=new Date();var mn=d.toLocaleString("en",{month:"long"});
- S.staffPayments.push({id:uid("stp"),shopId:"shop-a",staff:"Demo Staff 1",date:ms,month:mn,year:String(d.getFullYear()),category:"Salary",account:"Cash",amount:22000,desc:"Monthly salary",desig:"Sales Executive"});
+ S.staffPayments.push({id:uid("stp"),shopId:"shop-a",staff:"Demo Staff 1",date:ms,month:mn,year:String(d.getFullYear()),category:"Salary",account:"",amount:22000,desc:"Monthly salary",desig:"Sales Executive"});
  S.salaries.push({id:uid("sal"),shopId:"shop-a",staff:"Demo Staff 1",month:mn,year:String(d.getFullYear()),salary:22000});
  S.salaries.push({id:uid("sal"),shopId:"shop-b",staff:"Demo Staff 2",month:mn,year:String(d.getFullYear()),salary:28000});
  S.attendance.push({id:uid("at"),shopId:"shop-a",staff:"Demo Staff 1",date:t,status:"Present"});
@@ -3648,7 +3648,6 @@ function cashEvents(){var rows=[];
  scopedRows(S.expenses).forEach(function(r){push(r.date,"EXP-"+r.id.slice(-4).toUpperCase(),"Expense",r.category+" - "+(r.desc||""),r.account,r.shopId,r.amount,0)});
  scopedRows(S.supplierPayments).forEach(function(r){if((+r._openingApplied||0)>0)
   push(r.date,"SUP-"+r.id.slice(-4).toUpperCase(),"Supplier Payment (Previous Due)",r.supplier,r.account,r.shopId,r._openingApplied,0)});
- scopedRows(S.staffPayments).forEach(function(r){push(r.date,"STF-"+r.id.slice(-4).toUpperCase(),"Staff Payment",r.staff,r.account,r.shopId,r.amount,0)});
  scopedRows(S.returns).forEach(function(r){
   payHist(r).forEach(function(h){if(h.source!=="collection")push(h.date||r.date,r.no,"Invoice Payment",r.customer,h.account||r.account,r.shopId,0,h.amount)});
   (r.refundPayments||payHist(r)).forEach(function(h){
@@ -3872,11 +3871,11 @@ CRUD.staffpayment={store:"staffPayments",title:"Staff Payment",icon:"brief",form
   {k:"month",label:"Month",type:"select",ph:"Select Month",options:["January","February","March","April","May","June","July","August","September","October","November","December"]},
   {k:"year",label:"Year",type:"select",ph:"Select Year",options:["2024","2025","2026","2027"]},
   {k:"category",label:"Category",type:"select",ph:"Select Category",options:["Salary","Advance","Bonus","Overtime"]},
-  {k:"account",label:"Account",type:"select",options:accOpts,def:"Cash"},{k:"amount",label:"Amount",type:"number",req:1},{k:"desc",label:"Description"}],
+  {k:"amount",label:"Amount",type:"number",req:1},{k:"desc",label:"Description"}],
  cols:[SL,col("Staff Name","staff"),{label:"Payment Date",get:function(r){return fmtDate(r.date)},raw:function(r){return r.date}},col("Category","category"),amtCol("Amount","amount"),actCol("staffpayment")],
  footer:function(rows){return["","","","","Total: "+money(sum(rows,"amount")),""]},
- onSave:function(r,isNew,old){var st=S.staff.filter(function(x){return x.name===r.staff})[0];if(st)r.desig=st.desig;if(old)adjAccount(old.account,+old.amount);adjAccount(r.account,-(+r.amount||0))},
- onDelete:function(r){adjAccount(r.account,+r.amount)}};
+ onSave:function(r,isNew,old){var st=S.staff.filter(function(x){return x.name===r.staff})[0];if(st)r.desig=st.desig;r.account=""},
+ onDelete:function(r){}};
 /* simple lists */
 function simpleCols(route){return[{label:"#",get:function(r,i){return i+1},raw:function(r,i){return i+1}},col("Name","name"),
  {label:"Action",get:function(r){return '<div class="acts">'+(can(route,"edit")?'<button type="button" class="act" title="Edit" onclick="App.simpleEdit('+jsArg(route)+','+jsArg(r.id)+')">'+ic("edit")+'</button>':"")+(can(route,"delete")?'<button type="button" class="act del" title="Delete" onclick="App.simpleDel('+jsArg(route)+','+jsArg(r.id)+')">'+ic("trash")+'</button>':"")+'</div>'},raw:function(){return""}}]}
@@ -3942,7 +3941,7 @@ REPORTS.expensecatreport={title:"Expense Categories",icon:"chart",reportTitle:"E
    demo mode derives the same from cashEvents. */
 function balanceCat(type){
  if(["sale","collection","exchange_payment","advance_booking","collection_delete","Invoice Payment","Collection"].indexOf(type)>=0)return "receive";
- if(["expense","salary","expense_delete","salary_delete","Expense","Staff Payment"].indexOf(type)>=0)return "expense";
+ if(["expense","expense_delete","Expense"].indexOf(type)>=0)return "expense";
  if(["purchase","supplier_payment","purchase_delete","supplier_payment_delete","purchase_return","Purchase Payment","Supplier Payment","Supplier Payment (Previous Due)"].indexOf(type)>=0)return "supplier";
  if(["sale_return","exchange_refund","advance_refund","Sales Return Refund"].indexOf(type)>=0)return "refund";
  return "other"}
@@ -6275,7 +6274,6 @@ function renderSalary(){
     +hrmSelOpts(["Monthly","Weekly","Daily"],cycle)+'</select>')
   +modField(cycle==="Monthly"?"Month":cycle==="Weekly"?"Week Starting":"Date",periodInput)
   +modField("Branch",modSel("pay-shop",modShopOpts(operatingShopId())))
-  +modField("Pay From Account",modSel("pay-account",modAcctOpts()))
   +(can("salary","create")?'<div class="field"><label class="fl">&nbsp;</label><button type="button" class="btn" onclick="App.payrollGenerate()">Run Payroll</button></div>':"")
   +'</div>'
   +(cur?'<p class="helper" style="font-size:15px">Payroll '+esc(cur.cycle||"Monthly")+" · "+esc(cur.month)
@@ -6317,7 +6315,6 @@ function renderSalary(){
   +modField("Cause",modSel("adv-cause",hrmSelOpts(["Advance","Loan","Cash Shortage","Staff Credit","Damage","Other"],"Advance")))
   +modField("Monthly Installment",modIn("adv-installment","Monthly Installment","number"))
   +modField("Note",modIn("adv-note","Note"))
-  +modField("Account",modSel("adv-account",modAcctOpts()))
   +modField("Date",modIn("adv-date","","date",today()))+'</div>'
   +(can("salary","create")?'<button type="button" class="btn" onclick="App.advanceAdd()">Give Advance</button>':"")
   +(adv.length?modTable(["Employee","Cause","Amount","Recovered","Balance","Installment","Status"],adv.map(function(a){
@@ -6329,15 +6326,14 @@ function renderSalary(){
   +modField("Employee",modSel("sal-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+" — ৳"+money(e.salary)+"</option>"}).join("")))
   +modField("Month",modIn("sal-month","Month",null,period))
   +modField("Amount",modIn("sal-amount","Amount","number"))
-  +modField("Account",modSel("sal-account",modAcctOpts()))
   +modField("Method",modSel("sal-method",hrmSelOpts(["Cash","Bank Transfer","bKash","Nagad"],"Cash")))
   +modField("Transaction Ref",modIn("sal-ref","Transaction Ref"))
   +modField("Payment Date",modIn("sal-date","","date",today()))+'</div>'
   +(can("salary","create")?'<button type="button" class="btn" onclick="App.salPay()">Pay Salary</button>':"")
   +'<h2 class="sec" style="margin-top:18px">Salary Payment History</h2>'
-  +modTable(["Employee","Month","Branch","Account","Method","Amount","Date","Status"],
+  +modTable(["Employee","Month","Branch","Method","Amount","Date","Status"],
    scopedRows(modArr("staffPayments")).map(function(s){
-    return [esc(s.staff||""),esc(s.month||""),esc(shopName(s.shopId)),esc(s.account||""),
+    return [esc(s.staff||""),esc(s.month||""),esc(shopName(s.shopId)),
      esc(s.payMethod||"Cash"),"৳"+money(s.amount),esc(s.date||""),hrmPill(hrmCap(s.payStatus||"paid"))]})))}
 function renderAdvanceBooking(){
  var rows=scopedRows(modArr("advanceBookings"));
@@ -7882,7 +7878,6 @@ var App={
   toast("Invoice restored: "+r.no);render(false)},
  delStaffPayment:function(id){if(!can("staffpaymentlist","delete"))return denyPerm("staffpaymentlist","delete");var _sp=S.staffPayments.filter(function(r){return r.id===id})[0];confirmModal("Delete staff payment — "+recName(_sp)+(_sp?", ৳"+money(_sp.amount):"")+"?",function(){
    var row=S.staffPayments.filter(function(r){return r.id===id})[0];
-   if(row)adjAccount(row.account,+row.amount||0);
    S.staffPayments=S.staffPayments.filter(function(r){return r.id!==id});
    logActivity("staff","Delete","Staff payment deleted: "+recName(row)+(row?" — ৳"+money(row.amount):""));
    toast("Deleted");render(false)})},
@@ -9577,7 +9572,7 @@ App.advanceAdd=async function(){
  var r=await modApi("/api/employee-advances",{employee_id:+modVal("adv-emp"),
   cause:modVal("adv-cause")||"Advance",note:modVal("adv-note"),
   amount:amount,installment:modNum("adv-installment"),
-  account_id:+modVal("adv-account")||null,advance_date:modVal("adv-date")||today()});
+  advance_date:modVal("adv-date")||today()});
  if(r==="blocked")return;toast(r?"Advance given":"Advance needs API mode")};
 App.payrollCycle=function(cycle){var u=ui("salary");u.f.cycle=cycle;
  u.f.period=cycle==="Monthly"?today().slice(0,7):today();render(false)};
@@ -9617,7 +9612,6 @@ App.payrollPayModal=function(id){
  var i=modArr("payrollItems").filter(function(x){return String(x.id)===String(id)})[0]||{};
  openModal("Pay Salary — "+(i.staff||""),
   '<div class="formgrid">'+modField("Amount",modIn("pp-amount","Amount","number",(i.net||0)-(i.paid||0)))
-  +modField("Account",modSel("pp-account",modAcctOpts()))
   +modField("Method",modSel("pp-method",["Cash","Bank Transfer","bKash","Nagad"].map(function(o){return "<option>"+o+"</option>"}).join("")))
   +modField("Transaction Ref",modIn("pp-ref","Transaction Ref"))
   +modField("Payment Date",modIn("pp-date","","date",today()))+'</div>'
@@ -9625,7 +9619,7 @@ App.payrollPayModal=function(id){
   +'<button type="button" class="btn" onclick="App.payrollPay('+jsArg(id)+')">Pay</button></div>')};
 App.payrollPay=async function(id){
  var r=await modApi("/api/payroll-items/"+id+"/pay",
-  {amount:modNum("pp-amount"),account_id:+modVal("pp-account")||null,
+  {amount:modNum("pp-amount"),
    payment_method:modVal("pp-method"),transaction_ref:modVal("pp-ref"),
    payment_date:modVal("pp-date")||today()});
  if(r==="blocked")return;closeModal();toast(r?"Salary paid":"Payment needs API mode")};
@@ -9662,20 +9656,18 @@ App.payrollExport=function(){
  downloadRowsCsv("Payroll-"+month,rows)};
 App.salPay=async function(){
  var empId=modVal("sal-emp"),amount=modNum("sal-amount"),month=modVal("sal-month"),
-  acct=modVal("sal-account"),date=modVal("sal-date")||today();
+  date=modVal("sal-date")||today();
  var emp=modArr("staff").filter(function(x){return String(x.id)===String(empId)})[0];
  if(!emp||!(amount>0))return toast("Employee and Amount required");
  var r=await modApi("/api/salary-payments",{employee_id:+empId,
-  branch_id:+emp.shopId||null,account_id:+acct||null,month_label:month,
+  branch_id:+emp.shopId||null,month_label:month,
   amount:amount,payment_date:date,payment_method:modVal("sal-method"),
   transaction_ref:modVal("sal-ref")});
  if(r==="blocked")return;if(r)return toast("Salary paid");
  modArr("staffPayments").unshift({id:uid("stp"),shopId:emp.shopId,staff:emp.name,
-  date:date,month:month,category:"Salary",account:modAcctName(acct),
-  amount:amount,desc:"Monthly salary",desig:emp.desig||""});
- modArr("expenses").unshift({id:uid("exp"),shopId:emp.shopId,date:date,
-  account:modAcctName(acct),desc:"Salary — "+emp.name+" ("+month+")",
-  amount:amount,category:"Salary"});
+  date:date,month:month,category:"Salary",account:"",
+  amount:amount,desc:"Monthly salary",desig:emp.desig||"",
+  payMethod:modVal("sal-method"),txnRef:modVal("sal-ref"),payStatus:"paid"});
  modDone("Salary paid")};
 App.bkCreate=async function(){
  var customer=modVal("bk-customer");if(!customer)return toast("Customer name required");

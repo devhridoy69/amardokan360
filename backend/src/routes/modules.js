@@ -700,16 +700,8 @@ module.exports=async app=>{
       JOIN employees e ON e.id=sp.employee_id WHERE sp.id=? FOR UPDATE`,[spid],conn);
     if(!sp)throw notFound('Salary payment not found');
     resolveBranch(req,sp.branch_id);
-    // Remove the matching Salary expense row (dashboard/report sync),
-    // reverse the ledger (account sync), then the payment itself.
-    await q(`UPDATE expenses SET status='deleted' WHERE branch_id=? AND account_id=?
-      AND category='Salary' AND amount=? AND expense_date=? AND status='active'
-      AND title=? LIMIT 1`,
-     [sp.branch_id,sp.account_id,sp.amount,sp.payment_date,
-      `Salary - ${sp.employee_name} (${sp.month_label})`],conn);
-    await ledger(conn,{accountId:await ledgerAccountId(conn,sp.account_id,sp.branch_id),
-     branchId:sp.branch_id,type:'salary_delete',amount:Number(sp.amount),
-     refType:'salary_payment',refId:spid,userId:req.user.id});
+    // HRM isolation: payroll money never touches supershop expenses,
+    // cash ledger, accounts, dashboard or profit. Delete HRM record only.
     await q(`DELETE FROM salary_payments WHERE id=?`,[spid],conn);});
    await audit(req,'Salary Payment Delete',String(spid));return{ok:true};});
 
@@ -730,7 +722,7 @@ module.exports=async app=>{
     AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) collection_total,
    COALESCE((SELECT SUM(-l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-    AND l.created_by=s.user_id AND l.type IN ('expense','salary')
+    AND l.created_by=s.user_id AND l.type='expense'
     AND l.created_at>=s.opened_at
     AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) expense_total`;
  app.get('/cashier-shifts',{preHandler:requirePerm('cashiershift','view')},
@@ -1224,7 +1216,6 @@ module.exports=async app=>{
    const out=await tx(async conn=>{
     const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,[employeeId],conn);
     if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
-    const accountId=await resolveAccountId(conn,req.body.account_id,emp.branch_id);
     const date=optDate(req.body.advance_date)||today();
     const cause=statusOf(req.body.cause,
      ['Advance','Loan','Cash Shortage','Staff Credit','Damage','Other'],'Advance');
@@ -1233,11 +1224,7 @@ module.exports=async app=>{
      [employeeId,emp.branch_id,taka(amountC),
       taka(Math.max(0,cents(req.body.installment))),date,cause,
       clean(req.body.note,500),req.user.id],conn);
-    await q(`INSERT INTO expenses(branch_id,account_id,title,category,amount,expense_date,created_by)
-     VALUES(?,?,?,?,?,?,?)`,[emp.branch_id,accountId,
-      `Salary Advance - ${emp.name}`,'Salary',taka(amountC),date,req.user.id],conn);
-    await ledger(conn,{accountId,branchId:emp.branch_id,type:'salary',
-     amount:-taka(amountC),refType:'employee_advance',refId:r.insertId,date,userId:req.user.id});
+    // HRM-internal only: recovery happens through payroll deduction.
     return{id:r.insertId,employee_id:employeeId,amount:taka(amountC)};});
    await audit(req,'Employee Advance',String(out.id));
    reply.code(201);return{ok:true,...out};});
@@ -1263,21 +1250,14 @@ module.exports=async app=>{
     if(!emp)throw bad('Employee not found');
     assertBranchAccess(req,emp.branch_id);
     const branchId=emp.branch_id;
-    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
     const r=await q(`INSERT INTO salary_payments(employee_id,branch_id,account_id,
       month_label,amount,payment_date,payment_method,transaction_ref,status,note,created_by)
       VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-     [employeeId,branchId,accountId,monthLabel,taka(amountC),payDate,
+     [employeeId,branchId,null,monthLabel,taka(amountC),payDate,
       clean(req.body.payment_method,30)||emp.payment_method||'Cash',
       clean(req.body.transaction_ref,80),'paid',clean(req.body.note,500),req.user.id],conn);
-    await q(`INSERT INTO expenses(branch_id,account_id,title,category,subcategory,
-      amount,expense_date,created_by) VALUES(?,?,?,?,?,?,?,?)`,
-     [branchId,accountId,`Salary - ${emp.name} (${monthLabel})`,'Salary',null,
-      taka(amountC),payDate,req.user.id],conn);
-    await ledger(conn,{accountId,branchId,type:'salary',amount:-taka(amountC),
-     refType:'salary_payment',refId:r.insertId,date:payDate,userId:req.user.id});
     return{id:r.insertId,employee_id:employeeId,employee_name:emp.name,
-     branch_id:branchId,account_id:accountId,month_label:monthLabel,
+     branch_id:branchId,account_id:null,month_label:monthLabel,
      amount:taka(amountC),payment_date:payDate};});
    await audit(req,'Salary Payment',`${out.employee_name} ${monthLabel} ${out.amount}`,out.branch_id);
    reply.code(201);return{ok:true,...out};});
@@ -1450,25 +1430,19 @@ module.exports=async app=>{
     if(dueC<=0)throw bad('This salary is already fully paid');
     const amountC=req.body.amount!==undefined?cents(req.body.amount):dueC;
     if(amountC<=0||amountC>dueC)throw bad('Amount must be between 0 and '+taka(dueC));
-    const accountId=await resolveAccountId(conn,req.body.account_id,it.branch_id);
     const payDate=optDate(req.body.payment_date)||today();
     const method=clean(req.body.payment_method,30)||it.emp_payment_method||'Cash';
     const ref=clean(req.body.transaction_ref,80);
     const r=await q(`INSERT INTO salary_payments(employee_id,branch_id,account_id,
      payroll_item_id,month_label,amount,payment_date,payment_method,transaction_ref,
      status,note,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-     [it.employee_id,it.branch_id,accountId,iid,it.month_label,taka(amountC),payDate,
+     [it.employee_id,it.branch_id,null,iid,it.month_label,taka(amountC),payDate,
       method,ref,amountC===dueC?'paid':'partial','Payroll '+it.month_label,req.user.id],conn);
-    await q(`INSERT INTO expenses(branch_id,account_id,title,category,amount,expense_date,created_by)
-     VALUES(?,?,?,?,?,?,?)`,[it.branch_id,accountId,
-      `Salary - ${it.employee_name} (${it.month_label})`,'Salary',taka(amountC),payDate,req.user.id],conn);
-    await ledger(conn,{accountId,branchId:it.branch_id,type:'salary',
-     amount:-taka(amountC),refType:'salary_payment',refId:r.insertId,date:payDate,userId:req.user.id});
     const paidC=cents(it.paid_amount)+amountC;
     const st=paidC>=cents(it.net)?'paid':'partial';
     await q(`UPDATE payroll_items SET paid_amount=?,status=?,payment_method=?,
      transaction_ref=?,payment_date=?,account_id=? WHERE id=?`,
-     [taka(paidC),st,method,ref,payDate,accountId,iid],conn);
+     [taka(paidC),st,method,ref,payDate,null,iid],conn);
     // Advance installment recovery on full/partial pay (proportional cap).
     const bd=typeof it.breakdown==='string'?JSON.parse(it.breakdown||'{}'):(it.breakdown||{});
     let recoverC=Math.min(amountC,Math.max(0,

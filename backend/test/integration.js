@@ -297,7 +297,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('product rack remove',r.status===200);
  await call('POST','/api/product-racks',admin,
   {product_id:1,branch_id:1,rack_id:rackId,bin:'A-03'});
- // HRM: employee, attendance upsert, salary expense+ledger sync
+ // HRM: employee, attendance upsert, salary isolated from supershop
  r=await call('POST','/api/employees',admin,{branch_id:1,name:'Test Employee',
   phone:'01XXX-600001',designation:'Salesman',department:'Sales',salary:20000});
  ok('employee create',r.status===201);const empId=r.body.id;
@@ -314,12 +314,12 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST','/api/salary-payments',admin,
   {employee_id:empId,month_label:'Dec 2026',amount:20000});
  ok('salary payment',r.status===201);const salId=r.body.id;
- ok('salary ledger -20000',
-  await ledgerSum(`type='salary' AND ref_id=?`,[salId])===-20000);
+ ok('salary payment creates no cash ledger',
+  await ledgerSum(`ref_type='salary_payment' AND ref_id=?`,[salId])===0);
  const salExp=(await pool.query(
   `SELECT COUNT(*) c FROM expenses WHERE category='Salary' AND amount=20000
    AND status='active'`))[0][0].c;
- ok('salary expense row category Salary',Number(salExp)===1);
+ ok('salary payment creates no expense row',Number(salExp)===0);
  // Reactivate: warehouse/rack/employee inactive -> active, records preserved
  r=await call('PATCH',`/api/warehouses/${whId}/status`,admin,{status:'inactive'});
  ok('warehouse deactivate',r.status===200&&r.body.status==='inactive');
@@ -947,7 +947,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   {employee_id:delEmpId,amount:1000,month_label:'Dec 2026'});
  const delSalId=r.body.id;
  r=await callDel('/api/salary-payments/'+delSalId,admin);
- ok('salary payment delete + ledger nets zero',r.status===200
+ ok('salary payment delete creates no ledger',r.status===200
   &&await ledgerSum(`ref_type='salary_payment' AND ref_id=?`,[delSalId])===0);
  r=await callDel('/api/employees/'+delEmpId,admin);
  ok('employee delete',r.status===200);
@@ -1376,7 +1376,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   &&sumRow.absent_days===1&&sumRow.leave_days===2&&sumRow.overtime_hours===0.5);
  r=await call('POST','/api/employee-advances',admin,{employee_id:hrmEmp,
   amount:6000,installment:2000,advance_date:'2026-11-01'});
- ok('advance given ledger sync',r.status===201);
+ ok('advance given HRM-internal',r.status===201);
  r=await call('POST','/api/payrolls/generate',admin,{branch_id:1,month:'2026-11'});
  ok('payroll generate',r.status===201);const payrollId=r.body.id;
  r=await call('GET',`/api/payrolls/${payrollId}`,admin);
@@ -1405,7 +1405,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   `SELECT COALESCE(SUM(amount),0) s FROM cash_ledger WHERE type='salary'
    AND ref_type='salary_payment' AND ref_id IN
    (SELECT id FROM salary_payments WHERE payroll_item_id=?)`,[pItem.id]))[0][0].s);
- ok('payroll ledger -23870 sync',salLedger===-23870);
+ ok('payroll pay creates no cash ledger',salLedger===0);
  r=await call('GET','/api/hrm/summary?branch_id=1',admin);
  ok('hrm summary employees',r.status===200&&r.body.total_employees>=1);
  // HRM UI: guarantor/pay-type/weekly-off/break/shift-swap/advance-cause
@@ -1558,6 +1558,93 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('opening delete reverses account',Number(obRow.opening_balance)===0);
  await call('DELETE',`/api/opening-balances/${obCustEntry}`,admin);
  await call('DELETE',`/api/opening-balances/${obSupEntry}`,admin);
+
+ // Payroll isolation: HRM money never plus/minus dashboard, account,
+ // expense, cash ledger or profit; advance recovery stays inside HRM.
+ const isoSnap=async()=>{
+  const d=await call('GET','/api/dashboard?branch_id=1',admin);
+  const a=(await pool.query(`SELECT opening_balance+
+    COALESCE((SELECT SUM(amount) FROM cash_ledger WHERE account_id=accounts.id),0) bal
+    FROM accounts WHERE id=1`))[0][0];
+  const e=(await pool.query(`SELECT COALESCE(SUM(amount),0) s,COUNT(*) c
+    FROM expenses WHERE status='active' AND branch_id=1`))[0][0];
+  const l=(await pool.query(`SELECT COALESCE(SUM(amount),0) s,COUNT(*) c
+    FROM cash_ledger WHERE branch_id=1`))[0][0];
+  return{expenses:d.body.today.expenses,profit:d.body.today.profit,
+   cash:d.body.today.cash_flow,account:Number(a.bal),
+   expenseSum:Number(e.s),expenseCount:Number(e.c),
+   ledgerSum:Number(l.s),ledgerCount:Number(l.c)};};
+ const isoBefore=await isoSnap();
+ r=await call('POST','/api/employees',admin,{branch_id:1,
+  name:'Isolation Emp',employee_code:'EMP-ISO-1',designation:'Salesman',
+  basic_salary:30000,payment_method:'bKash',mobile_banking_no:'01XXX-800001'});
+ ok('isolation employee',r.status===201);const isoEmp=r.body.id;
+ r=await call('POST','/api/employee-advances',admin,{employee_id:isoEmp,
+  cause:'Cash Shortage',amount:1000,installment:400,advance_date:'2026-10-01'});
+ ok('isolation advance no account needed',r.status===201);
+ r=await call('POST','/api/payrolls/generate',admin,
+  {branch_id:1,cycle:'Daily',period:'2026-10-02'});
+ ok('isolation payroll generate',r.status===201);const isoPayroll=r.body.id;
+ r=await call('GET',`/api/payrolls/${isoPayroll}`,admin);
+ const isoItem=r.body.data.items.find(x=>x.employee_id===isoEmp);
+ ok('isolation payroll net 600 deducts advance inside HRM',
+  !!isoItem&&Number(isoItem.net)===600);
+ await call('POST',`/api/payrolls/${isoPayroll}/approve`,admin,{});
+ r=await call('POST',`/api/payroll-items/${isoItem.id}/pay`,admin,
+  {payment_method:'bKash',transaction_ref:'ISO-1',payment_date:'2026-10-02'});
+ ok('isolation payroll paid 600',r.status===200&&r.body.status==='paid'
+  &&r.body.paid_amount===600);
+ const isoAdv=(await pool.query(`SELECT amount-paid_amount bal
+  FROM employee_advances WHERE employee_id=?`,[isoEmp]))[0][0];
+ ok('advance recovered inside HRM balance 600',Number(isoAdv.bal)===600);
+ r=await call('POST','/api/salary-payments',admin,{employee_id:isoEmp,
+  month_label:'2026-10',amount:500,payment_date:'2026-10-03',
+  payment_method:'Cash'});
+ ok('isolation manual salary paid',r.status===201&&r.body.account_id===null);
+ const isoSalId=r.body.id;
+ r=await call('DELETE',`/api/salary-payments/${isoSalId}`,admin);
+ ok('isolation manual salary delete',r.status===200);
+ const isoAfter=await isoSnap();
+ ok('payroll isolation dashboard/account/expense/ledger/profit unchanged',
+  JSON.stringify(isoBefore)===JSON.stringify(isoAfter));
+ r=await call('GET',`/api/payrolls/${isoPayroll}`,admin);
+ const isoItemAfter=r.body.data.items.find(x=>x.employee_id===isoEmp);
+ ok('payslip payroll data preserved after isolation',
+  !!isoItemAfter&&isoItemAfter.employee_name==='Isolation Emp');
+ // Legacy sync reverse: old HRM expense/ledger rows are archived and
+ // removed by the migration SQL, HRM record preserved.
+ r=await call('POST','/api/salary-payments',admin,{employee_id:isoEmp,
+  month_label:'2026-09',amount:777,payment_date:'2026-09-30',
+  payment_method:'Cash'});
+ const legacySalId=r.body.id;
+ await pool.query(`UPDATE salary_payments SET account_id=1 WHERE id=?`,[legacySalId]);
+ await pool.query(`INSERT INTO expenses(branch_id,account_id,title,category,
+   amount,expense_date,created_by) VALUES(1,1,
+   'Salary - Isolation Emp (2026-09)','Salary',777,'2026-09-30',1)`);
+ await pool.query(`INSERT INTO cash_ledger(account_id,branch_id,type,amount,
+   ref_type,ref_id,entry_date,created_by)
+   VALUES(1,1,'salary',-777,'salary_payment',?,'2026-09-30',1)`,[legacySalId]);
+ const migSql=require('fs').readFileSync(
+  require('path').join(__dirname,'../../database/migrations/2026-12-22-payroll-isolation.sql'),'utf8');
+ const migConn=await require('mysql2/promise').createConnection({
+  host:process.env.DB_HOST||'127.0.0.1',port:Number(process.env.DB_PORT||3306),
+  user:process.env.DB_USER||'amardokan',password:process.env.DB_PASSWORD||'',
+  database:process.env.DB_NAME||'amardokan360',multipleStatements:true});
+ try{await migConn.query(migSql);}finally{await migConn.end();}
+ const legacyLedger=Number((await pool.query(
+  `SELECT COUNT(*) c FROM cash_ledger WHERE ref_type='salary_payment' AND ref_id=?`,
+  [legacySalId]))[0][0].c);
+ const legacyArchive=Number((await pool.query(
+  `SELECT COUNT(*) c FROM hrm_payroll_ledger_archive WHERE ref_id=?`,
+  [legacySalId]))[0][0].c);
+ const legacyExpense=Number((await pool.query(
+  `SELECT COUNT(*) c FROM expenses WHERE status='active' AND amount=777
+   AND title='Salary - Isolation Emp (2026-09)'`))[0][0].c);
+ const legacyRow=(await pool.query(
+  `SELECT account_id,amount FROM salary_payments WHERE id=?`,[legacySalId]))[0][0];
+ ok('legacy HRM ledger archived+removed, expense deleted, record preserved',
+  legacyLedger===0&&legacyArchive===1&&legacyExpense===0
+  &&legacyRow.account_id===null&&Number(legacyRow.amount)===777);
  // Login lockout enumeration: locked account must look exactly like
  // a wrong password / unknown user — same status, code and message,
  // never a distinct 429 that proves the User ID exists.

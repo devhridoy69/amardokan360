@@ -548,7 +548,7 @@
       return { id: sid(x.id), shopId: sid(x.branch_id), staff: x.employee_name || "",
         employeeId: sid(x.employee_id),
         date: String(x.payment_date || "").slice(0, 10), month: x.month_label || "",
-        category: "Salary", account: x.account_name || "Cash",
+        category: "Salary", account: "",
         amount: num(x.amount), desc: x.note || "Monthly salary", desig: "",
         payMethod: x.payment_method || "Cash", txnRef: x.transaction_ref || "",
         payStatus: x.status || "paid" }; });

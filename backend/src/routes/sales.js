@@ -551,8 +551,10 @@ module.exports=async app=>{
    if(amountC>cents(due))throw bad(`Collection cannot exceed customer due ${due}`);
    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO collections(customer_id,branch_id,account_id,amount,
-     collection_date,note,created_by) VALUES(?,?,?,?,?,?,?)`,
-    [customerId,branchId,accountId,taka(amountC),date,clean(req.body.note),req.user.id],conn);
+     collection_date,note,created_by,previous_due,remaining_due)
+     VALUES(?,?,?,?,?,?,?,?,?)`,
+    [customerId,branchId,accountId,taka(amountC),date,clean(req.body.note),req.user.id,
+     due,taka(cents(due)-amountC)],conn);
    let left=amountC;
    const openPay=Math.min(left,cents(cust.opening_due));
    if(openPay>0){await q(`UPDATE customers SET opening_due=opening_due-? WHERE id=?`,

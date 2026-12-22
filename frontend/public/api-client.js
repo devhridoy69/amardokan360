@@ -346,8 +346,15 @@
     if (b.purchases) S.purchases = b.purchases.map(function (r) { return mapInvoice(r, "purchase"); });
     if (b.collections) S.collections = b.collections.map(function (c) {
       return { id: sid(c.id), shopId: sid(c.branch_id), customer: c.customer_name || "",
-        date: String(c.collection_date || "").slice(0, 10), category: c.category || "Due Collection",
-        account: c.account_name || "Cash", amount: num(c.amount), desc: c.note || "" }; });
+        mobile: c.customer_mobile || "",
+        date: String(c.collection_date || "").slice(0, 10),
+        time: c.created_at ? new Date(String(c.created_at).replace(" ", "T"))
+          .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).toLowerCase() : "",
+        category: c.category || "Due Collection",
+        account: c.account_name || "Cash", amount: num(c.amount), desc: c.note || "",
+        user: c.created_by_name || "",
+        prevDue: c.previous_due == null ? null : num(c.previous_due),
+        remainingDue: c.remaining_due == null ? null : num(c.remaining_due) }; });
     if (b.expenses) S.expenses = b.expenses.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), date: String(x.expense_date || "").slice(0, 10),
         account: x.account_name || "Cash", desc: x.title || x.note || "",

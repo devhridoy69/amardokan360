@@ -201,6 +201,7 @@ CREATE TABLE IF NOT EXISTS collections(
  customer_id BIGINT UNSIGNED NOT NULL, branch_id BIGINT UNSIGNED NULL,
  account_id BIGINT UNSIGNED NULL, amount DECIMAL(12,2) NOT NULL,
  collection_date DATE NOT NULL, note VARCHAR(255) NULL,
+ previous_due DECIMAL(12,2) NULL, remaining_due DECIMAL(12,2) NULL,
  created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  INDEX idx_col_customer_date(customer_id,collection_date),
  INDEX idx_col_branch_date(branch_id,collection_date)) ENGINE=InnoDB;

@@ -290,7 +290,8 @@
       items: (r.items || []).map(function (i) {
         return { name: i.product_name, code: i.barcode || "", price: num(i.price),
           rate: num(i.rate), discAmt: num(i.discount), sell: num(i.rate),
-          buy: num(i.buy_price), qty: num(i.qty), returnedQty: num(i.returned_qty) }; }),
+          buy: num(i.buy_price), qty: num(i.qty), note: i.note || "",
+          desc: i.note || i.description || "", returnedQty: num(i.returned_qty) }; }),
       prevDue: num(r.previous_due), discount: num(r.discount), transport: num(r.transport),
       vat: num(r.vat), lineTotal: num(r.subtotal), totalBill: num(r.total_bill != null ? r.total_bill : r.total_amount),
       payment: num(r.payment), due: num(r.due), totalDue: num(r.due),
@@ -962,7 +963,7 @@
     var items = d.items.map(function (i) {
       var p = byName(S.products, i.name) || barcodeCache[i.code];
       return { product_id: p && /^\d+$/.test(p.id) ? Number(p.id) : null,
-        qty: num(i.qty), discount: num(i.discAmt),
+        qty: num(i.qty), discount: num(i.discAmt), note: i.note || i.desc || undefined,
         buy_price: kind === "purchase" ? num(i.price) : num(i.buy),
         sell_price: num(i.sell) };
     }).filter(function (i) { return i.product_id; });

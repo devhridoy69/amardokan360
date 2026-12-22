@@ -24,9 +24,16 @@ module.exports=async app=>{
     if(!p)throw bad('Product not found');
     const buy=it.buy_price!==undefined?Number(it.buy_price):Number(p.buy_price);
     const sell=it.sell_price!==undefined?Number(it.sell_price):Number(p.sell_price);
+    if(!(buy>=0)||!(sell>=0))throw bad(`Invalid price for ${p.name}`);
     if(cents(sell)<cents(buy))throw bad(`Sales Price cannot be less than Purchase Price for ${p.name}`);
+    const itemDiscount=it.discount!==undefined?Number(it.discount):0;
+    if(!(itemDiscount>=0)||cents(itemDiscount)>cents(sell)-cents(buy))
+     throw bad(`Discount cannot take Sell Price below Purchase Price for ${p.name} — maximum discount is ${taka(cents(sell)-cents(buy))}`);
     subtotalC+=Math.round(cents(buy)*qty);
     lines.push({product_id:pid,name:p.name,buy_price:buy,sell_price:sell,qty,
+     discount:itemDiscount,note:clean(it.note,255)||null,
+     total_buy_price:taka(Math.round(cents(buy)*qty)),
+     total_sell_price:taka(Math.round(cents(sell)*qty)),
      line_total:taka(Math.round(cents(buy)*qty))});}
    const discountC=Math.min(cents(b.discount||0),subtotalC);
    const totalC=Math.max(0,subtotalC-discountC+cents(b.vat||0)+cents(b.transport||0));
@@ -53,10 +60,10 @@ module.exports=async app=>{
    await q(`UPDATE purchases SET purchase_no=?,challan_no=? WHERE id=?`,
      [purchaseNo,challanNo,r.insertId],conn);
    for(const l of lines){
-    await q(`INSERT INTO purchase_items(purchase_id,product_id,product_name,buy_price,sell_price,qty,line_total)
-      VALUES(?,?,?,?,?,?,?)`,[r.insertId,l.product_id,l.name,l.buy_price,l.sell_price,l.qty,l.line_total],conn);
-    await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,0)
-      ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,[branchId,l.product_id,l.qty],conn);
+    await q(`INSERT INTO purchase_items(purchase_id,product_id,product_name,buy_price,sell_price,qty,discount,note,line_total)
+      VALUES(?,?,?,?,?,?,?,?,?)`,[r.insertId,l.product_id,l.name,l.buy_price,l.sell_price,l.qty,l.discount,l.note,l.line_total],conn);
+    await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,?)
+      ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),discount=VALUES(discount)`,[branchId,l.product_id,l.qty,l.discount],conn);
     await q(`UPDATE products SET buy_price=?,sell_price=? WHERE id=?`,
      [l.buy_price,l.sell_price,l.product_id],conn);}
    if(supplier&&paymentC>totalC){ // extra pays old supplier due, oldest first

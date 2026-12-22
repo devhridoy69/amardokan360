@@ -86,6 +86,44 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST',`/api/purchases/${purId}/return`,admin,
   {items:[{product_id:1,qty:61}]});
  ok('purchase return over-qty blocked',r.status===400);
+ // Product Purchase form: challan/invoice/date, per-product discount+note,
+ // payment method/category/amount, stock+due+ledger sync exact.
+ const ppStock0=Number((await pool.query(
+  `SELECT qty FROM branch_stock WHERE branch_id=1 AND product_id=1`))[0][0].qty);
+ r=await call('POST','/api/purchases',admin,{branch_id:1,supplier_id:supId,
+  challan_no:'CH-TEST-1',purchase_date:'2026-12-23',account_id:1,
+  expense_category:'Purchase Cost',payment:50,
+  items:[{product_id:1,qty:10,buy_price:7,sell_price:10,discount:4,note:'Too much'}]});
+ ok('purchase item discount below buy blocked',r.status===400);
+ r=await call('POST','/api/purchases',admin,{branch_id:1,supplier_id:supId,
+  challan_no:'CH-TEST-1',purchase_date:'2026-12-23',account_id:1,
+  expense_category:'Purchase Cost',payment:50,
+  items:[{product_id:1,qty:10,buy_price:7,sell_price:10,discount:2,note:'Fresh stock'}]});
+ ok('product purchase total 70 due 20 challan kept',r.status===201
+  &&r.body.total_amount===70&&r.body.due===20&&r.body.challan_no==='CH-TEST-1'
+  &&/^PUR-/.test(r.body.purchase_no)
+  &&r.body.items[0].total_buy_price===70&&r.body.items[0].total_sell_price===100
+  &&r.body.items[0].discount===2&&r.body.items[0].note==='Fresh stock');
+ const ppId=r.body.id;
+ const ppRow=(await pool.query(
+  `SELECT p.purchase_date,p.expense_category,p.account_id,pi.discount,pi.note,
+   bs.qty,bs.discount branch_discount
+   FROM purchases p JOIN purchase_items pi ON pi.purchase_id=p.id
+   JOIN branch_stock bs ON bs.branch_id=p.branch_id AND bs.product_id=pi.product_id
+   WHERE p.id=?`,[ppId]))[0][0];
+ ok('purchase item discount/note + branch discount saved',
+  String(ppRow.purchase_date).slice(0,10)==='2026-12-23'
+  &&ppRow.expense_category==='Purchase Cost'&&Number(ppRow.account_id)===1
+  &&Number(ppRow.discount)===2&&ppRow.note==='Fresh stock'
+  &&Number(ppRow.qty)===ppStock0+10&&Number(ppRow.branch_discount)===2);
+ const ppLedger=Number((await pool.query(
+  `SELECT COALESCE(SUM(amount),0) s FROM cash_ledger WHERE ref_type='purchase' AND ref_id=?`,
+  [ppId]))[0][0].s);
+ ok('product purchase ledger -50 supplier due 20',ppLedger===-50);
+ r=await call('GET',`/api/suppliers/${supId}/report`,admin);
+ ok('product purchase supplier due sync 20',r.body.current_due===20);
+ r=await call('DELETE',`/api/purchases/${ppId}`,admin,{cause:'Integration test cleanup'});
+ ok('product purchase cleanup delete',r.status===200);
  // Audit bug 1: VAT/transport purchase, full return refunds whole bill
  r=await call('POST','/api/suppliers',admin,{company_name:'Audit Supplier'});
  const auditSup=r.body.id;

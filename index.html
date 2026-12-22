@@ -7720,7 +7720,8 @@ var App={
   if(S.shops.length<=1){toast("The last branch cannot be deleted");return}
   var users=S.users.filter(function(u){return u.role!=="Admin"&&userCanBranch(u,id)}).length;
   var data=["invoices","purchases","returns","recycle","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","staff"].reduce(function(a,k){return a+branchRows(S[k]||[],id).length},0)+S.products.reduce(function(a,p){return a+(branchStockQty(p,id)>0?1:0)},0);
-  if(users||data){toast("This branch has "+users+" users and "+data+" records — set it Inactive instead of deleting");return}
+  if(users){toast("This branch has "+users+" user(s) — delete or move all users to another branch first, then delete the branch");return}
+  if(data){toast("This branch has "+data+" records — set it Inactive instead of deleting");return}
   /* Branch delete always needs the current user's password re-entered.
      API mode: api-client verifies it on the server first and only then
      removes the branch locally (wrong password = nothing is deleted). */

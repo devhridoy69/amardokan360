@@ -9,11 +9,16 @@ const test=require('node:test');const assert=require('node:assert');
 const bcrypt=require('bcryptjs');
 const ADMIN_PW='AdminPass123';
 const adminHash=bcrypt.hashSync(ADMIN_PW,10);
-let branches;
+let branches,userCounts,dataCounts;
 function resetBranches(){branches=new Map([
  [1,{id:1,name:'Main',status:'active'}],
  [2,{id:2,name:'Empty Branch',status:'active'}],
- [3,{id:3,name:'Busy Branch',status:'active'}]]);}
+ [3,{id:3,name:'Busy Branch',status:'active'}],
+ [4,{id:4,name:'Access-List User Branch',status:'active'}],
+ [5,{id:5,name:'Data Branch',status:'active'}]]);
+ // branch 3: 2 primary-branch users; branch 4: 1 user only via the
+ // branch access list (user_branches); branch 5: data, no users.
+ userCounts=new Map([[3,2],[4,1]]);dataCounts=new Map([[5,5]]);}
 resetBranches();
 function handler(sql,params=[]){
  const s=sql.replace(/\s+/g,' ').trim();
@@ -32,8 +37,10 @@ function handler(sql,params=[]){
  if(s.includes('SELECT id FROM branches WHERE id=?'))
   return branches.has(params[0])?[{id:params[0]}]:[];
  if(s.includes('SELECT COUNT(*) c FROM branches'))return[{c:branches.size}];
- if(s.includes('FROM users WHERE branch_id')) // in-use guard
-  return[{u:params[0]===3?5:0}];
+ if(s.includes('COUNT(DISTINCT')) // assigned-user guard (primary + access list)
+  return[{c:userCounts.get(params[0])||0}];
+ if(s.includes('FROM invoices WHERE branch_id')) // data guard
+  return[{u:dataCounts.get(params[0])||0}];
  if(s.includes('FROM branches'))return[...branches.values()];
  return[];}
 const fakeDb={pool:{end:async()=>{}},pingDb:async()=>true,
@@ -66,11 +73,26 @@ test('branch delete: password required, wrong blocked, right deletes',async()=>{
  r=await del(app,'/api/branches/2',adminTok,{password:ADMIN_PW});
  assert.equal(r.statusCode,200);
  assert.ok(!branches.has(2));
- // In-use guard still blocks even with the right password
+ // Existing users block even with the right password, with the count
  r=await del(app,'/api/branches/3',adminTok,{password:ADMIN_PW});
  assert.equal(r.statusCode,400);
- assert.match(r.json().error.message,/set it Inactive instead/);
+ assert.match(r.json().error.message,/This branch has 2 user\(s\) — delete or move all users to another branch first/);
  assert.ok(branches.has(3));
+ // A user assigned only via the branch access list also blocks
+ r=await del(app,'/api/branches/4',adminTok,{password:ADMIN_PW});
+ assert.equal(r.statusCode,400);
+ assert.match(r.json().error.message,/This branch has 1 user\(s\)/);
+ assert.ok(branches.has(4));
+ // After that user is moved/deleted, delete with password succeeds
+ userCounts.delete(4);
+ r=await del(app,'/api/branches/4',adminTok,{password:ADMIN_PW});
+ assert.equal(r.statusCode,200);
+ assert.ok(!branches.has(4));
+ // Data guard still blocks a user-free branch with records
+ r=await del(app,'/api/branches/5',adminTok,{password:ADMIN_PW});
+ assert.equal(r.statusCode,400);
+ assert.match(r.json().error.message,/Branch has data — set it Inactive instead/);
+ assert.ok(branches.has(5));
  await app.close();});
 
 test('branch delete: unauthenticated 401, staff 403',async()=>{

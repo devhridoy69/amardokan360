@@ -869,6 +869,22 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('empty branch delete with password',r.status===200);
  r=await call('DELETE','/api/branches/1',admin,{password:'admin123'});
  ok('branch with data delete blocked clear',r.status===400&&noGeneric(r));
+ // Branch with an existing user can never be deleted: user must be
+ // deleted/moved first, only then delete (with password) succeeds.
+ r=await call('POST','/api/branches',admin,{name:'User Branch Test'});
+ const ubId=r.body.id;
+ r=await call('POST','/api/users',admin,{username:'branchuser',password:'Branchuser123',
+  full_name:'Branch User',role:'staff',branch_ids:[ubId],permissions:{home:['view']}});
+ const buId=r.body.id||r.body.user?.id;
+ r=await call('DELETE','/api/branches/'+ubId,admin,{password:'admin123'});
+ ok('branch with existing user delete blocked with count',r.status===400
+  &&/This branch has 1 user\(s\) — delete or move all users/.test(r.body.error.message));
+ r=await call('PUT','/api/users/'+buId,admin,{branch_ids:[1]});
+ ok('branch user moved to branch 1',r.status===200);
+ r=await call('DELETE','/api/branches/'+ubId,admin,{password:'admin123'});
+ ok('branch delete ok after user moved',r.status===200);
+ r=await callDel('/api/users/'+buId,admin);
+ ok('moved user cleanup delete',r.status===200);
  r=await call('POST','/api/users',admin,{username:'deluser',password:'Deluser1234',
   full_name:'Delete User',role:'staff',branch_ids:[1],permissions:{home:['view']}});
  const duId=r.body.id||r.body.user?.id;

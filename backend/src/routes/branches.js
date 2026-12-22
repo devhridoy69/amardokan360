@@ -49,8 +49,16 @@ module.exports=async app=>{
     throw bad('Incorrect password — branch was not deleted');
    const c=await one(`SELECT COUNT(*) c FROM branches`);
    if(c.c<=1)throw bad('Cannot delete the last branch');
-   const used=await one(`SELECT (SELECT COUNT(*) FROM users WHERE branch_id=?)+
-     (SELECT COUNT(*) FROM invoices WHERE branch_id=?)+
+   // A branch with existing users can never be deleted: every assigned
+   // user (primary branch OR branch access list) must be deleted or
+   // moved to another branch first. Admin is excluded — Admin has all
+   // branches implicitly and holds no user_branches rows.
+   const uc=await one(`SELECT COUNT(DISTINCT u.id) c FROM users u
+     WHERE u.role<>'admin' AND (u.branch_id=?
+       OR EXISTS(SELECT 1 FROM user_branches ub
+         WHERE ub.user_id=u.id AND ub.branch_id=?))`,[bid,bid]);
+   if(uc.c>0)throw bad(`This branch has ${uc.c} user(s) — delete or move all users to another branch first, then delete the branch`);
+   const used=await one(`SELECT (SELECT COUNT(*) FROM invoices WHERE branch_id=?)+
      (SELECT COUNT(*) FROM purchases WHERE branch_id=?)+
      (SELECT COUNT(*) FROM warehouses WHERE branch_id=?)+
      (SELECT COUNT(*) FROM employees WHERE branch_id=?)+
@@ -59,8 +67,8 @@ module.exports=async app=>{
      (SELECT COUNT(*) FROM advance_bookings WHERE branch_id=?)+
      (SELECT COUNT(*) FROM cashier_shifts WHERE branch_id=?)+
      (SELECT COUNT(*) FROM stock_transfers WHERE from_branch_id=? OR to_branch_id=?) u`,
-    [bid,bid,bid,bid,bid,bid,bid,bid,bid,bid,bid]);
-   if(used.u>0)throw bad('Branch has users/data — set it Inactive instead');
+    [bid,bid,bid,bid,bid,bid,bid,bid,bid,bid]);
+   if(used.u>0)throw bad('Branch has data — set it Inactive instead');
    await q(`DELETE FROM user_branches WHERE branch_id=?`,[bid]);
    await q(`DELETE FROM branch_stock WHERE branch_id=?`,[bid]);
    await q(`DELETE FROM branches WHERE id=?`,[bid]);

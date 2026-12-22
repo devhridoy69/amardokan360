@@ -1336,6 +1336,21 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   {doc_type:'NID',file_name:'nid.pdf',mime_type:'application/pdf',
    data_url:'data:application/pdf;base64,JVBERi0='});
  ok('employee document upload',r.status===201);
+ const hrmDocId=r.body.id;
+ r=await call('GET',`/api/employee-documents/${hrmDocId}/preview`,admin);
+ ok('employee document preview data',r.status===200
+  &&r.body.data.doc_type==='NID'&&/application\/pdf/.test(r.body.data.data_url));
+ r=await call('PUT',`/api/employee-documents/${hrmDocId}`,admin,
+  {file_name:'nid-new.png',mime_type:'image/png',
+   data_url:'data:image/png;base64,iVBORw0KGgo='});
+ ok('employee document replace',r.status===200);
+ r=await call('GET',`/api/employee-documents/${hrmDocId}/preview`,admin);
+ ok('replaced document preview image',r.status===200
+  &&r.body.data.file_name==='nid-new.png'&&/image\/png/.test(r.body.data.data_url));
+ r=await call('DELETE',`/api/employee-documents/${hrmDocId}`,admin,{});
+ ok('employee document delete',r.status===200);
+ r=await call('GET',`/api/employee-documents/${hrmDocId}/preview`,admin);
+ ok('deleted document preview 404',r.status===404);
  r=await call('PUT','/api/hrm/shift-settings',admin,{branch_id:1,start_time:'09:00',
   end_time:'18:00',grace_minutes:15,half_day_minutes:240,late_penalty:100,
   overtime_rate:100,weekend_days:'5'});

@@ -2432,7 +2432,8 @@ body.login-page .loginwrap{min-height:100dvh;padding:28px 20px;box-sizing:border
 .hrm-step{flex:1 1 160px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;color:var(--mut);font-weight:800}
 .hrm-step.cur{border-color:var(--deep,#0f5f6b);color:var(--deep,#0f5f6b);background:var(--mint)}
 .hrm-step.done{color:#13713f}
-.hrm-quick{display:block;width:calc(100% - 16px);margin:6px 8px;border:0;border-radius:10px;padding:9px;font-weight:900;cursor:pointer;background:var(--deep,#0f5f6b);color:#fff;min-height:40px}
+.hrm-quick{display:flex!important;align-items:center;justify-content:center;width:calc(100% - 16px);margin:6px 8px;border:0;border-radius:10px;padding:9px;font-weight:900;cursor:pointer;background:var(--deep,#0f5f6b);color:#fff!important;min-height:40px;position:relative;z-index:2;pointer-events:auto;text-align:center}
+.hrm-doc-preview{max-height:62vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff;text-align:center}.hrm-doc-preview img{max-width:100%;max-height:60vh;object-fit:contain}.hrm-doc-preview iframe{width:100%;height:60vh;border:0}
 .hrm-side-note{border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;background:var(--mint2,#fff)}
 .hrm-net{font-size:20px;font-weight:900}
 @media(max-width:900px){.hrm-kpis{grid-template-columns:repeat(2,minmax(130px,1fr))}}
@@ -3162,7 +3163,8 @@ function renderShell(){
  if(window.App&&App.topNavSync)setTimeout(function(){App.topNavSync()},30);
  var cur=currentRoute();
  if(SIDE_ROUTE!==cur){SIDE_OPEN=sideGroupForRoute(cur);SIDE_ROUTE=cur}
- document.getElementById("sidebar").innerHTML=
+ var _sideEl=document.getElementById("sidebar"),_sideMenu=_sideEl.querySelector(".side-menu"),_sideScroll=_sideMenu?_sideMenu.scrollTop:0;
+ _sideEl.innerHTML=
   '<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+logoMarkHtml()+'</div><div class="side-meta"><span class="side-admin">'+esc(cu.name)+' ('+esc(cu.userId)+') · '+esc(shopName(activeShopId()))+'</span></div></div>'+
   '<div class="side-menu">'+SIDE.map(function(m,i){
    if(!m.items){if(!canAccessRoute(m.route))return "";
@@ -3173,10 +3175,12 @@ function renderShell(){
    return '<div class="sitem'+(SIDE_OPEN===i?" expanded":"")+(has?" active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" aria-expanded="'+(SIDE_OPEN===i?"true":"false")+'" onclick="App.sideToggle('+i+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span><span class="chev">'+ic("chev")+'</span></button><div class="submenu">'+
     items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+ic("chev")+esc(it[0])+'</a>'}).join("")
     +(m.label==="HRM"&&canAccessRoute("attendance")
-      ?'<button type="button" class="hrm-quick" onclick="App.hrmQuick()">+ Mark Attendance</button>':"")
+      ?'<a class="hrm-quick" href="#/attendance" onclick="App.hrmQuick(event)">+ Mark Attendance</a>':"")
     +(m.label==="HRM"&&canAccessRoute("salary")
-      ?'<button type="button" class="hrm-quick" onclick="App.hrmQuickPayroll()">Run Payroll</button>':"")
+      ?'<a class="hrm-quick" href="#/salary" onclick="App.hrmQuickPayroll(event)">Run Payroll</a>':"")
     +'</div></div>'}).join("")+'</div>';
+ var _newSideMenu=_sideEl.querySelector(".side-menu");
+ if(_newSideMenu&&_sideScroll)_newSideMenu.scrollTop=_sideScroll;
 }
 function currentRoute(){var h=location.hash.replace(/^#\/?/,"").split("?")[0];return /^[a-z0-9_-]+$/i.test(h)?h:"home"}
 function hashParams(){var q=location.hash.split("?")[1]||"",o={};
@@ -5983,8 +5987,8 @@ function renderEmployees(){
     filtered.map(function(e){
      var act="";
      if(can("employees","edit"))act+='<button type="button" class="pillbtn" onclick="App.empEdit('+jsArg(e.id)+')">Edit</button> ';
-     if(can("employees","delete")&&e.status==="Active")
-      act+='<button type="button" class="pillbtn" onclick="App.empArchive('+jsArg(e.id)+')">Archive</button>';
+     if(can("employees","delete")&&e.status!=="Archived")
+      act+='<button type="button" class="pillbtn" style="background:#dc2626" onclick="App.empDelete('+jsArg(e.id)+')">Delete</button>';
      if(can("employees","edit")&&e.status!=="Active")
       act+='<button type="button" class="pillbtn" onclick="App.empReactivate('+jsArg(e.id)+')">Reactivate</button>';
      var docs=["NID","CV","Contract"].map(function(d){
@@ -9179,8 +9183,18 @@ function hrmFileData(inputId,cb){var el=document.getElementById(inputId);
  var file=el.files[0],reader=new FileReader();
  reader.onload=function(){cb(String(reader.result||""),file)};
  reader.onerror=function(){cb(null,file)};reader.readAsDataURL(file)}
-App.hrmQuick=function(){location.hash="#/attendance"};
-App.hrmQuickPayroll=function(){location.hash="#/salary"};
+App.hrmQuick=function(ev){if(!canAccessRoute("attendance")){if(ev)ev.preventDefault();return denyPerm("attendance","view")}
+ SIDE_OPEN=sideGroupForRoute("attendance");applySideState();
+ if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}
+ if(currentRoute()==="attendance"){if(ev)ev.preventDefault();render(false);
+  setTimeout(function(){var el=document.querySelector(".hrm-toggle button")||document.querySelector('input[type="date"]');
+   if(el){el.scrollIntoView({block:"center"});el.focus()}},60)}};
+App.hrmQuickPayroll=function(ev){if(!canAccessRoute("salary")){if(ev)ev.preventDefault();return denyPerm("salary","view")}
+ SIDE_OPEN=sideGroupForRoute("salary");applySideState();
+ if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}
+ if(currentRoute()==="salary"){if(ev)ev.preventDefault();render(false);
+  setTimeout(function(){var el=document.getElementById("pay-month")||document.querySelector(".hrm-steps");
+   if(el){el.scrollIntoView({block:"center"});if(el.focus)el.focus()}},60)}};
 App.empDrawer=function(){var u=ui("employees");u.editId=null;u.drawer=true;u.tab="basic";render(false)};
 App.empDrawerClose=function(){var u=ui("employees");u.drawer=false;u.editId=null;render(false)};
 App.empDrawerTab=function(t){ui("employees").tab=t;render(false)};
@@ -9231,42 +9245,84 @@ App.empAdd=function(){
   else modArr("staff").unshift(row);
   modDone(editId?"Employee updated":"Employee added")})};
 App.empArchive=async function(id){
- if(!confirm("Archive this employee? Records will be preserved."))return;
+ var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0]||{};
+ if(!confirm("Delete staff "+(e.name||"")+"? Record, attendance and salary history will be preserved (soft delete)."))return;
  var r=await modApi("/api/employees/"+id,{status:"archived"},"DELETE");
- if(r==="blocked")return;if(r)return toast("Employee archived");
- var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0];
- if(e)e.status="Archived";modDone("Employee archived")};
+ if(r==="blocked")return;if(r)return toast("Staff deleted");
+ if(e)e.status="Archived";modDone("Staff deleted")};
 App.empReactivate=async function(id){
  var r=await modApi("/api/employees/"+id+"/status",{status:"active"},"PATCH");
  if(r==="blocked")return;if(r)return toast("Employee reactivated");
  var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0];
  if(e)e.status="Active";modDone("Employee reactivated")};
-App.empDelete=function(id){App.empArchive(id)};
+App.empDelete=function(id){if(!can("employees","delete"))return denyPerm("employees","delete");App.empArchive(id)};
+var HRM_DOC_CACHE={};
+function hrmDocList(id,docs){HRM_DOC_CACHE[String(id)]=docs||[];return HRM_DOC_CACHE[String(id)]}
+async function hrmFetchDocs(id){
+ if(window.AD360&&AD360.api&&AD360.online){
+  var r=await AD360.api("/api/employees/"+id+"/documents");return hrmDocList(id,r.data||[])}
+ return HRM_DOC_CACHE[String(id)]||[]}
 App.empDocs=async function(id,docType){
  var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0]||{};
- var docs=[];
- if(window.AD360&&AD360.api&&AD360.online){
-  try{var r=await AD360.api("/api/employees/"+id+"/documents");docs=r.data||[]}catch(err){toast(err.message)}}
+ var docs=[];try{docs=await hrmFetchDocs(id)}catch(err){toast(err.message)}
+ var match=docType?docs.filter(function(d){return d.doc_type===docType})[0]:null;
+ if(match)return App.empDocPreview(id,match.id);
  openModal("Documents — "+(e.name||"Employee"),
   (docs.length?modTable(["Type","File","Date","Action"],docs.map(function(d){
     return [esc(d.doc_type),esc(d.file_name),esc(String(d.created_at||"").slice(0,10)),
-     can("employees","delete")?'<button type="button" class="pillbtn" onclick="App.empDocDelete('+jsArg(d.id)+','+jsArg(id)+')">Delete</button>':""]}))
-   :'<div class="empty">No documents uploaded.</div>')
+     '<button type="button" class="pillbtn" onclick="App.empDocPreview('+jsArg(id)+','+jsArg(d.id)+')">Preview</button> '
+     +(can("employees","delete")?'<button type="button" class="pillbtn" style="background:#dc2626" onclick="App.empDocDelete('+jsArg(d.id)+','+jsArg(id)+')">Delete</button>':"")]}))
+   :'<div class="empty">No documents uploaded yet.</div>')
   +'<div class="formgrid" style="margin-top:12px">'
-  +modField("Document Type",modSel("doc-type",["CV","NID","Contract","Offer Letter","Certificate","Other"].map(function(o){return '<option'+(o===(docType||"CV")?" selected":"")+">"+o+"</option>"}).join("")))
+  +modField("Document Type",modSel("doc-type",["NID","CV","Contract","Offer Letter","Certificate","Other"].map(function(o){return '<option'+(o===(docType||"NID")?" selected":"")+">"+o+"</option>"}).join("")))
   +modField("File (image/PDF, max 2 MB)",'<input class="in" id="doc-file" type="file" accept="image/*,application/pdf">')+'</div>'
   +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'
   +(can("employees","edit")?'<button type="button" class="btn" onclick="App.empDocAdd('+jsArg(id)+')">Upload</button>':"")
   +'</div>',true)};
+App.empDocPreview=async function(empId,docId){
+ var e=modArr("staff").filter(function(x){return String(x.id)===String(empId)})[0]||{};
+ var doc=(HRM_DOC_CACHE[String(empId)]||[]).filter(function(d){return String(d.id)===String(docId)})[0];
+ if(window.AD360&&AD360.api&&AD360.online){
+  try{var r=await AD360.api("/api/employee-documents/"+docId+"/preview");doc=r.data||r}catch(err){return toast(err.message)}}
+ if(!doc)return toast("Document not found");
+ var url=doc.data_url||doc.dataUrl||"",mime=doc.mime_type||doc.mimeType||"";
+ var isPdf=mime==="application/pdf"||/^data:application\/pdf/.test(url)||/\.pdf$/i.test(doc.file_name||"");
+ var body=url?(isPdf?'<iframe title="Document preview" src="'+esc(url)+'"></iframe>'
+   :'<img alt="'+esc(doc.doc_type||"Document")+'" src="'+esc(url)+'">')
+  :'<div class="empty">No preview available for this file.</div>';
+ openModal((doc.doc_type||"Document")+" — "+(e.name||"Employee"),
+  '<div class="hrm-doc-preview">'+body+'</div>'
+  +'<div class="meta" style="margin-top:8px">'+esc(doc.file_name||"")+'</div>'
+  +(can("employees","edit")?'<div class="formgrid" style="margin-top:12px">'
+    +modField("Replace File (image/PDF, max 2 MB)",'<input class="in" id="doc-replace-file" type="file" accept="image/*,application/pdf">')
+    +'<div class="field"><label class="fl">&nbsp;</label><button type="button" class="btn" onclick="App.empDocReplace('+jsArg(empId)+','+jsArg(docId)+')">Replace</button></div></div>':"")
+  +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.empDocs('+jsArg(empId)+')">All Documents</button>'
+  +(url?'<a class="btn" href="'+esc(url)+'" download="'+esc(doc.file_name||"document")+'">Download</a>':"")
+  +(can("employees","delete")?'<button type="button" class="btn red" onclick="App.empDocDelete('+jsArg(docId)+','+jsArg(empId)+')">Delete</button>':"")
+  +'<button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>',true)};
 App.empDocAdd=function(id){hrmFileData("doc-file",async function(data,file){
  if(!file)return toast("Select a file first");
+ var type=modVal("doc-type");
  var r=await modApi("/api/employees/"+id+"/documents",
-  {doc_type:modVal("doc-type"),file_name:file.name,mime_type:file.type,data_url:data});
- if(r==="blocked")return;if(r){toast("Document uploaded");App.empDocs(id);return}
- toast("Document upload needs API mode")})};
+  {doc_type:type,file_name:file.name,mime_type:file.type,data_url:data});
+ if(r==="blocked")return;if(r){toast("Document uploaded");App.empDocs(id,type);return}
+ var docs=HRM_DOC_CACHE[String(id)]||[];docs.unshift({id:uid("doc"),doc_type:type,
+  file_name:file.name,mime_type:file.type,data_url:data,created_at:today()});
+ hrmDocList(id,docs);toast("Document uploaded");App.empDocs(id,type)})};
+App.empDocReplace=function(empId,docId){hrmFileData("doc-replace-file",async function(data,file){
+ if(!file)return toast("Select a replacement file first");
+ var r=await modApi("/api/employee-documents/"+docId,
+  {file_name:file.name,mime_type:file.type,data_url:data},"PUT");
+ if(r==="blocked")return;if(r){toast("Document replaced");App.empDocPreview(empId,docId);return}
+ var doc=(HRM_DOC_CACHE[String(empId)]||[]).filter(function(d){return String(d.id)===String(docId)})[0];
+ if(doc){doc.file_name=file.name;doc.mime_type=file.type;doc.data_url=data}
+ toast("Document replaced");App.empDocPreview(empId,docId)})};
 App.empDocDelete=async function(docId,empId){
+ if(!confirm("Delete this document?"))return;
  var r=await modApi("/api/employee-documents/"+docId,{},"DELETE");
- if(r==="blocked")return;toast("Document deleted");App.empDocs(empId)};
+ if(r==="blocked")return;
+ hrmDocList(empId,(HRM_DOC_CACHE[String(empId)]||[]).filter(function(d){return String(d.id)!==String(docId)}));
+ toast("Document deleted");App.empDocs(empId)};
 App.attToggle=function(id,status){var u=ui("attendance");if(!u.draft)u.draft={};
  u.draft[id]=u.draft[id]===status?"":status;render(false)};
 App.attBreak=function(id,which){var now=new Date();

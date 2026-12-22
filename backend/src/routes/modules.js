@@ -921,11 +921,35 @@ module.exports=async app=>{
      dataUrl,req.user.id]);
    await audit(req,'Employee Document Add',e.name,e.branch_id);
    reply.code(201);return{id:r.insertId,employee_id:eid};});
+ app.get('/employee-documents/:id/preview',
+  {preHandler:requirePerm('employees','view')},async req=>{
+   const did=reqId(req.params.id,'Document');
+   const d=await one(`SELECT id,employee_id,branch_id,doc_type,file_name,
+    mime_type,data_url,created_at FROM employee_documents WHERE id=?`,[did]);
+   if(!d)throw notFound('Document not found');resolveBranch(req,d.branch_id);
+   return{data:d};});
+ app.put('/employee-documents/:id',{preHandler:requirePerm('employees','edit')},
+  async req=>{const did=reqId(req.params.id,'Document');
+   const d=await one(`SELECT * FROM employee_documents WHERE id=?`,[did]);
+   if(!d)throw notFound('Document not found');resolveBranch(req,d.branch_id);
+   const dataUrl=req.body.data_url?String(req.body.data_url):null;
+   if(!dataUrl)throw bad('Replacement file required');
+   if(dataUrl.length>2800000)throw bad('Document is too large (max about 2 MB)');
+   if(!/^data:(image\/(png|jpe?g|webp|gif)|application\/pdf);base64,/.test(dataUrl))
+    throw bad('Only image or PDF documents are allowed');
+   await q(`UPDATE employee_documents SET file_name=?,mime_type=?,data_url=?
+    WHERE id=?`,[reqStr(req.body.file_name,'File name',160),
+    clean(req.body.mime_type,80),dataUrl,did]);
+   const e=await one(`SELECT name FROM employees WHERE id=?`,[d.employee_id]);
+   await audit(req,'Employee Document Replace',e?e.name:'',d.branch_id);
+   return{ok:true,id:did};});
  app.delete('/employee-documents/:id',{preHandler:requirePerm('employees','delete')},
   async req=>{const did=reqId(req.params.id,'Document');
    const d=await one(`SELECT * FROM employee_documents WHERE id=?`,[did]);
    if(!d)throw notFound('Document not found');resolveBranch(req,d.branch_id);
    await q(`DELETE FROM employee_documents WHERE id=?`,[did]);
+   const e=await one(`SELECT name FROM employees WHERE id=?`,[d.employee_id]);
+   await audit(req,'Employee Document Delete',e?e.name:'',d.branch_id);
    return{ok:true,id:did};});
  // Shift settings per branch
  const shiftFor=async(branchId,conn)=>await one(

@@ -43,6 +43,31 @@ module.exports=async app=>{
   const sc=col=>branchScope(req,col);
   // cond ? run query now : resolve empty — all started before Promise.all.
   const P=(cond,fn,empty=[])=>cond?fn():Promise.resolve(empty);
+  // Optional-module isolation: one broken module (e.g. HRM table missing
+  // after a partial migration) must never take Dashboard/POS down.
+  // The section returns empty + a safe exact reason in section_errors;
+  // only core sections (branches/products/customers/accounts/settings/
+  // dashboard/sales) still fail the whole bootstrap as API DOWN.
+  const sectionErrors={};
+  const safeReason=(name,e)=>{
+   const msg=String(e&&e.sqlMessage||e&&e.message||'');
+   const tbl=msg.match(/Table '[^']*\.([A-Za-z0-9_]+)' doesn't exist/);
+   if(e&&e.code==='ER_NO_SUCH_TABLE'||tbl)return{code:'MISSING_TABLE',
+    table:tbl?tbl[1]:null,endpoint:'GET /api/bootstrap',
+    message:`Database table is missing${tbl?': '+tbl[1]:''}. This module needs the latest deploy/migration; other modules keep working.`};
+   const col=msg.match(/Unknown column '([A-Za-z0-9_.]+)'/);
+   if(e&&e.code==='ER_BAD_FIELD_ERROR'||col)return{code:'MISSING_COLUMN',
+    column:col?col[1]:null,endpoint:'GET /api/bootstrap',
+    message:`Database column is missing${col?': '+col[1]:''}. This module needs the latest deploy/migration; other modules keep working.`};
+   if(e&&/TIMEOUT|ETIMEDOUT|ECONNRESET|PROTOCOL_CONNECTION_LOST/.test(String(e.code||'')))
+    return{code:'QUERY_TIMEOUT',endpoint:'GET /api/bootstrap',
+     message:'This module data took too long to load from the database. Other modules keep working; press Retry.'};
+   return{code:'DATABASE_ERROR',endpoint:'GET /api/bootstrap',
+    message:'This module data could not be loaded from the database. Other modules keep working; press Retry.'};};
+  const OPT=(name,cond,fn,empty=[])=>P(cond,fn,empty).catch(e=>{
+   sectionErrors[name]=safeReason(name,e);
+   req.log.error({err:e,section:name},'bootstrap optional section failed');
+   return empty;});
   const invStatuses=view('recyclebin')
    ?`('completed','returned','deleted')`:`('completed','returned')`;
   const invScope=sc('i.branch_id'),plainScope=sc('branch_id');
@@ -80,9 +105,9 @@ module.exports=async app=>{
    stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
    dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,balanceRows,
-   warehouses,stockTransfers,stockTransferItems,cashierShifts,employees,
+   warehouses,warehouseStock,stockTransfers,stockTransferItems,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
-   productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,
+   productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,
   ]=await Promise.all([
    u.role==='admin'
     ?q(`SELECT * FROM branches ORDER BY id`)
@@ -183,42 +208,42 @@ module.exports=async app=>{
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=ii.invoice_id`,plainScope.params)),
    q(`SELECT k,v FROM settings`),
-   P(view('productgroup')||view('newproduct'),
+   OPT('product_groups',view('productgroup')||view('newproduct'),
     ()=>q(`SELECT * FROM product_groups ORDER BY name`)),
-   P(view('productunit')||view('newproduct'),
+   OPT('product_units',view('productunit')||view('newproduct'),
     ()=>q(`SELECT * FROM product_units ORDER BY name`)),
-   P(view('newgroup')||view('newcustomer')||view('customerlist'),
+   OPT('customer_groups',view('newgroup')||view('newcustomer')||view('customerlist'),
     ()=>q(`SELECT * FROM customer_groups ORDER BY name`)),
-   P(canSuppliers,()=>q(`SELECT DISTINCT group_name FROM suppliers
+   OPT('supplier_groups',canSuppliers,()=>q(`SELECT DISTINCT group_name FROM suppliers
      WHERE status='active' AND group_name IS NOT NULL AND group_name!=''`)),
-   P(view('activitylogs'),()=>q(`SELECT l.*,u.full_name user_name,u.username,
+   OPT('logs',view('activitylogs'),()=>q(`SELECT l.*,u.full_name user_name,u.username,
      b.name branch_name FROM activity_logs l
      LEFT JOIN users u ON u.id=l.user_id
      LEFT JOIN branches b ON b.id=l.branch_id
      WHERE ${sc('l.branch_id').sql} ORDER BY l.id DESC LIMIT 100`,
      sc('l.branch_id').params)),
-   P(view('multishopstock'),()=>q(`SELECT t.*,p.name product_name,p.barcode,
+   OPT('stock_updates',view('multishopstock'),()=>q(`SELECT t.*,p.name product_name,p.barcode,
      b.name branch_name,u.full_name updated_by FROM stock_updates t
      JOIN products p ON p.id=t.product_id JOIN branches b ON b.id=t.branch_id
      LEFT JOIN users u ON u.id=t.created_by
      WHERE ${sc('t.branch_id').sql} ORDER BY t.created_at DESC LIMIT 100`,
      sc('t.branch_id').params)),
-   P(view('multishopdiscount'),()=>q(`SELECT t.*,p.name product_name,p.barcode,
+   OPT('discount_updates',view('multishopdiscount'),()=>q(`SELECT t.*,p.name product_name,p.barcode,
      b.name branch_name,u.full_name updated_by FROM discount_updates t
      JOIN products p ON p.id=t.product_id JOIN branches b ON b.id=t.branch_id
      LEFT JOIN users u ON u.id=t.created_by
      WHERE ${sc('t.branch_id').sql} ORDER BY t.created_at DESC LIMIT 100`,
      sc('t.branch_id').params)),
-   P(view('productdamage'),()=>q(`SELECT d.*,p.name product_name,
+   OPT('damages',view('productdamage'),()=>q(`SELECT d.*,p.name product_name,
      b.name branch_name,u.full_name created_by_name FROM product_damage d
      JOIN products p ON p.id=d.product_id JOIN branches b ON b.id=d.branch_id
      LEFT JOIN users u ON u.id=d.created_by
      WHERE ${sc('d.branch_id').sql} ORDER BY d.id DESC LIMIT 200`,
      sc('d.branch_id').params)),
-   P(view('barcode')||view('barcodecustom'),()=>q(`SELECT bh.*,u.full_name printed_by
+   OPT('barcode_history',view('barcode')||view('barcodecustom'),()=>q(`SELECT bh.*,u.full_name printed_by
      FROM barcode_history bh LEFT JOIN users u ON u.id=bh.created_by
      ORDER BY bh.id DESC LIMIT 50`)),
-   P(view('loyaltypoints'),()=>q(`SELECT ph.*,c.name customer_name,
+   OPT('loyalty_history',view('loyaltypoints'),()=>q(`SELECT ph.*,c.name customer_name,
      u.full_name created_by_name FROM point_history ph
      JOIN customers c ON c.id=ph.customer_id
      LEFT JOIN users u ON u.id=ph.created_by ORDER BY ph.id DESC LIMIT 100`)),
@@ -280,19 +305,44 @@ module.exports=async app=>{
    // Opening & Closing Balance module: single cash ledger grouped by
    // date/branch/account/type; frontend derives account-wise opening,
    // receive/expense/supplier/refund/other and closing for any range.
-   P(view('openingclosing'),()=>q(`SELECT entry_date,branch_id,account_id,
+   OPT('balance_rows',view('openingclosing'),()=>q(`SELECT entry_date,branch_id,account_id,
      type,COALESCE(SUM(amount),0) amount FROM cash_ledger
      WHERE (branch_id IS NULL OR ${dScope.sql})
      GROUP BY entry_date,branch_id,account_id,type
      ORDER BY entry_date`,dScope.params)),
    // New modules (2026-12-20) — permission-gated, branch-scoped, LIMIT 200.
-   P(view('warehouses')||view('stocktransfer')||view('rackmanagement'),
-    ()=>crossTransfer?q(`SELECT w.*,b.name branch_name FROM warehouses w
-      JOIN branches b ON b.id=w.branch_id ORDER BY w.id DESC LIMIT 200`)
-     :q(`SELECT w.*,b.name branch_name FROM warehouses w
-      JOIN branches b ON b.id=w.branch_id WHERE ${sc('w.branch_id').sql}
-      ORDER BY w.id DESC LIMIT 200`,sc('w.branch_id').params)),
-   P(view('stocktransfer'),()=>{const ds=branchId
+   OPT('warehouses',view('warehouses')||view('stocktransfer')||view('rackmanagement'),
+    ()=>{const base=`SELECT w.*,b.name branch_name,
+       COALESCE(ws.total_products,0) total_products,
+       COALESCE(ws.total_qty,0) total_qty,
+       COALESCE(ws.stock_value,0) stock_value,
+       COALESCE(ws.low_stock_count,0) low_stock_count
+      FROM warehouses w JOIN branches b ON b.id=w.branch_id
+      LEFT JOIN (SELECT warehouse_id,SUM(qty>0) total_products,SUM(qty) total_qty,
+        SUM(qty*p.buy_price) stock_value,
+        SUM(qty>0 AND qty<=p.alert_qty) low_stock_count
+       FROM warehouse_stock s JOIN products p ON p.id=s.product_id
+       GROUP BY warehouse_id) ws ON ws.warehouse_id=w.id`;
+     return crossTransfer?q(`${base} ORDER BY w.id DESC LIMIT 200`)
+     :q(`${base} WHERE ${sc('w.branch_id').sql}
+      ORDER BY w.id DESC LIMIT 200`,sc('w.branch_id').params);}),
+   OPT('warehouse_stock',view('warehouses')||view('stocktransfer')||view('rackmanagement'),
+    ()=>crossTransfer?q(`SELECT ws.*,w.name warehouse_name,w.code warehouse_code,
+       p.name product_name,p.barcode,p.buy_price,p.sell_price,p.alert_qty,
+       b.name branch_name FROM warehouse_stock ws
+       JOIN warehouses w ON w.id=ws.warehouse_id
+       JOIN products p ON p.id=ws.product_id
+       JOIN branches b ON b.id=ws.branch_id
+       ORDER BY w.name,p.name LIMIT 2000`)
+     :q(`SELECT ws.*,w.name warehouse_name,w.code warehouse_code,
+       p.name product_name,p.barcode,p.buy_price,p.sell_price,p.alert_qty,
+       b.name branch_name FROM warehouse_stock ws
+       JOIN warehouses w ON w.id=ws.warehouse_id
+       JOIN products p ON p.id=ws.product_id
+       JOIN branches b ON b.id=ws.branch_id
+       WHERE ${sc('ws.branch_id').sql} ORDER BY w.name,p.name LIMIT 2000`,
+      sc('ws.branch_id').params)),
+   OPT('stock_transfers',view('stocktransfer'),()=>{const ds=branchId
      ?{sql:'(t.from_branch_id=? OR t.to_branch_id=?)',params:[branchId,branchId]}
      :u.role==='admin'?{sql:'1=1',params:[]}
      :u.branch_ids.length
@@ -301,15 +351,23 @@ module.exports=async app=>{
         params:[...u.branch_ids,...u.branch_ids]}
       :{sql:'1=0',params:[]};
     return q(`SELECT t.*,fb.name from_branch_name,tb.name to_branch_name,
-     w.name warehouse_name,u.full_name created_by_name,u.username created_by_username,
-     au.full_name approved_by_name,au.username approved_by_username FROM stock_transfers t
+     w.name warehouse_name,fw.name from_warehouse_name,fw.code from_warehouse_code,
+     tw.name to_warehouse_name,tw.code to_warehouse_code,
+     u.full_name created_by_name,u.username created_by_username,
+     au.full_name approved_by_name,au.username approved_by_username,
+     du.full_name dispatched_by_name,ru.full_name received_by_name
+     FROM stock_transfers t
      JOIN branches fb ON fb.id=t.from_branch_id
      JOIN branches tb ON tb.id=t.to_branch_id
      LEFT JOIN warehouses w ON w.id=t.warehouse_id
+     LEFT JOIN warehouses fw ON fw.id=t.from_warehouse_id
+     LEFT JOIN warehouses tw ON tw.id=t.to_warehouse_id
      LEFT JOIN users u ON u.id=t.created_by
      LEFT JOIN users au ON au.id=t.approved_by
+     LEFT JOIN users du ON du.id=t.dispatched_by
+     LEFT JOIN users ru ON ru.id=t.received_by
      WHERE ${ds.sql} ORDER BY t.id DESC LIMIT 200`,ds.params);}),
-   P(view('stocktransfer'),()=>{const ds=branchId
+   OPT('stock_transfer_items',view('stocktransfer'),()=>{const ds=branchId
      ?{sql:'(from_branch_id=? OR to_branch_id=?)',params:[branchId,branchId]}
      :u.role==='admin'?{sql:'1=1',params:[]}
      :u.branch_ids.length
@@ -321,7 +379,7 @@ module.exports=async app=>{
      JOIN (SELECT id FROM stock_transfers WHERE ${ds.sql}
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=sti.transfer_id`,ds.params);}),
-   P(view('cashiershift'),()=>q(`SELECT s.*,b.name branch_name,
+   OPT('cashier_shifts',view('cashiershift'),()=>q(`SELECT s.*,b.name branch_name,
      u.full_name user_name,a.name account_name,
      COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
        WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
@@ -346,17 +404,17 @@ module.exports=async app=>{
      JOIN users u ON u.id=s.user_id LEFT JOIN accounts a ON a.id=s.account_id
      WHERE ${sc('s.branch_id').sql} ORDER BY s.id DESC LIMIT 200`,
      sc('s.branch_id').params)),
-   P(view('employees')||view('attendance')||view('salary'),
+   OPT('employees',view('employees')||view('attendance')||view('salary'),
     ()=>q(`SELECT e.*,b.name branch_name FROM employees e
      JOIN branches b ON b.id=e.branch_id WHERE ${sc('e.branch_id').sql}
      ORDER BY e.id DESC LIMIT 200`,sc('e.branch_id').params)),
-   P(view('attendance'),()=>q(`SELECT a.*,e.name employee_name,
+   OPT('attendance',view('attendance'),()=>q(`SELECT a.*,e.name employee_name,
      e.designation,b.name branch_name FROM employee_attendance a
      JOIN employees e ON e.id=a.employee_id
      JOIN branches b ON b.id=a.branch_id
      WHERE ${sc('a.branch_id').sql}
      ORDER BY a.att_date DESC,a.id DESC LIMIT 200`,sc('a.branch_id').params)),
-   P(view('salary'),()=>q(`SELECT sp.*,e.name employee_name,
+   OPT('salary_payments',view('salary'),()=>q(`SELECT sp.*,e.name employee_name,
      b.name branch_name,a.name account_name,u.full_name created_by_name
      FROM salary_payments sp JOIN employees e ON e.id=sp.employee_id
      JOIN branches b ON b.id=sp.branch_id
@@ -364,42 +422,53 @@ module.exports=async app=>{
      LEFT JOIN users u ON u.id=sp.created_by
      WHERE ${sc('sp.branch_id').sql} ORDER BY sp.id DESC LIMIT 200`,
      sc('sp.branch_id').params)),
-   P(view('advancebooking'),()=>q(`SELECT ab.*,b.name branch_name,
+   OPT('advance_bookings',view('advancebooking'),()=>q(`SELECT ab.*,b.name branch_name,
      u.full_name created_by_name,i.invoice_no FROM advance_bookings ab
      JOIN branches b ON b.id=ab.branch_id
      LEFT JOIN users u ON u.id=ab.created_by
      LEFT JOIN invoices i ON i.id=ab.invoice_id
      WHERE ${sc('ab.branch_id').sql} ORDER BY ab.id DESC LIMIT 200`,
      sc('ab.branch_id').params)),
-   P(view('advancebooking'),()=>q(`SELECT abi.* FROM advance_booking_items abi
+   OPT('advance_booking_items',view('advancebooking'),()=>q(`SELECT abi.* FROM advance_booking_items abi
      JOIN (SELECT id FROM advance_bookings WHERE ${plainScope.sql}
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=abi.booking_id`,plainScope.params)),
-   P(view('rackmanagement')||crossTransfer,()=>crossTransfer
-     ?q(`SELECT r.*,b.name branch_name,w.name warehouse_name FROM racks r
-       JOIN branches b ON b.id=r.branch_id
-       LEFT JOIN warehouses w ON w.id=r.warehouse_id
-       ORDER BY r.id DESC LIMIT 200`)
-     :q(`SELECT r.*,b.name branch_name,w.name warehouse_name FROM racks r
-       JOIN branches b ON b.id=r.branch_id
-       LEFT JOIN warehouses w ON w.id=r.warehouse_id
-       WHERE ${sc('r.branch_id').sql} ORDER BY r.id DESC LIMIT 200`,
-       sc('r.branch_id').params)),
-   P(view('rackmanagement')||view('stock')||view('newproduct')||crossTransfer,
+   OPT('racks',view('rackmanagement')||crossTransfer,()=>{const base=`SELECT r.*,
+       b.name branch_name,w.name warehouse_name,w.code warehouse_code,
+       COALESCE(pa.assigned_qty,0) assigned_qty,
+       COALESCE(pa.product_count,0) product_count
+      FROM racks r JOIN branches b ON b.id=r.branch_id
+      LEFT JOIN warehouses w ON w.id=r.warehouse_id
+      LEFT JOIN (SELECT rack_id,SUM(qty) assigned_qty,
+        COUNT(DISTINCT product_id) product_count
+       FROM product_rack_assignments GROUP BY rack_id) pa ON pa.rack_id=r.id`;
+     return crossTransfer?q(`${base} ORDER BY r.id DESC LIMIT 200`)
+     :q(`${base} WHERE ${sc('r.branch_id').sql} ORDER BY r.id DESC LIMIT 200`,
+       sc('r.branch_id').params);}),
+   OPT('product_racks',view('rackmanagement')||view('stock')||view('newproduct')||crossTransfer,
     ()=>crossTransfer?q(`SELECT pr.*,p.name product_name,p.barcode,
-       r.name rack_name,r.code rack_code,b.name branch_name FROM product_racks pr
+       r.name rack_name,r.code rack_code,r.zone,r.aisle,r.shelf,
+       r.location_code,r.capacity_qty,w.name warehouse_name,
+       w.code warehouse_code,b.name branch_name
+       FROM product_rack_assignments pr
        JOIN products p ON p.id=pr.product_id JOIN racks r ON r.id=pr.rack_id
-       JOIN branches b ON b.id=pr.branch_id ORDER BY pr.branch_id,p.name LIMIT 200`)
-     :q(`SELECT pr.*,p.name product_name,p.barcode,r.name rack_name,
-       r.code rack_code,b.name branch_name FROM product_racks pr
-       JOIN products p ON p.id=pr.product_id JOIN racks r ON r.id=pr.rack_id
+       LEFT JOIN warehouses w ON w.id=pr.warehouse_id
        JOIN branches b ON b.id=pr.branch_id
-       WHERE ${sc('pr.branch_id').sql} ORDER BY pr.branch_id,p.name LIMIT 200`,
+       ORDER BY pr.branch_id,p.name,pr.id LIMIT 2000`)
+     :q(`SELECT pr.*,p.name product_name,p.barcode,r.name rack_name,
+       r.code rack_code,r.zone,r.aisle,r.shelf,r.location_code,
+       r.capacity_qty,w.name warehouse_name,w.code warehouse_code,
+       b.name branch_name FROM product_rack_assignments pr
+       JOIN products p ON p.id=pr.product_id JOIN racks r ON r.id=pr.rack_id
+       LEFT JOIN warehouses w ON w.id=pr.warehouse_id
+       JOIN branches b ON b.id=pr.branch_id
+       WHERE ${sc('pr.branch_id').sql}
+       ORDER BY pr.branch_id,p.name,pr.id LIMIT 2000`,
        sc('pr.branch_id').params)),
    // Destination branch list for Stock Transfer only (id/name/address):
    // all active branches with Cross-Branch permission, else assigned only.
    // Kept separate from `branches` so branch switcher stays locked.
-   P(view('stocktransfer'),()=>crossTransfer
+   OPT('transfer_branches',view('stocktransfer'),()=>crossTransfer
      ?q(`SELECT id,name,address,mobile,status FROM branches
        WHERE status='active' ORDER BY id`)
      :u.branch_ids.length
@@ -407,33 +476,33 @@ module.exports=async app=>{
         WHERE id IN (${u.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,
         u.branch_ids)
       :Promise.resolve([])),
-   P(canUsers,()=>q(`SELECT r.*,(SELECT COUNT(*) FROM users uu WHERE uu.role_id=r.id) user_count
+   OPT('roles',canUsers,()=>q(`SELECT r.*,(SELECT COUNT(*) FROM users uu WHERE uu.role_id=r.id) user_count
      FROM roles r ORDER BY r.is_system DESC,r.id`)),
-   P(view('barcodecustom'),()=>q(`SELECT c.*,b.name branch_name
+   OPT('custom_barcodes',view('barcodecustom'),()=>q(`SELECT c.*,b.name branch_name
      FROM custom_barcode_products c JOIN branches b ON b.id=c.branch_id
      WHERE ${sc('c.branch_id').sql} ORDER BY c.id DESC LIMIT 500`,
      sc('c.branch_id').params)),
-   P(view('attendance'),()=>q(`SELECT * FROM hrm_shift_settings
+   OPT('hrm_shift_settings',view('attendance'),()=>q(`SELECT * FROM hrm_shift_settings
      WHERE ${sc('branch_id').sql}`,sc('branch_id').params)),
-   P(view('attendance'),()=>q(`SELECT l.*,e.name employee_name FROM leave_requests l
+   OPT('leave_requests',view('attendance'),()=>q(`SELECT l.*,e.name employee_name FROM leave_requests l
      JOIN employees e ON e.id=l.employee_id WHERE ${sc('l.branch_id').sql}
      ORDER BY l.id DESC LIMIT 500`,sc('l.branch_id').params)),
-   P(view('attendance'),()=>q(`SELECT * FROM holidays ORDER BY holiday_date DESC LIMIT 500`)),
-   P(view('salary'),()=>q(`SELECT a.*,e.name employee_name,(a.amount-a.paid_amount) balance
+   OPT('holidays',view('attendance'),()=>q(`SELECT * FROM holidays ORDER BY holiday_date DESC LIMIT 500`)),
+   OPT('employee_advances',view('salary'),()=>q(`SELECT a.*,e.name employee_name,(a.amount-a.paid_amount) balance
      FROM employee_advances a JOIN employees e ON e.id=a.employee_id
      WHERE ${sc('a.branch_id').sql} ORDER BY a.id DESC LIMIT 500`,sc('a.branch_id').params)),
-   P(view('salary'),()=>q(`SELECT p.*,b.name branch_name FROM payrolls p
+   OPT('payrolls',view('salary'),()=>q(`SELECT p.*,b.name branch_name FROM payrolls p
      JOIN branches b ON b.id=p.branch_id WHERE ${sc('p.branch_id').sql}
      ORDER BY p.month_label DESC,p.id DESC LIMIT 200`,sc('p.branch_id').params)),
-   P(view('salary'),()=>q(`SELECT i.*,e.name employee_name,e.employee_code,
+   OPT('payroll_items',view('salary'),()=>q(`SELECT i.*,e.name employee_name,e.employee_code,
      e.designation,e.department FROM payroll_items i
      JOIN employees e ON e.id=i.employee_id
      WHERE ${sc('i.branch_id').sql} ORDER BY i.id DESC LIMIT 1000`,sc('i.branch_id').params)),
-   P(view('attendance'),()=>q(`SELECT s.*,e.name employee_name,e2.name swap_employee_name
+   OPT('shift_swaps',view('attendance'),()=>q(`SELECT s.*,e.name employee_name,e2.name swap_employee_name
      FROM shift_swaps s JOIN employees e ON e.id=s.employee_id
      LEFT JOIN employees e2 ON e2.id=s.swap_employee_id
      WHERE ${sc('s.branch_id').sql} ORDER BY s.id DESC LIMIT 500`,sc('s.branch_id').params)),
-   P(view('attendance'),()=>q(`SELECT * FROM hrm_shifts
+   OPT('hrm_shifts',view('attendance'),()=>q(`SELECT * FROM hrm_shifts
      WHERE ${sc('branch_id').sql} ORDER BY branch_id,name`,sc('branch_id').params)),
   ]);
   // Attach branch stock (+ current-branch convenience fields for POS).
@@ -510,6 +579,7 @@ module.exports=async app=>{
      .map(b=>({id:b.id,name:b.name})),
     permissions:u.permissions,can_create_users:u.role==='admin'||!!u.can_create_users},
    current_branch_id:branchId,generated_at:new Date().toISOString(),
+   section_errors:sectionErrors,
    branches,users,products,customers,suppliers,accounts,dashboard,
    balance_rows:(balanceRows||[]).map(r=>({
     date:String(r.entry_date instanceof Date
@@ -529,7 +599,7 @@ module.exports=async app=>{
     ?nameList('expense_subheads'):[],
    stock_updates:stockUpdates,discount_updates:discountUpdates,
    damages,logs,
-   warehouses,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
+   warehouses,warehouse_stock:warehouseStock,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,
    advance_bookings:advanceBookings,racks,product_racks:productRacks,
    transfer_branches:transferBranches,custom_barcodes:customBarcodes,

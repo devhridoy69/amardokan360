@@ -84,6 +84,10 @@ function handler(sql,params=[]){
  if(s.includes('FROM product_damage d'))return[];
  if(s.includes('FROM product_damage'))return[{total:0}];
  if(s.includes('FROM point_history'))return[{id:51,customer_name:'Karim',points:2}];
+ if(s.includes('FROM shift_swaps')){const e=new Error("Table 'db.shift_swaps' doesn't exist");
+  e.code='ER_NO_SUCH_TABLE';e.sqlMessage=e.message;throw e;}
+ if(s.includes('FROM warehouse_stock')){const e=new Error("Unknown column 'ws.qty' in 'field list'");
+  e.code='ER_BAD_FIELD_ERROR';e.sqlMessage=e.message;throw e;}
  if(s.includes('FROM cash_ledger'))return[{net:1234,total_in:2000,total_out:766}];
  return[];}
 const fakeDb={pool:{end:async()=>{}},pingDb:async()=>true,
@@ -134,6 +138,14 @@ test('bootstrap: admin gets every section in one response',async()=>{
  for(const k of['warehouses','stock_transfers','cashier_shifts','employees',
   'attendance','salary_payments','advance_bookings','racks','product_racks'])
   assert.ok(Array.isArray(b[k]),`bootstrap section ${k}`);
+ // Optional-module isolation: HRM + warehouse failures stay in their
+ // module with a safe exact reason; dashboard/POS data still loads.
+ assert.equal(b.section_errors.shift_swaps.code,'MISSING_TABLE');
+ assert.equal(b.section_errors.shift_swaps.table,'shift_swaps');
+ assert.match(b.section_errors.shift_swaps.message,/table is missing: shift_swaps/);
+ assert.equal(b.section_errors.warehouse_stock.code,'MISSING_COLUMN');
+ assert.deepEqual(b.shift_swaps,[]);assert.deepEqual(b.warehouse_stock,[]);
+ assert.equal(b.dashboard.today.sales,40);assert.equal(b.products.length,1);
  await app.close();});
 
 test('bootstrap: staff sections permission-gated + branch-locked',async()=>{
@@ -182,3 +194,9 @@ test('supplier-groups minimal CRUD (settings-backed)',async()=>{
   headers:{authorization:`Bearer ${staffTok}`}});
  assert.equal(r.statusCode,403); // no supplier view
  await app.close();await fakeDb.pool.end();});
+
+test('migration order: HRM base runs before HRM UI additions',()=>{
+ const fs=require('fs'),path=require('path');
+ const files=fs.readdirSync(path.join(__dirname,'../../database/migrations')).sort();
+ assert.ok(files.indexOf('2026-12-22-hrm.sql')<files.indexOf('2026-12-22-hrm2-ui.sql'),
+  files.join(','));});

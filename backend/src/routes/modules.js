@@ -68,180 +68,410 @@ module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
 
  // ---------- Warehouses ----------
+ const WH_TYPES=['Main Warehouse','Retail Branch','Cold Storage','Storage'];
+ const whType=v=>WH_TYPES.includes(v)?v:'Main Warehouse';
+ const optNum=v=>v===undefined||v===null||v===''?null:
+  (Number.isFinite(Number(v))&&Number(v)>=0?Number(v):(()=>{throw bad('Invalid number')})());
+ const whSelect=`SELECT w.*,b.name branch_name,
+   COALESCE(ws.total_products,0) total_products,
+   COALESCE(ws.total_qty,0) total_qty,
+   COALESCE(ws.stock_value,0) stock_value,
+   COALESCE(ws.low_stock_count,0) low_stock_count
+  FROM warehouses w JOIN branches b ON b.id=w.branch_id
+  LEFT JOIN (SELECT warehouse_id,
+    SUM(qty>0) total_products,SUM(qty) total_qty,
+    SUM(qty*p.buy_price) stock_value,
+    SUM(qty>0 AND qty<=p.alert_qty) low_stock_count
+   FROM warehouse_stock s JOIN products p ON p.id=s.product_id
+   GROUP BY warehouse_id) ws ON ws.warehouse_id=w.id`;
+ async function warehouseCodeFree(code,exceptId,conn){
+  if(!code)return null;
+  const dup=await one(`SELECT id FROM warehouses WHERE code=? AND id<>?`,
+   [code,exceptId||0],conn);
+  if(dup)throw conflict('Warehouse code already exists');return code;}
  app.get('/warehouses',{preHandler:requirePerm('warehouses','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'w.branch_id');
-  const rows=await q(`SELECT w.*,b.name branch_name FROM warehouses w
-   JOIN branches b ON b.id=w.branch_id WHERE ${scope.sql}
+  const rows=await q(`${whSelect} WHERE ${scope.sql}
    ORDER BY w.id DESC LIMIT 200`,scope.params);
   return{data:rows,warehouses:rows};});
  app.post('/warehouses',{preHandler:requirePerm('warehouses','create')},
   async(req,reply)=>{
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
    const name=reqStr(req.body.name,'Warehouse name',120);
-   const r=await q(`INSERT INTO warehouses(branch_id,name,address,status,created_by)
-    VALUES(?,?,?,?,?)`,[branchId,name,clean(req.body.address),
-    statusOf(req.body.status,['active','inactive'],'active'),req.user.id]);
+   const code=await warehouseCodeFree(clean(req.body.code,60),null,null);
+   const vals={branch_id:branchId,name,code,
+    warehouse_type:whType(req.body.warehouse_type||req.body.type),
+    address:clean(req.body.address),phone:clean(req.body.phone,30),
+    manager_name:clean(req.body.manager_name||req.body.manager,120),
+    capacity:optNum(req.body.capacity),
+    status:statusOf(req.body.status,['active','inactive'],'active')};
+   const r=await q(`INSERT INTO warehouses(branch_id,name,code,warehouse_type,
+     address,phone,manager_name,capacity,status,created_by)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`,[vals.branch_id,vals.name,vals.code,
+     vals.warehouse_type,vals.address,vals.phone,vals.manager_name,
+     vals.capacity,vals.status,req.user.id]);
    await audit(req,'Warehouse Create',name,branchId);
-   reply.code(201);return{id:r.insertId,branch_id:branchId,name,
-    address:clean(req.body.address),status:'active'};});
+   reply.code(201);return{id:r.insertId,...vals,
+    total_products:0,total_qty:0,stock_value:0,low_stock_count:0};});
  app.put('/warehouses/:id',{preHandler:requirePerm('warehouses','edit')},async req=>{
   const wid=reqId(req.params.id,'Warehouse');
   const w=await one(`SELECT * FROM warehouses WHERE id=?`,[wid]);
   if(!w)throw notFound('Warehouse not found');resolveBranch(req,w.branch_id);
   const branchId=req.body.branch_id!==undefined
    ?resolveBranch(req,req.body.branch_id,{required:true}):w.branch_id;
-  await q(`UPDATE warehouses SET branch_id=?,name=?,address=?,status=? WHERE id=?`,
+  const code=req.body.code!==undefined
+   ?await warehouseCodeFree(clean(req.body.code,60),wid,null):w.code;
+  await q(`UPDATE warehouses SET branch_id=?,name=?,code=?,warehouse_type=?,
+    address=?,phone=?,manager_name=?,capacity=?,status=? WHERE id=?`,
    [branchId,req.body.name!==undefined?reqStr(req.body.name,'Warehouse name',120):w.name,
+    code,req.body.warehouse_type!==undefined||req.body.type!==undefined
+     ?whType(req.body.warehouse_type||req.body.type):w.warehouse_type,
     req.body.address!==undefined?clean(req.body.address):w.address,
+    req.body.phone!==undefined?clean(req.body.phone,30):w.phone,
+    req.body.manager_name!==undefined||req.body.manager!==undefined
+     ?clean(req.body.manager_name||req.body.manager,120):w.manager_name,
+    req.body.capacity!==undefined?optNum(req.body.capacity):w.capacity,
     statusOf(req.body.status,['active','inactive'],w.status),wid]);
+  if(Number(branchId)!==Number(w.branch_id))
+   await q(`UPDATE warehouse_stock SET branch_id=? WHERE warehouse_id=?`,
+    [branchId,wid]);
   await audit(req,'Warehouse Update',String(wid),branchId);return{ok:true,id:wid};});
  app.delete('/warehouses/:id',{preHandler:requirePerm('warehouses','delete')},
-  async req=>{ // soft delete: transfers/racks may reference it
+  async req=>{ // soft delete: transfers/racks/stock may reference it
    const wid=reqId(req.params.id,'Warehouse');
    const w=await one(`SELECT * FROM warehouses WHERE id=?`,[wid]);
    if(!w)throw notFound('Warehouse not found');resolveBranch(req,w.branch_id);
    await q(`UPDATE warehouses SET status='inactive' WHERE id=?`,[wid]);
    await audit(req,'Warehouse Delete',w.name,w.branch_id);
    return{ok:true,id:wid,status:'inactive'};});
-
  app.patch('/warehouses/:id/status',
   {preHandler:requireAnyPerm([['warehouses','edit'],['warehouses','delete']])},
   async req=>statusToggle(req,'warehouses','Warehouse'));
+ // Per-warehouse stock rows (picker/report source).
+ app.get('/warehouse-stock',{preHandler:requireAnyPerm(
+   [['warehouses','view'],['stocktransfer','view'],['rackmanagement','view']])},
+  async req=>{resolveBranch(req,req.query.branch_id);
+   const scope=branchScope(req,'ws.branch_id');
+   const rows=await q(`SELECT ws.*,w.name warehouse_name,w.code warehouse_code,
+     p.name product_name,p.barcode,p.buy_price,p.sell_price,p.alert_qty,
+     b.name branch_name FROM warehouse_stock ws
+     JOIN warehouses w ON w.id=ws.warehouse_id
+     JOIN products p ON p.id=ws.product_id
+     JOIN branches b ON b.id=ws.branch_id
+     WHERE ${scope.sql} ORDER BY w.name,p.name LIMIT 2000`,scope.params);
+   return{data:rows,warehouse_stock:rows};});
 
  // ---------- Stock transfers ----------
+ // Workflow: Draft -> Pending -> In Transit (source stock minus)
+ // -> Received (destination stock plus received qty). Legacy approve
+ // from Pending moves both sides at once (completed) for old clients.
+ const trSelect=`SELECT t.*,fb.name from_branch_name,tb.name to_branch_name,
+   w.name warehouse_name,fw.name from_warehouse_name,fw.code from_warehouse_code,
+   tw.name to_warehouse_name,tw.code to_warehouse_code,
+   u.full_name created_by_name,u.username created_by_username,
+   au.full_name approved_by_name,au.username approved_by_username,
+   du.full_name dispatched_by_name,ru.full_name received_by_name
+  FROM stock_transfers t
+  JOIN branches fb ON fb.id=t.from_branch_id
+  JOIN branches tb ON tb.id=t.to_branch_id
+  LEFT JOIN warehouses w ON w.id=t.warehouse_id
+  LEFT JOIN warehouses fw ON fw.id=t.from_warehouse_id
+  LEFT JOIN warehouses tw ON tw.id=t.to_warehouse_id
+  LEFT JOIN users u ON u.id=t.created_by
+  LEFT JOIN users au ON au.id=t.approved_by
+  LEFT JOIN users du ON du.id=t.dispatched_by
+  LEFT JOIN users ru ON ru.id=t.received_by`;
  app.get('/stock-transfers',{preHandler:requirePerm('stocktransfer','view')},
   async req=>{
    resolveBranch(req,req.query.branch_id);
    const scope=dualScope(req,'t.from_branch_id','t.to_branch_id');
    const where=[scope.sql];const args=[...scope.params];
-   if(['pending','approved','completed','rejected','cancelled']
-     .includes(req.query.status)){where.push('t.status=?');args.push(req.query.status);}
-   const rows=await q(`SELECT t.*,fb.name from_branch_name,tb.name to_branch_name,
-     w.name warehouse_name,u.full_name created_by_name,u.username created_by_username,
-     au.full_name approved_by_name,au.username approved_by_username FROM stock_transfers t
-     JOIN branches fb ON fb.id=t.from_branch_id
-     JOIN branches tb ON tb.id=t.to_branch_id
-     LEFT JOIN warehouses w ON w.id=t.warehouse_id
-     LEFT JOIN users u ON u.id=t.created_by
-     LEFT JOIN users au ON au.id=t.approved_by
-     WHERE ${where.join(' AND ')} ORDER BY t.id DESC LIMIT 200`,args);
+   if(['draft','pending','in_transit','received','approved','completed',
+     'rejected','cancelled'].includes(req.query.status)){
+    where.push('t.status=?');args.push(req.query.status);}
+   const rows=await q(`${trSelect} WHERE ${where.join(' AND ')}
+    ORDER BY t.id DESC LIMIT 200`,args);
    if(rows.length){const items=await q(`SELECT * FROM stock_transfer_items
      WHERE transfer_id IN (${rows.map(()=>'?').join(',')}) ORDER BY id`,
      rows.map(r=>r.id));attach(rows,items,'transfer_id');}
    return{data:rows,stock_transfers:rows,transfers:rows};});
+ async function transferWarehouse(conn,warehouseId,branchId,label){
+  if(!warehouseId)return null;
+  const w=await one(`SELECT * FROM warehouses WHERE id=? AND status='active'`,
+   [warehouseId],conn);
+  if(!w)throw bad(`${label} warehouse not found`);
+  if(branchId&&Number(w.branch_id)!==Number(branchId))
+   throw bad(`${label} warehouse does not belong to the selected branch`);
+  return w;}
  app.post('/stock-transfers',{preHandler:requirePerm('stocktransfer','create')},
   async(req,reply)=>{
-   const fromId=reqId(req.body.from_branch_id,'From branch');
-   const toId=reqId(req.body.to_branch_id,'To branch');
-   if(fromId===toId)throw bad('From and To branch cannot be same');
-   assertBranchAccess(req,fromId);
-   if(!isAssigned(req,toId)&&!canCrossBranch(req))
-    throw new HttpError(403,'FORBIDDEN',
-     'Cross-Branch Transfer permission is required to transfer to another branch');
-   req.branchId=fromId;
-   const lines=mergeItems(req.body.items);
+   const fromWhId=id(req.body.from_warehouse_id||req.body.warehouse_id);
+   const toWhId=id(req.body.to_warehouse_id);
+   if(fromWhId&&toWhId&&fromWhId===toWhId)
+    throw bad('From and To warehouse cannot be same');
    const out=await tx(async conn=>{
+    const fromWh=await transferWarehouse(conn,fromWhId,
+     id(req.body.from_branch_id),'From');
+    const toWh=await transferWarehouse(conn,toWhId,
+     id(req.body.to_branch_id),'To');
+    const fromId=fromWh?Number(fromWh.branch_id)
+     :reqId(req.body.from_branch_id,'From branch');
+    const toId=toWh?Number(toWh.branch_id)
+     :reqId(req.body.to_branch_id,'To branch');
+    if(fromId===toId&&!(fromWh&&toWh&&fromWh.id!==toWh.id))
+     throw bad('From and To branch cannot be same');
+    assertBranchAccess(req,fromId);
+    if(!isAssigned(req,toId)&&!canCrossBranch(req))
+     throw new HttpError(403,'FORBIDDEN',
+      'Cross-Branch Transfer permission is required to transfer to another branch');
+    req.branchId=fromId;
     for(const bid of[fromId,toId]){
      const b=await one(`SELECT id FROM branches WHERE id=? AND status='active'`,
       [bid],conn);if(!b)throw bad('Branch not found');}
-    let warehouseId=id(req.body.warehouse_id);
-    if(warehouseId){const w=await one(
-      `SELECT * FROM warehouses WHERE id=? AND status='active'`,[warehouseId],conn);
-     if(!w)throw bad('Warehouse not found');
-     if(![fromId,toId].includes(Number(w.branch_id)))
-      throw bad('Warehouse does not belong to From or To branch');}
+    const lines=mergeItems(req.body.items);
     const named=[];
     for(const l of lines){const p=await productRow(conn,l.product_id);
-     named.push({...l,product_name:p.name});}
+     const src=(req.body.items||[]).find(x=>Number(x.product_id)===l.product_id)||{};
+     named.push({...l,product_name:p.name,barcode:p.barcode,
+      batch_no:clean(src.batch_no||src.batch,80)});}
+    const status=statusOf(req.body.status,['draft','pending'],'pending');
+    const cost=Math.max(0,cents(req.body.transport_cost||0));
     const r=await q(`INSERT INTO stock_transfers(transfer_no,from_branch_id,
-      to_branch_id,warehouse_id,status,note,created_by) VALUES(?,?,?,?,?,?,?)`,
-     [`TMP-${crypto.randomBytes(10).toString('hex')}`,fromId,toId,warehouseId,
-      'pending',clean(req.body.note,500),req.user.id],conn);
+      to_branch_id,warehouse_id,from_warehouse_id,to_warehouse_id,
+      transfer_date,reference_no,driver_name,vehicle_no,transport_cost,
+      account_id,status,note,created_by)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     [`TMP-${crypto.randomBytes(10).toString('hex')}`,fromId,toId,
+      fromWhId,fromWhId,toWhId,optDate(req.body.transfer_date)||today(),
+      clean(req.body.reference_no,80),clean(req.body.driver_name,120),
+      clean(req.body.vehicle_no,60),taka(cost),id(req.body.account_id),
+      status,clean(req.body.note,500),req.user.id],conn);
     const transferNo=`TRF-${1000+r.insertId}`;
     await q(`UPDATE stock_transfers SET transfer_no=? WHERE id=?`,
      [transferNo,r.insertId],conn);
     for(const l of named)await q(`INSERT INTO stock_transfer_items
-      (transfer_id,product_id,product_name,qty) VALUES(?,?,?,?)`,
-     [r.insertId,l.product_id,l.product_name,l.qty],conn);
+      (transfer_id,product_id,product_name,qty,barcode,batch_no)
+      VALUES(?,?,?,?,?,?)`,
+     [r.insertId,l.product_id,l.product_name,l.qty,l.barcode,l.batch_no],conn);
     return{id:r.insertId,transfer_no:transferNo,from_branch_id:fromId,
-     to_branch_id:toId,warehouse_id:warehouseId,status:'pending',items:named};});
-   await audit(req,'Stock Transfer Create',out.transfer_no,fromId);
+     to_branch_id:toId,warehouse_id:fromWhId,from_warehouse_id:fromWhId,
+     to_warehouse_id:toWhId,status,items:named};});
+   await audit(req,'Stock Transfer Create',out.transfer_no,out.from_branch_id);
    reply.code(201);return{ok:true,...out};});
+ // Lock branch+warehouse stock rows for items in global order.
+ async function lockTransferStock(conn,t,items){
+  for(const it of items){
+   await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+    VALUES(?,?,0,0) ON DUPLICATE KEY UPDATE qty=qty`,
+    [t.from_branch_id,it.product_id],conn);
+   await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+    VALUES(?,?,0,0) ON DUPLICATE KEY UPDATE qty=qty`,
+    [t.to_branch_id,it.product_id],conn);
+   if(t.from_warehouse_id)await q(`INSERT INTO warehouse_stock
+    (warehouse_id,product_id,branch_id,qty) VALUES(?,?,?,0)
+    ON DUPLICATE KEY UPDATE qty=qty`,
+    [t.from_warehouse_id,it.product_id,t.from_branch_id],conn);
+   if(t.to_warehouse_id)await q(`INSERT INTO warehouse_stock
+    (warehouse_id,product_id,branch_id,qty) VALUES(?,?,?,0)
+    ON DUPLICATE KEY UPDATE qty=qty`,
+    [t.to_warehouse_id,it.product_id,t.to_branch_id],conn);}
+  const pairs=[];
+  for(const it of items){pairs.push([t.from_branch_id,it.product_id]);
+   pairs.push([t.to_branch_id,it.product_id]);}
+  pairs.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const locked=await q(`SELECT branch_id,product_id,qty FROM branch_stock
+   WHERE ${pairs.map(()=>' (branch_id=? AND product_id=?)').join(' OR ')}
+   ORDER BY branch_id,product_id FOR UPDATE`,pairs.flat(),conn);
+  const branchQty={};for(const r of locked)
+   branchQty[`${r.branch_id}:${r.product_id}`]=Number(r.qty);
+  const whQty={};
+  const whIds=[t.from_warehouse_id,t.to_warehouse_id].filter(Boolean);
+  if(whIds.length){
+   const rows=await q(`SELECT warehouse_id,product_id,qty FROM warehouse_stock
+    WHERE warehouse_id IN (${whIds.map(()=>'?').join(',')})
+     AND product_id IN (${items.map(()=>'?').join(',')})
+    ORDER BY warehouse_id,product_id FOR UPDATE`,
+    [...whIds,...items.map(i=>i.product_id)],conn);
+   for(const r of rows)whQty[`${r.warehouse_id}:${r.product_id}`]=Number(r.qty);}
+  return{branchQty,whQty};}
+ // Source minus: branch stock always; warehouse stock too. Stock not yet
+ // allocated to any warehouse in the branch may be allocated to the source
+ // warehouse first (branch total unchanged by the allocation itself).
+ async function dispatchStock(conn,t,items){
+  const{branchQty,whQty}=await lockTransferStock(conn,t,items);
+  for(const it of items){
+   const avail=branchQty[`${t.from_branch_id}:${it.product_id}`]||0;
+   if(avail<Number(it.qty)-0.0001)
+    throw new HttpError(400,avail<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
+     `Not enough stock for ${it.product_name} — available ${avail}, requested ${Number(it.qty)}`,
+     {product_id:it.product_id,product_name:it.product_name,
+      available:avail,requested:Number(it.qty)});
+   if(t.from_warehouse_id){
+    const inWh=whQty[`${t.from_warehouse_id}:${it.product_id}`]||0;
+    if(inWh<Number(it.qty)-0.0001){
+     const alloc=await one(`SELECT COALESCE(SUM(qty),0) s FROM warehouse_stock
+      WHERE branch_id=? AND product_id=?`,[t.from_branch_id,it.product_id],conn);
+     const unallocated=avail-Number(alloc.s);
+     if(inWh+Math.max(0,unallocated)<Number(it.qty)-0.0001)
+      throw bad(`Not enough stock in source warehouse for ${it.product_name} — available ${inWh}, requested ${Number(it.qty)}`);}}}
+  for(const it of items){
+   await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
+    [it.qty,t.from_branch_id,it.product_id],conn);
+   if(t.from_warehouse_id)
+    await q(`UPDATE warehouse_stock SET qty=GREATEST(qty-?,0)
+     WHERE warehouse_id=? AND product_id=?`,
+     [it.qty,t.from_warehouse_id,it.product_id],conn);}}
+ async function receiveStock(conn,t,items,received){
+  await lockTransferStock(conn,t,items);
+  for(const it of items){
+   const got=received.get(Number(it.id));
+   const qty=got?got.received_qty:Number(it.qty);
+   await q(`UPDATE branch_stock SET qty=qty+? WHERE branch_id=? AND product_id=?`,
+    [qty,t.to_branch_id,it.product_id],conn);
+   if(t.to_warehouse_id)
+    await q(`UPDATE warehouse_stock SET qty=qty+?,branch_id=?
+     WHERE warehouse_id=? AND product_id=?`,
+     [qty,t.to_branch_id,t.to_warehouse_id,it.product_id],conn);
+   await q(`UPDATE stock_transfer_items SET received_qty=?,damage_qty=?,
+     discrepancy_note=? WHERE id=?`,
+    [qty,got?got.damage_qty:0,got?got.discrepancy_note:null,it.id],conn);}}
+ async function restockSource(conn,t,items){
+  await lockTransferStock(conn,t,items);
+  for(const it of items){
+   await q(`UPDATE branch_stock SET qty=qty+? WHERE branch_id=? AND product_id=?`,
+    [it.qty,t.from_branch_id,it.product_id],conn);
+   if(t.from_warehouse_id)
+    await q(`UPDATE warehouse_stock SET qty=qty+?
+     WHERE warehouse_id=? AND product_id=?`,
+     [it.qty,t.from_warehouse_id,it.product_id],conn);}}
+ // Transport cost = expense + cash ledger on dispatch; reversed on cancel.
+ async function transferCost(conn,req,t,sign){
+  const cost=cents(t.transport_cost||0);if(!cost)return;
+  const accountId=await ledgerAccountId(conn,t.account_id,t.from_branch_id);
+  if(sign>0){
+   await q(`INSERT INTO expenses(branch_id,account_id,title,category,amount,
+     expense_date,created_by) VALUES(?,?,?,?,?,?,?)`,
+    [t.from_branch_id,accountId,`Stock Transfer ${t.transfer_no} Transport`,
+     'Transport',taka(cost),t.transfer_date||today(),req.user.id],conn);
+   await ledger(conn,{accountId,branchId:t.from_branch_id,type:'expense',
+    amount:-taka(cost),refType:'stock_transfer',refId:t.id,
+    date:t.transfer_date||today(),userId:req.user.id});
+  }else{
+   await q(`UPDATE expenses SET status='deleted' WHERE branch_id=?
+     AND title=? AND category='Transport' AND amount=? AND status='active'
+     LIMIT 1`,[t.from_branch_id,
+     `Stock Transfer ${t.transfer_no} Transport`,taka(cost)],conn);
+   await ledger(conn,{accountId,branchId:t.from_branch_id,type:'expense',
+    amount:taka(cost),refType:'stock_transfer',refId:t.id,
+    date:today(),userId:req.user.id});}}
  async function transferAction(req,action){
   const tid=reqId(req.params.id,'Stock transfer');
   const out=await tx(async conn=>{
    const t=await one(`SELECT * FROM stock_transfers WHERE id=? FOR UPDATE`,
     [tid],conn);
    if(!t)throw notFound('Stock transfer not found');
-   // Approve/reject: destination branch (with edit) or Admin.
-   // Cancel: creator, From branch (with edit), or Admin.
-   const allowed=action==='cancel'
-    ?isAssigned(req,t.from_branch_id)||Number(t.created_by)===Number(req.user.id)
-    :isAssigned(req,t.to_branch_id);
-   if(!allowed)throw new HttpError(403,'FORBIDDEN',action==='cancel'
-    ?'Only the creator, From branch or Admin can cancel this transfer'
-    :'Only the destination branch or Admin can approve or reject this transfer');
-   // Self-approve block: creator cannot approve own transfer (a
-   // multi-branch user assigned to both sides included). Admin is
-   // exempt so a single-admin shop never gets stuck. Reject/cancel
-   // by the creator stays allowed.
-   if(action==='approve'&&req.user.role!=='admin'
-     &&Number(t.created_by)===Number(req.user.id))
+   const fromSide=isAssigned(req,t.from_branch_id)
+    ||Number(t.created_by)===Number(req.user.id);
+   const toSide=isAssigned(req,t.to_branch_id);
+   const allowed=['submit','dispatch','cancel'].includes(action)?fromSide
+    :action==='receive'||action==='approve'?toSide
+    :toSide||fromSide;
+   if(!allowed)throw new HttpError(403,'FORBIDDEN',
+    action==='receive'||action==='approve'
+     ?'Only the destination branch or Admin can receive this transfer'
+     :'Only the creator, From branch or Admin can do this transfer action');
+   if((action==='approve'||action==='receive')&&req.user.role!=='admin'
+     &&Number(t.created_by)===Number(req.user.id)
+     &&Number(t.from_branch_id)!==Number(t.to_branch_id))
     throw new HttpError(403,'FORBIDDEN',
      'You cannot approve your own stock transfer — another user or Admin must approve it');
    req.branchId=t.from_branch_id;
-   if(t.status!=='pending')
-    throw bad(`Only pending transfer can be ${action==='approve'?'approved':action+'ed'}`);
-   if(action!=='approve'){
-    await q(`UPDATE stock_transfers SET status=? WHERE id=?`,
-     [action==='reject'?'rejected':'cancelled',tid],conn);
-    return{id:tid,transfer_no:t.transfer_no,
-     status:action==='reject'?'rejected':'cancelled'};}
    const items=await q(`SELECT * FROM stock_transfer_items WHERE transfer_id=?
-     ORDER BY product_id`,[tid],conn);
+    ORDER BY product_id`,[tid],conn);
    if(!items.length)throw bad('Transfer has no items');
-   // Ensure destination rows exist, then lock every touched stock row in
-   // global (branch,product) order so opposite transfers cannot deadlock.
-   for(const it of items)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
-     VALUES(?,?,0,0) ON DUPLICATE KEY UPDATE qty=qty`,[t.to_branch_id,it.product_id],conn);
-   const pairs=[];
-   for(const it of items){pairs.push([t.from_branch_id,it.product_id]);
-    pairs.push([t.to_branch_id,it.product_id]);}
-   pairs.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-   const locked=await q(`SELECT branch_id,product_id,qty FROM branch_stock
-     WHERE ${pairs.map(()=>' (branch_id=? AND product_id=?)').join(' OR ')}
-     ORDER BY branch_id,product_id FOR UPDATE`,pairs.flat(),conn);
-   const qtyOf={};for(const r of locked)qtyOf[`${r.branch_id}:${r.product_id}`]=Number(r.qty);
-   for(const it of items){
-    const avail=qtyOf[`${t.from_branch_id}:${it.product_id}`]||0;
-    if(avail<Number(it.qty)-0.0001)
-     throw new HttpError(400,avail<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
-      `Not enough stock for ${it.product_name} — available ${avail}, requested ${Number(it.qty)}`,
-      {product_id:it.product_id,product_name:it.product_name,
-       available:avail,requested:Number(it.qty)});}
-   for(const it of items){
-    await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
-     [it.qty,t.from_branch_id,it.product_id],conn);
-    await q(`UPDATE branch_stock SET qty=qty+? WHERE branch_id=? AND product_id=?`,
-     [it.qty,t.to_branch_id,it.product_id],conn);}
-   await q(`UPDATE stock_transfers SET status='completed',approved_by=?,
-     completed_at=NOW() WHERE id=?`,[req.user.id,tid],conn);
-   return{id:tid,transfer_no:t.transfer_no,status:'completed',
-    from_branch_id:t.from_branch_id,to_branch_id:t.to_branch_id,items};});
+   const base={id:tid,transfer_no:t.transfer_no,
+    from_branch_id:t.from_branch_id,to_branch_id:t.to_branch_id,items};
+   if(action==='submit'){
+    if(t.status!=='draft')throw bad('Only draft transfer can be submitted');
+    await q(`UPDATE stock_transfers SET status='pending' WHERE id=?`,[tid],conn);
+    return{...base,status:'pending'};}
+   if(action==='reject'){
+    if(!['draft','pending'].includes(t.status))
+     throw bad('Only draft or pending transfer can be rejected');
+    await q(`UPDATE stock_transfers SET status='rejected' WHERE id=?`,[tid],conn);
+    return{...base,status:'rejected'};}
+   if(action==='cancel'){
+    if(!['draft','pending','in_transit'].includes(t.status))
+     throw bad('Only draft, pending or in-transit transfer can be cancelled');
+    if(t.status==='in_transit'){await restockSource(conn,t,items);
+     await transferCost(conn,req,t,-1);}
+    await q(`UPDATE stock_transfers SET status='cancelled' WHERE id=?`,[tid],conn);
+    return{...base,status:'cancelled'};}
+   if(action==='dispatch'){
+    if(t.status!=='pending')
+     throw bad('Only pending transfer can be dispatched');
+    await dispatchStock(conn,t,items);
+    await transferCost(conn,req,t,1);
+    await q(`UPDATE stock_transfers SET status='in_transit',dispatched_by=?,
+     dispatched_at=NOW() WHERE id=?`,[req.user.id,tid],conn);
+    return{...base,status:'in_transit'};}
+   // receive / approve
+   const received=new Map();
+   for(const line of(req.body&&req.body.items)||[]){
+    const it=items.find(x=>Number(x.id)===Number(line.id)
+     ||Number(x.product_id)===Number(line.product_id));
+    if(!it)continue;
+    const got=line.received_qty===undefined?Number(it.qty):Number(line.received_qty);
+    const dmg=Number(line.damage_qty||0);
+    if(!(got>=0)||got>Number(it.qty)+0.0001||!(dmg>=0)
+      ||got+dmg>Number(it.qty)+0.0001)
+     throw bad(`Received plus damage quantity cannot exceed sent quantity for ${it.product_name}`);
+    received.set(Number(it.id),{received_qty:got,damage_qty:dmg,
+     discrepancy_note:clean(line.discrepancy_note,500)});}
+   const note=clean(req.body&&req.body.discrepancy_note,500);
+   if(t.status==='pending'&&action==='approve'){
+    // Legacy one-step approve: source minus + destination plus together.
+    await dispatchStock(conn,t,items);
+    await transferCost(conn,req,t,1);
+    await receiveStock(conn,t,items,received);
+    await q(`UPDATE stock_transfers SET status='completed',approved_by=?,
+     dispatched_by=?,dispatched_at=NOW(),received_by=?,received_at=NOW(),
+     completed_at=NOW(),discrepancy_note=COALESCE(?,discrepancy_note)
+     WHERE id=?`,[req.user.id,req.user.id,req.user.id,note,tid],conn);
+    return{...base,status:'completed'};}
+   if(t.status!=='in_transit')
+    throw bad('Only in-transit transfer can be received');
+   await receiveStock(conn,t,items,received);
+   await q(`UPDATE stock_transfers SET status='received',approved_by=?,
+    received_by=?,received_at=NOW(),completed_at=NOW(),
+    discrepancy_note=COALESCE(?,discrepancy_note) WHERE id=?`,
+    [req.user.id,req.user.id,note,tid],conn);
+   return{...base,status:'received'};});
   await audit(req,`Stock Transfer ${action}`,out.transfer_no,out.from_branch_id);
   return{ok:true,...out};}
- for(const action of['approve','reject','cancel'])
+ for(const action of['submit','dispatch','receive','approve','reject','cancel'])
   app.post(`/stock-transfers/:id/${action}`,
    {preHandler:requirePerm('stocktransfer','edit')},
    async req=>transferAction(req,action));
 
  // ---------- Racks + product rack assignment ----------
+ const rackSelect=`SELECT r.*,b.name branch_name,w.name warehouse_name,
+   w.code warehouse_code,COALESCE(pa.assigned_qty,0) assigned_qty,
+   COALESCE(pa.product_count,0) product_count
+  FROM racks r JOIN branches b ON b.id=r.branch_id
+  LEFT JOIN warehouses w ON w.id=r.warehouse_id
+  LEFT JOIN (SELECT rack_id,SUM(qty) assigned_qty,
+    COUNT(DISTINCT product_id) product_count
+   FROM product_rack_assignments GROUP BY rack_id) pa ON pa.rack_id=r.id`;
+ const rackLocation=(warehouseCode,r,bin)=>{
+  const parts=[warehouseCode||'WH',r.zone,r.aisle,
+   r.code||r.name,r.shelf,bin].filter(Boolean)
+   .map(x=>String(x).trim().toUpperCase().replace(/\s+/g,'-'));
+  return parts.join('-');};
  app.get('/racks',{preHandler:requirePerm('rackmanagement','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'r.branch_id');
-  const rows=await q(`SELECT r.*,b.name branch_name,w.name warehouse_name
-   FROM racks r JOIN branches b ON b.id=r.branch_id
-   LEFT JOIN warehouses w ON w.id=r.warehouse_id
-   WHERE ${scope.sql} ORDER BY r.id DESC LIMIT 200`,scope.params);
+  const rows=await q(`${rackSelect} WHERE ${scope.sql}
+   ORDER BY r.id DESC LIMIT 200`,scope.params);
   return{data:rows,racks:rows};});
  async function rackWarehouse(conn,warehouseId,branchId){
   if(!warehouseId)return null;
@@ -250,32 +480,53 @@ module.exports=async app=>{
   if(!w)throw bad('Warehouse not found');
   if(Number(w.branch_id)!==Number(branchId))
    throw bad('Warehouse does not belong to this branch');
-  return warehouseId;}
+  return w;}
  app.post('/racks',{preHandler:requirePerm('rackmanagement','create')},
   async(req,reply)=>{
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
    const name=reqStr(req.body.name,'Rack name',120);
-   const warehouseId=await rackWarehouse(null,id(req.body.warehouse_id),branchId);
-   const r=await q(`INSERT INTO racks(branch_id,warehouse_id,name,code,description,status)
-    VALUES(?,?,?,?,?,?)`,[branchId,warehouseId,name,clean(req.body.code,60),
-    clean(req.body.description),statusOf(req.body.status,['active','inactive'],'active')]);
+   const wh=await rackWarehouse(null,id(req.body.warehouse_id),branchId);
+   const fields={name,code:clean(req.body.code,60),
+    zone:clean(req.body.zone,60),aisle:clean(req.body.aisle,60),
+    shelf:clean(req.body.shelf,60)};
+   const location=clean(req.body.location_code,120)
+    ||rackLocation(wh&&wh.code,fields,null);
+   const r=await q(`INSERT INTO racks(branch_id,warehouse_id,name,code,
+     description,zone,aisle,shelf,capacity_qty,location_code,status)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`,[branchId,wh?wh.id:null,name,fields.code,
+     clean(req.body.description),fields.zone,fields.aisle,fields.shelf,
+     optNum(req.body.capacity_qty),location,
+     statusOf(req.body.status,['active','inactive'],'active')]);
    await audit(req,'Rack Create',name,branchId);
-   reply.code(201);return{id:r.insertId,branch_id:branchId,warehouse_id:warehouseId,
-    name,code:clean(req.body.code,60)};});
+   reply.code(201);return{id:r.insertId,branch_id:branchId,
+    warehouse_id:wh?wh.id:null,...fields,location_code:location,
+    capacity_qty:optNum(req.body.capacity_qty)};});
  app.put('/racks/:id',{preHandler:requirePerm('rackmanagement','edit')},async req=>{
   const rid=reqId(req.params.id,'Rack');
   const rack=await one(`SELECT * FROM racks WHERE id=?`,[rid]);
   if(!rack)throw notFound('Rack not found');resolveBranch(req,rack.branch_id);
   const branchId=req.body.branch_id!==undefined
    ?resolveBranch(req,req.body.branch_id,{required:true}):rack.branch_id;
-  const warehouseId=req.body.warehouse_id!==undefined
-   ?await rackWarehouse(null,id(req.body.warehouse_id),branchId):rack.warehouse_id;
-  await q(`UPDATE racks SET branch_id=?,warehouse_id=?,name=?,code=?,description=?,status=?
-   WHERE id=?`,[branchId,warehouseId,
-   req.body.name!==undefined?reqStr(req.body.name,'Rack name',120):rack.name,
-   req.body.code!==undefined?clean(req.body.code,60):rack.code,
-   req.body.description!==undefined?clean(req.body.description):rack.description,
-   statusOf(req.body.status,['active','inactive'],rack.status),rid]);
+  const wh=req.body.warehouse_id!==undefined
+   ?await rackWarehouse(null,id(req.body.warehouse_id),branchId)
+   :(rack.warehouse_id?await one(`SELECT * FROM warehouses WHERE id=?`,
+     [rack.warehouse_id]):null);
+  const fields={
+   name:req.body.name!==undefined?reqStr(req.body.name,'Rack name',120):rack.name,
+   code:req.body.code!==undefined?clean(req.body.code,60):rack.code,
+   zone:req.body.zone!==undefined?clean(req.body.zone,60):rack.zone,
+   aisle:req.body.aisle!==undefined?clean(req.body.aisle,60):rack.aisle,
+   shelf:req.body.shelf!==undefined?clean(req.body.shelf,60):rack.shelf};
+  const location=req.body.location_code!==undefined
+   ?clean(req.body.location_code,120)
+   :rackLocation(wh&&wh.code,fields,null);
+  await q(`UPDATE racks SET branch_id=?,warehouse_id=?,name=?,code=?,
+    description=?,zone=?,aisle=?,shelf=?,capacity_qty=?,location_code=?,
+    status=? WHERE id=?`,[branchId,wh?wh.id:null,fields.name,fields.code,
+    req.body.description!==undefined?clean(req.body.description):rack.description,
+    fields.zone,fields.aisle,fields.shelf,
+    req.body.capacity_qty!==undefined?optNum(req.body.capacity_qty):rack.capacity_qty,
+    location,statusOf(req.body.status,['active','inactive'],rack.status),rid]);
   await audit(req,'Rack Update',String(rid),branchId);return{ok:true,id:rid};});
  app.delete('/racks/:id',{preHandler:requirePerm('rackmanagement','delete')},
   async req=>{const rid=reqId(req.params.id,'Rack');
@@ -287,42 +538,158 @@ module.exports=async app=>{
  app.patch('/racks/:id/status',
   {preHandler:requireAnyPerm([['rackmanagement','edit'],['rackmanagement','delete']])},
   async req=>statusToggle(req,'racks','Rack'));
+ const assignSelect=`SELECT pa.*,p.name product_name,p.barcode,
+   r.name rack_name,r.code rack_code,r.zone,r.aisle,r.shelf,
+   r.location_code,r.capacity_qty,w.name warehouse_name,w.code warehouse_code,
+   b.name branch_name FROM product_rack_assignments pa
+  JOIN products p ON p.id=pa.product_id JOIN racks r ON r.id=pa.rack_id
+  LEFT JOIN warehouses w ON w.id=pa.warehouse_id
+  JOIN branches b ON b.id=pa.branch_id`;
  app.get('/product-racks',{preHandler:requirePerm('rackmanagement','view')},
   async req=>{
-   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'pr.branch_id');
-   const rows=await q(`SELECT pr.*,p.name product_name,p.barcode,
-     r.name rack_name,r.code rack_code,b.name branch_name FROM product_racks pr
-     JOIN products p ON p.id=pr.product_id JOIN racks r ON r.id=pr.rack_id
-     JOIN branches b ON b.id=pr.branch_id
-     WHERE ${scope.sql} ORDER BY pr.branch_id,p.name LIMIT 200`,scope.params);
+   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'pa.branch_id');
+   const rows=await q(`${assignSelect} WHERE ${scope.sql}
+    ORDER BY pa.branch_id,p.name,pa.id LIMIT 2000`,scope.params);
+   for(const r of rows)r.full_location_code=rackLocation(r.warehouse_code,
+    {zone:r.zone,aisle:r.aisle,code:r.rack_code,name:r.rack_name,shelf:r.shelf},
+    r.bin);
    return{data:rows,product_racks:rows};});
+ // Put-away: qty assignment allocates branch stock into the rack's
+ // warehouse (branch total unchanged). Legacy call without qty replaces
+ // the product's location in the branch (single-location behaviour).
  app.post('/product-racks',
   {preHandler:requireAnyPerm([['rackmanagement','create'],['rackmanagement','edit']])},
   async(req,reply)=>{
    const productId=reqId(req.body.product_id,'Product');
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
    const rackId=reqId(req.body.rack_id,'Rack');
-   await productRow(null,productId);
-   const rack=await one(`SELECT * FROM racks WHERE id=? AND status='active'`,[rackId]);
-   if(!rack)throw bad('Rack not found');
-   if(Number(rack.branch_id)!==Number(branchId))
-    throw bad('Rack does not belong to this branch');
-   await q(`INSERT INTO product_racks(product_id,branch_id,rack_id,bin) VALUES(?,?,?,?)
-    ON DUPLICATE KEY UPDATE rack_id=VALUES(rack_id),bin=VALUES(bin)`,
-    [productId,branchId,rackId,clean(req.body.bin,60)]);
-   await audit(req,'Product Rack Assign',`${productId} -> rack ${rackId}`,branchId);
-   reply.code(201);return{ok:true,product_id:productId,branch_id:branchId,
-    rack_id:rackId,bin:clean(req.body.bin,60)};});
+   const qty=req.body.qty===undefined?0:Number(req.body.qty);
+   if(!(qty>=0)||qty>100000)throw bad('Invalid quantity');
+   const bin=clean(req.body.bin,60)||'';
+   const batch=clean(req.body.batch_no||req.body.batch,80)||'';
+   const out=await tx(async conn=>{
+    await productRow(conn,productId);
+    const rack=await one(`SELECT r.*,w.code warehouse_code FROM racks r
+     LEFT JOIN warehouses w ON w.id=r.warehouse_id
+     WHERE r.id=? AND r.status='active' FOR UPDATE`,[rackId],conn);
+    if(!rack)throw bad('Rack not found');
+    if(Number(rack.branch_id)!==Number(branchId))
+     throw bad('Rack does not belong to this branch');
+    if(rack.capacity_qty!==null&&qty>0){
+     const used=await one(`SELECT COALESCE(SUM(qty),0) s
+      FROM product_rack_assignments WHERE rack_id=?
+       AND NOT(product_id=? AND bin=? AND batch_no=?)`,
+      [rackId,productId,bin,batch],conn);
+     if(Number(used.s)+qty>Number(rack.capacity_qty)+0.0001)
+      throw bad(`Rack capacity exceeded — capacity ${Number(rack.capacity_qty)}, already assigned ${Number(used.s)}`);}
+    if(qty>0&&rack.warehouse_id){
+     // Allocate unallocated branch stock into this warehouse.
+     const bs=await one(`SELECT COALESCE((SELECT qty FROM branch_stock
+       WHERE branch_id=? AND product_id=?),0) q`,[branchId,productId],conn);
+     const alloc=await one(`SELECT COALESCE(SUM(qty),0) s FROM warehouse_stock
+      WHERE branch_id=? AND product_id=?`,[branchId,productId],conn);
+     const cur=await one(`SELECT COALESCE((SELECT qty FROM warehouse_stock
+       WHERE warehouse_id=? AND product_id=?),0) q`,
+      [rack.warehouse_id,productId],conn);
+     const need=Math.max(0,qty-Number(cur.q));
+     const free=Math.max(0,Number(bs.q)-Number(alloc.s));
+     if(need>free+0.0001)
+      throw bad(`Not enough unallocated stock for put-away — branch stock ${Number(bs.q)}, already in warehouses ${Number(alloc.s)}`);
+     if(need>0)await q(`INSERT INTO warehouse_stock
+       (warehouse_id,product_id,branch_id,qty) VALUES(?,?,?,?)
+       ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),branch_id=VALUES(branch_id)`,
+      [rack.warehouse_id,productId,branchId,need],conn);}
+    if(qty===0&&!id(req.body.assignment_id))
+     await q(`DELETE FROM product_rack_assignments
+      WHERE product_id=? AND branch_id=?`,[productId,branchId],conn);
+    await q(`INSERT INTO product_rack_assignments
+      (product_id,branch_id,warehouse_id,rack_id,bin,batch_no,qty)
+      VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE
+      warehouse_id=VALUES(warehouse_id),qty=VALUES(qty)`,
+     [productId,branchId,rack.warehouse_id,rackId,bin,batch,qty],conn);
+    // Keep legacy single-location table in sync for old clients.
+    await q(`INSERT INTO product_racks(product_id,branch_id,rack_id,bin)
+      VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE rack_id=VALUES(rack_id),
+      bin=VALUES(bin)`,[productId,branchId,rackId,bin||null],conn);
+    const row=await one(`SELECT * FROM product_rack_assignments
+     WHERE product_id=? AND branch_id=? AND rack_id=? AND bin=? AND batch_no=?`,
+     [productId,branchId,rackId,bin,batch],conn);
+    return{...row,full_location_code:rackLocation(rack.warehouse_code,rack,bin)};});
+   await audit(req,'Product Rack Assign',
+    `${productId} -> rack ${rackId} qty ${qty}`,branchId);
+   reply.code(201);return{ok:true,...out};});
+ // Bin transfer: move an assignment to another rack/bin; total stock and
+ // warehouse stock only change when the destination rack is in another
+ // warehouse (same branch), branch total never changes.
+ app.post('/product-racks/bin-transfer',
+  {preHandler:requireAnyPerm([['rackmanagement','create'],['rackmanagement','edit']])},
+  async req=>{
+   const assignmentId=reqId(req.body.assignment_id,'Assignment');
+   const toRackId=reqId(req.body.to_rack_id||req.body.rack_id,'Rack');
+   const out=await tx(async conn=>{
+    const cur=await one(`SELECT * FROM product_rack_assignments WHERE id=?
+     FOR UPDATE`,[assignmentId],conn);
+    if(!cur)throw notFound('Product rack assignment not found');
+    resolveBranch(req,cur.branch_id);
+    const rack=await one(`SELECT r.*,w.code warehouse_code FROM racks r
+     LEFT JOIN warehouses w ON w.id=r.warehouse_id
+     WHERE r.id=? AND r.status='active' FOR UPDATE`,[toRackId],conn);
+    if(!rack)throw bad('Rack not found');
+    if(Number(rack.branch_id)!==Number(cur.branch_id))
+     throw bad('Rack does not belong to this branch');
+    const bin=req.body.bin!==undefined?clean(req.body.bin,60)||'':cur.bin;
+    const batch=req.body.batch_no!==undefined
+     ?clean(req.body.batch_no,80)||'':cur.batch_no;
+    if(rack.capacity_qty!==null&&Number(cur.qty)>0){
+     const used=await one(`SELECT COALESCE(SUM(qty),0) s
+      FROM product_rack_assignments WHERE rack_id=? AND id<>?`,
+      [toRackId,assignmentId],conn);
+     if(Number(used.s)+Number(cur.qty)>Number(rack.capacity_qty)+0.0001)
+      throw bad('Rack capacity exceeded');}
+    const clash=await one(`SELECT id FROM product_rack_assignments
+     WHERE product_id=? AND branch_id=? AND rack_id=? AND bin=?
+      AND batch_no=? AND id<>?`,
+     [cur.product_id,cur.branch_id,toRackId,bin,batch,assignmentId],conn);
+    if(clash)throw conflict('Product already assigned to that rack bin');
+    if(Number(cur.warehouse_id||0)!==Number(rack.warehouse_id||0)
+      &&Number(cur.qty)>0){
+     if(cur.warehouse_id)await q(`UPDATE warehouse_stock
+       SET qty=GREATEST(qty-?,0) WHERE warehouse_id=? AND product_id=?`,
+      [cur.qty,cur.warehouse_id,cur.product_id],conn);
+     if(rack.warehouse_id)await q(`INSERT INTO warehouse_stock
+       (warehouse_id,product_id,branch_id,qty) VALUES(?,?,?,?)
+       ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,
+      [rack.warehouse_id,cur.product_id,cur.branch_id,cur.qty],conn);}
+    await q(`UPDATE product_rack_assignments SET rack_id=?,warehouse_id=?,
+     bin=?,batch_no=? WHERE id=?`,
+     [toRackId,rack.warehouse_id,bin,batch,assignmentId],conn);
+    await q(`INSERT INTO product_racks(product_id,branch_id,rack_id,bin)
+      VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE rack_id=VALUES(rack_id),
+      bin=VALUES(bin)`,
+     [cur.product_id,cur.branch_id,toRackId,bin||null],conn);
+    return{id:assignmentId,rack_id:toRackId,bin,batch_no:batch,
+     qty:Number(cur.qty),branch_id:cur.branch_id,
+     full_location_code:rackLocation(rack.warehouse_code,rack,bin)};});
+   await audit(req,'Product Bin Transfer',String(assignmentId),out.branch_id);
+   return{ok:true,...out};});
  app.delete('/product-racks',
   {preHandler:requireAnyPerm([['rackmanagement','edit'],['rackmanagement','delete']])},
   async req=>{
    const src={...(req.query||{}),...(req.body||{})};
-   const productId=reqId(src.product_id,'Product');
    const branchId=resolveBranch(req,src.branch_id,{required:true});
-   const r=await q(`DELETE FROM product_racks WHERE product_id=? AND branch_id=?`,
-    [productId,branchId]);
+   let r;
+   if(id(src.assignment_id)){
+    r=await q(`DELETE FROM product_rack_assignments
+     WHERE id=? AND branch_id=?`,[id(src.assignment_id),branchId]);
+   }else{
+    const productId=reqId(src.product_id,'Product');
+    r=await q(`DELETE FROM product_rack_assignments
+     WHERE product_id=? AND branch_id=?`,[productId,branchId]);
+    await q(`DELETE FROM product_racks WHERE product_id=? AND branch_id=?`,
+     [productId,branchId]);}
    if(!r.affectedRows)throw notFound('Product rack assignment not found');
-   await audit(req,'Product Rack Remove',String(productId),branchId);
+   await audit(req,'Product Rack Remove',
+    String(src.assignment_id||src.product_id),branchId);
    return{ok:true};});
 
  app.delete('/salary-payments/:id',{preHandler:requirePerm('salary','delete')},

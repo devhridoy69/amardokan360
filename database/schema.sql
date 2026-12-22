@@ -314,7 +314,10 @@ CREATE TABLE IF NOT EXISTS activity_logs(
 CREATE TABLE IF NOT EXISTS warehouses(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  branch_id BIGINT UNSIGNED NOT NULL, name VARCHAR(120) NOT NULL,
- address VARCHAR(255) NULL,
+ code VARCHAR(60) NULL UNIQUE,
+ warehouse_type VARCHAR(40) NOT NULL DEFAULT 'Main Warehouse',
+ address VARCHAR(255) NULL, phone VARCHAR(30) NULL,
+ manager_name VARCHAR(120) NULL, capacity DECIMAL(14,3) NULL,
  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
  created_by BIGINT UNSIGNED NULL,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -322,16 +325,34 @@ CREATE TABLE IF NOT EXISTS warehouses(
  CONSTRAINT fk_wh_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
  CONSTRAINT fk_wh_user FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL,
  INDEX idx_wh_branch_status(branch_id,status)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS warehouse_stock(
+ warehouse_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ branch_id BIGINT UNSIGNED NOT NULL, qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(warehouse_id,product_id),
+ CONSTRAINT fk_ws_warehouse FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE CASCADE,
+ CONSTRAINT fk_ws_product FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE,
+ CONSTRAINT fk_ws_branch FOREIGN KEY(branch_id) REFERENCES branches(id) ON DELETE CASCADE,
+ INDEX idx_ws_branch_product(branch_id,product_id),
+ INDEX idx_ws_product(product_id)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS stock_transfers(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  transfer_no VARCHAR(30) NOT NULL UNIQUE,
  from_branch_id BIGINT UNSIGNED NOT NULL, to_branch_id BIGINT UNSIGNED NOT NULL,
  warehouse_id BIGINT UNSIGNED NULL,
- status ENUM('pending','approved','completed','rejected','cancelled')
-   NOT NULL DEFAULT 'pending',
+ from_warehouse_id BIGINT UNSIGNED NULL, to_warehouse_id BIGINT UNSIGNED NULL,
+ transfer_date DATE NULL, reference_no VARCHAR(80) NULL,
+ driver_name VARCHAR(120) NULL, vehicle_no VARCHAR(60) NULL,
+ transport_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+ account_id BIGINT UNSIGNED NULL, discrepancy_note VARCHAR(500) NULL,
+ status ENUM('draft','pending','in_transit','received','cancelled',
+  'approved','completed','rejected') NOT NULL DEFAULT 'pending',
  note VARCHAR(500) NULL, created_by BIGINT UNSIGNED NULL,
- approved_by BIGINT UNSIGNED NULL,
+ approved_by BIGINT UNSIGNED NULL, dispatched_by BIGINT UNSIGNED NULL,
+ dispatched_at TIMESTAMP NULL, received_by BIGINT UNSIGNED NULL,
+ received_at TIMESTAMP NULL,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  completed_at TIMESTAMP NULL,
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -346,6 +367,10 @@ CREATE TABLE IF NOT EXISTS stock_transfer_items(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  transfer_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
  product_name VARCHAR(180) NOT NULL, qty DECIMAL(12,3) NOT NULL,
+ barcode VARCHAR(64) NULL, batch_no VARCHAR(80) NULL,
+ received_qty DECIMAL(12,3) NULL,
+ damage_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+ discrepancy_note VARCHAR(500) NULL,
  CONSTRAINT fk_sti_transfer FOREIGN KEY(transfer_id) REFERENCES stock_transfers(id) ON DELETE CASCADE,
  CONSTRAINT fk_sti_product FOREIGN KEY(product_id) REFERENCES products(id),
  INDEX idx_sti_transfer(transfer_id), INDEX idx_sti_product(product_id)) ENGINE=InnoDB;
@@ -438,6 +463,8 @@ CREATE TABLE IF NOT EXISTS racks(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  branch_id BIGINT UNSIGNED NOT NULL, warehouse_id BIGINT UNSIGNED NULL,
  name VARCHAR(120) NOT NULL, code VARCHAR(60) NULL, description VARCHAR(255) NULL,
+ zone VARCHAR(60) NULL, aisle VARCHAR(60) NULL, shelf VARCHAR(60) NULL,
+ capacity_qty DECIMAL(12,3) NULL, location_code VARCHAR(120) NULL,
  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -454,6 +481,21 @@ CREATE TABLE IF NOT EXISTS product_racks(
  CONSTRAINT fk_pr_branch FOREIGN KEY(branch_id) REFERENCES branches(id) ON DELETE CASCADE,
  CONSTRAINT fk_pr_rack FOREIGN KEY(rack_id) REFERENCES racks(id) ON DELETE CASCADE,
  INDEX idx_pr_rack(rack_id), INDEX idx_pr_branch(branch_id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS product_rack_assignments(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ product_id BIGINT UNSIGNED NOT NULL, branch_id BIGINT UNSIGNED NOT NULL,
+ warehouse_id BIGINT UNSIGNED NULL, rack_id BIGINT UNSIGNED NOT NULL,
+ bin VARCHAR(60) NOT NULL DEFAULT '', batch_no VARCHAR(80) NOT NULL DEFAULT '',
+ qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_pra_product_rack_bin_batch(product_id,branch_id,rack_id,bin,batch_no),
+ CONSTRAINT fk_pra_product FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE CASCADE,
+ CONSTRAINT fk_pra_branch FOREIGN KEY(branch_id) REFERENCES branches(id) ON DELETE CASCADE,
+ CONSTRAINT fk_pra_warehouse FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE SET NULL,
+ CONSTRAINT fk_pra_rack FOREIGN KEY(rack_id) REFERENCES racks(id) ON DELETE CASCADE,
+ INDEX idx_pra_rack(rack_id), INDEX idx_pra_branch(branch_id),
+ INDEX idx_pra_warehouse(warehouse_id)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS custom_barcode_products(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

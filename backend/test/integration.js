@@ -340,6 +340,100 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST','/api/product-racks',admin,
   {product_id:1,branch_id:1,rack_id:rackId,bin:'A-03'});
  ok('active rack assignable again',r.status===201);
+ // Warehouse complete: profile/overview, put-away allocation, transfer
+ // Draft->Pending->In Transit->Received with discrepancy, bin transfer.
+ r=await call('PUT',`/api/warehouses/${whId}`,admin,
+  {code:'WH-01',warehouse_type:'Main Warehouse',phone:'01XXX-700001',
+   manager_name:'Store Keeper',capacity:1000});
+ ok('warehouse profile update',r.status===200);
+ r=await call('POST','/api/warehouses',admin,
+  {branch_id:2,name:'Branch Warehouse',code:'WH-02',
+   warehouse_type:'Retail Branch',manager_name:'Branch Keeper'});
+ ok('destination warehouse create',r.status===201);const wh2Id=r.body.id;
+ r=await call('POST','/api/warehouses',admin,
+  {branch_id:1,name:'Duplicate Code',code:'WH-01'});
+ ok('warehouse duplicate code 409',r.status===409);
+ const whStockQty=async(wh,product)=>Number((await pool.query(
+  `SELECT COALESCE((SELECT qty FROM warehouse_stock
+    WHERE warehouse_id=? AND product_id=?),0) q`,[wh,product]))[0][0].q);
+ const wFrom0=await stockQty(1,1),wTo0=await stockQty(2,1);
+ r=await call('POST','/api/product-racks',admin,
+  {product_id:1,branch_id:1,rack_id:rackId,bin:'A-03',qty:5,batch_no:'B-1'});
+ ok('rack put-away qty 5',r.status===201&&Number(r.body.qty)===5);
+ const praId=r.body.id;
+ ok('put-away allocates warehouse stock, branch unchanged',
+  await whStockQty(whId,1)===5&&await stockQty(1,1)===wFrom0);
+ r=await call('GET','/api/warehouses?branch_id=1',admin);
+ const whRow=r.body.data.find(w=>w.id===whId);
+ ok('warehouse overview products/qty/value/low',
+  Number(whRow.total_products)>=1&&Number(whRow.total_qty)>=5
+  &&Number(whRow.stock_value)>=35&&whRow.code==='WH-01'
+  &&whRow.manager_name==='Store Keeper');
+ r=await call('POST','/api/stock-transfers',admin,
+  {from_branch_id:1,to_branch_id:2,from_warehouse_id:whId,
+   to_warehouse_id:wh2Id,transfer_date:todayStr,reference_no:'REF-WH-1',
+   driver_name:'Driver One',vehicle_no:'DHA-1234',transport_cost:100,
+   status:'draft',items:[{product_id:1,qty:4,batch_no:'B-1'}]});
+ ok('transfer draft create',r.status===201&&r.body.status==='draft');
+ const wTr=r.body.id;
+ ok('draft stock unchanged',await stockQty(1,1)===wFrom0
+  &&await stockQty(2,1)===wTo0);
+ r=await call('POST',`/api/stock-transfers/${wTr}/dispatch`,admin,{});
+ ok('draft dispatch blocked',r.status===400);
+ r=await call('POST',`/api/stock-transfers/${wTr}/submit`,admin,{});
+ ok('transfer submit pending',r.body.status==='pending');
+ r=await call('POST',`/api/stock-transfers/${wTr}/dispatch`,admin,{});
+ ok('transfer dispatch in transit',r.body.status==='in_transit');
+ ok('dispatch source minus branch+warehouse, dest unchanged',
+  await stockQty(1,1)===wFrom0-4&&await whStockQty(whId,1)===1
+  &&await stockQty(2,1)===wTo0&&await whStockQty(wh2Id,1)===0);
+ ok('transport cost expense+ledger -100',
+  await ledgerSum(`ref_type='stock_transfer' AND ref_id=?`,[wTr])===-100);
+ const wItem=(await pool.query(
+  `SELECT id FROM stock_transfer_items WHERE transfer_id=?`,[wTr]))[0][0].id;
+ r=await call('POST',`/api/stock-transfers/${wTr}/receive`,admin,
+  {items:[{id:wItem,received_qty:3,damage_qty:1,
+    discrepancy_note:'1 damaged'}],discrepancy_note:'1 damaged in transit'});
+ ok('transfer receive with discrepancy',r.status===200&&r.body.status==='received');
+ ok('receive dest plus received only branch+warehouse',
+  await stockQty(2,1)===wTo0+3&&await whStockQty(wh2Id,1)===3
+  &&await stockQty(1,1)===wFrom0-4);
+ r=await call('GET','/api/stock-transfers?status=received',admin);
+ ok('received transfer fields synced',
+  r.body.data.some(t=>t.id===wTr&&t.reference_no==='REF-WH-1'
+   &&t.driver_name==='Driver One'&&Number(t.items[0].received_qty)===3
+   &&Number(t.items[0].damage_qty)===1));
+ // Cancel in-transit restocks source and reverses transport cost
+ const cFrom0=await stockQty(1,1);
+ r=await call('POST','/api/stock-transfers',admin,
+  {from_branch_id:1,to_branch_id:2,from_warehouse_id:whId,
+   to_warehouse_id:wh2Id,transport_cost:50,
+   items:[{product_id:1,qty:1}]});
+ const cTr=r.body.id;
+ await call('POST',`/api/stock-transfers/${cTr}/dispatch`,admin,{});
+ ok('cancel setup dispatched -1',await stockQty(1,1)===cFrom0-1);
+ r=await call('POST',`/api/stock-transfers/${cTr}/cancel`,admin,{});
+ ok('cancel in-transit restocks + cost reversed',
+  r.body.status==='cancelled'&&await stockQty(1,1)===cFrom0
+  &&await ledgerSum(`ref_type='stock_transfer' AND ref_id=?`,[cTr])===0);
+ // Rack hierarchy + bin transfer (branch stock unchanged)
+ r=await call('POST','/api/racks',admin,
+  {branch_id:1,warehouse_id:whId,name:'Rack B',code:'R02',zone:'A',
+   aisle:'A1',shelf:'S03',capacity_qty:100});
+ ok('rack hierarchy location code',r.status===201
+  &&r.body.location_code==='WH-01-A-A1-R02-S03');
+ const rack2Id=r.body.id;
+ const binBranch0=await stockQty(1,1);
+ r=await call('POST','/api/product-racks/bin-transfer',admin,
+  {assignment_id:praId,to_rack_id:rack2Id,bin:'B-01',batch_no:'B-1'});
+ ok('bin transfer location updated stock unchanged',
+  r.status===200&&r.body.full_location_code==='WH-01-A-A1-R02-S03-B-01'
+  &&await stockQty(1,1)===binBranch0&&await whStockQty(whId,1)===1);
+ r=await call('GET','/api/bootstrap',admin);
+ ok('bootstrap warehouse stock + assignments',
+  r.body.warehouse_stock.some(x=>x.warehouse_id===wh2Id&&Number(x.qty)===3)
+  &&r.body.product_racks.some(x=>x.id===praId&&Number(x.qty)===5
+   &&x.rack_id===rack2Id));
  r=await call('PATCH',`/api/employees/${empId}/status`,admin,{status:'inactive'});
  ok('employee deactivate',r.status===200&&r.body.status==='inactive');
  r=await call('PATCH',`/api/employees/${empId}/status`,admin,{status:'active'});

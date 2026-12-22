@@ -303,6 +303,9 @@
       returnedAmount: num(r.returned_amount), returnDate: String(r.return_date || "").slice(0,10) };
   }
   function applyBootstrap(b) {
+    // Optional-module failures arrive as safe per-section reasons;
+    // the module page shows the exact cause, everything else works.
+    window.AD360_SECTION_ERRORS = b.section_errors || {};
     if (b.branches && b.branches.length)
       S.shops = b.branches.map(function (x) { return { id: sid(x.id), name: x.name,
         address: x.address || "", mobile: x.mobile || "", status: cap(x.status || "active") }; });
@@ -443,18 +446,44 @@
         mobile: x.mobile || "", status: cap(x.status || "active") }; });
     if (b.warehouses) S.warehouses = b.warehouses.map(function (w) {
       return { id: sid(w.id), shopId: sid(w.branch_id), name: w.name,
-        address: w.address || "", status: cap(w.status || "active") }; });
+        code: w.code || "", type: w.warehouse_type || "Main Warehouse",
+        address: w.address || "", phone: w.phone || "",
+        manager: w.manager_name || "",
+        capacity: w.capacity == null ? null : num(w.capacity),
+        totalProducts: num(w.total_products), totalQty: num(w.total_qty),
+        stockValue: num(w.stock_value), lowStock: num(w.low_stock_count),
+        status: cap(w.status || "active") }; });
+    if (b.warehouse_stock) S.warehouseStock = b.warehouse_stock.map(function (x) {
+      return { warehouseId: sid(x.warehouse_id), warehouseName: x.warehouse_name || "",
+        warehouseCode: x.warehouse_code || "", productId: sid(x.product_id),
+        productName: x.product_name || "", barcode: x.barcode || "",
+        shopId: sid(x.branch_id), qty: num(x.qty),
+        buyPrice: num(x.buy_price), sellPrice: num(x.sell_price),
+        alertQty: num(x.alert_qty) }; });
     if (b.stock_transfers) S.stockTransfers = b.stock_transfers.map(function (t) {
       return { id: sid(t.id), no: t.transfer_no || "", fromShopId: sid(t.from_branch_id),
         toShopId: sid(t.to_branch_id), warehouseId: sid(t.warehouse_id),
+        fromWarehouseId: sid(t.from_warehouse_id),
+        fromWarehouseName: t.from_warehouse_name || "",
+        toWarehouseId: sid(t.to_warehouse_id),
+        toWarehouseName: t.to_warehouse_name || "",
         status: t.status, note: t.note || "",
+        referenceNo: t.reference_no || "", driver: t.driver_name || "",
+        vehicle: t.vehicle_no || "", transportCost: num(t.transport_cost),
+        discrepancyNote: t.discrepancy_note || "",
         createdBy: t.created_by_name || t.created_by_username || "",
         createdByUsername: t.created_by_username || "",
         approvedBy: t.approved_by_name || t.approved_by_username || "",
         approvedByUsername: t.approved_by_username || "",
-        date: String(t.created_at || "").slice(0, 10),
+        dispatchedBy: t.dispatched_by_name || "",
+        receivedBy: t.received_by_name || "",
+        date: String(t.transfer_date || t.created_at || "").slice(0, 10),
         items: (t.items || []).map(function (i) { return {
-          productId: sid(i.product_id), name: i.product_name, qty: num(i.qty) }; }) }; });
+          id: sid(i.id), productId: sid(i.product_id), name: i.product_name,
+          qty: num(i.qty), barcode: i.barcode || "", batch: i.batch_no || "",
+          receivedQty: i.received_qty == null ? null : num(i.received_qty),
+          damageQty: num(i.damage_qty),
+          discrepancyNote: i.discrepancy_note || "" }; }) }; });
     if (b.cashier_shifts) S.cashierShifts = b.cashier_shifts.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), userName: x.user_name || "",
         account: x.account_name || "Cash", opening: num(x.opening_cash),
@@ -558,15 +587,27 @@
           qty: num(i.qty), rate: num(i.rate) }; }) }; });
     if (b.racks) S.racks = b.racks.map(function (r) {
       return { id: sid(r.id), shopId: sid(r.branch_id), name: r.name,
+        warehouseId: sid(r.warehouse_id), warehouseName: r.warehouse_name || "",
+        warehouseCode: r.warehouse_code || "",
         code: r.code || "", desc: r.description || "",
+        zone: r.zone || "", aisle: r.aisle || "", shelf: r.shelf || "",
+        capacityQty: r.capacity_qty == null ? null : num(r.capacity_qty),
+        locationCode: r.location_code || "",
+        assignedQty: num(r.assigned_qty), productCount: num(r.product_count),
         status: cap(r.status || "active") }; });
     if (b.custom_barcodes) S.customBarcodes = b.custom_barcodes.map(function (c) {
       return { id: sid(c.id), shopId: sid(c.branch_id), name: c.name,
         code: c.code || "", price: num(c.price), discount: num(c.discount) }; });
     if (b.product_racks) S.productRacks = b.product_racks.map(function (r) {
-      return { productId: sid(r.product_id), productName: r.product_name || "",
+      return { id: sid(r.id), productId: sid(r.product_id),
+        productName: r.product_name || "", barcode: r.barcode || "",
         shopId: sid(r.branch_id), rackId: sid(r.rack_id),
-        rackName: r.rack_name || "", bin: r.bin || "" }; });
+        rackName: r.rack_name || "", rackCode: r.rack_code || "",
+        warehouseId: sid(r.warehouse_id), warehouseName: r.warehouse_name || "",
+        warehouseCode: r.warehouse_code || "",
+        zone: r.zone || "", aisle: r.aisle || "", shelf: r.shelf || "",
+        locationCode: r.location_code || "", bin: r.bin || "",
+        batch: r.batch_no || "", qty: num(r.qty) }; });
     if (b.damages) S.damages = b.damages.map(function (d) {
       return { id: sid(d.id), shopId: sid(d.branch_id), product: d.product_name || "",
         date: String(d.damage_date || "").slice(0, 10), qty: num(d.qty),
@@ -622,8 +663,13 @@
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         var b = await api("/api/bootstrap", { timeout: 15000 });
-        applyBootstrap(b); setOnline(true); bootLoaded = true; bootHide();
-        if (window.render) render(false);
+        // Server answered: a screen-apply/render error is NOT API DOWN.
+        try { applyBootstrap(b); if (window.render) render(false); }
+        catch (renderErr) {
+          if (window.console) console.error("bootstrap apply/render", renderErr);
+          if (window.toast) toast("Data loaded, but the screen could not update. Please refresh the page.");
+        }
+        setOnline(true); bootLoaded = true; bootHide();
         return true;
       } catch (e) {
         if (e.status === 401) { forceLogin(true); return false; } // stale/expired token -> login
@@ -1713,6 +1759,7 @@
     closeStockPopup: closeStockPopup,
     checkHealth: checkHealth, refreshMetrics: refreshMetrics, get online() { return online; },
     status: statusInfo,
+    get sectionErrors() { return window.AD360_SECTION_ERRORS || {}; },
     statusText: function () { var st = statusInfo();
       return st.apiText + " · " + st.dbText; } };
 

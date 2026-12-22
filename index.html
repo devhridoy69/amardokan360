@@ -2622,7 +2622,7 @@ var S={
  invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
  staffPayments:[],salaries:[],attendance:[],
- pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],warehouses:[],stockTransfers:[],cashierShifts:[],advanceBookings:[],racks:[],productRacks:[],customBarcodes:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
+ pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],warehouses:[],warehouseStock:[],stockTransfers:[],cashierShifts:[],advanceBookings:[],racks:[],productRacks:[],customBarcodes:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
 };
 (function seed(){
  var t=today(),ms=monthStart();
@@ -2811,7 +2811,7 @@ function expireLoyaltyPoints(){var changed=0,t=today();
  return changed}
 function customerPointBalance(cust){expireLoyaltyPoints();return cust?+cust.point||0:0}
 function migrateDemoState(){
- ["warehouses","stockTransfers","cashierShifts","advanceBookings","racks","productRacks","staff","attendance","staffPayments"].forEach(function(k){if(!Array.isArray(S[k]))S[k]=[]});
+ ["warehouses","warehouseStock","stockTransfers","cashierShifts","advanceBookings","racks","productRacks","staff","attendance","staffPayments"].forEach(function(k){if(!Array.isArray(S[k]))S[k]=[]});
  if(!Array.isArray(S.shops)||!S.shops.length)S.shops=[{id:"shop-a",name:"Shop A",address:"",mobile:"",status:"Active"}];
  S.shops.forEach(function(sh){sh.address=sh.address||"";sh.mobile=sh.mobile||"";sh.status=sh.status||"Active"});
  (S.users||[]).forEach(function(u){if(u.role==="Admin")u.shopId="all";else if(!shopById(u.shopId))u.shopId=S.shops[0].id});
@@ -5738,17 +5738,55 @@ function modStatusAction(page,kind,row){
  if(!canAny(page,["edit","delete"]))return "";
  var inactive=row.status==="Inactive";
  return '<button type="button" class="pillbtn" onclick="App.modToggleStatus('+jsArg(kind)+','+jsArg(row.id)+')">'+(inactive?"Activate":"Deactivate")+'</button>'}
+function whOpts(sel,shopId){return modArr("warehouses").filter(function(w){
+ return w.status!=="Inactive"&&(!shopId||String(w.shopId)===String(shopId))})
+ .map(function(w){return '<option value="'+esc(w.id)+'"'+
+  (String(w.id)===String(sel)?" selected":"")+'>'+esc(w.name)+
+  (w.code?" ("+esc(w.code)+")":"")+" — "+esc(shopName(w.shopId))+'</option>'}).join("")}
+function whName(id){var w=modArr("warehouses").filter(function(x){
+ return String(x.id)===String(id)})[0];return w?w.name:""}
+function whStockRows(whId){return modArr("warehouseStock").filter(function(x){
+ return !whId||String(x.warehouseId)===String(whId)})}
+function moduleErrorBanner(keys,label){
+ var errs=window.AD360_SECTION_ERRORS||{},hits=[];
+ keys.forEach(function(k){if(errs[k])hits.push([k,errs[k]])});
+ if(!hits.length)return "";
+ return '<div class="empty" style="border:1px solid #fca5a5;background:#fef2f2;color:#7f1d1d;text-align:left;margin-bottom:14px">'
+  +'<b>'+esc(label)+' data could not be loaded.</b> Other modules keep working.'
+  +hits.map(function(h){var e=h[1]||{};
+   return '<div style="margin-top:6px"><b>Reason:</b> '+esc(e.message||"Database error")
+    +' <span class="meta">('+esc(h[0])+(e.table?" · table: "+esc(e.table):"")
+    +(e.column?" · column: "+esc(e.column):"")+(e.endpoint?" · "+esc(e.endpoint):"")+')</span></div>'}).join("")
+  +'<div style="margin-top:10px"><button type="button" class="btn sm" onclick="window.AD360&&AD360.refresh(true,true)">Retry</button></div></div>'}
 function renderWarehouses(){
  var rows=scopedRows(modArr("warehouses"));
- return card("Warehouses","box",
+ var types=["Main Warehouse","Retail Branch","Cold Storage","Storage"];
+ return card("Warehouses","box",moduleErrorBanner(["warehouses","warehouse_stock"],"Warehouse")+
   '<div class="formgrid">'+modField("Warehouse Name",modIn("wh-name","Warehouse Name"))+
+  modField("Warehouse Code",modIn("wh-code","WH-01"))+
+  modField("Type",modSel("wh-type",types.map(function(t){
+   return '<option>'+esc(t)+'</option>'}).join("")))+
   modField("Branch",modSel("wh-shop",modShopOpts(operatingShopId())))+
-  modField("Address",modIn("wh-address","Address"))+'</div>'+
-  (can("warehouses","create")?'<button type="button" class="btn" onclick="App.whAdd()">Add Warehouse</button>':"")+
+  modField("Address",modIn("wh-address","Address"))+
+  modField("Phone",modIn("wh-phone","Phone"))+
+  modField("Manager / Storekeeper",modIn("wh-manager","Manager Name"))+
+  modField("Capacity",modIn("wh-capacity","Capacity","number"))+'</div>'+
+  (can("warehouses","create")?'<button type="button" class="btn" onclick="App.whAdd()">Add Warehouse</button> ':"")+
+  (can("warehouses","print")||can("warehouses","view")?'<button type="button" class="btn gray" onclick="App.whPrintStock()">Print Stock Report</button>':"")+
   '<h2 class="sec" style="margin-top:18px">Warehouse List</h2>'+
-  modTable(["Name","Branch","Address","Status","Action"],rows.map(function(w){
-   return [esc(w.name),esc(shopName(w.shopId)),esc(w.address||"—"),modStatusPill(w.status),
-    modStatusAction("warehouses","warehouse",w)]})))}
+  modTable(["Warehouse","Type","Branch","Manager","Capacity","Products","Stock Qty","Stock Value","Low Stock","Status","Action"],
+   rows.map(function(w){
+    return [esc(w.name)+(w.code?"<br><small>"+esc(w.code)+"</small>":"")+
+      (w.address?"<br><small>"+esc(w.address)+"</small>":"")+
+      (w.phone?"<br><small>"+esc(w.phone)+"</small>":""),
+     esc(w.type||"Main Warehouse"),esc(shopName(w.shopId)),
+     esc(w.manager||"—"),w.capacity==null?"—":num(w.capacity),
+     num(w.totalProducts||0),num(w.totalQty||0),
+     "৳"+money(w.stockValue||0),
+     (w.lowStock?'<span class="stockpill none">'+num(w.lowStock)+'</span>':"0"),
+     modStatusPill(w.status),
+     '<button type="button" class="pillbtn" onclick="App.whPrintStock('+jsArg(w.id)+')">Print</button> '+
+     modStatusAction("warehouses","warehouse",w)]})))}
 function stProductFieldHtml(){var p=modProd(ST_PRODUCT_ID);
  return '<div class="ddwrap"><input class="in" id="st-product-search" autocomplete="off" placeholder="Search product" style="padding-right:42px" value="'+esc(p?p.name:"")+'" '+
  'oninput="App.stSearch(this.value)" onfocus="App.stSearch(this.value,true)" onclick="App.stSearch(this.value,true)" onkeydown="App.stKey(event)">'+
@@ -5757,60 +5795,116 @@ function stProductFieldHtml(){var p=modProd(ST_PRODUCT_ID);
  '<div class="ddlist" id="ddlist-st" hidden></div></div>'+
  '<div class="helper" id="st-stock-hint">'+esc(stHintText())+'</div><div id="st-detail">'+stDetailHtml(p)+'</div>'}
 function stToOpts(sel){return transferShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(sh.id)===String(sel)?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")}
+function stStatusLabel(s){return {draft:"Draft",pending:"Pending",
+ in_transit:"In Transit",received:"Received",completed:"Received",
+ approved:"Approved",rejected:"Rejected",cancelled:"Cancelled"}[s]||s}
 function renderStockTransfer(){
  var rows=modArr("stockTransfers");
  var fromId=operatingShopId(),toDef=(transferShops().filter(function(sh){return String(sh.id)!==String(fromId)})[0]||transferShops()[0]||{}).id;
- return card("Stock Transfer","truck",
-  '<p class="helper" style="font-size:15px">Branch-to-branch stock transfer. A new transfer stays Pending; stock moves only when it is approved.</p>'+
+ return card("Stock Transfer","truck",moduleErrorBanner(["stock_transfers","stock_transfer_items","transfer_branches","warehouses"],"Stock Transfer")+
+  '<p class="helper" style="font-size:15px">Draft → Pending → In Transit → Received. Source stock decreases on dispatch; destination stock increases on receive.</p>'+
   '<div class="formgrid">'+modField("From Branch",modSel("st-from",modShopOpts(fromId),'onchange="App.stFromChange()"'))+
   modField("To Branch",modSel("st-to",stToOpts(toDef)))+
+  modField("From Warehouse",modSel("st-from-wh",'<option value="">No Warehouse</option>'+whOpts("",fromId)))+
+  modField("To Warehouse",modSel("st-to-wh",'<option value="">No Warehouse</option>'+whOpts("",toDef)))+
+  modField("Transfer Date",modIn("st-date","Transfer Date","date",today()))+
+  modField("Reference No",modIn("st-ref","Reference No"))+
   modField("Product",stProductFieldHtml())+
   modField("Quantity",modIn("st-qty","Quantity","number"))+
+  modField("Batch No",modIn("st-batch","Batch No"))+
+  modField("Driver / Delivery Man",modIn("st-driver","Driver Name"))+
+  modField("Vehicle No",modIn("st-vehicle","Vehicle No"))+
+  modField("Transport Cost",modIn("st-cost","Transport Cost","number"))+
   modField("Note",modIn("st-note","Note"))+'</div>'+
-  (can("stocktransfer","create")?'<button type="button" class="btn" onclick="App.stCreate()">Create Transfer</button>':"")+
+  (can("stocktransfer","create")?'<button type="button" class="btn gray" onclick="App.stCreate(\'draft\')">Save Draft</button> '+
+   '<button type="button" class="btn" onclick="App.stCreate(\'pending\')">Create Transfer</button>':"")+
   '<h2 class="sec" style="margin-top:18px">Transfer History</h2>'+
   modTable(["Transfer No","From → To","Items","Status","Date","Created By","Action"],rows.map(function(t){
-   var act='<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'a4\')">Print A4</button> '+
+   var act='<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'a4\')">Print Challan</button> '+
         '<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'pos\')">Print POS</button> ';
-   if(t.status==="pending"&&can("stocktransfer","edit")){
+   if(can("stocktransfer","edit")){
     var cu=currentUser(),mine=t.createdByUsername&&cu&&(t.createdByUsername===cu.userId||t.createdByUsername===cu.id);
-    if(userCanBranch(cu,t.toShopId))
+    var fromSide=mine||userCanBranch(cu,t.fromShopId),toSide=userCanBranch(cu,t.toShopId);
+    if(t.status==="draft"&&fromSide)
+     act+='<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'submit\')">Submit</button> ';
+    if(t.status==="pending"&&fromSide)
+     act+='<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'dispatch\')">Dispatch</button> ';
+    if(t.status==="pending"&&toSide)
      act+='<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'approve\')">Approve</button> '+
         '<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'reject\')">Reject</button> ';
-    if(mine||userCanBranch(cu,t.fromShopId))
+    if(t.status==="in_transit"&&toSide)
+     act+='<button type="button" class="pillbtn" onclick="App.stReceiveModal('+jsArg(t.id)+')">Receive</button> ';
+    if(["draft","pending","in_transit"].indexOf(t.status)>=0&&fromSide)
      act+='<button type="button" class="pillbtn" onclick="App.stAction('+jsArg(t.id)+',\'cancel\')">Cancel</button>';}
-   return [esc(t.no||t.id),esc(shopName(t.fromShopId))+" → "+esc(shopName(t.toShopId)),
-    esc((t.items||[]).map(function(i){return i.name+" × "+num(i.qty)}).join(", ")),
-    modStatusPill(t.status),esc(t.date||""),esc(t.createdBy||"—"),act]})))}
+   var fromLabel=shopName(t.fromShopId)+(t.fromWarehouseName?" / "+t.fromWarehouseName:"");
+   var toLabel=shopName(t.toShopId)+(t.toWarehouseName?" / "+t.toWarehouseName:"");
+   return [esc(t.no||t.id)+(t.referenceNo?"<br><small>Ref: "+esc(t.referenceNo)+"</small>":""),
+    esc(fromLabel)+" → "+esc(toLabel)+
+     (t.driver?"<br><small>"+esc(t.driver)+(t.vehicle?" · "+esc(t.vehicle):"")+"</small>":""),
+    esc((t.items||[]).map(function(i){return i.name+" × "+num(i.qty)+
+     (i.receivedQty!=null?" (Received "+num(i.receivedQty)+")":"")}).join(", ")),
+    modStatusPill(stStatusLabel(t.status)),esc(t.date||""),esc(t.createdBy||"—"),act]})))}
+function rackCapacityPill(r){
+ var used=+r.assignedQty||0,cap=r.capacityQty;
+ if(cap==null||!(+cap>0))return '<span class="stockpill">Assigned '+num(used)+'</span>';
+ var pct=Math.round(used/(+cap)*100);
+ var cls=pct>=100?"none":pct>=70?"":"ok";
+ var label=pct>=100?"Full":pct>0?"Partial "+pct+"%":"Empty";
+ return '<span class="stockpill '+cls+'">'+label+" · "+num(used)+"/"+num(cap)+'</span>'}
+function rackFullLocation(a){
+ var parts=[a.warehouseCode||"WH",a.zone,a.aisle,a.rackCode||a.rackName,a.shelf,a.bin]
+  .filter(Boolean).map(function(x){return String(x).trim().toUpperCase()});
+ return parts.join("-")}
 function renderRackManagement(){
  var racks=scopedRows(modArr("racks")),assign=modArr("productRacks");
- return card("Rack Management","grid",
+ return card("Rack Management","grid",moduleErrorBanner(["racks","product_racks"],"Rack Management")+
   '<div class="formgrid">'+modField("Rack Name",modIn("rk-name","Rack Name"))+
-  modField("Rack Code",modIn("rk-code","Rack Code"))+
+  modField("Rack Code",modIn("rk-code","R02"))+
   modField("Branch",modSel("rk-shop",modShopOpts(operatingShopId())))+
+  modField("Warehouse",modSel("rk-wh",'<option value="">No Warehouse</option>'+whOpts("",operatingShopId())))+
+  modField("Zone / Floor",modIn("rk-zone","Zone"))+
+  modField("Aisle",modIn("rk-aisle","Aisle"))+
+  modField("Shelf",modIn("rk-shelf","Shelf"))+
+  modField("Capacity Qty",modIn("rk-capacity","Capacity Qty","number"))+
   modField("Description",modIn("rk-desc","Description"))+'</div>'+
-  (can("rackmanagement","create")?'<button type="button" class="btn" onclick="App.rkAdd()">Add Rack</button>':"")+
-  '<h2 class="sec" style="margin-top:18px">Assign Product to Rack</h2>'+
+  (can("rackmanagement","create")?'<button type="button" class="btn" onclick="App.rkAdd()">Add Rack</button> ':"")+
+  '<button type="button" class="btn gray" onclick="App.rkPrintReport()">Print Location Report</button>'+
+  '<h2 class="sec" style="margin-top:18px">Put-away: Assign Product to Rack</h2>'+
   '<div class="formgrid">'+modField("Product",modSel("rk-product",modProdOpts()))+
   modField("Branch",modSel("rk-ashop",modShopOpts(operatingShopId())))+
-  modField("Rack",modSel("rk-rack",racks.filter(function(r){return r.status!=="Inactive"}).map(function(r){return '<option value="'+esc(r.id)+'">'+esc(r.name)+' ('+esc(r.code||"")+') — '+esc(shopName(r.shopId))+'</option>'}).join("")))+
-  modField("Bin / Shelf",modIn("rk-bin","Bin / Shelf"))+'</div>'+
-  (can("rackmanagement","create")?'<button type="button" class="btn" onclick="App.rkAssign()">Assign Rack</button>':"")+
+  modField("Rack",modSel("rk-rack",racks.filter(function(r){return r.status!=="Inactive"}).map(function(r){
+   return '<option value="'+esc(r.id)+'">'+esc(r.locationCode||r.name)+' — '+esc(shopName(r.shopId))+'</option>'}).join("")))+
+  modField("Bin / Shelf",modIn("rk-bin","Bin / Shelf"))+
+  modField("Quantity",modIn("rk-qty","Quantity","number"))+
+  modField("Batch No",modIn("rk-batch","Batch No"))+'</div>'+
+  (can("rackmanagement","create")?'<button type="button" class="btn" onclick="App.rkAssign()">Put-away</button>':"")+
   '<h2 class="sec" style="margin-top:18px">Racks</h2>'+
-  modTable(["Rack","Code","Branch","Status","Action"],racks.map(function(r){
-   return [esc(r.name),esc(r.code||"—"),esc(shopName(r.shopId)),modStatusPill(r.status),
+  modTable(["Rack","Location Code","Warehouse","Branch","Capacity","Status","Action"],racks.map(function(r){
+   return [esc(r.name),esc(r.locationCode||r.code||"—"),
+    esc(r.warehouseName||"—"),esc(shopName(r.shopId)),
+    rackCapacityPill(r),modStatusPill(r.status),
     modStatusAction("rackmanagement","rack",r)]}))+
   '<h2 class="sec" style="margin-top:18px">Product Rack Locations</h2>'+
-  modTable(["Product","Branch","Rack","Bin"],assign.map(function(a){
+  modTable(["Product","Location","Warehouse","Branch","Qty","Batch","Action"],assign.map(function(a){
    var p=modProd(a.productId);
-   return [esc(p?p.name:a.productName||a.productId),esc(shopName(a.shopId)),esc(a.rackName||""),esc(a.bin||"—")]})))}
+   return [esc(p?p.name:a.productName||a.productId)+
+     (a.barcode?"<br><small>"+esc(a.barcode)+"</small>":""),
+    esc(rackFullLocation(a)),esc(a.warehouseName||"—"),
+    esc(shopName(a.shopId)),num(a.qty||0),esc(a.batch||"—"),
+    (canAny("rackmanagement",["create","edit"])&&a.id?
+     '<button type="button" class="pillbtn" onclick="App.rkBinModal('+jsArg(a.id)+')">Bin Transfer</button> ':"")+
+    (canAny("rackmanagement",["edit","delete"])?
+     '<button type="button" class="pillbtn" onclick="App.rkRemove('+jsArg(a.id||"")+','+jsArg(a.productId)+','+jsArg(a.shopId)+')">Remove</button>':"")]})))}
 function rackLabelFor(p,shopId){
- var a=modArr("productRacks").filter(function(x){return String(x.productId)===String(p.id)&&String(x.shopId)===String(shopId)})[0];
- return a?((a.rackName||"Rack")+(a.bin?" · Bin "+a.bin:"")):""}
+ var rows=modArr("productRacks").filter(function(x){
+  return String(x.productId)===String(p.id)&&String(x.shopId)===String(shopId)});
+ if(!rows.length)return "";
+ return rows.map(function(a){return rackFullLocation(a)+
+  (+a.qty>0?" ("+num(a.qty)+")":"")}).join(", ")}
 function renderCashierShift(){
  var rows=scopedRows(modArr("cashierShifts"));
  var mine=rows.filter(function(s){return s.status==="open"})[0];
- return card("Cashier Shift","wallet",
+ return card("Cashier Shift","wallet",moduleErrorBanner(["cashier_shifts"],"Cashier Shift")+
   (mine?'<p class="helper" style="font-size:15px">Open shift: <b>'+esc(mine.userName||"")+'</b> · '+esc(shopName(mine.shopId))+' · Opening Cash ৳'+money(mine.opening)+' · '+esc(mine.openedAt||"")+'</p>'
    :'<div class="formgrid">'+modField("Branch",modSel("cs-shop",modShopOpts(operatingShopId())))+
     modField("Account",modSel("cs-account",modAcctOpts()))+
@@ -5874,7 +5968,7 @@ function renderEmployees(){
   return true});
  var ed=rows.filter(function(e){return String(e.id)===String(u.editId)})[0]||{};
  var drawer=u.drawer?hrmEmployeeDrawer(ed,u.tab||"basic"):"";
- return card("Employees","users",hrmSummaryCards()
+ return card("Employees","users",moduleErrorBanner(["employees"],"HRM — Employees")+hrmSummaryCards()
   +'<div class="hrm-bar"><div class="field wide"><label class="fl">Search Staff</label>'
   +'<input class="in" placeholder="Search name, ID or mobile" value="'+esc(u.f.q||"")+'" oninput="App.setFilterLive(\'employees\',\'q\',this.value)"></div>'
   +hrmFilterSel("employees","role","Role",roles,"All Roles")
@@ -6001,7 +6095,7 @@ function renderAttendance(){
  var leaves=scopedRows(modArr("leaveRequests")),hols=modArr("holidays");
  var pending=leaves.filter(function(l){return l.status==="Pending"});
  var swaps=scopedRows(modArr("shiftSwaps"));
- return card("Attendance","users",hrmSummaryCards()
+ return card("Attendance","users",moduleErrorBanner(["employees","attendance","hrm_shift_settings","leave_requests","holidays","shift_swaps","hrm_shifts"],"HRM — Attendance")+hrmSummaryCards()
   +'<div class="hrm-bar">'
   +modField("Date",'<input class="in" type="date" value="'+date+'" onchange="App.hrmFilter(\'attendance\',\'date\',this.value)">')
   +modField("Shift",'<select class="in" onchange="App.hrmFilter(\'attendance\',\'shift\',this.value)">'
@@ -6075,7 +6169,7 @@ function renderSalary(){
  var periodInput=cycle==="Monthly"
   ?'<input class="in" id="pay-month" type="month" value="'+esc(period)+'" onchange="App.hrmFilter(\'salary\',\'period\',this.value)">'
   :'<input class="in" id="pay-month" type="date" value="'+esc(period)+'" onchange="App.hrmFilter(\'salary\',\'period\',this.value)">';
- return card("Salary Payment","wallet",hrmSummaryCards()
+ return card("Salary Payment","wallet",moduleErrorBanner(["employees","salary_payments","employee_advances","payrolls","payroll_items"],"HRM — Salary Payment")+hrmSummaryCards()
   +'<div class="hrm-steps">'+steps.map(function(s,i){
     return '<div class="hrm-step '+(step===i+1?"cur":step>i+1?"done":"")+'">'+s+'</div>'}).join("")+'</div>'
   +'<div class="hrm-bar">'
@@ -6149,7 +6243,7 @@ function renderSalary(){
      esc(s.payMethod||"Cash"),"৳"+money(s.amount),esc(s.date||""),hrmPill(hrmCap(s.payStatus||"paid"))]})))}
 function renderAdvanceBooking(){
  var rows=scopedRows(modArr("advanceBookings"));
- return card("Advance Booking","file",
+ return card("Advance Booking","file",moduleErrorBanner(["advance_bookings","advance_booking_items"],"Advance Booking")+
   '<p class="helper" style="font-size:15px">Advance booking / order — the advance payment is added to the account; converting it creates an invoice and reduces stock.</p>'+
   '<div class="formgrid">'+modField("Customer Name",modIn("bk-customer","Customer Name"))+
   modField("Mobile",modIn("bk-phone","Mobile","tel"))+
@@ -8737,11 +8831,40 @@ App.modToggleStatus=function(kind,id){
   "Yes, "+verb)};
 App.whAdd=async function(){
  var name=modVal("wh-name");if(!name)return toast("Warehouse name required");
- var shopId=modVal("wh-shop"),address=modVal("wh-address");
- var r=await modApi("/api/warehouses",{branch_id:+shopId||null,name:name,address:address});
+ var shopId=modVal("wh-shop");
+ var body={branch_id:+shopId||null,name:name,code:modVal("wh-code")||null,
+  warehouse_type:modVal("wh-type"),address:modVal("wh-address"),
+  phone:modVal("wh-phone"),manager_name:modVal("wh-manager"),
+  capacity:modVal("wh-capacity")===""?null:modNum("wh-capacity")};
+ var r=await modApi("/api/warehouses",body);
  if(r==="blocked")return;if(r)return toast("Warehouse added");
- modArr("warehouses").unshift({id:uid("wh"),shopId:shopId,name:name,address:address,status:"Active"});
+ modArr("warehouses").unshift({id:uid("wh"),shopId:shopId,name:name,
+  code:body.code||"",type:body.warehouse_type,address:body.address,
+  phone:body.phone,manager:body.manager_name,capacity:body.capacity,
+  totalProducts:0,totalQty:0,stockValue:0,lowStock:0,status:"Active"});
  modDone("Warehouse added")};
+App.whPrintStock=function(id){
+ var rows=modArr("warehouses").filter(function(w){
+  return !id||String(w.id)===String(id)});
+ var stock=whStockRows(id);
+ var body='<style>@page{size:auto;margin:0}.wh-rep table{width:100%;border-collapse:collapse}.wh-rep th,.wh-rep td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}</style>'+
+  '<div class="wh-rep">'+bizHead("Warehouse Stock Report")+
+  '<p>Date: '+esc(today())+'</p>'+
+  '<h3>Warehouse Summary</h3><table><thead><tr><th>Warehouse</th><th>Code</th><th>Type</th><th>Branch</th><th>Manager</th><th>Products</th><th>Stock Qty</th><th>Stock Value</th><th>Low Stock</th></tr></thead><tbody>'+
+  rows.map(function(w){return '<tr><td><b>'+esc(w.name)+'</b></td><td>'+esc(w.code||"—")+
+   '</td><td>'+esc(w.type||"")+'</td><td>'+esc(shopName(w.shopId))+'</td><td>'+
+   esc(w.manager||"—")+'</td><td>'+num(w.totalProducts||0)+'</td><td>'+
+   num(w.totalQty||0)+'</td><td>৳'+money(w.stockValue||0)+'</td><td>'+
+   num(w.lowStock||0)+'</td></tr>'}).join("")+
+  '</tbody></table><h3>Stock Details</h3>'+
+  '<table><thead><tr><th>Warehouse</th><th>Product</th><th>Barcode</th><th>Qty</th><th>Buy Price</th><th>Value</th></tr></thead><tbody>'+
+  (stock.length?stock.map(function(x){return '<tr><td>'+esc(x.warehouseName)+
+   '</td><td><b>'+esc(x.productName)+'</b></td><td>'+esc(x.barcode||"—")+
+   '</td><td>'+num(x.qty)+'</td><td>৳'+money(x.buyPrice)+'</td><td>৳'+
+   money((+x.qty||0)*(+x.buyPrice||0))+'</td></tr>'}).join("")
+   :'<tr><td colspan="6">No warehouse stock allocated yet</td></tr>')+
+  '</tbody></table></div>';
+ printHtml(body,true)};
 App.whDelete=function(id){App.modToggleStatus("warehouse",id)};
 App.stSearch=function(q,showAll){var list=document.getElementById("ddlist-st");if(!list)return;
  var inp=document.getElementById("st-product-search"),sel=modProd(ST_PRODUCT_ID);
@@ -8777,44 +8900,104 @@ App.stKey=function(e){var list=document.getElementById("ddlist-st");if(!list)ret
  if(e.key==="Enter"){e.preventDefault();
   var act=list.querySelector(".dditem.active")||items[0];
   if(act&&!list.hidden)App.stPick(act.getAttribute("data-pid"))}};
-App.stCreate=async function(){
+App.stCreate=async function(status){
+ status=status==="draft"?"draft":"pending";
  var from=modVal("st-from"),to=modVal("st-to"),pid=modVal("st-product")||ST_PRODUCT_ID,qty=modNum("st-qty");
+ var fromWh=modVal("st-from-wh"),toWh=modVal("st-to-wh");
  var p=modProd(pid);
  if(!p){toast("Please select a product");var si=document.getElementById("st-product-search");if(si)si.focus();return}
- if(from===to)return toast("From and To branch cannot be same");
+ if(from===to&&!(fromWh&&toWh&&fromWh!==toWh))
+  return toast("From and To branch cannot be same");
+ if(fromWh&&toWh&&fromWh===toWh)return toast("From and To warehouse cannot be same");
  if(!userCanBranch(currentUser(),from))return toast("From Branch must be your assigned branch");
  if(!userCanBranch(currentUser(),to)&&!canCrossBranch())
   return toast("Cross-Branch Transfer permission is required — ask Admin to grant it");
  if(!(qty>0))return toast("Quantity required");
  var avail=branchStockQty(p,from);
  if(qty>avail)return toast("Quantity cannot exceed available stock ("+num(avail)+")");
- var r=await modApi("/api/stock-transfers",{from_branch_id:+from,to_branch_id:+to,
-  note:modVal("st-note"),items:[{product_id:+pid,qty:qty}]});
+ var body={from_branch_id:+from,to_branch_id:+to,
+  from_warehouse_id:+fromWh||null,to_warehouse_id:+toWh||null,
+  transfer_date:modVal("st-date")||today(),reference_no:modVal("st-ref"),
+  driver_name:modVal("st-driver"),vehicle_no:modVal("st-vehicle"),
+  transport_cost:modNum("st-cost"),status:status,
+  note:modVal("st-note"),
+  items:[{product_id:+pid,qty:qty,batch_no:modVal("st-batch")}]};
+ var r=await modApi("/api/stock-transfers",body);
  if(r==="blocked")return;if(r){ST_PRODUCT_ID="";render(false);
   var made=modArr("stockTransfers").filter(function(t){return String(t.id)===String(r.id)})[0]||modArr("stockTransfers")[0];
-  toast("Stock transfer created — Pending");if(made)App.stPrintOffer(made.id);return}
+  toast("Stock transfer created — "+stStatusLabel(status));
+  if(made)App.stPrintOffer(made.id);return}
  var nt={id:uid("st"),no:"ST-"+(1001+modArr("stockTransfers").length),
-  fromShopId:from,toShopId:to,status:"pending",date:today(),note:modVal("st-note"),
-  createdBy:currentUser().name,approvedBy:"",
-  items:[{productId:pid,name:p.name,code:p.code||"",qty:qty}]};
+  fromShopId:from,toShopId:to,fromWarehouseId:fromWh,
+  fromWarehouseName:whName(fromWh),toWarehouseId:toWh,
+  toWarehouseName:whName(toWh),status:status,date:body.transfer_date,
+  referenceNo:body.reference_no,driver:body.driver_name,
+  vehicle:body.vehicle_no,transportCost:body.transport_cost,
+  note:body.note,createdBy:currentUser().name,approvedBy:"",
+  items:[{productId:pid,name:p.name,code:p.code||"",barcode:p.code||"",
+   batch:body.items[0].batch_no,qty:qty}]};
  modArr("stockTransfers").unshift(nt);
- ST_PRODUCT_ID="";modDone("Stock transfer created — Pending");App.stPrintOffer(nt.id)};
+ ST_PRODUCT_ID="";modDone("Stock transfer created — "+stStatusLabel(status));
+ App.stPrintOffer(nt.id)};
+App.stReceiveModal=function(id){
+ var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
+ if(!t)return toast("Transfer not found");
+ openModal("Receive Stock Transfer",
+  (t.items||[]).map(function(i,idx){
+   return '<div class="formgrid">'+
+    modField(i.name+" — Sent "+num(i.qty),
+     modIn("st-recv-"+idx,"Received Qty","number",i.qty))+
+    modField("Damage Qty",modIn("st-dmg-"+idx,"Damage Qty","number",0))+
+    modField("Discrepancy Note",modIn("st-disc-"+idx,"Discrepancy Note"))+'</div>'}).join("")+
+  modField("Overall Discrepancy Note",modIn("st-disc-note","Discrepancy Note"))+
+  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+  '<button type="button" class="btn" onclick="App.stReceive('+jsArg(id)+')">Receive</button></div>')};
+App.stReceive=async function(id){
+ var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
+ if(!t)return toast("Transfer not found");
+ var items=(t.items||[]).map(function(i,idx){
+  return{id:i.id,product_id:+i.productId,
+   received_qty:modNum("st-recv-"+idx),damage_qty:modNum("st-dmg-"+idx),
+   discrepancy_note:modVal("st-disc-"+idx)}});
+ for(var k=0;k<items.length;k++){
+  if(items[k].received_qty+items[k].damage_qty>(+t.items[k].qty||0))
+   return toast("Received plus damage cannot exceed sent quantity")}
+ var r=await modApi("/api/stock-transfers/"+id+"/receive",
+  {items:items,discrepancy_note:modVal("st-disc-note")});
+ if(r==="blocked")return;closeModal();
+ if(r)return toast("Transfer received");
+ t.items.forEach(function(i,idx){var p=modProd(i.productId);
+  i.receivedQty=items[idx].received_qty;i.damageQty=items[idx].damage_qty;
+  if(p)adjustBranchStock(p,items[idx].received_qty,t.toShopId)});
+ t.status="received";modDone("Transfer received")};
 App.stAction=async function(id,action){
  var r=await modApi("/api/stock-transfers/"+id+"/"+action,{});
- if(r==="blocked")return;if(r)return toast("Transfer "+action+" done");
+ if(r==="blocked")return;
+ if(r)return toast("Transfer "+stStatusLabel(r.status||action));
  var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
- if(!t||t.status!=="pending")return toast("Transfer already "+(t?t.status:""));
- if(action!=="cancel"&&!userCanBranch(currentUser(),t.toShopId))
-  return toast("Only the destination branch or Admin can approve or reject this transfer");
- if(action==="approve"){
+ if(!t)return toast("Transfer not found");
+ if(action==="submit"&&t.status==="draft")t.status="pending";
+ else if(action==="dispatch"&&t.status==="pending"){
   for(var i=0;i<t.items.length;i++){var p=modProd(t.items[i].productId);
    if(!p||branchStockQty(p,t.fromShopId)<t.items[i].qty)
     return toast("Not enough stock for "+t.items[i].name)}
-  t.items.forEach(function(it){var p=modProd(it.productId);
-   adjustBranchStock(p,-it.qty,t.fromShopId);adjustBranchStock(p,it.qty,t.toShopId)});
-  t.status="completed";t.approvedBy=currentUser().name;
- }else t.status=action==="reject"?"rejected":"cancelled";
- modDone("Transfer "+t.status)};
+  t.items.forEach(function(it){adjustBranchStock(modProd(it.productId),-it.qty,t.fromShopId)});
+  t.status="in_transit";}
+ else if(action==="approve"&&t.status==="pending"){
+  for(var j=0;j<t.items.length;j++){var p2=modProd(t.items[j].productId);
+   if(!p2||branchStockQty(p2,t.fromShopId)<t.items[j].qty)
+    return toast("Not enough stock for "+t.items[j].name)}
+  t.items.forEach(function(it){var pp=modProd(it.productId);
+   adjustBranchStock(pp,-it.qty,t.fromShopId);
+   adjustBranchStock(pp,it.qty,t.toShopId);it.receivedQty=it.qty});
+  t.status="completed";t.approvedBy=currentUser().name;}
+ else if(action==="cancel"&&["draft","pending","in_transit"].indexOf(t.status)>=0){
+  if(t.status==="in_transit")t.items.forEach(function(it){
+   adjustBranchStock(modProd(it.productId),it.qty,t.fromShopId)});
+  t.status="cancelled";}
+ else if(action==="reject"&&["draft","pending"].indexOf(t.status)>=0)t.status="rejected";
+ else return toast("Transfer already "+stStatusLabel(t.status));
+ modDone("Transfer "+stStatusLabel(t.status))};
 App.stPrintOffer=function(id){
  openModal("Stock Transfer Created",
   '<p class="helper">Print the transfer report now, or close and print later from Transfer History.</p>'+
@@ -8835,8 +9018,14 @@ App.stPrint=function(id,mode){
  var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
  if(!t)return toast("Transfer not found");
  var d=stPrintData(t),from=shopName(t.fromShopId),to=shopName(t.toShopId);
- var meta=[["Transfer No",t.no||t.id],["Date",t.date||""],["From Branch",from],["To Branch",to],
-  ["Status",t.status],["Created By",t.createdBy||"—"],["Approved By",t.approvedBy||"—"],
+ var meta=[["Transfer No",t.no||t.id],["Reference No",t.referenceNo||"—"],
+  ["Date",t.date||""],["From",from+(t.fromWarehouseName?" / "+t.fromWarehouseName:"")],
+  ["To",to+(t.toWarehouseName?" / "+t.toWarehouseName:"")],
+  ["Status",stStatusLabel(t.status)],["Driver",t.driver||"—"],
+  ["Vehicle",t.vehicle||"—"],["Transport Cost","৳"+money(t.transportCost||0)],
+  ["Created By",t.createdBy||"—"],["Dispatched By",t.dispatchedBy||"—"],
+  ["Received By",t.receivedBy||t.approvedBy||"—"],
+  ["Discrepancy Note",t.discrepancyNote||"—"],
   ["Note",t.note||"—"],["Total Quantity",num(d.totalQty)]];
  if(mode==="pos"){
   var rows=d.items.map(function(i){return '<div style="border-top:1px dashed #000;padding:1vw 0"><b>'+esc(i.name)+'</b> × '+num(i.qty)+
@@ -8848,7 +9037,7 @@ App.stPrint=function(id,mode){
    meta.map(function(m){return '<div class="row"><span>'+esc(m[0])+'</span><b>'+esc(m[1])+'</b></div>'}).join("")+rows+
    '<div style="text-align:center;margin-top:3vw;font-weight:900">AmarDokan360- 01780960370</div></div>',true);return}
  var body='<style>@page{size:auto;margin:0}.st-a4 table{width:100%;border-collapse:collapse}.st-a4 th,.st-a4 td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}</style><div class="st-a4">'+
-  bizHead("Stock Transfer Report")+
+  bizHead("Stock Transfer Challan")+
   '<table><tbody>'+meta.map(function(m){return '<tr><th style="width:180px">'+esc(m[0])+'</th><td>'+esc(m[1])+'</td></tr>'}).join("")+'</tbody></table>'+
   '<h3>Items</h3><table><thead><tr><th>Product</th><th>Code</th><th>Qty</th><th>'+esc(from)+' Before → After</th><th>'+esc(to)+' Before → After</th><th>Branch Stock</th><th>Total Stock</th></tr></thead><tbody>'+
   d.items.map(function(i){return '<tr><td><b>'+esc(i.name)+'</b></td><td>'+esc(i.code||"—")+'</td><td>'+num(i.qty)+'</td><td>'+num(i.fromBefore)+' → '+num(i.fromAfter)+'</td><td>'+num(i.toBefore)+' → '+num(i.toAfter)+'</td><td>'+esc(i.branches)+'</td><td><b>'+num(i.total)+'</b></td></tr>'}).join("")+
@@ -8856,23 +9045,109 @@ App.stPrint=function(id,mode){
  printHtml(body,true)};
 App.rkAdd=async function(){
  var name=modVal("rk-name");if(!name)return toast("Rack name required");
- var shopId=modVal("rk-shop"),code=modVal("rk-code"),desc=modVal("rk-desc");
- var r=await modApi("/api/racks",{branch_id:+shopId||null,name:name,code:code,description:desc});
+ var shopId=modVal("rk-shop");
+ var body={branch_id:+shopId||null,warehouse_id:+modVal("rk-wh")||null,
+  name:name,code:modVal("rk-code"),zone:modVal("rk-zone"),
+  aisle:modVal("rk-aisle"),shelf:modVal("rk-shelf"),
+  capacity_qty:modVal("rk-capacity")===""?null:modNum("rk-capacity"),
+  description:modVal("rk-desc")};
+ var r=await modApi("/api/racks",body);
  if(r==="blocked")return;if(r)return toast("Rack added");
- modArr("racks").unshift({id:uid("rk"),shopId:shopId,name:name,code:code,desc:desc,status:"Active"});
+ var wh=modArr("warehouses").filter(function(w){
+  return String(w.id)===String(body.warehouse_id)})[0];
+ var loc=[wh?wh.code:"WH",body.zone,body.aisle,body.code||name,body.shelf]
+  .filter(Boolean).join("-").toUpperCase();
+ modArr("racks").unshift({id:uid("rk"),shopId:shopId,name:name,
+  warehouseId:body.warehouse_id||"",warehouseName:wh?wh.name:"",
+  warehouseCode:wh?wh.code:"",code:body.code,zone:body.zone,
+  aisle:body.aisle,shelf:body.shelf,capacityQty:body.capacity_qty,
+  locationCode:loc,assignedQty:0,desc:body.description,status:"Active"});
  modDone("Rack added")};
-App.rkDelete=function(id){App.modToggleStatus("rack",id)};
 App.rkAssign=async function(){
- var pid=modVal("rk-product"),shopId=modVal("rk-ashop"),rackId=modVal("rk-rack"),bin=modVal("rk-bin");
+ var pid=modVal("rk-product"),shopId=modVal("rk-ashop"),
+  rackId=modVal("rk-rack"),bin=modVal("rk-bin"),
+  qty=modNum("rk-qty"),batch=modVal("rk-batch");
  if(!pid||!rackId)return toast("Product and Rack required");
- var r=await modApi("/api/product-racks",{product_id:+pid,branch_id:+shopId,rack_id:+rackId,bin:bin});
- if(r==="blocked")return;if(r)return toast("Rack assigned");
+ var r=await modApi("/api/product-racks",{product_id:+pid,
+  branch_id:+shopId,rack_id:+rackId,bin:bin,qty:qty,batch_no:batch});
+ if(r==="blocked")return;if(r)return toast("Put-away done");
  var rack=modArr("racks").filter(function(x){return String(x.id)===String(rackId)})[0];
- var list=modArr("productRacks").filter(function(x){
-  return !(String(x.productId)===String(pid)&&String(x.shopId)===String(shopId))});
- list.unshift({productId:pid,shopId:shopId,rackId:rackId,
-  rackName:rack?rack.name:"",bin:bin});
- S.productRacks=list;modDone("Rack assigned")};
+ var p=modProd(pid);
+ var list=qty>0?modArr("productRacks").filter(function(x){
+   return !(String(x.productId)===String(pid)&&String(x.shopId)===String(shopId)
+    &&String(x.rackId)===String(rackId)&&x.bin===bin&&x.batch===batch)})
+  :modArr("productRacks").filter(function(x){
+   return !(String(x.productId)===String(pid)&&String(x.shopId)===String(shopId))});
+ list.unshift({id:uid("pra"),productId:pid,productName:p?p.name:"",
+  barcode:p?p.code||"":"",shopId:shopId,rackId:rackId,
+  rackName:rack?rack.name:"",rackCode:rack?rack.code:"",
+  warehouseId:rack?rack.warehouseId:"",warehouseName:rack?rack.warehouseName:"",
+  warehouseCode:rack?rack.warehouseCode:"",zone:rack?rack.zone:"",
+  aisle:rack?rack.aisle:"",shelf:rack?rack.shelf:"",
+  locationCode:rack?rack.locationCode:"",bin:bin,batch:batch,qty:qty});
+ S.productRacks=list;modDone("Put-away done")};
+App.rkBinModal=function(id){
+ var a=modArr("productRacks").filter(function(x){return String(x.id)===String(id)})[0];
+ if(!a)return toast("Assignment not found");
+ var racks=scopedRows(modArr("racks")).filter(function(r){
+  return r.status!=="Inactive"&&String(r.shopId)===String(a.shopId)});
+ openModal("Bin Transfer",
+  '<p class="helper">'+esc(a.productName||"")+' · '+esc(rackFullLocation(a))+
+  ' · Qty '+num(a.qty||0)+'</p><div class="formgrid">'+
+  modField("To Rack",modSel("rk-bin-rack",racks.map(function(r){
+   return '<option value="'+esc(r.id)+'"'+
+    (String(r.id)===String(a.rackId)?" selected":"")+'>'+
+    esc(r.locationCode||r.name)+'</option>'}).join("")))+
+  modField("Bin / Shelf",modIn("rk-bin-bin","Bin / Shelf","text",a.bin||""))+
+  modField("Batch No",modIn("rk-bin-batch","Batch No","text",a.batch||""))+
+  '</div><div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+  '<button type="button" class="btn" onclick="App.rkBinTransfer('+jsArg(id)+')">Transfer</button></div>')};
+App.rkBinTransfer=async function(id){
+ var body={assignment_id:+id||id,to_rack_id:+modVal("rk-bin-rack")||modVal("rk-bin-rack"),
+  bin:modVal("rk-bin-bin"),batch_no:modVal("rk-bin-batch")};
+ var r=await modApi("/api/product-racks/bin-transfer",body);
+ if(r==="blocked")return;closeModal();
+ if(r)return toast("Bin transfer done");
+ var a=modArr("productRacks").filter(function(x){return String(x.id)===String(id)})[0];
+ var rack=modArr("racks").filter(function(x){
+  return String(x.id)===String(body.to_rack_id)})[0];
+ if(a&&rack){a.rackId=rack.id;a.rackName=rack.name;a.rackCode=rack.code;
+  a.warehouseId=rack.warehouseId;a.warehouseName=rack.warehouseName;
+  a.warehouseCode=rack.warehouseCode;a.zone=rack.zone;a.aisle=rack.aisle;
+  a.shelf=rack.shelf;a.locationCode=rack.locationCode;
+  a.bin=body.bin;a.batch=body.batch_no}
+ modDone("Bin transfer done")};
+App.rkRemove=async function(id,pid,shopId){
+ confirmModal("Remove this rack location?",async function(){
+  var body=id?{assignment_id:+id,branch_id:+shopId}
+   :{product_id:+pid,branch_id:+shopId};
+  var r=await modApi("/api/product-racks",body,"DELETE");
+  if(r==="blocked")return;if(r)return toast("Rack location removed");
+  S.productRacks=modArr("productRacks").filter(function(x){
+   return id?String(x.id)!==String(id)
+    :!(String(x.productId)===String(pid)&&String(x.shopId)===String(shopId))});
+  modDone("Rack location removed")},"Yes, Remove")};
+App.rkPrintReport=function(){
+ var assign=modArr("productRacks"),racks=scopedRows(modArr("racks"));
+ var body='<style>@page{size:auto;margin:0}.rk-rep table{width:100%;border-collapse:collapse}.rk-rep th,.rk-rep td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}</style>'+
+  '<div class="rk-rep">'+bizHead("Rack Location Report")+
+  '<p>Date: '+esc(today())+'</p>'+
+  '<h3>Product Locations</h3><table><thead><tr><th>Location Code</th><th>Product</th><th>Barcode</th><th>Warehouse</th><th>Branch</th><th>Qty</th><th>Batch</th></tr></thead><tbody>'+
+  (assign.length?assign.map(function(a){var p=modProd(a.productId);
+   return '<tr><td><b>'+esc(rackFullLocation(a))+'</b></td><td>'+
+    esc(p?p.name:a.productName||"")+'</td><td>'+esc(a.barcode||"—")+
+    '</td><td>'+esc(a.warehouseName||"—")+'</td><td>'+esc(shopName(a.shopId))+
+    '</td><td>'+num(a.qty||0)+'</td><td>'+esc(a.batch||"—")+'</td></tr>'}).join("")
+   :'<tr><td colspan="7">No product rack locations yet</td></tr>')+
+  '</tbody></table><h3>Rack Capacity</h3>'+
+  '<table><thead><tr><th>Location Code</th><th>Rack</th><th>Warehouse</th><th>Branch</th><th>Assigned</th><th>Capacity</th></tr></thead><tbody>'+
+  racks.map(function(r){return '<tr><td><b>'+esc(r.locationCode||r.code||"—")+
+   '</b></td><td>'+esc(r.name)+'</td><td>'+esc(r.warehouseName||"—")+
+   '</td><td>'+esc(shopName(r.shopId))+'</td><td>'+num(r.assignedQty||0)+
+   '</td><td>'+(r.capacityQty==null?"—":num(r.capacityQty))+'</td></tr>'}).join("")+
+  '</tbody></table></div>';
+ printHtml(body,true)};
+App.rkDelete=function(id){App.modToggleStatus("rack",id)};
 App.csOpen=async function(){
  var shopId=modVal("cs-shop"),acct=modVal("cs-account"),opening=modNum("cs-opening");
  var r=await modApi("/api/cashier-shifts",{branch_id:+shopId,account_id:+acct||null,opening_cash:opening});

@@ -106,7 +106,7 @@ module.exports=async app=>{
    productGroups,productUnits,customerGroups,supplierGroupNames,logs,
    stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
-   dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,balanceRows,
+   dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,dOpeningRecords,balanceRows,
    openingBalances,closingBalances,
    warehouses,warehouseStock,stockTransfers,stockTransferItems,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
@@ -298,13 +298,30 @@ module.exports=async app=>{
    // + account opening balances, branch-scoped (global rows included).
    // Frontend derives opening (before range) / closing (range end) for any
    // date range or branch switch without another request.
-   P(dash,()=>q(`SELECT entry_date,branch_id,COALESCE(SUM(amount),0) net
+   P(dash,()=>q(`SELECT entry_date,branch_id,account_id,
+     COALESCE(SUM(amount),0) net
      FROM cash_ledger WHERE (branch_id IS NULL OR ${dScope.sql})
-     GROUP BY entry_date,branch_id ORDER BY entry_date`,dScope.params),null),
-   P(dash,()=>q(`SELECT branch_id,COALESCE(SUM(opening_balance),0) opening
-     FROM accounts WHERE status='active'
-     AND (branch_id IS NULL OR ${dScope.sql})
-     GROUP BY branch_id`,dScope.params),null),
+     GROUP BY entry_date,branch_id,account_id ORDER BY entry_date`,
+     dScope.params),null),
+   // Per-account base opening = account opening_balance minus applied
+   // Opening Balance entries; those entries travel separately with
+   // their entry_date so the dashboard can anchor at that date
+   // (ledger before the opening date must not reduce the opening).
+   P(dash,()=>q(`SELECT a.id account_id,a.branch_id,
+     a.opening_balance-COALESCE((SELECT SUM(CASE
+       WHEN o.direction='payable' THEN -o.amount ELSE o.amount END)
+      FROM opening_balances o WHERE o.account_id=a.id AND o.applied=1
+       AND o.balance_type IN ('cash','bank_mfs')),0) opening
+     FROM accounts a WHERE a.status='active'
+     AND (a.branch_id IS NULL OR ${dScope.sql.replaceAll('branch_id','a.branch_id')})`,
+     dScope.params),null),
+   P(dash,()=>q(`SELECT o.account_id,o.branch_id,o.entry_date,
+     CASE WHEN o.direction='payable' THEN -o.amount ELSE o.amount END delta
+     FROM opening_balances o WHERE o.account_id IS NOT NULL
+      AND o.balance_type IN ('cash','bank_mfs')
+      AND (o.applied=1 OR o.source_closing_id IS NOT NULL)
+      AND (o.branch_id IS NULL OR ${dScope.sql.replaceAll('branch_id','o.branch_id')})
+     ORDER BY o.entry_date,o.id`,dScope.params),null),
    // Opening & Closing Balance module: single cash ledger grouped by
    // date/branch/account/type; frontend derives account-wise opening,
    // receive/expense/supplier/refund/other and closing for any range.
@@ -590,9 +607,15 @@ module.exports=async app=>{
    ledger_daily:(dLedgerDaily||[]).map(r=>({
     date:String(r.entry_date instanceof Date
      ?r.entry_date.toISOString():r.entry_date).slice(0,10),
-    branch_id:r.branch_id,net:Number(r.net)})),
+    branch_id:r.branch_id,account_id:r.account_id,net:Number(r.net)})),
    account_opening:(dAccountOpening||[]).map(r=>({
-    branch_id:r.branch_id,opening:Number(r.opening)}))}:null;
+    account_id:r.account_id,branch_id:r.branch_id,
+    opening:Number(r.opening)})),
+   opening_records:(dOpeningRecords||[]).map(r=>({
+    account_id:r.account_id,branch_id:r.branch_id,
+    date:String(r.entry_date instanceof Date
+     ?r.entry_date.toISOString():r.entry_date).slice(0,10),
+    delta:Number(r.delta)}))}:null;
   return{
    user:{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
     role_id:u.role_id||null,role_name:u.role_name||null,

@@ -1634,6 +1634,67 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  await call('DELETE',`/api/opening-balances/${obCustEntry}`,admin);
  await call('DELETE',`/api/opening-balances/${obSupEntry}`,admin);
 
+ // Mismatch regression: opening 5000 dated Dec 10 must stay 5000 even
+ // though ledger net before that date is -1172 (dashboard showed 3828);
+ // deleting the closing must leave nothing behind.
+ r=await call('POST','/api/accounts',admin,
+  {name:'Mismatch Account',type:'cash',branch_id:1,opening_balance:0});
+ const mmAcc=r.body.id;ok('mismatch account',r.status===201);
+ await pool.query(`INSERT INTO cash_ledger
+  (account_id,branch_id,type,amount,ref_type,entry_date) VALUES
+  (?,?, 'expense',-1172,'test','2026-12-09')`,[mmAcc,1]);
+ r=await call('POST','/api/opening-balances',admin,{branch_id:1,
+  account_id:mmAcc,balance_type:'cash',entry_date:'2026-12-10',
+  amount:5000,direction:'receivable',note:'Opening cash'});
+ ok('mismatch opening 5000 create',r.status===201);
+ const mmOb=r.body.id;
+ r=await call('GET',
+  `/api/closing-balances/preview?branch_id=1&account_id=${mmAcc}`+
+  '&period_type=day&period_date=2026-12-10',admin);
+ ok('closing preview opening 5000 not 3828',r.status===200
+  &&Number(r.body.opening_amount)===5000
+  &&Number(r.body.closing_amount)===5000);
+ r=await call('GET','/api/bootstrap?branch_id=1',admin);
+ const mmDash=r.body.dashboard;
+ ok('bootstrap dashboard anchor data',r.status===200
+  &&mmDash.opening_records.some(o=>Number(o.account_id)===Number(mmAcc)
+   &&o.date==='2026-12-10'&&Number(o.delta)===5000)
+  &&mmDash.account_opening.some(o=>Number(o.account_id)===Number(mmAcc)
+   &&Number(o.opening)===0)
+  &&mmDash.ledger_daily.some(o=>Number(o.account_id)===Number(mmAcc)
+   &&o.date==='2026-12-09'&&Number(o.net)===-1172));
+ r=await call('POST','/api/closing-balances',admin,{branch_id:1,
+  account_id:mmAcc,period_type:'day',period_date:'2026-12-10',
+  physical_cash:3828,difference_reason:'Cash short'});
+ ok('mismatch closing draft 5000 diff -1172',r.status===201
+  &&Number(r.body.closing_amount)===5000
+  &&Number(r.body.difference)===-1172);
+ const mmClose=r.body.id;
+ r=await call('POST',`/api/closing-balances/${mmClose}/lock`,admin,{});
+ ok('mismatch closing lock physical 3828',r.status===200
+  &&Number(r.body.next_opening_amount)===3828);
+ r=await call('POST',`/api/closing-balances/${mmClose}/unlock`,admin,{});
+ ok('mismatch closing unlock',r.status===200);
+ r=await call('DELETE',`/api/closing-balances/${mmClose}`,admin);
+ ok('mismatch closing delete',r.status===200);
+ obRow=(await pool.query(`SELECT
+   (SELECT COUNT(*) FROM cash_ledger WHERE ref_type='closing_balance'
+     AND ref_id=?) ledger_left,
+   (SELECT COUNT(*) FROM opening_balances
+     WHERE source_closing_id=?) carry_left,
+   (SELECT COUNT(*) FROM closing_balances WHERE id=?) closing_left`,
+  [mmClose,mmClose,mmClose]))[0][0];
+ ok('deleted closing leaves no ledger/carry/record',
+  Number(obRow.ledger_left)===0&&Number(obRow.carry_left)===0
+  &&Number(obRow.closing_left)===0);
+ r=await call('GET',
+  `/api/closing-balances/preview?branch_id=1&account_id=${mmAcc}`+
+  '&period_type=day&period_date=2026-12-10',admin);
+ ok('after closing delete balance back to opening 5000',r.status===200
+  &&Number(r.body.opening_amount)===5000
+  &&Number(r.body.closing_amount)===5000);
+ await call('DELETE',`/api/opening-balances/${mmOb}`,admin);
+
  // Payroll isolation: HRM money never plus/minus dashboard, account,
  // expense, cash ledger or profit; advance recovery stays inside HRM.
  const isoSnap=async()=>{

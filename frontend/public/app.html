@@ -3471,18 +3471,49 @@ function dashRangeDates(preset,f){var t=today();f=f||{};
    single cash ledger daily series from bootstrap (branch-scoped, global
    account/ledger rows included in every branch view); demo mode derives
    the same from account balances + cashEvents so statement reconciles. */
+/* Per-account balance with Opening Balance anchoring: an opening
+   entry dated D sets that account's balance at D; ledger before D
+   does not reduce it. Later opening entries/ledger add on. */
+function anchoredBalance(base,anchors,ledger,date,inclusiveStart){
+ var past=anchors.filter(function(o){return o.date<=date});
+ var bal;
+ if(past.length){
+  var anchor=past[past.length-1];
+  bal=anchor.delta+past.filter(function(o){return o.date>anchor.date})
+   .reduce(function(s,o){return s+o.delta},0)
+   +ledger.filter(function(r){return r.date>=anchor.date&&r.date<=date})
+    .reduce(function(s,r){return s+r.net},0);
+ }else{
+  bal=base+ledger.filter(function(r){return r.date<=date})
+   .reduce(function(s,r){return s+r.net},0);}
+ return bal}
 function dashBalances(start,end){
  var d=(typeof window!=="undefined")?window.AD360_DASHBOARD:null;
  if(d&&d.ledger_daily){
   var a=activeShopId();
   var inScope=function(bid){return a==="all"||bid==null||bid===""||String(bid)===String(a)};
-  var opening=(d.account_opening||[]).filter(function(r){return inScope(r.branch_id)})
-   .reduce(function(s,r){return s+(+r.opening||0)},0);
-  var rangeNet=0;
-  (d.ledger_daily||[]).forEach(function(r){if(!inScope(r.branch_id))return;
-   if(r.date<start)opening+=+r.net||0;
-   else if(r.date<=end)rangeNet+=+r.net||0});
-  return{opening:r2(opening),closing:r2(opening+rangeNet)}}
+  var accounts=(d.account_opening||[]).filter(function(r){return inScope(r.branch_id)});
+  var opening=0,closing=0;
+  accounts.forEach(function(acc){
+   var anchors=(d.opening_records||[])
+    .filter(function(o){return String(o.account_id)===String(acc.account_id)})
+    .map(function(o){return{date:o.date,delta:+o.delta||0}})
+    .sort(function(x,y){return x.date<y.date?-1:1});
+   var ledger=(d.ledger_daily||[])
+    .filter(function(r){return String(r.account_id)===String(acc.account_id)&&inScope(r.branch_id)})
+    .map(function(r){return{date:r.date,net:+r.net||0}});
+   /* Opening = balance at start of range start (anchor dated start
+      counts); Closing = balance at range end. */
+   var dayBefore=new Date(start+"T00:00:00Z");dayBefore.setUTCDate(dayBefore.getUTCDate()-1);
+   var prev=dayBefore.toISOString().slice(0,10);
+   var anchorAtStart=anchors.filter(function(o){return o.date===start});
+   opening+=anchorAtStart.length
+    ?anchoredBalance(+acc.opening||0,anchors,ledger,start)
+      -ledger.filter(function(r){return r.date===start})
+       .reduce(function(s,r){return s+r.net},0)
+    :anchoredBalance(+acc.opening||0,anchors,ledger,prev);
+   closing+=anchoredBalance(+acc.opening||0,anchors,ledger,end);});
+  return{opening:r2(opening),closing:r2(closing)}}
  var ev=cashEvents();
  var base=S.accounts.reduce(function(s,x){return s+(+x.balance||0)},0)
   -ev.reduce(function(s,r){return s+r.credit-r.debit},0);
@@ -3960,19 +3991,47 @@ function balanceReportData(f){
  var ledger=balanceLedgerRows();
  var rows=S.accounts.filter(function(a){return !a.shopId||selIds.indexOf(String(a.shopId))>=0})
   .map(function(a){
-   var opening=+a.opening||0,cat={receive:0,expense:0,supplier:0,refund:0,other:0};
-   ledger.forEach(function(r){
+   var cat={receive:0,expense:0,supplier:0,refund:0,other:0};
+   var mineRows=ledger.filter(function(r){
     var mine=r.accountId!=null?String(r.accountId)===String(a.id):r.accountName===a.name;
-    if(!mine)return;
-    if(r.branchId&&selIds.indexOf(String(r.branchId))<0)return;
-    if(r.date<start)opening+=+r.amount||0;
-    else if(r.date<=end)cat[balanceCat(r.type)]+=+r.amount||0});
+    if(!mine)return false;
+    if(r.branchId&&selIds.indexOf(String(r.branchId))<0)return false;
+    return true});
+   mineRows.forEach(function(r){
+    if(r.date>=start&&r.date<=end)cat[balanceCat(r.type)]+=+r.amount||0});
+   /* Opening entries anchor the account at their date (same rule as
+      dashboard cards): base = account opening minus applied entries. */
+   var anchors=modArr("openingBalances").filter(function(o){
+     return String(o.accountId)===String(a.id)
+      &&(o.type==="cash"||o.type==="bank_mfs")
+      &&(o.applied||o.sourceClosingId)})
+    .map(function(o){return{date:o.date,
+     delta:(o.direction==="payable"?-1:1)*(+o.amount||0),
+     applied:!!o.applied}})
+    .sort(function(x,y){return x.date<y.date?-1:1});
+   var base=(+a.opening||0)-anchors.filter(function(o){return o.applied})
+    .reduce(function(s,o){return s+o.delta},0);
+   var led=mineRows.map(function(r){return{date:r.date,net:+r.amount||0}});
+   var dayBefore=new Date(start+"T00:00:00Z");
+   dayBefore.setUTCDate(dayBefore.getUTCDate()-1);
+   var prev=dayBefore.toISOString().slice(0,10);
+   var anchorAtStart=anchors.filter(function(o){return o.date===start});
+   var opening=anchorAtStart.length
+    ?anchoredBalance(base,anchors,led,start)
+      -led.filter(function(r){return r.date===start})
+       .reduce(function(s,r){return s+r.net},0)
+    :anchoredBalance(base,anchors,led,prev);
    var receive=r2(cat.receive),expense=r2(-cat.expense),supplier=r2(-cat.supplier),
-    refund=r2(-cat.refund),other=r2(cat.other);opening=r2(opening);
+    refund=r2(-cat.refund),other=r2(cat.other);
+   var closingBal=anchoredBalance(base,anchors,led,end);
+   /* Opening entry inside the range resets the balance; derive
+      opening so Opening + In - Out = Closing still holds. */
+   if(anchors.some(function(o){return o.date>start&&o.date<=end}))
+    opening=closingBal-(receive-expense-supplier-refund+other);
+   opening=r2(opening);
    return{account:a.name,branch:a.shopId?shopName(a.shopId):"All Branches",
     opening:opening,receive:receive,expense:expense,supplier:supplier,
-    refund:refund,other:other,
-    closing:r2(opening+receive-expense-supplier-refund+other)}});
+    refund:refund,other:other,closing:r2(closingBal)}});
  var tot={opening:0,receive:0,expense:0,supplier:0,refund:0,other:0,closing:0};
  rows.forEach(function(r){Object.keys(tot).forEach(function(k){tot[k]=r2(tot[k]+r[k])})});
  return{rows:rows,total:tot,branchLabel:sel.length===1?sel[0].name:"All Branch"}}

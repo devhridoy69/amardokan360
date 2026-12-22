@@ -1888,28 +1888,65 @@ module.exports=async app=>{
    ?(clean(b.shift_name,60)||cur.shift_name||'Full-Day'):null;
   return{period_type:type,period_date:date,period_start:start,shift_name:shift};}
  // Opening + In - Out = Closing from the single cash ledger.
+ // An Opening Balance entry anchors its account at its entry_date:
+ // ledger before that date does not reduce the opening (opening 5000
+ // on Dec 10 stays 5000 even if earlier net was -1172). Carried
+ // opening from a locked closing anchors the same way.
  async function closeCompute(conn,branchId,accountId,start,end){
   const accWhere=accountId?'AND a.id=?':'';
   const accArgs=accountId?[accountId]:[];
-  const op=await one(`SELECT COALESCE(SUM(a.opening_balance),0) bal
-   FROM accounts a WHERE a.status='active'
-   AND (a.branch_id IS NULL OR a.branch_id=?) ${accWhere}`,
+  const accounts=await q(`SELECT a.id,a.opening_balance-
+     COALESCE((SELECT SUM(CASE WHEN o.direction='payable'
+       THEN -o.amount ELSE o.amount END)
+      FROM opening_balances o WHERE o.account_id=a.id AND o.applied=1
+       AND o.balance_type IN ('cash','bank_mfs')),0) base
+    FROM accounts a WHERE a.status='active'
+    AND (a.branch_id IS NULL OR a.branch_id=?) ${accWhere}`,
    [branchId,...accArgs],conn);
+  const ids=accounts.map(a=>a.id);
+  const anchors=ids.length?await q(
+   `SELECT account_id,entry_date,
+     CASE WHEN direction='payable' THEN -amount ELSE amount END delta
+    FROM opening_balances WHERE account_id IN (${ids.map(()=>'?').join(',')})
+     AND balance_type IN ('cash','bank_mfs')
+     AND (applied=1 OR source_closing_id IS NOT NULL)
+    ORDER BY entry_date,id`,ids,conn):[];
   const ledWhere=`(branch_id IS NULL OR branch_id=?)`+
    (accountId?' AND account_id=?':'');
   const ledArgs=[branchId,...accArgs];
-  const before=await one(`SELECT COALESCE(SUM(amount),0) net
-   FROM cash_ledger WHERE ${ledWhere} AND entry_date<?`,
-   [...ledArgs,start],conn);
-  const range=await one(`SELECT
-    COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
-    COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
-   FROM cash_ledger WHERE ${ledWhere} AND entry_date BETWEEN ? AND ?`,
-   [...ledArgs,start,end],conn);
-  const openingC=cents(op.bal)+cents(before.net);
-  const inC=cents(range.total_in),outC=cents(range.total_out);
+  const daily=await q(`SELECT account_id,entry_date,
+     COALESCE(SUM(amount),0) net,
+     COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
+     COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
+    FROM cash_ledger WHERE ${ledWhere} AND entry_date<=?
+    GROUP BY account_id,entry_date`,[...ledArgs,end],conn);
+  const day=String;
+  let closingC=0,inC=0,outC=0;
+  for(const a of accounts){
+   const mine=anchors.filter(o=>Number(o.account_id)===Number(a.id))
+    .map(o=>({date:day(o.entry_date).slice(0,10),delta:cents(o.delta)}));
+   const led=daily.filter(r=>Number(r.account_id)===Number(a.id));
+   // Balance at end: latest anchor <= end replaces base+prior ledger;
+   // later opening entries and ledger from the anchor date add on.
+   const past=mine.filter(o=>o.date<=end);
+   let balC;
+   if(past.length){
+    const anchor=past[past.length-1];
+    balC=anchor.delta
+     +past.filter(o=>o.date>anchor.date)
+       .reduce((s,o)=>s+o.delta,0)
+     +led.filter(r=>{const d=day(r.entry_date).slice(0,10);
+       return d>=anchor.date&&d<=end;})
+       .reduce((s,r)=>s+cents(r.net),0);
+   }else{
+    balC=cents(a.base)+led.reduce((s,r)=>s+cents(r.net),0);}
+   closingC+=balC;
+   for(const r of led){const d=day(r.entry_date).slice(0,10);
+    if(d>=start&&d<=end){inC+=cents(r.total_in);outC+=cents(r.total_out);}}}
+  // Opening derived so Opening + In - Out = Closing always holds.
+  const openingC=closingC-inC+outC;
   return{opening_amount:taka(openingC),total_in:taka(inC),
-   total_out:taka(outC),closing_amount:taka(openingC+inC-outC)};}
+   total_out:taka(outC),closing_amount:taka(closingC)};}
  async function closeValidate(req,cur={}){
   const b=req.body||{};
   const branchId=b.branch_id!==undefined
@@ -1990,7 +2027,14 @@ module.exports=async app=>{
    resolveBranch(req,cur.branch_id);
    if(cur.status==='locked')throw conflict(
     'Closing is locked — unlock it first (Admin)');
-   await q(`DELETE FROM closing_balances WHERE id=?`,[cid]);
+   // A deleted closing must leave nothing on the dashboard: clear any
+   // difference ledger / carried opening tied to it, then the record.
+   await tx(async conn=>{
+    await q(`DELETE FROM cash_ledger WHERE ref_type='closing_balance'
+     AND ref_id=?`,[cid],conn);
+    await q(`DELETE FROM opening_balances WHERE source_closing_id=?`,
+     [cid],conn);
+    await q(`DELETE FROM closing_balances WHERE id=?`,[cid],conn);});
    await audit(req,'Closing Balance Delete',String(cid),cur.branch_id);
    return{ok:true,id:cid};});
  app.post('/closing-balances/:id/lock',

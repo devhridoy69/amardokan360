@@ -47,6 +47,12 @@ module.exports=async app=>{
    const branchId=assignedBranch(req,b.branch_id);
    if(b.mobile){const dup=await one(`SELECT id FROM customers WHERE mobile=? AND status='active'`,[clean(b.mobile,30)]);
     if(dup)throw conflict('Customer with this mobile already exists');}
+   // Same name + same phone (both empty counts) is the same customer —
+   // a re-submit / sync retry must never create a duplicate row.
+   const dupName=await one(`SELECT id FROM customers WHERE status='active'
+     AND LOWER(TRIM(name))=LOWER(TRIM(?)) AND COALESCE(mobile,'')=COALESCE(?,'')`,
+    [clean(b.name,120),clean(b.mobile,30)]);
+   if(dupName)throw conflict('Customer already exists with this name and phone');
    const r=await q(`INSERT INTO customers(name,mobile,email,address,group_name,opening_due,branch_id)
      VALUES(?,?,?,?,?,?,?)`,[reqStr(b.name,'Customer name',120),clean(b.mobile,30),clean(b.email,160),
      clean(b.address),clean(b.group_name,80)||'General',b.opening_due||0,branchId]);
@@ -57,6 +63,10 @@ module.exports=async app=>{
   const cid=reqId(req.params.id,'Customer');const b=req.body;
   const cur=await one(`SELECT * FROM customers WHERE id=?`,[cid]);
   if(!cur)throw notFound('Customer not found');
+  const dupName=await one(`SELECT id FROM customers WHERE status='active' AND id!=?
+    AND LOWER(TRIM(name))=LOWER(TRIM(?)) AND COALESCE(mobile,'')=COALESCE(?,'')`,
+   [cid,clean(b.name,120)||cur.name,b.mobile!==undefined?clean(b.mobile,30):cur.mobile]);
+  if(dupName)throw conflict('Customer already exists with this name and phone');
   // branch_id absent = keep current assignment (frontend edit sends
   // none); supplied branch must be assigned; making a branch customer
   // global (explicit null) is Admin only.
@@ -75,7 +85,8 @@ module.exports=async app=>{
   const cid=reqId(req.params.id,'Customer');
   const cur=await one(`SELECT id,status FROM customers WHERE id=?`,[cid]);
   if(!cur)throw notFound('Customer not found');
-  if(await customerDue(cid)>0)throw bad('Customer has due — collect due before deleting');
+  const due=await customerDue(cid);
+  if(due>0)throw bad(`Customer has due ৳${due.toFixed(2)} — collect the due first, then delete`);
   await q(`UPDATE customers SET status='inactive' WHERE id=?`,[cid]);
   await audit(req,'Customer Delete',String(cid));return{ok:true};});
  app.get('/customer-groups',{preHandler:requirePerm('newgroup','view')},
@@ -125,6 +136,10 @@ module.exports=async app=>{
    // Suppliers are a global master (no branch_id column); a supplied
    // branch_id is still validated against assigned branches.
    assignedBranch(req,b.branch_id);
+   const dupName=await one(`SELECT id FROM suppliers WHERE status='active'
+     AND LOWER(TRIM(company_name))=LOWER(TRIM(?)) AND COALESCE(mobile,'')=COALESCE(?,'')`,
+    [clean(b.company_name,160),clean(b.mobile,30)]);
+   if(dupName)throw conflict('Supplier already exists with this name and phone');
    const r=await q(`INSERT INTO suppliers(company_name,proprietor_name,mobile,email,address,group_name,opening_due)
      VALUES(?,?,?,?,?,?,?)`,[reqStr(b.company_name,'Company name',160),clean(b.proprietor_name,120),
      clean(b.mobile,30),clean(b.email,160),clean(b.address),clean(b.group_name,80)||'General',b.opening_due||0]);
@@ -133,6 +148,11 @@ module.exports=async app=>{
   const sid=reqId(req.params.id,'Supplier');const b=req.body;
   const cur=await one(`SELECT * FROM suppliers WHERE id=?`,[sid]);
   if(!cur)throw notFound('Supplier not found');
+  const dupName=await one(`SELECT id FROM suppliers WHERE status='active' AND id!=?
+    AND LOWER(TRIM(company_name))=LOWER(TRIM(?)) AND COALESCE(mobile,'')=COALESCE(?,'')`,
+   [sid,clean(b.company_name,160)||cur.company_name,
+    b.mobile!==undefined?clean(b.mobile,30):cur.mobile]);
+  if(dupName)throw conflict('Supplier already exists with this name and phone');
   assignedBranch(req,b.branch_id);
   await q(`UPDATE suppliers SET company_name=?,proprietor_name=?,mobile=?,email=?,address=?,
    group_name=?,opening_due=? WHERE id=?`,
@@ -144,6 +164,7 @@ module.exports=async app=>{
   const sid=reqId(req.params.id,'Supplier');
   const cur=await one(`SELECT id FROM suppliers WHERE id=?`,[sid]);
   if(!cur)throw notFound('Supplier not found');
-  if(await supplierDue(sid)>0)throw bad('Supplier has due — pay due before deleting');
+  const due=await supplierDue(sid);
+  if(due>0)throw bad(`Supplier has due ৳${due.toFixed(2)} — pay the due first, then delete`);
   await q(`UPDATE suppliers SET status='inactive' WHERE id=?`,[sid]);return{ok:true};});
 };

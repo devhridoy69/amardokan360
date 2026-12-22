@@ -277,6 +277,10 @@ module.exports=async app=>{
   const cur=await one(`SELECT * FROM accounts WHERE id=?`,[aid]);
   if(!cur)throw notFound('Account not found');
   assertAccountEntity(req,cur);
+  const bal=await one(`SELECT ?+COALESCE((SELECT SUM(amount) FROM cash_ledger
+    WHERE account_id=?),0) balance`,[Number(cur.opening_balance)||0,aid]);
+  if(Math.abs(Number(bal.balance))>0.004)
+   throw bad(`This account has a balance of ৳${Number(bal.balance).toFixed(2)} — it cannot be deleted`);
   await q(`UPDATE accounts SET status='inactive' WHERE id=?`,[aid]);
   await audit(req,'Account Delete',String(aid),cur.branch_id);return{ok:true};});
  app.post('/expenses',{preHandler:requirePerm('expense','create')},async(req,reply)=>{

@@ -149,6 +149,15 @@ module.exports=async app=>{
   const pid=reqId(req.params.id,'Product');
   const cur=await one(`SELECT id FROM products WHERE id=?`,[pid]);
   if(!cur)throw notFound('Product not found');
+  const stock=await one(`SELECT COALESCE(SUM(qty),0) qty FROM branch_stock
+    WHERE product_id=?`,[pid]);
+  if(Number(stock.qty)>0)
+   throw bad(`This product still has stock (${Number(stock.qty)}) — clear the stock first, then delete`);
+  const hist=await one(`SELECT
+    (SELECT COUNT(*) FROM invoice_items WHERE product_id=?)+
+    (SELECT COUNT(*) FROM purchase_items WHERE product_id=?)+
+    (SELECT COUNT(*) FROM product_damage WHERE product_id=?) c`,[pid,pid,pid]);
+  if(hist.c>0)throw bad('This product has transaction history — it cannot be deleted');
   await q(`UPDATE products SET status='inactive' WHERE id=?`,[pid]);
   await audit(req,'Product Delete',String(pid));return{ok:true};});
  // Stock update (set or add) + history stamp. Restock flow uses mode:'add'.

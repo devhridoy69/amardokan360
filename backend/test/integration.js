@@ -773,6 +773,11 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   group_name:'General',unit:'Pcs',buy_price:5,sell_price:10,stocks:[{branch_id:1,qty:3}]});
  const dpId=r.body.id||r.body.product?.id;
  r=await callDel('/api/products/'+dpId,admin);
+ ok('product with stock delete blocked',r.status===400
+  &&/still has stock \(3\)/.test(r.body.error.message));
+ r=await call('PUT','/api/products/'+dpId+'/stock',admin,{branch_id:1,qty:0});
+ ok('product stock cleared',r.status===200);
+ r=await callDel('/api/products/'+dpId,admin);
  ok('product delete body-less',r.status===200);
  r=await call('POST','/api/product-groups',admin,{name:'DeleteCat'});
  const dgId=r.body.id;
@@ -1178,6 +1183,50 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('sales-return page 3: 105 rows, totals still full dataset',
   r.body.data.length===105&&Number(r.body.total)===505
   &&near(r.body.totals.returned_amount,50500));
+ // ---- Duplicate-create + due-delete guards (Shakil x8 regression) ----
+ r=await call('POST','/api/customers',admin,
+  {name:'Shakil Due Test',address:'Bfh',group_name:'Okok',opening_due:500});
+ ok('due customer create',r.status===201);const shId=r.body.customer.id;
+ r=await call('POST','/api/customers',admin,
+  {name:' shakil due test ',address:'Bfh',group_name:'Okok',opening_due:500});
+ ok('duplicate customer name+phone (empty) blocked 409',r.status===409
+  &&/already exists with this name and phone/.test(r.body.error.message));
+ r=await callDel('/api/customers/'+shId,admin);
+ ok('customer due delete blocked with amount',r.status===400
+  &&/Customer has due ৳500\.00 — collect the due first, then delete/
+   .test(r.body.error.message));
+ r=await call('GET','/api/bootstrap',admin);
+ ok('due customer still in bootstrap after blocked delete',
+  r.body.customers.filter(c=>c.id===shId).length===1);
+ r=await call('POST','/api/collections',admin,
+  {customer_id:shId,branch_id:1,amount:500});
+ ok('due paid in full',r.status===201&&r.body.current_due===0);
+ r=await callDel('/api/customers/'+shId,admin);
+ ok('customer delete after due paid',r.status===200);
+ r=await call('GET','/api/bootstrap',admin);
+ ok('deleted customer absent from bootstrap (no resurrection)',
+  !r.body.customers.some(c=>c.id===shId));
+ r=await call('POST','/api/suppliers',admin,
+  {company_name:'Due Delete Supplier',opening_due:250});
+ const ddSup=r.body.id;
+ r=await call('POST','/api/suppliers',admin,
+  {company_name:'Due Delete Supplier',opening_due:250});
+ ok('duplicate supplier name+phone blocked 409',r.status===409);
+ r=await callDel('/api/suppliers/'+ddSup,admin);
+ ok('supplier due delete blocked with amount',r.status===400
+  &&/Supplier has due ৳250\.00 — pay the due first, then delete/
+   .test(r.body.error.message));
+ r=await call('POST','/api/supplier-payments',admin,
+  {supplier_id:ddSup,branch_id:1,amount:250});
+ ok('supplier due paid',r.status===201&&r.body.current_due===0);
+ r=await callDel('/api/suppliers/'+ddSup,admin);
+ ok('supplier delete after due paid',r.status===200);
+ r=await call('POST','/api/accounts',admin,
+  {name:'Balance Delete Account',opening_balance:700});
+ const balAcc=r.body.id;
+ r=await callDel('/api/accounts/'+balAcc,admin);
+ ok('account with balance delete blocked with amount',r.status===400
+  &&/balance of ৳700\.00/.test(r.body.error.message));
  // Login lockout enumeration: locked account must look exactly like
  // a wrong password / unknown user — same status, code and message,
  // never a distinct 429 that proves the User ID exists.

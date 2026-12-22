@@ -977,10 +977,19 @@
   function diffOnce(key, fn) { // the 60ms + 1200ms double pass must not
     if (diffInFlight[key]) return; // double-POST/PUT/DELETE the same row
     diffInFlight[key] = 1;
-    // Keep the tombstone past the 1200ms second diff pass (and a slow
-    // confirm), else a fast first call lets the second pass re-fire.
-    fn().finally(function () {
-      setTimeout(function () { delete diffInFlight[key]; }, 10000); });
+    var started = Date.now();
+    // Success: keep the tombstone past the 1200ms second diff pass (and
+    // a slow confirm), else a fast first call lets the second pass
+    // re-fire. Failure: clear it once that second pass has gone by, so
+    // the user can retry a rejected delete/save straight away instead
+    // of being silently blocked for 10 seconds.
+    fn().then(function (result) {
+      // sync() reports failure by resolving false, not rejecting.
+      setTimeout(function () { delete diffInFlight[key]; },
+        result === false ? Math.max(0, 1400 - (Date.now() - started)) : 10000);
+    }, function () {
+      setTimeout(function () { delete diffInFlight[key]; },
+        Math.max(0, 1400 - (Date.now() - started))); });
   }
   /* User password captured at form submit / confirm time (never stored
      in S or localStorage). The confirm modal can sit open past the
@@ -1066,7 +1075,15 @@
       var now = {}; (S[k] || []).forEach(function (r) { now[r.id] = r; });
       Object.keys(now).forEach(function (idKey) {
         var r = now[idKey], isApi = /^\d+$/.test(idKey) || (k === "users" && r.apiId);
-        if (!before[k][idKey]) { // added
+        // A row that appears with a server id (numeric, a user apiId, or
+        // a bootstrap name-list id) came FROM the server via a bootstrap
+        // refresh that landed between the 60ms and 1200ms diff passes —
+        // it is the same row just created locally under a uid, never a
+        // new local create. POSTing it again duplicated the record
+        // (customer/supplier/account/... created twice, product stock
+        // merged twice). Only local-only uid rows are creates.
+        var fromServer = isApi || /^(sg|ic|ec|es)\d+$/.test(idKey);
+        if (!before[k][idKey]) { if (fromServer) return; // server row, not a create
           diffOnce(k + ":add:" + idKey, function () {
             return sync(k, async function () {
               var body = PAYLOADS[k](r);
@@ -1479,7 +1496,7 @@
     "branchModal", "saveBranch", "applyBranch", "toggleBranch", "delBranch",
     "delBranchConfirm",
     "userModal", "saveUser", "applyUser", "toggleUser", "delUser",
-    "resetPasswordModal", "resetPassword", "changePasswordModal", "changePassword", "resetDemo",
+    "resetPasswordModal", "resetPassword", "changePasswordModal", "changePassword",
     "roleModal", "saveRole", "delRole",
     // settings / misc writes
     "saveBusiness", "saveLoyalty", "logoPick", "logoReset",

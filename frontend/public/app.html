@@ -2709,7 +2709,7 @@ function addStockEntries(p,entries,discountAmt){
 function productBranchStockRows(p,shops){
  return (shops||userAllowedShops()).map(function(sh){var e=p.shops?p.shops[sh.id]:null;
   return{shop:sh,entry:e||null,qty:e?+e.qty||0:null}})}
-/* demo persistence: changes survive reload on the same browser; Reset Demo restores seed data */
+/* demo persistence: changes survive reload on the same browser */
 var DEMO_KEY="amardokan360-demo-v3";
 var _saveWarnAt=0;
 function persistDemo(){
@@ -3118,7 +3118,6 @@ function renderShell(){
   (canAccessRoute("branches")?'<a href="#/branches">'+ic("store")+' Shop / Branch</a>':"")+
   (canAccessRoute("users")?'<a href="#/users">'+ic("shield")+' User &amp; Permission Access</a>':"")+
   '<button type="button" onclick="App.changePasswordModal()">'+ic("lock")+' Change Password</button>'+
-  '<button type="button" onclick="App.resetDemo()">'+ic("refresh")+' Reset Demo Data</button>'+
   (canAccessRoute("activitylogs")?'<a href="#/activitylogs">'+ic("history")+' Activity Logs</a>':"")+
   '<a href="#/logout">'+ic("lock")+' Logout</a></div>';
  if(window.App&&App.topClose)App.topClose();
@@ -6314,6 +6313,13 @@ var App={
   var storeRoute={accounts:"newaccount",incomeCats:"incomehead",expenseCats:"expensehead",customers:"newcustomer",suppliers:"supplier",supplierGroups:"supplier",groups:"newgroup",prodGroups:"productgroup",units:"productunit"}[c.store];
   if(storeRoute&&!can(storeRoute,c.editId?"edit":"create")&&!(c.store==="groups"&&CUS_DRAFT&&can("newcustomer","create")))return denyPerm(storeRoute,c.editId?"edit":"create"),false;
   var vals=formValues(e.target,c.fields);
+  if(["customers","suppliers","accounts"].indexOf(c.store)>=0&&(vals.name||vals.company)){
+   var _mn=String(vals.name||vals.company).trim().toLowerCase(),_mph=String(vals.mobile||"").trim();
+   if(S[c.store].some(function(r){return r.id!==c.editId&&
+     String(r.name||r.company||"").trim().toLowerCase()===_mn&&
+     (c.store==="accounts"||String(r.mobile||"").trim()===_mph)})){
+    toast((c.store==="customers"?"Customer":c.store==="suppliers"?"Supplier":"Account")+
+     " already exists with this name"+(c.store==="accounts"?"":" and phone")+": "+(vals.name||vals.company));return false}}
   if(c.editId){var row=S[c.store].filter(function(r){return r.id===c.editId})[0];Object.assign(row,vals);if(c.store==="suppliers"){row.name=row.company||row.proprietor||row.name;row.type=row.group||row.type||"";row.previousDue=+row.opening||0}
    logActivity(routeModule(currentRoute()),"Update",(c.title||"Record")+" updated: "+recName(row));toast("Updated successfully")}
   else{vals.id=uid("r");if(c.store==="accounts")vals.balance=+vals.opening||0;if(c.store==="suppliers"){vals.name=vals.company||vals.proprietor||"";vals.type=vals.group||"";vals.previousDue=+vals.opening||0}S[c.store].push(vals);
@@ -6504,10 +6510,13 @@ var App={
       render(false)},"Yes, Add Stock");
     return false}}
   var _dupRoutes={newcustomer:"Customer",supplier:"Supplier",newaccount:"Account"};
-  if(_dupRoutes[route]&&vals.name){
-   var _dn=String(vals.name).trim().toLowerCase();
-   if(S[c.store].some(function(r){return r.id!==u.editId&&String(r.name||"").trim().toLowerCase()===_dn})){
-    toast(_dupRoutes[route]+" name already exists: "+vals.name);return false}}
+  if(_dupRoutes[route]&&(vals.name||vals.company)){
+   var _dn=String(vals.name||vals.company).trim().toLowerCase();
+   var _dph=String(vals.mobile||"").trim();
+   if(S[c.store].some(function(r){return r.id!==u.editId&&
+     String(r.name||r.company||"").trim().toLowerCase()===_dn&&
+     (route==="newaccount"||String(r.mobile||"").trim()===_dph)})){
+    toast(_dupRoutes[route]+" already exists with this name"+(route==="newaccount"?"":" and phone")+": "+(vals.name||vals.company));return false}}
   if(route==="newproduct"&&u.editId&&vals.code&&S.products.some(function(r){return r.id!==u.editId&&String(r.code).trim().toLowerCase()===String(vals.code).trim().toLowerCase()})){
    toast("Product code already exists: "+vals.code+" — enter a different code or leave it empty");return false}
   if(route==="newproduct"){
@@ -6545,9 +6554,12 @@ var App={
  delRow:function(route,id){if(!can(route,"delete"))return denyPerm(route,"delete");var c=CRUD[route];
   var _row=S[c.store].filter(function(r){return r.id===id})[0];
   if(_row&&route==="newproduct"&&(["invoices","purchases","returns","recycle"].some(function(k){return S[k].some(function(r){return (r.items||[]).some(function(i){return i.name===_row.name})})})||S.damages.some(function(r){return r.product===_row.name}))){toast("This product has transaction history — it cannot be deleted");return}
-  if(_row&&route==="newcustomer"&&["invoices","returns","collections"].some(function(k){return S[k].some(function(r){return r.customer===_row.name})})){toast("This customer has transaction history — it cannot be deleted");return}
-  if(_row&&route==="supplier"&&(S.purchases.some(function(r){return r.supplier===_row.name})||S.supplierPayments.some(function(r){return r.supplier===_row.name}))){toast("This supplier has transaction history — it cannot be deleted");return}
-  if(_row&&route==="newaccount"&&Math.abs(+_row.balance||0)>0.004){toast("This account has a balance — it cannot be deleted");return}
+  if(_row&&route==="newcustomer"){var _cdue=customerDue(_row.name);
+   if(_cdue>0.004){toast("Customer has due \u09f3"+money(_cdue)+" — collect the due first, then delete");return}}
+  if(_row&&route==="supplier"){var _sdue=supplierDue(_row.name);
+   if(_sdue>0.004){toast("Supplier has due \u09f3"+money(_sdue)+" — pay the due first, then delete");return}}
+  if(_row&&route==="newproduct"&&(+_row.qty||0)>0){toast("This product still has stock ("+num(_row.qty)+") — clear the stock first, then delete");return}
+  if(_row&&route==="newaccount"&&Math.abs(+_row.balance||0)>0.004){toast("This account has a balance of \u09f3"+money(_row.balance)+" — it cannot be deleted");return}
   confirmModal("Delete "+c.title+" — "+recName(_row)+(_row&&_row.amount!=null?", ৳"+money(_row.amount):"")+"?",function(){
    var row=S[c.store].filter(function(r){return r.id===id})[0];if(row&&c.onDelete)c.onDelete(row);
    S[c.store]=S[c.store].filter(function(r){return r.id!==id});
@@ -7749,9 +7761,6 @@ var App={
   if(S.activeShopId===id)S.activeShopId="all";
   closeModal();
   adminAudit("Delete","Branch deleted: "+r.name);toast("Branch deleted");render(false)},
- resetDemo:function(){if(!SESSION_AUTH||currentUser().role!=="Admin"){toast("Only Admin can reset demo data");return}confirmModal("Reset demo data to the original state? Demo changes saved in this browser will be erased.",function(){
-   try{localStorage.removeItem(DEMO_KEY)}catch(e){}
-   location.hash="#/home";location.reload()})},
  /* theme / user menu / user access / logs */
  toggleTheme:function(){THEME=THEME==="dark"?"light":"dark";applyTheme();toast(THEME==="dark"?"Dark mode on":"Light mode on")},
  themePicker:function(){openModal("Color Theme",themePickerHtml(),false,{dismissible:true})},

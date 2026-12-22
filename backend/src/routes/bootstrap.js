@@ -429,6 +429,12 @@ module.exports=async app=>{
      e.designation,e.department FROM payroll_items i
      JOIN employees e ON e.id=i.employee_id
      WHERE ${sc('i.branch_id').sql} ORDER BY i.id DESC LIMIT 1000`,sc('i.branch_id').params)),
+   P(view('attendance'),()=>q(`SELECT s.*,e.name employee_name,e2.name swap_employee_name
+     FROM shift_swaps s JOIN employees e ON e.id=s.employee_id
+     LEFT JOIN employees e2 ON e2.id=s.swap_employee_id
+     WHERE ${sc('s.branch_id').sql} ORDER BY s.id DESC LIMIT 500`,sc('s.branch_id').params)),
+   P(view('attendance'),()=>q(`SELECT * FROM hrm_shifts
+     WHERE ${sc('branch_id').sql} ORDER BY branch_id,name`,sc('branch_id').params)),
   ]);
   // Attach branch stock (+ current-branch convenience fields for POS).
   const stockBy={};for(const s of stock)(stockBy[s.product_id]||=[]).push(s);
@@ -456,7 +462,7 @@ module.exports=async app=>{
     usr.permissions=sanitizePerms(parseJson(usr.role_permissions),usr.role);
    delete usr.role_permissions;delete usr.role_is_system;}
   // Salary only with Salary view (attendance-only gets salary 0).
-  if(!view('salary'))for(const e of employees){e.salary=0;e.basic_salary=0;e.house_rent=0;e.medical_allowance=0;e.transport_allowance=0;e.other_allowance=0;}
+  if(!view('salary'))for(const e of employees){e.salary=0;e.basic_salary=0;e.house_rent=0;e.medical_allowance=0;e.transport_allowance=0;e.other_allowance=0;e.hourly_rate=0;e.daily_rate=0;}
   // Item buy price follows the same buy-price permission as products.
   if(!canBuyPrice){
    for(const it of invoiceItems)it.buy_price=0;
@@ -529,6 +535,7 @@ module.exports=async app=>{
    transfer_branches:transferBranches,custom_barcodes:customBarcodes,
    hrm_shift_settings:hrmShiftSettings,leave_requests:leaveRequests,holidays,
    employee_advances:employeeAdvances,payrolls,payroll_items:payrollItems,
+   shift_swaps:shiftSwaps,hrm_shifts:hrmShifts,
    roles:(roles||[]).map(r=>({...r,is_system:!!r.is_system,
     permissions:parseJson(r.permissions)||null,user_count:Number(r.user_count||0)}))};});
 

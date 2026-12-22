@@ -434,7 +434,9 @@ module.exports=async app=>{
 
  // ---------- HRM: employees / attendance / salary / payroll ----------
  const EMP_STATUSES=['active','inactive','resigned','terminated','archived'];
- const ATT_STATUSES=['present','late','half_day','absent','leave','holiday'];
+ const ATT_STATUSES=['present','late','half_day','absent','leave','holiday','weekly_off'];
+ const PAY_TYPES=['Fixed','Daily','Hourly'];
+ const SHIFT_NAMES=['Morning','Evening','Full-Day'];
  const moneyField=(b,k,cur)=>b[k]!==undefined?taka(Math.max(0,cents(b[k]))):(cur[k]??0);
  const empFields=(b,cur={})=>{const f={
   name:b.name!==undefined?reqStr(b.name,'Employee name',120):cur.name,
@@ -455,9 +457,18 @@ module.exports=async app=>{
   bank_account:b.bank_account!==undefined?clean(b.bank_account,60):(cur.bank_account??null),
   mobile_banking_no:b.mobile_banking_no!==undefined?clean(b.mobile_banking_no,30):(cur.mobile_banking_no??null),
   leave_balance:b.leave_balance!==undefined?Math.max(0,Number(b.leave_balance)||0):(cur.leave_balance??0),
+  guarantor_name:b.guarantor_name!==undefined?clean(b.guarantor_name,120):(cur.guarantor_name??null),
+  guarantor_phone:b.guarantor_phone!==undefined?clean(b.guarantor_phone,30):(cur.guarantor_phone??null),
+  guarantor_relation:b.guarantor_relation!==undefined?clean(b.guarantor_relation,60):(cur.guarantor_relation??null),
+  guarantor_nid:b.guarantor_nid!==undefined?clean(b.guarantor_nid,40):(cur.guarantor_nid??null),
+  pay_type:statusOf(b.pay_type,PAY_TYPES,cur.pay_type||'Fixed'),
+  shift_name:statusOf(b.shift_name,SHIFT_NAMES,cur.shift_name||'Full-Day'),
+  weekly_off_day:b.weekly_off_day!==undefined&&b.weekly_off_day!==null&&b.weekly_off_day!==''
+   ?Math.min(6,Math.max(0,parseInt(b.weekly_off_day)||0)):(b.weekly_off_day!==undefined?null:(cur.weekly_off_day??null)),
+  user_id:b.user_id!==undefined?(id(b.user_id)||null):(cur.user_id??null),
   status:statusOf(String(b.status||'').toLowerCase(),EMP_STATUSES,cur.status||'active')};
   for(const k of['basic_salary','house_rent','medical_allowance','transport_allowance',
-   'other_allowance','tax_deduction','pf_deduction'])f[k]=moneyField(b,k,cur);
+   'other_allowance','tax_deduction','pf_deduction','hourly_rate','daily_rate'])f[k]=moneyField(b,k,cur);
   if(b.salary!==undefined&&b.basic_salary===undefined)
    f.basic_salary=taka(Math.max(0,cents(b.salary)));
   f.salary=taka(cents(f.basic_salary)+cents(f.house_rent)+cents(f.medical_allowance)
@@ -467,7 +478,9 @@ module.exports=async app=>{
   'designation','department','employment_type','salary','basic_salary','house_rent',
   'medical_allowance','transport_allowance','other_allowance','tax_deduction','pf_deduction',
   'payment_method','bank_name','bank_account','mobile_banking_no','leave_balance',
-  'join_date','exit_date','status'];
+  'guarantor_name','guarantor_phone','guarantor_relation','guarantor_nid',
+  'pay_type','hourly_rate','daily_rate','shift_name',
+  'weekly_off_day','user_id','join_date','exit_date','status'];
  app.get('/employees',{preHandler:requirePerm('employees','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'e.branch_id');
   const rows=await q(`SELECT e.*,b.name branch_name FROM employees e
@@ -597,7 +610,7 @@ module.exports=async app=>{
     SUM(a.status IN ('present','late')) present_days,
     SUM(a.status='late') late_days,SUM(a.status='half_day') half_days,
     SUM(a.status='absent') absent_days,SUM(a.status='leave') leave_days,
-    SUM(a.status='holiday') holiday_days,
+    SUM(a.status='holiday') holiday_days,SUM(a.status='weekly_off') weekly_off_days,
     COALESCE(SUM(a.overtime_minutes),0)/60 overtime_hours,
     COALESCE(SUM(a.working_minutes),0)/60 working_hours
     FROM employees e LEFT JOIN employee_attendance a ON a.employee_id=e.id
@@ -622,7 +635,14 @@ module.exports=async app=>{
      const emp=await one(`SELECT * FROM employees WHERE id=?`,[employeeId],conn);
      if(!emp)throw bad('Employee not found');
      assertBranchAccess(req,emp.branch_id);
-     const shift=await shiftFor(emp.branch_id,conn);
+     const baseShift=await shiftFor(emp.branch_id,conn);
+     const shiftName=statusOf(rec.shift_name,SHIFT_NAMES,emp.shift_name||'Full-Day');
+     const namedShift=await one(`SELECT * FROM hrm_shifts WHERE branch_id=? AND name=?`,
+      [emp.branch_id,shiftName],conn);
+     const shiftDefaults={Morning:{start_time:'08:00:00',end_time:'16:00:00'},
+      Evening:{start_time:'14:00:00',end_time:'22:00:00'}};
+     const shift={...baseShift,...(namedShift||shiftDefaults[shiftName]||{}),
+      grace_minutes:namedShift?namedShift.grace_minutes:baseShift.grace_minutes};
      const checkIn=/^\d{2}:\d{2}/.test(rec.check_in||'')?rec.check_in:null;
      const checkOut=/^\d{2}:\d{2}/.test(rec.check_out||'')?rec.check_out:null;
      let status=statusOf(String(rec.status||'').toLowerCase().replace('-','_')
@@ -634,27 +654,38 @@ module.exports=async app=>{
       AND (branch_id IS NULL OR branch_id=?)`,[attDate,emp.branch_id],conn);
      const dow=new Date(attDate+'T00:00:00Z').getUTCDay();
      const weekend=String(shift.weekend_days||'5').split(',').map(Number).includes(dow);
+     const weeklyOff=emp.weekly_off_day!==null&&emp.weekly_off_day!==undefined
+      &&Number(emp.weekly_off_day)===dow;
      if(leave)status='leave';
+     else if(weeklyOff&&status!=='present'&&status!=='late')status='weekly_off';
      else if(holiday||weekend)status=status==='present'||status==='late'?'present':'holiday';
      if(!status){
       if(!checkIn)status='absent';
       else status=mins(checkIn)>mins(shift.start_time)+Number(shift.grace_minutes||0)
        ?'late':'present';}
+     const breakOut=/^\d{2}:\d{2}/.test(rec.break_out||'')?rec.break_out:null;
+     const breakIn=/^\d{2}:\d{2}/.test(rec.break_in||'')?rec.break_in:null;
+     let breakMins=rec.break_minutes!==undefined?Math.max(0,parseInt(rec.break_minutes)||0)
+      :(breakOut&&breakIn?Math.max(0,mins(breakIn)-mins(breakOut)):0);
      let work=0,ot=0;
-     if(checkIn&&checkOut){work=Math.max(0,mins(checkOut)-mins(checkIn));
+     if(checkIn&&checkOut){work=Math.max(0,mins(checkOut)-mins(checkIn)-breakMins);
       const shiftMins=Math.max(0,mins(shift.end_time)-mins(shift.start_time));
       ot=Math.max(0,work-shiftMins);
       if(status==='present'||status==='late'){
        if(work>0&&work<Number(shift.half_day_minutes||240))status='half_day';}}
      await q(`INSERT INTO employee_attendance(employee_id,branch_id,att_date,status,
-      check_in,check_out,working_minutes,overtime_minutes,note)
-      VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE branch_id=VALUES(branch_id),
+      check_in,check_out,working_minutes,overtime_minutes,note,shift_name,
+      break_out,break_in,break_minutes)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE branch_id=VALUES(branch_id),
       status=VALUES(status),check_in=VALUES(check_in),check_out=VALUES(check_out),
       working_minutes=VALUES(working_minutes),overtime_minutes=VALUES(overtime_minutes),
-      note=VALUES(note)`,
-      [employeeId,emp.branch_id,attDate,status,checkIn,checkOut,work,ot,clean(rec.note)],conn);
+      note=VALUES(note),shift_name=VALUES(shift_name),break_out=VALUES(break_out),
+      break_in=VALUES(break_in),break_minutes=VALUES(break_minutes)`,
+      [employeeId,emp.branch_id,attDate,status,checkIn,checkOut,work,ot,clean(rec.note),
+       shiftName,breakOut,breakIn,breakMins],conn);
      out.push({employee_id:employeeId,branch_id:emp.branch_id,att_date:attDate,
-      status,check_in:checkIn,check_out:checkOut,working_minutes:work,overtime_minutes:ot});}
+      status,check_in:checkIn,check_out:checkOut,working_minutes:work,overtime_minutes:ot,
+      shift_name:shiftName,break_out:breakOut,break_in:breakIn,break_minutes:breakMins});}
     return out;});
    await audit(req,'Attendance Save',`${saved.length} record(s)`,saved[0]?.branch_id);
    reply.code(201);return{ok:true,data:saved,attendance:saved};});
@@ -726,6 +757,68 @@ module.exports=async app=>{
    if(!h)throw notFound('Holiday not found');
    if(h.branch_id)resolveBranch(req,h.branch_id);
    await q(`DELETE FROM holidays WHERE id=?`,[hid]);return{ok:true,id:hid};});
+
+ // Named shifts (Morning/Evening/Full-Day) + shift swap
+ app.get('/hrm/shifts',{preHandler:requirePerm('attendance','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
+  const rows=await q(`SELECT * FROM hrm_shifts WHERE ${scope.sql} ORDER BY branch_id,name`,scope.params);
+  return{data:rows};});
+ app.post('/hrm/shifts',{preHandler:requirePerm('attendance','edit')},async(req,reply)=>{
+  const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+  const name=statusOf(req.body.name,SHIFT_NAMES,null);
+  if(!name)throw bad('Shift must be Morning, Evening or Full-Day');
+  const time=v=>/^\d{2}:\d{2}(:\d{2})?$/.test(v||'')?v:null;
+  const start=time(req.body.start_time),end=time(req.body.end_time);
+  if(!start||!end)throw bad('Start and end time required (HH:MM)');
+  await q(`INSERT INTO hrm_shifts(branch_id,name,start_time,end_time,grace_minutes,created_by)
+   VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE start_time=VALUES(start_time),
+   end_time=VALUES(end_time),grace_minutes=VALUES(grace_minutes)`,
+   [branchId,name,start,end,Math.max(0,parseInt(req.body.grace_minutes)||0),req.user.id]);
+  await audit(req,'HRM Shift Save',name,branchId);reply.code(201);
+  return{ok:true,name,branch_id:branchId};});
+ app.get('/shift-swaps',{preHandler:requirePerm('attendance','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'s.branch_id');
+  const rows=await q(`SELECT s.*,e.name employee_name,e2.name swap_employee_name
+   FROM shift_swaps s JOIN employees e ON e.id=s.employee_id
+   LEFT JOIN employees e2 ON e2.id=s.swap_employee_id
+   WHERE ${scope.sql} ORDER BY s.id DESC LIMIT 500`,scope.params);
+  return{data:rows};});
+ app.post('/shift-swaps',{preHandler:requirePerm('attendance','create')},async(req,reply)=>{
+  const employeeId=reqId(req.body.employee_id,'Employee');
+  const emp=await one(`SELECT * FROM employees WHERE id=?`,[employeeId]);
+  if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
+  const swapId=id(req.body.swap_employee_id)||null;
+  if(swapId){const e2=await one(`SELECT * FROM employees WHERE id=?`,[swapId]);
+   if(!e2||Number(e2.branch_id)!==Number(emp.branch_id))
+    throw bad('Swap employee must be in the same branch');}
+  const date=optDate(req.body.swap_date)||today();
+  const toShift=statusOf(req.body.to_shift,SHIFT_NAMES,null);
+  if(!toShift)throw bad('To shift must be Morning, Evening or Full-Day');
+  const r=await q(`INSERT INTO shift_swaps(branch_id,employee_id,swap_employee_id,
+   swap_date,from_shift,to_shift,reason,created_by) VALUES(?,?,?,?,?,?,?,?)`,
+   [emp.branch_id,employeeId,swapId,date,emp.shift_name||'Full-Day',toShift,
+    clean(req.body.reason,500),req.user.id]);
+  await audit(req,'Shift Swap Request',emp.name,emp.branch_id);reply.code(201);
+  return{ok:true,id:r.insertId,status:'pending'};});
+ app.post('/shift-swaps/:id/:action',{preHandler:requirePerm('attendance','edit')},async req=>{
+  const sid=reqId(req.params.id,'Shift swap');
+  if(!['approve','reject'].includes(req.params.action))throw bad('Invalid action');
+  const out=await tx(async conn=>{
+   const sw=await one(`SELECT * FROM shift_swaps WHERE id=? FOR UPDATE`,[sid],conn);
+   if(!sw)throw notFound('Shift swap not found');resolveBranch(req,sw.branch_id);
+   if(sw.status!=='pending')throw bad('Shift swap already '+sw.status);
+   const st=req.params.action==='approve'?'approved':'rejected';
+   await q(`UPDATE shift_swaps SET status=?,reviewed_by=? WHERE id=?`,[st,req.user.id,sid],conn);
+   if(st==='approved'){
+    const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,[sw.employee_id],conn);
+    if(sw.swap_employee_id){
+     const e2=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,[sw.swap_employee_id],conn);
+     if(e2)await q(`UPDATE employees SET shift_name=? WHERE id=?`,[emp.shift_name||'Full-Day',e2.id],conn);}
+    await q(`UPDATE employees SET shift_name=? WHERE id=?`,[sw.to_shift,sw.employee_id],conn);}
+   return{...sw,status:st};});
+  await audit(req,'Shift Swap '+out.status,String(sid),out.branch_id);
+  return{ok:true,id:sid,status:out.status};});
+
  // Advances / loans
  app.get('/employee-advances',{preHandler:requirePerm('salary','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'a.branch_id');
@@ -742,10 +835,13 @@ module.exports=async app=>{
     if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
     const accountId=await resolveAccountId(conn,req.body.account_id,emp.branch_id);
     const date=optDate(req.body.advance_date)||today();
+    const cause=statusOf(req.body.cause,
+     ['Advance','Loan','Cash Shortage','Staff Credit','Damage','Other'],'Advance');
     const r=await q(`INSERT INTO employee_advances(employee_id,branch_id,amount,
-     installment,advance_date,note,created_by) VALUES(?,?,?,?,?,?,?)`,
+     installment,advance_date,cause,note,created_by) VALUES(?,?,?,?,?,?,?,?)`,
      [employeeId,emp.branch_id,taka(amountC),
-      taka(Math.max(0,cents(req.body.installment))),date,clean(req.body.note,500),req.user.id],conn);
+      taka(Math.max(0,cents(req.body.installment))),date,cause,
+      clean(req.body.note,500),req.user.id],conn);
     await q(`INSERT INTO expenses(branch_id,account_id,title,category,amount,expense_date,created_by)
      VALUES(?,?,?,?,?,?,?)`,[emp.branch_id,accountId,
       `Salary Advance - ${emp.name}`,'Salary',taka(amountC),date,req.user.id],conn);
@@ -822,25 +918,37 @@ module.exports=async app=>{
  app.post('/payrolls/generate',{preHandler:requirePerm('salary','create')},
   async(req,reply)=>{
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
-   const month=/^\d{4}-\d{2}$/.test(req.body.month||'')?req.body.month:today().slice(0,7);
+   const cycle=statusOf(req.body.cycle,['Monthly','Weekly','Daily'],'Monthly');
+   let periodStart,periodEnd,label;
+   if(cycle==='Monthly'){
+    label=/^\d{4}-\d{2}$/.test(req.body.month||req.body.period||'')
+     ?(req.body.month||req.body.period):today().slice(0,7);
+    const [y,m]=label.split('-').map(Number);
+    periodStart=label+'-01';
+    periodEnd=label+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');
+   }else{
+    periodStart=optDate(req.body.period||req.body.month)||today();
+    const d=new Date(periodStart+'T00:00:00Z');
+    if(cycle==='Weekly')d.setUTCDate(d.getUTCDate()+6);
+    periodEnd=d.toISOString().slice(0,10);label=periodStart;}
    const out=await tx(async conn=>{
-    let p=await one(`SELECT * FROM payrolls WHERE branch_id=? AND month_label=? FOR UPDATE`,
-     [branchId,month],conn);
-    if(p&&p.status!=='draft')throw bad('Payroll for '+month+' is already '+p.status);
-    if(!p){const r=await q(`INSERT INTO payrolls(branch_id,month_label,created_by)
-      VALUES(?,?,?)`,[branchId,month,req.user.id],conn);
-     p={id:r.insertId,branch_id:branchId,month_label:month,status:'draft'};}
+    let p=await one(`SELECT * FROM payrolls WHERE branch_id=? AND cycle=? AND month_label=? FOR UPDATE`,
+     [branchId,cycle,label],conn);
+    if(p&&p.status!=='draft')throw bad('Payroll for '+label+' is already '+p.status);
+    if(!p){const r=await q(`INSERT INTO payrolls(branch_id,month_label,cycle,period_start,period_end,created_by)
+      VALUES(?,?,?,?,?,?)`,[branchId,label,cycle,periodStart,periodEnd,req.user.id],conn);
+     p={id:r.insertId,branch_id:branchId,month_label:label,cycle,status:'draft'};}
+    else await q(`UPDATE payrolls SET period_start=?,period_end=? WHERE id=?`,
+     [periodStart,periodEnd,p.id],conn);
     await q(`DELETE FROM payroll_items WHERE payroll_id=?`,[p.id],conn);
     const shift=await shiftFor(branchId,conn);
-    const [y,m]=month.split('-').map(Number);
-    const daysInMonth=new Date(Date.UTC(y,m,0)).getUTCDate();
     const weekend=String(shift.weekend_days||'5').split(',').map(Number);
     let workingDays=0;
-    for(let d=1;d<=daysInMonth;d++)
-     if(!weekend.includes(new Date(Date.UTC(y,m-1,d)).getUTCDay()))workingDays++;
+    for(let d=new Date(periodStart+'T00:00:00Z');d<=new Date(periodEnd+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1))
+     if(!weekend.includes(d.getUTCDay()))workingDays++;
     const holidayCount=Number((await one(`SELECT COUNT(*) c FROM holidays
-     WHERE DATE_FORMAT(holiday_date,'%Y-%m')=? AND (branch_id IS NULL OR branch_id=?)`,
-     [month,branchId],conn)).c);
+     WHERE holiday_date BETWEEN ? AND ? AND (branch_id IS NULL OR branch_id=?)`,
+     [periodStart,periodEnd,branchId],conn)).c);
     workingDays=Math.max(1,workingDays-holidayCount);
     const emps=await q(`SELECT * FROM employees WHERE branch_id=? AND status='active'
      ORDER BY name`,[branchId],conn);
@@ -848,42 +956,60 @@ module.exports=async app=>{
      const att=await one(`SELECT SUM(status IN ('present','late')) present_days,
       SUM(status='late') late_days,SUM(status='half_day') half_days,
       SUM(status='absent') absent_days,SUM(status='leave') leave_days,
-      COALESCE(SUM(overtime_minutes),0) ot_mins FROM employee_attendance
-      WHERE employee_id=? AND DATE_FORMAT(att_date,'%Y-%m')=?`,[e.id,month],conn);
-     const grossC=cents(e.basic_salary||e.salary)+cents(e.house_rent)
+      SUM(status='weekly_off') weekly_off_days,
+      COALESCE(SUM(overtime_minutes),0) ot_mins,
+      COALESCE(SUM(working_minutes),0) work_mins FROM employee_attendance
+      WHERE employee_id=? AND att_date BETWEEN ? AND ?`,[e.id,periodStart,periodEnd],conn);
+     const presentEq=Number(att.present_days||0)+Number(att.half_days||0)*0.5;
+     const structureC=cents(e.basic_salary||e.salary)+cents(e.house_rent)
       +cents(e.medical_allowance)+cents(e.transport_allowance)+cents(e.other_allowance);
-     const perDayC=Math.round(grossC/workingDays);
+     const payType=e.pay_type||'Fixed';
+     let grossC=structureC;
+     if(payType==='Daily')grossC=Math.round(cents(e.daily_rate)*presentEq);
+     else if(payType==='Hourly')grossC=Math.round(cents(e.hourly_rate)*Number(att.work_mins||0)/60);
+     else if(cycle!=='Monthly')grossC=Math.round(structureC*
+      (cycle==='Weekly'?7:1)/30);
+     const perDayC=cycle==='Monthly'?Math.round(structureC/workingDays)
+      :Math.round(structureC/30);
      const absentDays=Number(att.absent_days||0)+Number(att.half_days||0)*0.5;
-     const absentC=Math.round(perDayC*absentDays);
+     const absentC=(payType==='Daily'||payType==='Hourly')?0:Math.round(perDayC*absentDays);
      const lateC=cents(shift.late_penalty)*Number(att.late_days||0);
      const otHours=Math.round(Number(att.ot_mins||0)/60*100)/100;
      const otRateC=cents(shift.overtime_rate)
       ||Math.round(perDayC/Math.max(1,(mins(shift.end_time)-mins(shift.start_time))/60));
-     const otC=Math.round(otRateC*otHours);
+     const otC=payType==='Hourly'?0:Math.round(otRateC*otHours);
      const adv=await one(`SELECT COALESCE(SUM(LEAST(installment,amount-paid_amount)),0) due
       FROM employee_advances WHERE employee_id=? AND status='active' AND installment>0`,
       [e.id],conn);
      const advC=cents(adv.due);
+     const advCauses=await q(`SELECT cause,
+      COALESCE(SUM(LEAST(installment,amount-paid_amount)),0) due
+      FROM employee_advances WHERE employee_id=? AND status='active' AND installment>0
+      GROUP BY cause`,[e.id],conn);
+     const taxC=cycle==='Monthly'?cents(e.tax_deduction):0;
+     const pfC=cycle==='Monthly'?cents(e.pf_deduction):0;
      const additionsC=otC;
-     const deductionsC=absentC+lateC+cents(e.tax_deduction)+cents(e.pf_deduction)+advC;
+     const deductionsC=absentC+lateC+taxC+pfC+advC;
      const netC=Math.max(0,grossC+additionsC-deductionsC);
      const breakdown={basic:Number(e.basic_salary||e.salary),house_rent:Number(e.house_rent),
       medical:Number(e.medical_allowance),transport:Number(e.transport_allowance),
       other_allowance:Number(e.other_allowance),working_days:workingDays,
+      cycle,pay_type:payType,period_start:periodStart,period_end:periodEnd,
       absent_deduction:taka(absentC),late_penalty:taka(lateC),
-      overtime_pay:taka(otC),tax:Number(e.tax_deduction),pf:Number(e.pf_deduction),
-      advance_installment:taka(advC)};
+      overtime_pay:taka(otC),
+      tax:taka(taxC),pf:taka(pfC),advance_installment:taka(advC),
+      advance_causes:advCauses.map(r=>({cause:r.cause||'Advance',amount:taka(cents(r.due))}))};
      await q(`INSERT INTO payroll_items(payroll_id,employee_id,branch_id,gross,
       additions,deductions,net,present_days,late_days,absent_days,leave_days,
       overtime_hours,breakdown) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [p.id,e.id,branchId,taka(grossC),taka(additionsC),taka(deductionsC),taka(netC),
-       Number(att.present_days||0)+Number(att.half_days||0)*0.5,
-       Number(att.late_days||0),absentDays,Number(att.leave_days||0),
+       presentEq,Number(att.late_days||0),absentDays,Number(att.leave_days||0),
        otHours,JSON.stringify(breakdown)],conn);}
     const t=await payrollTotals(conn,p.id);
-    return{id:p.id,branch_id:branchId,month_label:month,status:'draft',
+    return{id:p.id,branch_id:branchId,month_label:label,cycle,
+     period_start:periodStart,period_end:periodEnd,status:'draft',
      employees:emps.length,total_net:Number(t.n)};});
-   await audit(req,'Payroll Generate',month,branchId);
+   await audit(req,'Payroll Generate',cycle+' '+label,branchId);
    reply.code(201);return{ok:true,...out};});
  app.post('/payroll-items/:id/adjustments',{preHandler:requirePerm('salary','edit')},
   async(req,reply)=>{const iid=reqId(req.params.id,'Payroll item');
@@ -966,7 +1092,8 @@ module.exports=async app=>{
       await q(`UPDATE employee_advances SET paid_amount=paid_amount+?,
        status=IF(paid_amount+?>=amount,'closed','active') WHERE id=?`,
        [taka(takeC),taka(takeC),a.id],conn);recoverC-=takeC;}}
-    if(recoverTotalC>0){bd.advance_recovered=taka(cents(bd.advance_recovered||0)+recoverTotalC);
+    if(recoverTotalC>0){
+     bd.advance_recovered=taka(cents(bd.advance_recovered||0)+recoverTotalC);
      await q(`UPDATE payroll_items SET breakdown=? WHERE id=?`,
       [JSON.stringify(bd),iid],conn);}
     await payrollTotals(conn,it.payroll_id);

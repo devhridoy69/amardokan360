@@ -1299,6 +1299,49 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('payroll ledger -23870 sync',salLedger===-23870);
  r=await call('GET','/api/hrm/summary?branch_id=1',admin);
  ok('hrm summary employees',r.status===200&&r.body.total_employees>=1);
+ // HRM UI: guarantor/pay-type/weekly-off/break/shift-swap/advance-cause
+ r=await call('POST','/api/employees',admin,{branch_id:1,name:'HRM Daily Emp',
+  employee_code:'EMP-HRM-2',designation:'Cashier',employment_type:'Daily Wage',
+  pay_type:'Daily',daily_rate:500,shift_name:'Morning',weekly_off_day:1,
+  guarantor_name:'Guarantor One',guarantor_phone:'01XXX-700009',
+  guarantor_relation:'Father',payment_method:'bKash',mobile_banking_no:'01XXX-700010'});
+ ok('hrm daily employee guarantor+pay type',r.status===201&&r.body.pay_type==='Daily'
+  &&r.body.guarantor_name==='Guarantor One');
+ const dailyEmp=r.body.id;
+ r=await call('POST','/api/attendance',admin,{records:[
+  {employee_id:dailyEmp,att_date:'2026-12-07',status:'absent'},
+  {employee_id:dailyEmp,att_date:'2026-12-08',check_in:'08:00',check_out:'17:00',
+   break_out:'13:00',break_in:'14:00'},
+  {employee_id:dailyEmp,att_date:'2026-12-09',status:'present'}]});
+ const dailyAtt=r.body.data;
+ ok('weekly off never absent',dailyAtt[0].status==='weekly_off');
+ ok('break minutes deducted from work',dailyAtt[1].break_minutes===60
+  &&dailyAtt[1].working_minutes===480);
+ r=await call('POST','/api/employee-advances',admin,{employee_id:dailyEmp,
+  cause:'Cash Shortage',amount:1000,installment:300,advance_date:'2026-12-08'});
+ ok('advance cause cash shortage',r.status===201);
+ r=await call('POST','/api/employee-advances',admin,{employee_id:dailyEmp,
+  cause:'Staff Credit',amount:200,installment:200,advance_date:'2026-12-08'});
+ ok('advance cause staff credit',r.status===201);
+ r=await call('POST','/api/shift-swaps',admin,{employee_id:dailyEmp,
+  swap_date:'2026-12-10',to_shift:'Evening',reason:'Family work'});
+ ok('shift swap request',r.status===201);const swapId=r.body.id;
+ r=await call('POST',`/api/shift-swaps/${swapId}/approve`,admin,{});
+ ok('shift swap approve',r.status===200&&r.body.status==='approved');
+ r=await call('GET','/api/employees?branch_id=1',admin);
+ ok('shift swap applied Evening',r.body.data.find(e=>e.id===dailyEmp).shift_name==='Evening');
+ r=await call('POST','/api/payrolls/generate',admin,
+  {branch_id:1,cycle:'Weekly',period:'2026-12-07'});
+ ok('weekly payroll generate',r.status===201&&r.body.cycle==='Weekly');
+ const weeklyPayroll=r.body.id;
+ r=await call('GET',`/api/payrolls/${weeklyPayroll}`,admin);
+ const dailyItem=r.body.data.items.find(x=>x.employee_id===dailyEmp);
+ const dailyBd=typeof dailyItem.breakdown==='string'
+  ?JSON.parse(dailyItem.breakdown):dailyItem.breakdown;
+ ok('daily payroll net 500 (1000-300-200)',Number(dailyItem.net)===500);
+ ok('payroll advance causes shown',dailyBd.advance_causes.length===2
+  &&dailyBd.advance_causes.some(c=>c.cause==='Cash Shortage'&&c.amount===300)
+  &&dailyBd.advance_causes.some(c=>c.cause==='Staff Credit'&&c.amount===200));
  r=await call('DELETE',`/api/employees/${hrmEmp}`,admin,{status:'resigned'});
  ok('employee soft delete resigned',r.status===200&&r.body.status==='resigned');
  const empStill=(await pool.query(`SELECT status FROM employees WHERE id=?`,[hrmEmp]))[0][0];

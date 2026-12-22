@@ -2403,6 +2403,40 @@ body.login-page .loginwrap{min-height:100dvh;padding:28px 20px;box-sizing:border
  body:has(>.stickybar) .calcbtn{bottom:calc(160px + env(safe-area-inset-bottom,0px))}
  .weare{display:none!important}
 }
+/* HRM ultra-simple UI (theme vars only, status colors fixed semantics) */
+.hrm-kpis{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.hrm-kpi{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--mint2,#fff)}
+.hrm-kpi small{display:block;color:var(--mut);font-weight:700}.hrm-kpi b{font-size:24px;line-height:1.15}
+.hrm-kpi span{display:block;color:var(--mut);font-size:12px}
+.hrm-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:10px 0 14px}
+.hrm-bar .field{flex:1 1 150px}.hrm-bar .field.wide{flex:2 1 220px}
+.hrm-pill{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:800;font-size:12px;white-space:nowrap}
+.hrm-pill.green{background:#dcf5e6;color:#13713f}.hrm-pill.amber{background:#fdeed3;color:#9a5b00}
+.hrm-pill.red{background:#fde1e1;color:#b3261e}.hrm-pill.blue{background:#dbeafe;color:#1d4ed8}
+.hrm-pill.gray{background:var(--mint);color:var(--mut)}
+.hrm-avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;vertical-align:middle;background:var(--mint);display:inline-grid;place-items:center;font-weight:900;color:var(--deep,#0f5f6b);margin-right:8px}
+.hrm-chip{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:4px 10px;font-weight:700;cursor:pointer;margin:2px}
+.hrm-chip:hover{background:var(--mint)}
+.hrm-drawer-wrap{position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:90}
+.hrm-drawer{position:absolute;top:0;right:0;height:100%;width:min(560px,96vw);background:var(--bg);color:var(--ink);overflow:auto;padding:18px;box-shadow:-12px 0 32px rgba(0,0,0,.22)}
+.hrm-drawer h2{margin:0 36px 4px 0}.hrm-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.hrm-tabs button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer;min-height:40px}
+.hrm-tabs button.cur{background:var(--deep,#0f5f6b);color:#fff}
+.hrm-toggle{display:flex;gap:4px;flex-wrap:wrap}
+.hrm-toggle button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:6px 10px;font-weight:800;cursor:pointer;min-height:40px;font-size:12px}
+.hrm-toggle button.cur.green{background:#dcf5e6;color:#13713f;border-color:#13713f}
+.hrm-toggle button.cur.amber{background:#fdeed3;color:#9a5b00;border-color:#9a5b00}
+.hrm-toggle button.cur.red{background:#fde1e1;color:#b3261e;border-color:#b3261e}
+.hrm-toggle button.cur.blue{background:#dbeafe;color:#1d4ed8;border-color:#1d4ed8}
+.hrm-steps{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 16px}
+.hrm-step{flex:1 1 160px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;color:var(--mut);font-weight:800}
+.hrm-step.cur{border-color:var(--deep,#0f5f6b);color:var(--deep,#0f5f6b);background:var(--mint)}
+.hrm-step.done{color:#13713f}
+.hrm-quick{display:block;width:calc(100% - 16px);margin:6px 8px;border:0;border-radius:10px;padding:9px;font-weight:900;cursor:pointer;background:var(--deep,#0f5f6b);color:#fff;min-height:40px}
+.hrm-side-note{border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;background:var(--mint2,#fff)}
+.hrm-net{font-size:20px;font-weight:900}
+@media(max-width:900px){.hrm-kpis{grid-template-columns:repeat(2,minmax(130px,1fr))}}
+@media(max-width:560px){.hrm-kpis{grid-template-columns:1fr 1fr}.hrm-drawer{width:100vw;padding:14px}.hrm-toggle button{flex:1 1 30%}}
 </style>
 </head>
 <body>
@@ -3137,7 +3171,12 @@ function renderShell(){
    if(!items.length)return "";
    var has=items.some(function(it){return it[1]===cur});
    return '<div class="sitem'+(SIDE_OPEN===i?" expanded":"")+(has?" active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" aria-expanded="'+(SIDE_OPEN===i?"true":"false")+'" onclick="App.sideToggle('+i+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span><span class="chev">'+ic("chev")+'</span></button><div class="submenu">'+
-    items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+ic("chev")+esc(it[0])+'</a>'}).join("")+'</div></div>'}).join("")+'</div>';
+    items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+ic("chev")+esc(it[0])+'</a>'}).join("")
+    +(m.label==="HRM"&&canAccessRoute("attendance")
+      ?'<button type="button" class="hrm-quick" onclick="App.hrmQuick()">+ Mark Attendance</button>':"")
+    +(m.label==="HRM"&&canAccessRoute("salary")
+      ?'<button type="button" class="hrm-quick" onclick="App.hrmQuickPayroll()">Run Payroll</button>':"")
+    +'</div></div>'}).join("")+'</div>';
 }
 function currentRoute(){var h=location.hash.replace(/^#\/?/,"").split("?")[0];return /^[a-z0-9_-]+$/i.test(h)?h:"home"}
 function hashParams(){var q=location.hash.split("?")[1]||"",o={};
@@ -5784,89 +5823,213 @@ function renderCashierShift(){
     s.difference==null?"—":"৳"+money(s.difference),modStatusPill(s.status),
     s.status==="open"&&can("cashiershift","edit")?'<button type="button" class="pillbtn" onclick="App.csCloseModal('+jsArg(s.id)+')">Close Shift</button>':""]})))}
 function hrmActiveStaff(){return scopedRows(modArr("staff")).filter(function(e){return e.status==="Active"})}
+function hrmCap(v){v=String(v||"");return v.charAt(0).toUpperCase()+v.slice(1)}
+function hrmPill(status){
+ var map={Active:"green",Present:"green",Paid:"green",Approved:"green",Late:"amber",Pending:"amber",
+  Partial:"amber",Draft:"amber","Half day":"amber",Absent:"red",Locked:"red",Terminated:"red",
+  Leave:"blue",Holiday:"blue","Weekly off":"blue",Morning:"blue",Evening:"blue","Full-Day":"blue",
+  Inactive:"gray",Resigned:"gray",Archived:"gray",Rejected:"red"};
+ return '<span class="hrm-pill '+(map[status]||"gray")+'">'+esc(status||"—")+'</span>'}
+function hrmAvatar(e){
+ if(e.photo)return '<img class="hrm-avatar" src="'+esc(e.photo)+'" alt="">';
+ var ini=String(e.name||"?").trim().split(/\s+/).slice(0,2).map(function(w){return w.charAt(0)}).join("").toUpperCase();
+ return '<span class="hrm-avatar">'+esc(ini||"?")+'</span>'}
 function hrmSummaryCards(){
- var staff=scopedRows(modArr("staff")),att=modArr("attendance").filter(function(a){return a.date===today()});
+ var staff=scopedRows(modArr("staff")),active=staff.filter(function(e){return e.status==="Active"});
+ var att=modArr("attendance").filter(function(a){return a.date===today()});
  var present=att.filter(function(a){return["Present","Late","Half day"].indexOf(a.status)>=0}).length;
- var month=today().slice(0,7),pay=modArr("payrolls").filter(function(p){return p.month===month})[0];
- function c(label,val){return '<div style="flex:1 1 160px;border:1px solid var(--line,#ddd);border-radius:12px;padding:12px"><div class="meta">'+label+'</div><b style="font-size:22px">'+val+'</b></div>'}
- return '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'
-  +c("Total Employees",staff.length)+c("Active",staff.filter(function(e){return e.status==="Active"}).length)
-  +c("Present Today",present)+c("Late Today",att.filter(function(a){return a.status==="Late"}).length)
-  +c("Absent Today",att.filter(function(a){return a.status==="Absent"}).length)
-  +c("Payroll "+month,pay?esc(pay.status)+" · ৳"+money(pay.net):"Not generated")+'</div>'}
+ var late=att.filter(function(a){return a.status==="Late"}).length;
+ var marked={};att.forEach(function(a){marked[String(a.employeeId)]=1});
+ var missing=active.filter(function(e){return!marked[String(e.id)]}).length;
+ var month=today().slice(0,7),pays=scopedRows(modArr("payrolls"));
+ var cur=pays.filter(function(p){return p.month===month&&(p.cycle||"Monthly")==="Monthly"})[0];
+ var pending=cur?Math.max(0,(cur.net||0)-(cur.paid||0)):0;
+ var draft=pays.filter(function(p){return p.status==="Draft"}).length;
+ var locked=pays.filter(function(p){return p.status==="Locked"}).length;
+ function c(label,val,sub){return '<div class="hrm-kpi"><small>'+label+'</small><b>'+val+'</b><span>'+sub+'</span></div>'}
+ return '<div class="hrm-kpis">'
+  +c("Total Staff",active.length,staff.length+" total records")
+  +c("Present Today",present,"of "+active.length+" active staff")
+  +c("Late / Missing",late+" / "+missing,"late today / not marked")
+  +c("Pending Payroll","৳"+money(pending),cur?esc(cur.status)+" · "+esc(month):"Not generated")
+  +c("Draft vs Locked",draft+" / "+locked,"draft / locked payrolls")+'</div>'}
+function hrmSelOpts(list,val){return list.map(function(o){
+ return '<option value="'+esc(o)+'"'+(String(o)===String(val)?" selected":"")+'>'+esc(o)+'</option>'}).join("")}
+function hrmFilterSel(route,k,label,list,allLabel){
+ var v=ui(route).f[k]||"";
+ return modField(label,'<select class="in" onchange="App.hrmFilter(\''+route+'\',\''+k+'\',this.value)">'
+  +'<option value="">'+esc(allLabel)+'</option>'+hrmSelOpts(list,v)+'</select>')}
 function renderEmployees(){
- var rows=scopedRows(modArr("staff")),u=ui("employees"),ed=rows.filter(function(e){return String(e.id)===String(u.editId)})[0]||{};
- function f(label,id,ph,type,val){return modField(label,modIn(id,ph,type,val==null?"":val))}
- function sel(label,id,opts,val){return modField(label,modSel(id,opts.map(function(o){return '<option'+(o===val?" selected":"")+'>'+esc(o)+'</option>'}).join("")))}
+ var u=ui("employees"),rows=scopedRows(modArr("staff"));
+ var roles=[];rows.forEach(function(e){if(e.desig&&roles.indexOf(e.desig)<0)roles.push(e.desig)});
+ ["Cashier","Salesman","Delivery","Storekeeper","Manager"].forEach(function(r){if(roles.indexOf(r)<0)roles.push(r)});
+ var q=(u.f.q||"").toLowerCase();
+ var filtered=rows.filter(function(e){
+  if(q&&[e.name,e.empId,e.mobile,e.desig,e.dept].join(" ").toLowerCase().indexOf(q)<0)return false;
+  if(u.f.role&&e.desig!==u.f.role)return false;
+  if(u.f.branch&&String(e.shopId)!==String(u.f.branch))return false;
+  if(u.f.type&&e.empType!==u.f.type)return false;
+  if(u.f.payType&&(e.payType||"Fixed")!==u.f.payType)return false;
+  if(u.f.status&&e.status!==u.f.status)return false;
+  return true});
+ var ed=rows.filter(function(e){return String(e.id)===String(u.editId)})[0]||{};
+ var drawer=u.drawer?hrmEmployeeDrawer(ed,u.tab||"basic"):"";
  return card("Employees","users",hrmSummaryCards()
-  +'<h2 class="sec">Personal Info</h2><div class="formgrid">'
-  +f("Employee Name","emp-name","Employee Name",null,ed.name)+f("Employee ID","emp-code","Employee ID",null,ed.empId)
-  +f("Mobile","emp-mobile","Mobile","tel",ed.mobile)+f("Email","emp-email","Email","email",ed.email)
-  +f("Emergency Contact","emp-emergency","Emergency Contact",null,ed.emergency)+f("NID","emp-nid","NID",null,ed.nid)
-  +modField("Photo",'<input class="in" id="emp-photo" type="file" accept="image/*">')+'</div>'
-  +'<h2 class="sec">Job Info</h2><div class="formgrid">'
-  +f("Designation","emp-desig","Designation",null,ed.desig)+f("Department","emp-dept","Department",null,ed.dept)
+  +'<div class="hrm-bar"><div class="field wide"><label class="fl">Search Staff</label>'
+  +'<input class="in" placeholder="Search name, ID or mobile" value="'+esc(u.f.q||"")+'" oninput="App.setFilterLive(\'employees\',\'q\',this.value)"></div>'
+  +hrmFilterSel("employees","role","Role",roles,"All Roles")
+  +modField("Branch",'<select class="in" onchange="App.hrmFilter(\'employees\',\'branch\',this.value)"><option value="">All Branches</option>'
+    +userAllowedShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(sh.id)===String(u.f.branch||"")?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select>')
+  +hrmFilterSel("employees","type","Employment Type",["Permanent","Part-time","Daily Wage","Full Time","Part Time","Contract","Intern"],"All Types")
+  +hrmFilterSel("employees","payType","Pay Type",["Fixed","Daily","Hourly"],"All Pay Types")
+  +hrmFilterSel("employees","status","Status",["Active","Inactive","Resigned","Terminated","Archived"],"All Status")
+  +(can("employees","create")?'<div class="field"><label class="fl">&nbsp;</label><button type="button" class="btn" onclick="App.empDrawer()">+ Add Staff</button></div>':"")
+  +'</div>'
+  +(filtered.length?modTable(["Staff","Role","Branch","Employment Type","Pay Type","Shift","Status","Action"],
+    filtered.map(function(e){
+     var act="";
+     if(can("employees","edit"))act+='<button type="button" class="pillbtn" onclick="App.empEdit('+jsArg(e.id)+')">Edit</button> ';
+     if(can("employees","delete")&&e.status==="Active")
+      act+='<button type="button" class="pillbtn" onclick="App.empArchive('+jsArg(e.id)+')">Archive</button>';
+     if(can("employees","edit")&&e.status!=="Active")
+      act+='<button type="button" class="pillbtn" onclick="App.empReactivate('+jsArg(e.id)+')">Reactivate</button>';
+     var docs=["NID","CV","Contract"].map(function(d){
+      return '<button type="button" class="hrm-chip" title="Documents" onclick="App.empDocs('+jsArg(e.id)+','+jsArg(d)+')">'+d+'</button>'}).join("");
+     return [hrmAvatar(e)+"<b>"+esc(e.name)+"</b>"
+       +'<div class="meta">'+esc(e.empId||"No ID")+(e.mobile?" · "+esc(e.mobile):"")+'</div>'+docs,
+      esc(e.desig||"—")+(e.dept?'<div class="meta">'+esc(e.dept)+'</div>':""),
+      esc(shopName(e.shopId)),esc(e.empType||"Full Time"),esc(e.payType||"Fixed"),
+      hrmPill(e.shiftName||"Full-Day"),hrmPill(e.status),act]}))
+   :'<div class="empty">No staff found. '+(rows.length?"Try clearing the filters.":"Add your first staff member with + Add Staff.")+'</div>')
+  +drawer)}
+function hrmEmployeeDrawer(ed,tab){
+ function f(label,id,ph,type,val){return modField(label,modIn(id,ph,type,val==null?"":val))}
+ function sel(label,id,opts,val){return modField(label,modSel(id,hrmSelOpts(opts,val)))}
+ var tabs=[["basic","Basic & Guarantor"],["pay","Shift & Pay"],["payout","Payout"]];
+ var basic='<div class="formgrid">'
+  +f("Employee Name *","emp-name","Employee Name",null,ed.name)
+  +f("Employee ID","emp-code","Employee ID",null,ed.empId)
+  +f("Mobile","emp-mobile","Mobile","tel",ed.mobile)
+  +f("Email","emp-email","Email","email",ed.email)
+  +f("Emergency Contact","emp-emergency","Emergency Contact",null,ed.emergency)
+  +f("NID","emp-nid","NID",null,ed.nid)
+  +modField("Photo",'<input class="in" id="emp-photo" type="file" accept="image/*">')
+  +sel("Role","emp-desig",["Cashier","Salesman","Delivery","Storekeeper","Manager","Accountant","Other"],ed.desig||"Cashier")
+  +f("Department","emp-dept","Department",null,ed.dept)
   +modField("Branch",modSel("emp-shop",modShopOpts(ed.shopId||operatingShopId())))
   +f("Join Date","emp-join","","date",ed.join||today())
-  +sel("Employment Type","emp-type",["Full Time","Part Time","Contract","Intern"],ed.empType||"Full Time")
+  +sel("Employment Type","emp-type",["Permanent","Part-time","Daily Wage","Full Time","Part Time","Contract","Intern"],ed.empType||"Permanent")
   +sel("Status","emp-status",["Active","Inactive","Resigned","Terminated","Archived"],ed.status||"Active")
-  +f("Leave Balance (days)","emp-leave","Leave Balance","number",ed.leaveBalance||0)+'</div>'
-  +'<h2 class="sec">Salary Structure</h2><div class="formgrid">'
+  +'</div><h2 class="sec">Guarantor</h2><div class="formgrid">'
+  +f("Guarantor Name","emp-gname","Guarantor Name",null,ed.guarantorName)
+  +f("Guarantor Phone","emp-gphone","Guarantor Phone","tel",ed.guarantorPhone)
+  +f("Relation","emp-grelation","Relation",null,ed.guarantorRelation)
+  +f("Guarantor NID","emp-gnid","Guarantor NID",null,ed.guarantorNid)+'</div>'
+  +(ed.id?'<h2 class="sec">Documents</h2><div>'
+    +["NID","CV","Contract"].map(function(d){
+      return '<button type="button" class="hrm-chip" onclick="App.empDocs('+jsArg(ed.id)+','+jsArg(d)+')">'+d+' — View / Upload</button>'}).join("")
+    +'</div>':"");
+ var pay='<div class="formgrid">'
+  +sel("Shift","emp-shift",["Morning","Evening","Full-Day"],ed.shiftName||"Full-Day")
+  +modField("Weekly Off Day",modSel("emp-weeklyoff",
+    '<option value="">Branch weekend</option>'
+    +["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map(function(d,i){
+      return '<option value="'+i+'"'+(String(ed.weeklyOffDay)===String(i)?" selected":"")+'>'+d+'</option>'}).join("")))
+  +sel("Pay Type","emp-paytype",["Fixed","Daily","Hourly"],ed.payType||"Fixed")
   +f("Basic Salary","emp-basic","Basic Salary","number",ed.basic||ed.salary||"")
   +f("House Rent","emp-house","House Rent","number",ed.houseRent||"")
   +f("Medical","emp-medical","Medical","number",ed.medical||"")
   +f("Transport","emp-transport","Transport","number",ed.transport||"")
   +f("Other Allowances","emp-other","Other Allowances","number",ed.otherAllowance||"")
+  +f("Daily Rate","emp-dailyrate","Daily Rate","number",ed.dailyRate||"")
+  +f("Hourly Rate","emp-hourlyrate","Hourly Rate","number",ed.hourlyRate||"")
   +f("Tax Deduction","emp-tax","Tax Deduction","number",ed.tax||"")
-  +f("PF Deduction","emp-pf","PF Deduction","number",ed.pf||"")+'</div>'
-  +'<h2 class="sec">Payment Info</h2><div class="formgrid">'
+  +f("PF Deduction","emp-pf","PF Deduction","number",ed.pf||"")
+  +f("Leave Balance (days)","emp-leave","Leave Balance","number",ed.leaveBalance||0)+'</div>'
+  +'<p class="helper">Fixed pay uses Basic + allowances. Daily pay uses Daily Rate × present days. Hourly pay uses Hourly Rate × working hours.</p>';
+ var payout='<div class="formgrid">'
   +sel("Payment Method","emp-paymethod",["Cash","Bank Transfer","bKash","Nagad"],ed.payMethod||"Cash")
   +f("Bank Name","emp-bank","Bank Name",null,ed.bankName)
   +f("Bank Account","emp-bankacct","Bank Account",null,ed.bankAccount)
-  +f("bKash / Nagad No","emp-mfs","bKash / Nagad No","tel",ed.mobileBanking)+'</div>'
-  +(canAny("employees",["create","edit"])?'<button type="button" class="btn" onclick="App.empAdd()">'+(ed.id?"Update Employee":"Add Employee")+'</button> ':"")
-  +(ed.id?'<button type="button" class="btn gray" onclick="App.empEditCancel()">Cancel Edit</button>':"")
-  +'<h2 class="sec" style="margin-top:18px">Employee List</h2>'
-  +(rows.length?modTable(["Employee","Designation","Department","Branch","Mobile","Gross Salary","Leave","Status","Action"],rows.map(function(e){
-   var act='';
-   if(can("employees","edit"))act+='<button type="button" class="pillbtn" onclick="App.empEdit('+jsArg(e.id)+')">Edit</button> ';
-   act+='<button type="button" class="pillbtn" onclick="App.empDocs('+jsArg(e.id)+')">Documents</button> ';
-   if(can("employees","delete")&&e.status==="Active")
-    act+='<button type="button" class="pillbtn" onclick="App.empArchive('+jsArg(e.id)+')">Archive</button>';
-   if(can("employees","edit")&&e.status!=="Active")
-    act+='<button type="button" class="pillbtn" onclick="App.empReactivate('+jsArg(e.id)+')">Reactivate</button>';
-   return [(e.photo?'<img src="'+esc(e.photo)+'" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle"> ':"")
-    +"<b>"+esc(e.name)+"</b>"+(e.empId?'<div class="meta">'+esc(e.empId)+"</div>":""),
-    esc(e.desig||"—"),esc(e.dept||"—"),esc(shopName(e.shopId)),esc(e.mobile||"—"),
-    "৳"+money(e.salary),num(e.leaveBalance||0),modStatusPill(e.status),act]}))
-   :'<div class="empty">No employees yet. Add the first employee above.</div>'))}
+  +f("bKash / Nagad No","emp-mfs","bKash / Nagad No","tel",ed.mobileBanking)+'</div>';
+ return '<div class="hrm-drawer-wrap" onclick="if(event.target===this)App.empDrawerClose()">'
+  +'<div class="hrm-drawer" role="dialog" aria-label="Staff profile">'
+  +'<button type="button" class="iconbtn x" aria-label="Close" onclick="App.empDrawerClose()">'+ic("x")+'</button>'
+  +'<h2>'+(ed.id?"Edit Staff":"Add Staff")+'</h2><div class="meta">Fill only what you know — save in one click.</div>'
+  +'<div class="hrm-tabs">'+tabs.map(function(t){
+    return '<button type="button" class="'+(tab===t[0]?"cur":"")+'" onclick="App.empDrawerTab(\''+t[0]+'\')">'+t[1]+'</button>'}).join("")+'</div>'
+  +'<div style="display:'+(tab==="basic"?"block":"none")+'">'+basic+'</div>'
+  +'<div style="display:'+(tab==="pay"?"block":"none")+'">'+pay+'</div>'
+  +'<div style="display:'+(tab==="payout"?"block":"none")+'">'+payout+'</div>'
+  +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.empDrawerClose()">Cancel</button>'
+  +(canAny("employees",["create","edit"])
+    ?'<button type="button" class="btn" onclick="App.empAdd()">'+(ed.id?"Save Changes":"Add Staff")+'</button>':"")
+  +'</div></div></div>'}
 function renderAttendance(){
  var u=ui("attendance"),date=u.f.date||today(),month=u.f.month||today().slice(0,7);
- var staff=hrmActiveStaff(),att=modArr("attendance");
+ var shiftFilter=u.f.shift||"All Shifts";
+ var staff=hrmActiveStaff().filter(function(e){
+  return shiftFilter==="All Shifts"||(e.shiftName||"Full-Day")===shiftFilter});
+ var att=modArr("attendance");
  var shift=modArr("hrmShiftSettings").filter(function(s){return String(s.shopId)===String(operatingShopId())})[0]
   ||{start:"09:00",end:"18:00",grace:15,halfDay:240,latePenalty:0,overtimeRate:0,weekend:"5"};
+ if(!u.draft)u.draft={};
  function rec(e){return att.filter(function(a){return String(a.employeeId)===String(e.id)&&a.date===date})[0]||{}}
- var bulk=staff.length?modTable(["Employee","Branch","Check-in","Check-out","Status","Working / OT"],staff.map(function(e){
-   var r=rec(e);
-   return ["<b>"+esc(e.name)+"</b>",esc(shopName(e.shopId)),
-    '<input class="in" type="time" id="att-in-'+e.id+'" value="'+esc(r.checkIn||"")+'">',
-    '<input class="in" type="time" id="att-out-'+e.id+'" value="'+esc(r.checkOut||"")+'">',
-    '<select class="in" id="att-st-'+e.id+'">'+["","Present","Late","Half day","Absent","Leave","Holiday"].map(function(o){
-      return '<option value="'+o+'"'+(o===(r.status||"")?" selected":"")+'>'+(o||"Auto")+'</option>'}).join("")+'</select>',
+ var statuses=[["Present","green"],["Late","amber"],["Half day","amber"],["Absent","red"],["Leave","blue"],["Weekly off","blue"]];
+ var grid=staff.length?modTable(["Staff","Shift","Check-in / Break / Check-out","Status (1 click)","Hours"],
+  staff.map(function(e){
+   var r=rec(e),cur=u.draft[e.id]||r.status||"";
+   var toggles='<div class="hrm-toggle">'+statuses.map(function(st){
+    return '<button type="button" class="'+st[1]+(cur===st[0]?" cur":"")+'" onclick="App.attToggle('+jsArg(e.id)+','+jsArg(st[0])+')">'+st[0]+'</button>'}).join("")+'</div>';
+   var times='<div style="display:flex;gap:4px;flex-wrap:wrap">'
+    +'<input class="in" style="max-width:112px" type="time" id="att-in-'+e.id+'" value="'+esc(r.checkIn||"")+'" aria-label="Check-in">'
+    +'<button type="button" class="pillbtn" title="Break out now" onclick="App.attBreak('+jsArg(e.id)+',\'out\')">Break-out</button>'
+    +'<input class="in" style="max-width:112px" type="time" id="att-bout-'+e.id+'" value="'+esc(r.breakOut||"")+'" aria-label="Break out">'
+    +'<button type="button" class="pillbtn" title="Break in now" onclick="App.attBreak('+jsArg(e.id)+',\'in\')">Break-in</button>'
+    +'<input class="in" style="max-width:112px" type="time" id="att-bin-'+e.id+'" value="'+esc(r.breakIn||"")+'" aria-label="Break in">'
+    +'<input class="in" style="max-width:112px" type="time" id="att-out-'+e.id+'" value="'+esc(r.checkOut||"")+'" aria-label="Check-out"></div>'
+    +(r.breakMinutes?'<div class="meta">Break '+num(r.breakMinutes)+' min</div>':"");
+   return [hrmAvatar(e)+"<b>"+esc(e.name)+"</b>"+'<div class="meta">'+esc(e.desig||"")+" · "+esc(shopName(e.shopId))+'</div>',
+    hrmPill(e.shiftName||"Full-Day"),times,toggles,
     r.workingMinutes?Math.round(r.workingMinutes/60*100)/100+"h / "+Math.round((r.overtimeMinutes||0)/60*100)/100+"h OT":"—"]}))
-  :'<div class="empty">No active employees.</div>';
- var summary=staff.map(function(e){
+  :'<div class="empty">No active staff in this shift. Add staff from Employees, or pick All Shifts.</div>';
+ var summary=hrmActiveStaff().map(function(e){
    var rows=att.filter(function(a){return String(a.employeeId)===String(e.id)&&String(a.date).slice(0,7)===month});
    function n(st){return rows.filter(function(a){return a.status===st}).length}
    return [esc(e.name),n("Present")+n("Late")+n("Half day")*0.5,n("Late"),n("Absent"),n("Leave"),
     Math.round(rows.reduce(function(s,a){return s+(a.overtimeMinutes||0)},0)/60*100)/100]});
  var leaves=scopedRows(modArr("leaveRequests")),hols=modArr("holidays");
+ var pending=leaves.filter(function(l){return l.status==="Pending"});
+ var swaps=scopedRows(modArr("shiftSwaps"));
  return card("Attendance","users",hrmSummaryCards()
-  +'<div class="formgrid">'+modField("Date",'<input class="in" type="date" value="'+date+'" onchange="App.hrmFilter(\'attendance\',\'date\',this.value)">')
-  +modField("Import CSV (employee_id,date,check_in,check_out,status)",'<input class="in" id="att-csv" type="file" accept=".csv">')+'</div>'
-  +'<h2 class="sec">Bulk Attendance — '+esc(date)+'</h2>'+bulk
-  +(canAny("attendance",["create","edit"])?'<button type="button" class="btn" onclick="App.attBulkSave()">Save Attendance</button> '
-   +'<button type="button" class="btn gray" onclick="App.attCsvImport()">Import CSV</button>':"")
+  +'<div class="hrm-bar">'
+  +modField("Date",'<input class="in" type="date" value="'+date+'" onchange="App.hrmFilter(\'attendance\',\'date\',this.value)">')
+  +modField("Shift",'<select class="in" onchange="App.hrmFilter(\'attendance\',\'shift\',this.value)">'
+    +hrmSelOpts(["All Shifts","Morning","Evening","Full-Day"],shiftFilter)+'</select>')
+  +modField("Import CSV / Biometric",'<input class="in" id="att-csv" type="file" accept=".csv">')
+  +(canAny("attendance",["create","edit"])
+    ?'<div class="field"><label class="fl">&nbsp;</label><button type="button" class="btn gray" onclick="App.attCsvImport()">Import CSV/Biometric</button></div>'
+     +'<div class="field"><label class="fl">&nbsp;</label><button type="button" class="btn gray" onclick="App.shiftSwapModal()">Shift Swap</button></div>':"")
+  +'</div>'
+  +'<div class="hrm-side-note"><b>Shift:</b> '+esc(shift.start)+"–"+esc(shift.end)
+  +' · Late grace '+num(shift.grace)+' min · Overtime counted after shift end'
+  +(pending.length?' · <b>'+pending.length+' leave request(s) waiting</b>':"")+'</div>'
+  +'<h2 class="sec">Daily Attendance — '+esc(date)+'</h2>'+grid
+  +(canAny("attendance",["create","edit"])
+    ?'<button type="button" class="btn" onclick="App.attBulkSave()">Save Attendance</button>':"")
+  +(pending.length?'<h2 class="sec" style="margin-top:18px">Leave Requests Waiting</h2>'
+    +modTable(["Staff","From","To","Days","Type","Action"],pending.map(function(l){
+      return [esc(l.staff),esc(l.from),esc(l.to),num(l.days),esc(l.type),
+       can("attendance","edit")
+        ?'<button type="button" class="pillbtn" onclick="App.leaveAction('+jsArg(l.id)+',\'approve\')">Approve</button> '
+         +'<button type="button" class="pillbtn" onclick="App.leaveAction('+jsArg(l.id)+',\'reject\')">Reject</button>':""]})):"")
+  +(swaps.length?'<h2 class="sec" style="margin-top:18px">Shift Swaps</h2>'
+    +modTable(["Staff","Swap With","Date","From → To","Status","Action"],swaps.map(function(sw){
+      return [esc(sw.staff),esc(sw.swapStaff||"—"),esc(sw.date),
+       esc(sw.fromShift)+" → "+esc(sw.toShift),hrmPill(sw.status),
+       sw.status==="Pending"&&can("attendance","edit")
+        ?'<button type="button" class="pillbtn" onclick="App.shiftSwapAction('+jsArg(sw.id)+',\'approve\')">Approve</button> '
+         +'<button type="button" class="pillbtn" onclick="App.shiftSwapAction('+jsArg(sw.id)+',\'reject\')">Reject</button>':""]})):"")
   +'<h2 class="sec" style="margin-top:18px">Office Shift Settings</h2><div class="formgrid">'
   +modField("Branch",modSel("shift-shop",modShopOpts(operatingShopId())))
   +modField("Start Time",modIn("shift-start","","time",shift.start))
@@ -5878,13 +6041,13 @@ function renderAttendance(){
   +modField("Weekend Days (0=Sun..6=Sat)",modIn("shift-weekend","Weekend Days",null,shift.weekend))+'</div>'
   +(can("attendance","edit")?'<button type="button" class="btn" onclick="App.shiftSave()">Save Shift Settings</button>':"")
   +'<h2 class="sec" style="margin-top:18px">Leave Management</h2><div class="formgrid">'
-  +modField("Employee",modSel("leave-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+" — balance "+num(e.leaveBalance||0)+"</option>"}).join("")))
+  +modField("Employee",modSel("leave-emp",hrmActiveStaff().map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+" — balance "+num(e.leaveBalance||0)+"</option>"}).join("")))
   +modField("From",modIn("leave-from","","date",today()))+modField("To",modIn("leave-to","","date",today()))
-  +modField("Type",modSel("leave-type",["Casual","Sick","Annual","Unpaid"].map(function(o){return "<option>"+o+"</option>"}).join("")))
+  +modField("Type",modSel("leave-type",hrmSelOpts(["Casual","Sick","Annual","Unpaid"],"Casual")))
   +modField("Reason",modIn("leave-reason","Reason"))+'</div>'
   +(can("attendance","create")?'<button type="button" class="btn" onclick="App.leaveAdd()">Request Leave</button>':"")
   +(leaves.length?modTable(["Employee","From","To","Days","Type","Status","Action"],leaves.map(function(l){
-    return [esc(l.staff),esc(l.from),esc(l.to),num(l.days),esc(l.type),modStatusPill(l.status),
+    return [esc(l.staff),esc(l.from),esc(l.to),num(l.days),esc(l.type),hrmPill(l.status),
      l.status==="Pending"&&can("attendance","edit")
       ?'<button type="button" class="pillbtn" onclick="App.leaveAction('+jsArg(l.id)+',\'approve\')">Approve</button> '
        +'<button type="button" class="pillbtn" onclick="App.leaveAction('+jsArg(l.id)+',\'reject\')">Reject</button>':""]}))
@@ -5901,51 +6064,81 @@ function renderAttendance(){
   +'<div class="formgrid">'+modField("Month",'<input class="in" type="month" value="'+month+'" onchange="App.hrmFilter(\'attendance\',\'month\',this.value)">')+'</div>'
   +modTable(["Employee","Present","Late","Absent","Leave","OT Hours"],summary))}
 function renderSalary(){
- var u=ui("salary"),month=u.f.month||today().slice(0,7);
+ var u=ui("salary"),cycle=u.f.cycle||"Monthly";
+ var period=u.f.period||(cycle==="Monthly"?today().slice(0,7):today());
  var payrolls=scopedRows(modArr("payrolls")),items=modArr("payrollItems");
- var cur=payrolls.filter(function(p){return p.month===month})[0];
+ var cur=payrolls.filter(function(p){return p.month===period&&(p.cycle||"Monthly")===cycle})[0];
  var curItems=cur?items.filter(function(i){return String(i.payrollId)===String(cur.id)}):[];
  var staff=hrmActiveStaff(),adv=scopedRows(modArr("employeeAdvances"));
+ var step=cur?(cur.status==="Draft"?2:3):1;
+ var steps=["1. Select Month / Cycle","2. Review Adjustments","3. Lock & Pay"];
+ var periodInput=cycle==="Monthly"
+  ?'<input class="in" id="pay-month" type="month" value="'+esc(period)+'" onchange="App.hrmFilter(\'salary\',\'period\',this.value)">'
+  :'<input class="in" id="pay-month" type="date" value="'+esc(period)+'" onchange="App.hrmFilter(\'salary\',\'period\',this.value)">';
  return card("Salary Payment","wallet",hrmSummaryCards()
-  +'<h2 class="sec">Monthly Payroll</h2><div class="formgrid">'
+  +'<div class="hrm-steps">'+steps.map(function(s,i){
+    return '<div class="hrm-step '+(step===i+1?"cur":step>i+1?"done":"")+'">'+s+'</div>'}).join("")+'</div>'
+  +'<div class="hrm-bar">'
+  +modField("Cycle",'<select class="in" onchange="App.payrollCycle(this.value)">'
+    +hrmSelOpts(["Monthly","Weekly","Daily"],cycle)+'</select>')
+  +modField(cycle==="Monthly"?"Month":cycle==="Weekly"?"Week Starting":"Date",periodInput)
   +modField("Branch",modSel("pay-shop",modShopOpts(operatingShopId())))
-  +modField("Month",'<input class="in" id="pay-month" type="month" value="'+month+'" onchange="App.hrmFilter(\'salary\',\'month\',this.value)">')
-  +modField("Pay From Account",modSel("pay-account",modAcctOpts()))+'</div>'
-  +(can("salary","create")?'<button type="button" class="btn" onclick="App.payrollGenerate()">Generate Payroll</button> ':"")
-  +(cur&&cur.status==="Draft"&&can("salary","edit")?'<button type="button" class="btn" onclick="App.payrollAction('+jsArg(cur.id)+',\'approve\')">Approve</button> ':"")
-  +(cur&&cur.status==="Approved"&&can("salary","edit")?'<button type="button" class="btn" onclick="App.payrollAction('+jsArg(cur.id)+',\'lock\')">Lock</button> ':"")
-  +(curItems.length&&can("salary","print")?'<button type="button" class="btn gray" onclick="App.payrollExport()">Download Excel</button>':"")
-  +(cur?'<p class="helper" style="font-size:15px">Payroll '+esc(cur.month)+" · "+esc(cur.status)
+  +modField("Pay From Account",modSel("pay-account",modAcctOpts()))
+  +(can("salary","create")?'<div class="field"><label class="fl">&nbsp;</label><button type="button" class="btn" onclick="App.payrollGenerate()">Run Payroll</button></div>':"")
+  +'</div>'
+  +(cur?'<p class="helper" style="font-size:15px">Payroll '+esc(cur.cycle||"Monthly")+" · "+esc(cur.month)
+    +" · "+hrmPill(cur.status)
     +" · Gross ৳"+money(cur.gross)+" · Additions ৳"+money(cur.additions)
     +" · Deductions ৳"+money(cur.deductions)+" · <b>Net ৳"+money(cur.net)+"</b> · Paid ৳"+money(cur.paid)+"</p>"
-    +modTable(["Employee","Present/Late/Absent","Gross","Additions","Deductions","Net","Paid","Status","Action"],curItems.map(function(i){
-      var act='<button type="button" class="pillbtn" onclick="App.payslip('+jsArg(i.id)+')">Payslip</button> ';
-      if(cur.status==="Draft"&&can("salary","edit"))
-       act+='<button type="button" class="pillbtn" onclick="App.payrollAdjust('+jsArg(i.id)+')">Adjust</button> ';
-      if(["Approved","Locked","Paid"].indexOf(cur.status)>=0&&i.status!=="Paid"&&can("salary","create"))
-       act+='<button type="button" class="pillbtn" onclick="App.payrollPayModal('+jsArg(i.id)+')">Pay</button>';
-      return ["<b>"+esc(i.staff)+"</b>"+(i.desig?'<div class="meta">'+esc(i.desig)+"</div>":""),
-       num(i.present)+"/"+num(i.late)+"/"+num(i.absent),"৳"+money(i.gross),
-       "৳"+money(i.additions),"৳"+money(i.deductions),"<b>৳"+money(i.net)+"</b>",
-       "৳"+money(i.paid),modStatusPill(i.status),act]}))
-   :'<div class="empty">No payroll generated for '+esc(month)+' yet.</div>')
+    +'<div class="hrm-bar">'
+    +(cur.status==="Draft"&&can("salary","edit")
+      ?'<button type="button" class="btn" onclick="App.payrollAction('+jsArg(cur.id)+',\'approve\')">Approve</button>':"")
+    +(cur.status==="Approved"&&can("salary","edit")
+      ?'<button type="button" class="btn" onclick="App.payrollLockConfirm('+jsArg(cur.id)+')">Lock Payroll</button>':"")
+    +(curItems.length&&can("salary","print")
+      ?'<button type="button" class="btn gray" onclick="App.payrollExport()">Export CSV / Salary Sheet</button>':"")
+    +'</div>'
+    +(curItems.length?modTable(
+      ["Staff","Present/Late/Absent","Base Pay","OT Pay","Absent/Late Penalty","Advance/Loan","Tax/PF","Net Payable","Paid","Status","Action"],
+      curItems.map(function(i){
+       var b=i.breakdown||{};
+       var act='<button type="button" class="pillbtn" onclick="App.payslip('+jsArg(i.id)+')">Payslip</button> ';
+       if(cur.status==="Draft"&&can("salary","edit"))
+        act+='<button type="button" class="pillbtn" onclick="App.payrollAdjust('+jsArg(i.id)+')">+/- Adjustment</button> ';
+       if(["Approved","Locked","Paid"].indexOf(cur.status)>=0&&i.status!=="Paid"&&can("salary","create"))
+        act+='<button type="button" class="pillbtn" onclick="App.payrollPayModal('+jsArg(i.id)+')">Mark Paid</button>';
+       return ["<b>"+esc(i.staff)+"</b>"+(i.desig?'<div class="meta">'+esc(i.desig)+"</div>":""),
+        num(i.present)+"/"+num(i.late)+"/"+num(i.absent),"৳"+money(i.gross),
+        "৳"+money(b.overtime_pay||0),
+        "৳"+money((b.absent_deduction||0)+(b.late_penalty||0)),
+        "৳"+money(b.advance_installment||0)
+        +((b.advance_causes||[]).length?'<div class="meta">'+b.advance_causes.map(function(c){
+          return esc(c.cause)+" ৳"+money(c.amount)}).join(" · ")+'</div>':""),
+        "৳"+money((b.tax||0)+(b.pf||0)),
+        '<span class="hrm-net">৳'+money(i.net)+"</span>","৳"+money(i.paid),
+        hrmPill(i.status),act]}))
+     :'<div class="empty">No staff in this payroll. Add active staff first.</div>')
+   :'<div class="empty">No payroll for this '+esc(cycle.toLowerCase())+' period yet. Pick the period and click Run Payroll.</div>')
   +'<h2 class="sec" style="margin-top:18px">Advance / Loan</h2><div class="formgrid">'
   +modField("Employee",modSel("adv-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+"</option>"}).join("")))
   +modField("Amount",modIn("adv-amount","Amount","number"))
+  +modField("Cause",modSel("adv-cause",hrmSelOpts(["Advance","Loan","Cash Shortage","Staff Credit","Damage","Other"],"Advance")))
   +modField("Monthly Installment",modIn("adv-installment","Monthly Installment","number"))
+  +modField("Note",modIn("adv-note","Note"))
   +modField("Account",modSel("adv-account",modAcctOpts()))
   +modField("Date",modIn("adv-date","","date",today()))+'</div>'
   +(can("salary","create")?'<button type="button" class="btn" onclick="App.advanceAdd()">Give Advance</button>':"")
-  +(adv.length?modTable(["Employee","Amount","Recovered","Balance","Installment","Status"],adv.map(function(a){
-    return [esc(a.staff),"৳"+money(a.amount),"৳"+money(a.paid),"৳"+money(a.balance),
-     "৳"+money(a.installment),modStatusPill(a.status)]}))
+  +(adv.length?modTable(["Employee","Cause","Amount","Recovered","Balance","Installment","Status"],adv.map(function(a){
+    return [esc(a.staff),hrmPill(a.cause||"Advance")+(a.note?'<div class="meta">'+esc(a.note)+'</div>':""),
+     "৳"+money(a.amount),"৳"+money(a.paid),"৳"+money(a.balance),
+     "৳"+money(a.installment),hrmPill(a.status)]}))
    :'<div class="empty">No advances.</div>')
   +'<h2 class="sec" style="margin-top:18px">Manual Salary Payment</h2><div class="formgrid">'
   +modField("Employee",modSel("sal-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+" — ৳"+money(e.salary)+"</option>"}).join("")))
-  +modField("Month",modIn("sal-month","Month",null,month))
+  +modField("Month",modIn("sal-month","Month",null,period))
   +modField("Amount",modIn("sal-amount","Amount","number"))
   +modField("Account",modSel("sal-account",modAcctOpts()))
-  +modField("Method",modSel("sal-method",["Cash","Bank Transfer","bKash","Nagad"].map(function(o){return "<option>"+o+"</option>"}).join("")))
+  +modField("Method",modSel("sal-method",hrmSelOpts(["Cash","Bank Transfer","bKash","Nagad"],"Cash")))
   +modField("Transaction Ref",modIn("sal-ref","Transaction Ref"))
   +modField("Payment Date",modIn("sal-date","","date",today()))+'</div>'
   +(can("salary","create")?'<button type="button" class="btn" onclick="App.salPay()">Pay Salary</button>':"")
@@ -5953,7 +6146,7 @@ function renderSalary(){
   +modTable(["Employee","Month","Branch","Account","Method","Amount","Date","Status"],
    scopedRows(modArr("staffPayments")).map(function(s){
     return [esc(s.staff||""),esc(s.month||""),esc(shopName(s.shopId)),esc(s.account||""),
-     esc(s.payMethod||"Cash"),"৳"+money(s.amount),esc(s.date||""),modStatusPill(cap(s.payStatus||"paid"))]})))}
+     esc(s.payMethod||"Cash"),"৳"+money(s.amount),esc(s.date||""),hrmPill(hrmCap(s.payStatus||"paid"))]})))}
 function renderAdvanceBooking(){
  var rows=scopedRows(modArr("advanceBookings"));
  return card("Advance Booking","file",
@@ -8711,8 +8904,13 @@ function hrmFileData(inputId,cb){var el=document.getElementById(inputId);
  var file=el.files[0],reader=new FileReader();
  reader.onload=function(){cb(String(reader.result||""),file)};
  reader.onerror=function(){cb(null,file)};reader.readAsDataURL(file)}
-App.empEdit=function(id){ui("employees").editId=id;render(false);window.scrollTo(0,0)};
-App.empEditCancel=function(){ui("employees").editId=null;render(false)};
+App.hrmQuick=function(){location.hash="#/attendance"};
+App.hrmQuickPayroll=function(){location.hash="#/salary"};
+App.empDrawer=function(){var u=ui("employees");u.editId=null;u.drawer=true;u.tab="basic";render(false)};
+App.empDrawerClose=function(){var u=ui("employees");u.drawer=false;u.editId=null;render(false)};
+App.empDrawerTab=function(t){ui("employees").tab=t;render(false)};
+App.empEdit=function(id){var u=ui("employees");u.editId=id;u.drawer=true;u.tab="basic";render(false)};
+App.empEditCancel=function(){App.empDrawerClose()};
 App.empAdd=function(){
  var name=modVal("emp-name");if(!name)return toast("Employee name required");
  hrmFileData("emp-photo",async function(photo){
@@ -8722,6 +8920,11 @@ App.empAdd=function(){
    nid:modVal("emp-nid"),designation:modVal("emp-desig"),department:modVal("emp-dept"),
    employment_type:modVal("emp-type"),join_date:modVal("emp-join")||null,
    status:modVal("emp-status").toLowerCase(),leave_balance:modNum("emp-leave"),
+   guarantor_name:modVal("emp-gname"),guarantor_phone:modVal("emp-gphone"),
+   guarantor_relation:modVal("emp-grelation"),guarantor_nid:modVal("emp-gnid"),
+   pay_type:modVal("emp-paytype")||"Fixed",shift_name:modVal("emp-shift")||"Full-Day",
+   weekly_off_day:modVal("emp-weeklyoff")===""?null:+modVal("emp-weeklyoff"),
+   daily_rate:modNum("emp-dailyrate"),hourly_rate:modNum("emp-hourlyrate"),
    basic_salary:modNum("emp-basic"),house_rent:modNum("emp-house"),
    medical_allowance:modNum("emp-medical"),transport_allowance:modNum("emp-transport"),
    other_allowance:modNum("emp-other"),tax_deduction:modNum("emp-tax"),
@@ -8732,7 +8935,7 @@ App.empAdd=function(){
   var r=editId?await modApi("/api/employees/"+editId,body,"PUT")
    :await modApi("/api/employees",body);
   if(r==="blocked")return;
-  ui("employees").editId=null;
+  ui("employees").editId=null;ui("employees").drawer=false;
   if(r)return toast(editId?"Employee updated":"Employee added");
   var gross=body.basic_salary+body.house_rent+body.medical_allowance+body.transport_allowance+body.other_allowance;
   var row={id:editId||uid("st"),shopId:modVal("emp-shop"),name:name,empId:body.employee_code||"",
@@ -8743,6 +8946,10 @@ App.empAdd=function(){
    pf:body.pf_deduction,payMethod:body.payment_method,bankName:body.bank_name,
    bankAccount:body.bank_account,mobileBanking:body.mobile_banking_no,
    leaveBalance:body.leave_balance,join:body.join_date||today(),
+   guarantorName:body.guarantor_name,guarantorPhone:body.guarantor_phone,
+   guarantorRelation:body.guarantor_relation,guarantorNid:body.guarantor_nid,
+   payType:body.pay_type,shiftName:body.shift_name,weeklyOffDay:body.weekly_off_day,
+   dailyRate:body.daily_rate,hourlyRate:body.hourly_rate,
    status:cap(body.status),address:""};
   if(editId){var i=modArr("staff").findIndex(function(x){return String(x.id)===String(editId)});
    if(i>=0)modArr("staff")[i]=Object.assign({},modArr("staff")[i],row)}
@@ -8760,7 +8967,7 @@ App.empReactivate=async function(id){
  var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0];
  if(e)e.status="Active";modDone("Employee reactivated")};
 App.empDelete=function(id){App.empArchive(id)};
-App.empDocs=async function(id){
+App.empDocs=async function(id,docType){
  var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0]||{};
  var docs=[];
  if(window.AD360&&AD360.api&&AD360.online){
@@ -8771,7 +8978,7 @@ App.empDocs=async function(id){
      can("employees","delete")?'<button type="button" class="pillbtn" onclick="App.empDocDelete('+jsArg(d.id)+','+jsArg(id)+')">Delete</button>':""]}))
    :'<div class="empty">No documents uploaded.</div>')
   +'<div class="formgrid" style="margin-top:12px">'
-  +modField("Document Type",modSel("doc-type",["CV","NID","Offer Letter","Certificate","Other"].map(function(o){return "<option>"+o+"</option>"}).join("")))
+  +modField("Document Type",modSel("doc-type",["CV","NID","Contract","Offer Letter","Certificate","Other"].map(function(o){return '<option'+(o===(docType||"CV")?" selected":"")+">"+o+"</option>"}).join("")))
   +modField("File (image/PDF, max 2 MB)",'<input class="in" id="doc-file" type="file" accept="image/*,application/pdf">')+'</div>'
   +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'
   +(can("employees","edit")?'<button type="button" class="btn" onclick="App.empDocAdd('+jsArg(id)+')">Upload</button>':"")
@@ -8785,19 +8992,48 @@ App.empDocAdd=function(id){hrmFileData("doc-file",async function(data,file){
 App.empDocDelete=async function(docId,empId){
  var r=await modApi("/api/employee-documents/"+docId,{},"DELETE");
  if(r==="blocked")return;toast("Document deleted");App.empDocs(empId)};
+App.attToggle=function(id,status){var u=ui("attendance");if(!u.draft)u.draft={};
+ u.draft[id]=u.draft[id]===status?"":status;render(false)};
+App.attBreak=function(id,which){var now=new Date();
+ var hh=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+ var el=document.getElementById("att-b"+which+"-"+id);if(el)el.value=hh;
+ toast(which==="out"?"Break-out "+hh:"Break-in "+hh)};
+App.shiftSwapModal=function(){var staff=hrmActiveStaff();
+ openModal("Shift Swap",'<div class="formgrid">'
+ +modField("Staff",modSel("swap-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+" ("+esc(e.shiftName||"Full-Day")+")</option>"}).join("")))
+ +modField("Swap With (optional)",modSel("swap-emp2",'<option value="">No swap partner</option>'+staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+"</option>"}).join("")))
+ +modField("Date",modIn("swap-date","","date",today()))
+ +modField("To Shift",modSel("swap-to",hrmSelOpts(["Morning","Evening","Full-Day"],"Morning")))
+ +modField("Reason",modIn("swap-reason","Reason"))+'</div>'
+ +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'
+ +'<button type="button" class="btn" onclick="App.shiftSwapAdd()">Request Swap</button></div>')};
+App.shiftSwapAdd=async function(){
+ var r=await modApi("/api/shift-swaps",{employee_id:+modVal("swap-emp"),
+  swap_employee_id:+modVal("swap-emp2")||null,swap_date:modVal("swap-date")||today(),
+  to_shift:modVal("swap-to"),reason:modVal("swap-reason")});
+ if(r==="blocked")return;closeModal();toast(r?"Shift swap requested":"Shift swap needs API mode")};
+App.shiftSwapAction=async function(id,action){
+ var r=await modApi("/api/shift-swaps/"+id+"/"+action,{});
+ if(r==="blocked")return;toast(r?"Shift swap "+action+"d":"Shift swap needs API mode")};
 App.attBulkSave=async function(){
  var date=ui("attendance").f.date||today(),records=[];
+ var draft=ui("attendance").draft||{};
  hrmActiveStaff().forEach(function(e){
-  var st=modVal("att-st-"+e.id),ci=modVal("att-in-"+e.id),co=modVal("att-out-"+e.id);
-  if(st||ci||co)records.push({employee_id:+e.id,att_date:date,
-   status:st?st.toLowerCase().replace(" ","_"):undefined,check_in:ci||null,check_out:co||null})});
+  var st=draft[e.id]||"",ci=modVal("att-in-"+e.id),co=modVal("att-out-"+e.id);
+  var bo=modVal("att-bout-"+e.id),bi=modVal("att-bin-"+e.id);
+  if(st||ci||co||bo||bi)records.push({employee_id:+e.id,att_date:date,
+   shift_name:e.shiftName||"Full-Day",
+   status:st?st.toLowerCase().replace(/ /g,"_"):undefined,
+   check_in:ci||null,check_out:co||null,break_out:bo||null,break_in:bi||null})});
  if(!records.length)return toast("Mark at least one employee");
  var r=await modApi("/api/attendance",{records:records});
- if(r==="blocked")return;if(r)return toast("Attendance saved");
+ if(r==="blocked")return;ui("attendance").draft={};
+ if(r)return toast("Attendance saved");
  records.forEach(function(rec){var e=modArr("staff").filter(function(x){return String(x.id)===String(rec.employee_id)})[0];
   S.attendance=S.attendance.filter(function(a){return !(String(a.employeeId)===String(rec.employee_id)&&a.date===date)});
   S.attendance.unshift({id:uid("at"),shopId:e.shopId,employeeId:e.id,staff:e.name,date:date,
-   status:cap((rec.status||"present").replace("_"," ")),checkIn:rec.check_in||"",checkOut:rec.check_out||""})});
+   status:cap((rec.status||"present").replace(/_/g," ")),checkIn:rec.check_in||"",checkOut:rec.check_out||"",
+   shiftName:rec.shift_name,breakOut:rec.break_out||"",breakIn:rec.break_in||""})});
  modDone("Attendance saved")};
 App.attCsvImport=function(){var el=document.getElementById("att-csv");
  if(!el||!el.files||!el.files[0])return toast("Select a CSV file first");
@@ -8836,25 +9072,40 @@ App.holidayDelete=async function(id){
 App.advanceAdd=async function(){
  var amount=modNum("adv-amount");if(!(amount>0))return toast("Advance amount required");
  var r=await modApi("/api/employee-advances",{employee_id:+modVal("adv-emp"),
+  cause:modVal("adv-cause")||"Advance",note:modVal("adv-note"),
   amount:amount,installment:modNum("adv-installment"),
   account_id:+modVal("adv-account")||null,advance_date:modVal("adv-date")||today()});
  if(r==="blocked")return;toast(r?"Advance given":"Advance needs API mode")};
+App.payrollCycle=function(cycle){var u=ui("salary");u.f.cycle=cycle;
+ u.f.period=cycle==="Monthly"?today().slice(0,7):today();render(false)};
 App.payrollGenerate=async function(){
- var month=modVal("pay-month")||today().slice(0,7);
- ui("salary").f.month=month;
+ var cycle=ui("salary").f.cycle||"Monthly";
+ var month=modVal("pay-month")||(cycle==="Monthly"?today().slice(0,7):today());
+ ui("salary").f.period=month;
  var r=await modApi("/api/payrolls/generate",
-  {branch_id:+modVal("pay-shop"),month:month});
+  {branch_id:+modVal("pay-shop"),month:month,period:month,cycle:cycle});
  if(r==="blocked")return;toast(r?"Payroll generated":"Payroll needs API mode")};
 App.payrollAction=async function(id,action){
  var r=await modApi("/api/payrolls/"+id+"/"+action,{});
  if(r==="blocked")return;toast(r?"Payroll "+action+"d":"Payroll needs API mode")};
 App.payrollAdjust=function(id){
- openModal("Payroll Adjustment",
-  '<div class="formgrid">'+modField("Kind",modSel("adj-kind","<option>addition</option><option>deduction</option>"))
-  +modField("Label",modIn("adj-label","Bonus / Advance / Penalty"))
-  +modField("Amount",modIn("adj-amount","Amount","number"))+'</div>'
+ var i=modArr("payrollItems").filter(function(x){return String(x.id)===String(id)})[0]||{};
+ openModal("Adjust — "+(i.staff||""),
+  '<div class="formgrid">'+modField("Type",modSel("adj-kind",'<option value="addition">+ Addition</option><option value="deduction">- Deduction</option>','onchange="App.payrollAdjustPreview('+jsArg(id)+')"'))
+  +modField("Reason",modSel("adj-label",hrmSelOpts(["Bonus","Overtime","Allowance","Advance","Penalty","Other"],"Bonus")))
+  +modField("Amount",'<input class="in" id="adj-amount" type="number" placeholder="Amount" autocomplete="off" oninput="App.payrollAdjustPreview('+jsArg(id)+')">')+'</div>'
+  +'<p class="helper" style="font-size:16px">Net Payable: <b id="adj-net">৳'+money(i.net||0)+'</b></p>'
   +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'
   +'<button type="button" class="btn" onclick="App.payrollAdjustSave('+jsArg(id)+')">Save Adjustment</button></div>')};
+App.payrollAdjustPreview=function(id){
+ var i=modArr("payrollItems").filter(function(x){return String(x.id)===String(id)})[0]||{};
+ var amt=modNum("adj-amount"),kind=modVal("adj-kind");
+ var net=Math.max(0,(i.net||0)+(kind==="deduction"?-amt:amt));
+ var el=document.getElementById("adj-net");if(el)el.textContent="৳"+money(net)};
+App.payrollLockConfirm=function(id){
+ openModal("Lock Payroll?",'<p class="helper" style="font-size:15px">After locking, adjustments cannot be changed. Staff can still be paid.</p>'
+ +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'
+ +'<button type="button" class="btn" onclick="App.closeModal();App.payrollAction('+jsArg(id)+',\'lock\')">Yes, Lock Payroll</button></div>')};
 App.payrollAdjustSave=async function(id){
  var r=await modApi("/api/payroll-items/"+id+"/adjustments",
   {kind:modVal("adj-kind"),label:modVal("adj-label"),amount:modNum("adj-amount")});
@@ -8889,19 +9140,22 @@ App.payslip=function(id){
   +row("Transport",b.transport)+row("Other Allowances",b.other_allowance)
   +row("Gross Salary",i.gross)+row("Additions (incl. overtime ৳"+money(b.overtime_pay||0)+")",i.additions)
   +row("Absent Deduction",b.absent_deduction)+row("Late Penalty",b.late_penalty)
-  +row("Tax",b.tax)+row("PF",b.pf)+row("Advance Installment",b.advance_installment)
+  +row("Tax",b.tax)+row("PF",b.pf)+row("Advance Installment"+((b.advance_causes||[]).length?" ("+b.advance_causes.map(function(c){return c.cause+" ৳"+money(c.amount)}).join(", ")+")":""),b.advance_installment)
   +row("Total Deductions",i.deductions)
   +'<tr><td style="padding:8px;border:1px solid #ccc"><b>Net Salary</b></td><td style="padding:8px;border:1px solid #ccc;text-align:right"><b>৳'+money(i.net)+'</b></td></tr>'
   +row("Paid",i.paid)+'</table>'
   +'<p>Status: '+esc(i.status)+(i.payMethod?" · "+esc(i.payMethod):"")
   +(i.txnRef?" · Ref "+esc(i.txnRef):"")+'</p></div>')};
 App.payrollExport=function(){
- var month=ui("salary").f.month||today().slice(0,7);
- var p=scopedRows(modArr("payrolls")).filter(function(x){return x.month===month})[0];if(!p)return;
- var rows=[["Employee","Employee ID","Designation","Present","Late","Absent","Leave","OT Hours","Gross","Additions","Deductions","Net","Paid","Status"]];
+ var cycle=ui("salary").f.cycle||"Monthly";
+ var month=ui("salary").f.period||today().slice(0,7);
+ var p=scopedRows(modArr("payrolls")).filter(function(x){return x.month===month&&(x.cycle||"Monthly")===cycle})[0];if(!p)return;
+ var rows=[["Employee","Employee ID","Designation","Present","Late","Absent","Leave","OT Hours","Gross","Additions","Deductions","Advance Causes","Net","Paid","Status"]];
  modArr("payrollItems").filter(function(i){return String(i.payrollId)===String(p.id)})
   .forEach(function(i){rows.push([i.staff,i.empId,i.desig,i.present,i.late,i.absent,i.leave,
-   i.overtime,i.gross,i.additions,i.deductions,i.net,i.paid,i.status])});
+   i.overtime,i.gross,i.additions,i.deductions,
+   ((i.breakdown||{}).advance_causes||[]).map(function(c){return c.cause+" "+c.amount}).join("; "),
+   i.net,i.paid,i.status])});
  downloadRowsCsv("Payroll-"+month,rows)};
 App.salPay=async function(){
  var empId=modVal("sal-emp"),amount=modNum("sal-amount"),month=modVal("sal-month"),

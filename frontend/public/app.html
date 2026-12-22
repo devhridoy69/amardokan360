@@ -2432,7 +2432,6 @@ body.login-page .loginwrap{min-height:100dvh;padding:28px 20px;box-sizing:border
 .hrm-step{flex:1 1 160px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;color:var(--mut);font-weight:800}
 .hrm-step.cur{border-color:var(--deep,#0f5f6b);color:var(--deep,#0f5f6b);background:var(--mint)}
 .hrm-step.done{color:#13713f}
-.hrm-quick{display:flex!important;align-items:center;justify-content:center;width:calc(100% - 16px);margin:6px 8px;border:0;border-radius:10px;padding:9px;font-weight:900;cursor:pointer;background:var(--deep,#0f5f6b);color:#fff!important;min-height:40px;position:relative;z-index:2;pointer-events:auto;text-align:center}
 .hrm-doc-preview{max-height:62vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff;text-align:center}.hrm-doc-preview img{max-width:100%;max-height:60vh;object-fit:contain}.hrm-doc-preview iframe{width:100%;height:60vh;border:0}
 .hrm-side-note{border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;background:var(--mint2,#fff)}
 .hrm-net{font-size:20px;font-weight:900}
@@ -3176,10 +3175,6 @@ function renderShell(){
    var has=items.some(function(it){return it[1]===cur});
    return '<div class="sitem'+(SIDE_OPEN===i?" expanded":"")+(has?" active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" aria-expanded="'+(SIDE_OPEN===i?"true":"false")+'" onclick="App.sideToggle('+i+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span><span class="chev">'+ic("chev")+'</span></button><div class="submenu">'+
     items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+ic("chev")+esc(it[0])+'</a>'}).join("")
-    +(m.label==="HRM"&&canAccessRoute("attendance")
-      ?'<a class="hrm-quick" href="#/attendance" onclick="App.hrmQuick(event)">+ Mark Attendance</a>':"")
-    +(m.label==="HRM"&&canAccessRoute("salary")
-      ?'<a class="hrm-quick" href="#/salary" onclick="App.hrmQuickPayroll(event)">Run Payroll</a>':"")
     +'</div></div>'}).join("")+'</div>';
  var _newSideMenu=_sideEl.querySelector(".side-menu");
  if(_newSideMenu&&_sideScroll)_newSideMenu.scrollTop=_sideScroll;
@@ -9372,18 +9367,6 @@ function hrmFileData(inputId,cb){var el=document.getElementById(inputId);
  var file=el.files[0],reader=new FileReader();
  reader.onload=function(){cb(String(reader.result||""),file)};
  reader.onerror=function(){cb(null,file)};reader.readAsDataURL(file)}
-App.hrmQuick=function(ev){if(!canAccessRoute("attendance")){if(ev)ev.preventDefault();return denyPerm("attendance","view")}
- SIDE_OPEN=sideGroupForRoute("attendance");applySideState();
- if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}
- if(currentRoute()==="attendance"){if(ev)ev.preventDefault();render(false);
-  setTimeout(function(){var el=document.querySelector(".hrm-toggle button")||document.querySelector('input[type="date"]');
-   if(el){el.scrollIntoView({block:"center"});el.focus()}},60)}};
-App.hrmQuickPayroll=function(ev){if(!canAccessRoute("salary")){if(ev)ev.preventDefault();return denyPerm("salary","view")}
- SIDE_OPEN=sideGroupForRoute("salary");applySideState();
- if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}
- if(currentRoute()==="salary"){if(ev)ev.preventDefault();render(false);
-  setTimeout(function(){var el=document.getElementById("pay-month")||document.querySelector(".hrm-steps");
-   if(el){el.scrollIntoView({block:"center"});if(el.focus)el.focus()}},60)}};
 App.empDrawer=function(){var u=ui("employees");u.editId=null;u.drawer=true;u.tab="basic";render(false)};
 App.empDrawerClose=function(){var u=ui("employees");u.drawer=false;u.editId=null;render(false)};
 App.empDrawerTab=function(t){ui("employees").tab=t;render(false)};

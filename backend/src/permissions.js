@@ -3,7 +3,7 @@
 // v=view c=create e=edit d=delete p=print
 const PAGES={
  dashboard:{home:'vp'},
- accounts:{cashiershift:'vcep',collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingclosing:'vp'},
+ accounts:{cashiershift:'vcep',collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingclosing:'vp',openingbalance:'vcedp',closingbalance:'vcedp'},
  invoice:{advancebooking:'vcep',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vcep',todaysdue:'vcep',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vcep',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp'},
@@ -45,7 +45,13 @@ function sanitizePerms(input,role){
  return out;}
 const can=(user,page,action)=>user.role==='admin'
  ||(Object.hasOwn(ALL,page)&&Array.isArray(user.permissions?.[page])
-  &&user.permissions[page].includes(action));
+  &&user.permissions[page].includes(action))
+ // Legacy merged Opening & Closing permission keeps view/print on both
+ // split modules; create/edit/delete need the new granular grants.
+ ||((page==='openingbalance'||page==='closingbalance')
+  &&(action==='view'||action==='print')
+  &&Array.isArray(user.permissions?.openingclosing)
+  &&user.permissions.openingclosing.includes(action));
 // Delegated creation limit: a non-admin creator may only grant a subset of
 // their own permissions. Returns list of excess "page:action" (empty = ok).
 function excessPerms(grant,own){

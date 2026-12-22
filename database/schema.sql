@@ -690,3 +690,56 @@ CREATE TABLE IF NOT EXISTS shift_swaps(
 
 ALTER TABLE employee_advances
  ADD COLUMN IF NOT EXISTS cause VARCHAR(60) NOT NULL DEFAULT 'Advance';
+-- Opening Balance + Closing Balance split modules (2026-12-22).
+-- Existing account opening balances / ledger data preserved; these tables
+-- only add dated opening entries and period closing/lock records.
+CREATE TABLE IF NOT EXISTS opening_balances(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ branch_id BIGINT UNSIGNED NOT NULL,
+ account_id BIGINT UNSIGNED NULL,
+ customer_id BIGINT UNSIGNED NULL,
+ supplier_id BIGINT UNSIGNED NULL,
+ balance_type ENUM('cash','bank_mfs','supplier_due','customer_due','stock_value')
+  NOT NULL DEFAULT 'cash',
+ entry_date DATE NOT NULL,
+ amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+ direction ENUM('receivable','payable') NOT NULL DEFAULT 'receivable',
+ note VARCHAR(500) NULL,
+ applied TINYINT(1) NOT NULL DEFAULT 1,
+ source_closing_id BIGINT UNSIGNED NULL,
+ created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_opening_source_closing(source_closing_id),
+ CONSTRAINT fk_ob_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
+ CONSTRAINT fk_ob_account FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE SET NULL,
+ CONSTRAINT fk_ob_customer FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE SET NULL,
+ CONSTRAINT fk_ob_supplier FOREIGN KEY(supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL,
+ INDEX idx_ob_branch_date(branch_id,entry_date),
+ INDEX idx_ob_type_date(balance_type,entry_date)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS closing_balances(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ branch_id BIGINT UNSIGNED NOT NULL,
+ account_id BIGINT UNSIGNED NULL,
+ period_type ENUM('day','shift','month') NOT NULL DEFAULT 'day',
+ period_date DATE NOT NULL,
+ period_start DATE NOT NULL,
+ shift_name VARCHAR(60) NULL,
+ opening_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+ total_in DECIMAL(14,2) NOT NULL DEFAULT 0,
+ total_out DECIMAL(14,2) NOT NULL DEFAULT 0,
+ closing_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+ physical_cash DECIMAL(14,2) NULL,
+ difference DECIMAL(14,2) NOT NULL DEFAULT 0,
+ difference_reason VARCHAR(500) NULL,
+ status ENUM('draft','locked') NOT NULL DEFAULT 'draft',
+ locked_by BIGINT UNSIGNED NULL,
+ locked_at TIMESTAMP NULL,
+ created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_closing_period(branch_id,account_id,period_type,period_date,shift_name),
+ CONSTRAINT fk_cb_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
+ CONSTRAINT fk_cb_account FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE SET NULL,
+ INDEX idx_cb_branch_date(branch_id,period_date),
+ INDEX idx_cb_status(status)) ENGINE=InnoDB;

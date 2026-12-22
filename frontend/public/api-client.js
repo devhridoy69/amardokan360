@@ -484,6 +484,27 @@
           receivedQty: i.received_qty == null ? null : num(i.received_qty),
           damageQty: num(i.damage_qty),
           discrepancyNote: i.discrepancy_note || "" }; }) }; });
+    if (b.opening_balances) S.openingBalances = b.opening_balances.map(function (o) {
+      return { id: sid(o.id), shopId: sid(o.branch_id), accountId: sid(o.account_id),
+        account: o.account_name || "", customerId: sid(o.customer_id),
+        customer: o.customer_name || "", supplierId: sid(o.supplier_id),
+        supplier: o.supplier_name || "", type: o.balance_type,
+        date: String(o.entry_date || "").slice(0, 10), amount: num(o.amount),
+        direction: o.direction, note: o.note || "", applied: !!o.applied,
+        sourceClosingId: sid(o.source_closing_id),
+        createdBy: o.created_by_name || "" }; });
+    if (b.closing_balances) S.closingBalances = b.closing_balances.map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id), accountId: sid(x.account_id),
+        account: x.account_name || "", periodType: x.period_type,
+        date: String(x.period_date || "").slice(0, 10),
+        periodStart: String(x.period_start || "").slice(0, 10),
+        shiftName: x.shift_name || "", opening: num(x.opening_amount),
+        totalIn: num(x.total_in), totalOut: num(x.total_out),
+        closing: num(x.closing_amount),
+        physical: x.physical_cash == null ? null : num(x.physical_cash),
+        difference: num(x.difference), reason: x.difference_reason || "",
+        status: x.status, lockedBy: x.locked_by_name || "",
+        createdBy: x.created_by_name || "" }; });
     if (b.cashier_shifts) S.cashierShifts = b.cashier_shifts.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), userName: x.user_name || "",
         account: x.account_name || "Cash", opening: num(x.opening_cash),

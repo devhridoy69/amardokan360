@@ -89,11 +89,13 @@ module.exports=async app=>{
   // other account pickers (POS, collection, expense, ...) get minimal
   // id/name/branch rows with no balance.
   const canAccountBalance=view('newaccount')||view('statement')
-   ||view('openingclosing');
+   ||view('openingclosing')||view('openingbalance')
+   ||view('closingbalance');
   const canAccounts=canAccountBalance||view('newinvoice')
    ||view('collection')||view('expense')||view('transfer')
    ||view('supplierpayment')||view('salary')||view('advancebooking')
-   ||view('cashiershift')||view('purchase')||view('openingclosing');
+   ||view('cashiershift')||view('purchase')||view('openingclosing')
+   ||view('openingbalance')||view('closingbalance');
   const canUsers=u.role==='admin'||!!u.can_create_users;
   const dash=view('home');
   const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
@@ -105,6 +107,7 @@ module.exports=async app=>{
    stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
    dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,balanceRows,
+   openingBalances,closingBalances,
    warehouses,warehouseStock,stockTransfers,stockTransferItems,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
    productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,
@@ -305,11 +308,31 @@ module.exports=async app=>{
    // Opening & Closing Balance module: single cash ledger grouped by
    // date/branch/account/type; frontend derives account-wise opening,
    // receive/expense/supplier/refund/other and closing for any range.
-   OPT('balance_rows',view('openingclosing'),()=>q(`SELECT entry_date,branch_id,account_id,
+   OPT('balance_rows',view('openingclosing')||view('openingbalance')||view('closingbalance'),()=>q(`SELECT entry_date,branch_id,account_id,
      type,COALESCE(SUM(amount),0) amount FROM cash_ledger
      WHERE (branch_id IS NULL OR ${dScope.sql})
      GROUP BY entry_date,branch_id,account_id,type
      ORDER BY entry_date`,dScope.params)),
+   OPT('opening_balances',view('openingbalance'),()=>q(
+    `SELECT o.*,b.name branch_name,a.name account_name,
+      c.name customer_name,s.company_name supplier_name,
+      u.full_name created_by_name FROM opening_balances o
+     JOIN branches b ON b.id=o.branch_id
+     LEFT JOIN accounts a ON a.id=o.account_id
+     LEFT JOIN customers c ON c.id=o.customer_id
+     LEFT JOIN suppliers s ON s.id=o.supplier_id
+     LEFT JOIN users u ON u.id=o.created_by
+     WHERE ${sc('o.branch_id').sql}
+     ORDER BY o.entry_date DESC,o.id DESC LIMIT 500`,sc('o.branch_id').params)),
+   OPT('closing_balances',view('closingbalance'),()=>q(
+    `SELECT x.*,b.name branch_name,a.name account_name,
+      u.full_name created_by_name,lu.full_name locked_by_name
+     FROM closing_balances x JOIN branches b ON b.id=x.branch_id
+     LEFT JOIN accounts a ON a.id=x.account_id
+     LEFT JOIN users u ON u.id=x.created_by
+     LEFT JOIN users lu ON lu.id=x.locked_by
+     WHERE ${sc('x.branch_id').sql}
+     ORDER BY x.period_date DESC,x.id DESC LIMIT 500`,sc('x.branch_id').params)),
    // New modules (2026-12-20) — permission-gated, branch-scoped, LIMIT 200.
    OPT('warehouses',view('warehouses')||view('stocktransfer')||view('rackmanagement'),
     ()=>{const base=`SELECT w.*,b.name branch_name,
@@ -599,6 +622,7 @@ module.exports=async app=>{
     ?nameList('expense_subheads'):[],
    stock_updates:stockUpdates,discount_updates:discountUpdates,
    damages,logs,
+   opening_balances:openingBalances,closing_balances:closingBalances,
    warehouses,warehouse_stock:warehouseStock,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,
    advance_bookings:advanceBookings,racks,product_racks:productRacks,

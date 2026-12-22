@@ -1455,6 +1455,109 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('employee soft delete resigned',r.status===200&&r.body.status==='resigned');
  const empStill=(await pool.query(`SELECT status FROM employees WHERE id=?`,[hrmEmp]))[0][0];
  ok('resigned employee record preserved',empStill.status==='resigned');
+
+ // Opening Balance + Closing Balance split modules
+ r=await call('POST','/api/accounts',admin,
+  {name:'Opening Test Account',type:'cash',branch_id:1,opening_balance:0});
+ const obAcc=r.body.id;ok('opening test account',r.status===201);
+ r=await call('POST','/api/opening-balances',admin,{branch_id:1,
+  account_id:obAcc,balance_type:'cash',entry_date:'2026-12-01',
+  amount:1000,direction:'receivable',note:'Old khata'});
+ ok('opening cash create',r.status===201);const obCash=r.body.id;
+ let obRow=(await pool.query(
+  `SELECT opening_balance FROM accounts WHERE id=?`,[obAcc]))[0][0];
+ ok('opening cash syncs account 1000',Number(obRow.opening_balance)===1000);
+ r=await call('POST','/api/customers',admin,{name:'Opening Due Customer'});
+ const obCust=r.body.customer.id;
+ r=await call('POST','/api/opening-balances',admin,{branch_id:1,
+  customer_id:obCust,balance_type:'customer_due',entry_date:'2026-12-01',
+  amount:300,direction:'receivable',note:'Previous software'});
+ ok('opening customer due create',r.status===201);const obCustEntry=r.body.id;
+ obRow=(await pool.query(
+  `SELECT opening_due FROM customers WHERE id=?`,[obCust]))[0][0];
+ ok('opening customer due syncs 300',Number(obRow.opening_due)===300);
+ r=await call('POST','/api/suppliers',admin,{company_name:'Opening Due Supplier'});
+ const obSup=r.body.supplier?r.body.supplier.id:r.body.id;
+ r=await call('POST','/api/opening-balances',admin,{branch_id:1,
+  supplier_id:obSup,balance_type:'supplier_due',entry_date:'2026-12-01',
+  amount:400,direction:'payable',note:'Previous software'});
+ ok('opening supplier due create',r.status===201);const obSupEntry=r.body.id;
+ obRow=(await pool.query(
+  `SELECT opening_due FROM suppliers WHERE id=?`,[obSup]))[0][0];
+ ok('opening supplier due syncs 400',Number(obRow.opening_due)===400);
+ r=await call('POST','/api/opening-balances',admin,{branch_id:1,
+  balance_type:'stock_value',entry_date:'2026-12-01',amount:5000,
+  direction:'receivable',note:'Opening stock'});
+ ok('opening stock value record',r.status===201);
+ await pool.query(`INSERT INTO cash_ledger
+  (account_id,branch_id,type,amount,ref_type,entry_date) VALUES
+  (?,?, 'sale',500,'test','2026-12-02'),
+  (?,?, 'expense',-200,'test','2026-12-02')`,[obAcc,1,obAcc,1]);
+ r=await call('GET',
+  `/api/closing-balances/preview?branch_id=1&account_id=${obAcc}`+
+  '&period_type=day&period_date=2026-12-02',admin);
+ ok('closing preview 1000+500-200=1300',r.status===200
+  &&Number(r.body.opening_amount)===1000&&Number(r.body.total_in)===500
+  &&Number(r.body.total_out)===200&&Number(r.body.closing_amount)===1300);
+ r=await call('POST','/api/closing-balances',admin,{branch_id:1,
+  account_id:obAcc,period_type:'day',period_date:'2026-12-02',
+  physical_cash:1250});
+ ok('closing difference reason required',r.status===400);
+ r=await call('POST','/api/closing-balances',admin,{branch_id:1,
+  account_id:obAcc,period_type:'day',period_date:'2026-12-02',
+  physical_cash:1250,difference_reason:'Cash short'});
+ ok('closing draft diff -50',r.status===201
+  &&Number(r.body.closing_amount)===1300&&Number(r.body.difference)===-50);
+ const closeBalId=r.body.id;
+ r=await call('POST',`/api/closing-balances/${closeBalId}/lock`,admin,{});
+ ok('closing lock next opening 1250',r.status===200
+  &&r.body.status==='locked'&&Number(r.body.next_opening_amount)===1250
+  &&r.body.next_opening_date==='2026-12-03');
+ obRow=(await pool.query(`SELECT a.opening_balance+
+   COALESCE((SELECT SUM(amount) FROM cash_ledger WHERE account_id=a.id),0) bal
+  FROM accounts a WHERE a.id=?`,[obAcc]))[0][0];
+ ok('locked difference syncs account 1250',Number(obRow.bal)===1250);
+ obRow=(await pool.query(`SELECT amount,applied,entry_date
+  FROM opening_balances WHERE source_closing_id=?`,[closeBalId]))[0][0];
+ ok('next day carry opening record',Number(obRow.amount)===1250
+  &&Number(obRow.applied)===0
+  &&String(obRow.entry_date).slice(0,10)==='2026-12-03');
+ r=await call('PUT',`/api/closing-balances/${closeBalId}`,admin,
+  {physical_cash:1300});
+ ok('locked closing edit blocked',r.status===409);
+ r=await call('POST','/api/opening-balances',admin,{branch_id:1,
+  account_id:obAcc,balance_type:'cash',entry_date:'2026-12-02',
+  amount:10,direction:'receivable'});
+ ok('locked period opening blocked',r.status===409);
+ r=await call('GET','/api/bootstrap?branch_id=1',admin);
+ ok('bootstrap opening/closing sections',r.status===200
+  &&Array.isArray(r.body.opening_balances)
+  &&Array.isArray(r.body.closing_balances)
+  &&r.body.opening_balances.some(x=>x.id===obCash)
+  &&r.body.closing_balances.some(x=>x.id===closeBalId&&x.status==='locked'));
+ const legacyBal=await mkUser('legacybal',[1],
+  {home:['view'],openingclosing:['view','print']});
+ r=await call('GET','/api/opening-balances?branch_id=1',legacyBal);
+ ok('legacy openingclosing view fallback',r.status===200);
+ r=await call('POST','/api/opening-balances',legacyBal,{branch_id:1,
+  account_id:obAcc,balance_type:'cash',entry_date:'2026-12-05',
+  amount:10,direction:'receivable'});
+ ok('legacy openingclosing create blocked',r.status===403);
+ r=await call('POST',`/api/closing-balances/${closeBalId}/unlock`,admin,{});
+ ok('admin unlock closing',r.status===200&&r.body.status==='draft');
+ obRow=(await pool.query(`SELECT a.opening_balance+
+   COALESCE((SELECT SUM(amount) FROM cash_ledger WHERE account_id=a.id),0) bal
+  FROM accounts a WHERE a.id=?`,[obAcc]))[0][0];
+ ok('unlock reverses difference 1300',Number(obRow.bal)===1300);
+ r=await call('DELETE',`/api/closing-balances/${closeBalId}`,admin);
+ ok('draft closing delete',r.status===200);
+ r=await call('DELETE',`/api/opening-balances/${obCash}`,admin);
+ ok('opening cash delete',r.status===200);
+ obRow=(await pool.query(
+  `SELECT opening_balance FROM accounts WHERE id=?`,[obAcc]))[0][0];
+ ok('opening delete reverses account',Number(obRow.opening_balance)===0);
+ await call('DELETE',`/api/opening-balances/${obCustEntry}`,admin);
+ await call('DELETE',`/api/opening-balances/${obSupEntry}`,admin);
  // Login lockout enumeration: locked account must look exactly like
  // a wrong password / unknown user — same status, code and message,
  // never a distinct 429 that proves the User ID exists.

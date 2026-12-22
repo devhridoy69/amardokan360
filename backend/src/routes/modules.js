@@ -6,7 +6,7 @@
    movement, integer-paisa math (money.js), single cash ledger, audit(). */
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
-const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
+const {requireAuth,requirePerm,requireAnyPerm,requireRole,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqStr,reqId,id,notFound,bad,conflict,HttpError,audit,ledger,
  customerDue,resolveAccountId,ledgerAccountId}=require('../helpers');
 const {cents,taka}=require('../money');
@@ -1719,4 +1719,329 @@ module.exports=async app=>{
    await q(`DELETE FROM custom_barcode_products WHERE id=?`,[rowId]);
    await audit(req,'Custom Barcode Delete',row.name+' '+row.code,row.branch_id);
    return{ok:true,id:rowId};});
+
+ // ---------- Opening Balance / Closing Balance (split modules) ----------
+ const OB_TYPES=['cash','bank_mfs','supplier_due','customer_due','stock_value'];
+ const obSelect=`SELECT o.*,b.name branch_name,a.name account_name,
+   c.name customer_name,s.company_name supplier_name,
+   u.full_name created_by_name FROM opening_balances o
+  JOIN branches b ON b.id=o.branch_id
+  LEFT JOIN accounts a ON a.id=o.account_id
+  LEFT JOIN customers c ON c.id=o.customer_id
+  LEFT JOIN suppliers s ON s.id=o.supplier_id
+  LEFT JOIN users u ON u.id=o.created_by`;
+ const closeSelect=`SELECT x.*,b.name branch_name,a.name account_name,
+   u.full_name created_by_name,lu.full_name locked_by_name
+  FROM closing_balances x JOIN branches b ON b.id=x.branch_id
+  LEFT JOIN accounts a ON a.id=x.account_id
+  LEFT JOIN users u ON u.id=x.created_by
+  LEFT JOIN users lu ON lu.id=x.locked_by`;
+ async function assertNotLocked(conn,branchId,date,accountId){
+  const lock=await one(`SELECT id,period_date FROM closing_balances
+   WHERE branch_id=? AND status='locked' AND period_date>=?
+   AND (account_id IS NULL OR account_id=?)
+   ORDER BY period_date LIMIT 1`,[branchId,date,accountId||0],conn);
+  if(lock)throw conflict(
+   `Period is locked up to ${String(lock.period_date).slice(0,10)} — `+
+   'unlock the closing first (Admin) or use a later date');}
+ // Signed sync delta: cash/bank receivable +, payable -;
+ // customer due receivable +, supplier due payable + (advance -).
+ function obDelta(v){
+  const a=cents(v.amount),pay=v.direction==='payable';
+  if(v.balance_type==='cash'||v.balance_type==='bank_mfs')
+   return{account:pay?-a:a};
+  if(v.balance_type==='customer_due')return{customer:pay?-a:a};
+  if(v.balance_type==='supplier_due')return{supplier:pay?a:-a};
+  return{};}
+ async function obApply(conn,v,sign){
+  if(!v.applied)return;const d=obDelta(v);
+  if(d.account&&v.account_id)await q(
+   `UPDATE accounts SET opening_balance=opening_balance+? WHERE id=?`,
+   [taka(sign*d.account),v.account_id],conn);
+  if(d.customer&&v.customer_id)await q(
+   `UPDATE customers SET opening_due=opening_due+? WHERE id=?`,
+   [taka(sign*d.customer),v.customer_id],conn);
+  if(d.supplier&&v.supplier_id)await q(
+   `UPDATE suppliers SET opening_due=opening_due+? WHERE id=?`,
+   [taka(sign*d.supplier),v.supplier_id],conn);}
+ async function obValidate(req,cur={}){
+  const b=req.body||{};
+  const branchId=b.branch_id!==undefined
+   ?resolveBranch(req,b.branch_id,{required:true}):cur.branch_id;
+  if(cur.branch_id&&Number(branchId)!==Number(cur.branch_id))
+   resolveBranch(req,cur.branch_id);
+  const type=b.balance_type!==undefined?b.balance_type:cur.balance_type;
+  if(!OB_TYPES.includes(type))throw bad('Select a balance type');
+  const date=b.entry_date!==undefined?optDate(b.entry_date)
+   :String(cur.entry_date||'').slice(0,10);
+  if(!date)throw bad('Opening date is required');
+  const amountC=b.amount!==undefined?cents(b.amount):cents(cur.amount);
+  if(amountC<=0)throw bad('Amount must be greater than zero');
+  const direction=b.direction!==undefined?b.direction
+   :(cur.direction||(type==='supplier_due'?'payable':'receivable'));
+  if(!['receivable','payable'].includes(direction))
+   throw bad('Type must be Receivable or Payable');
+  let accountId=b.account_id!==undefined?id(b.account_id):(cur.account_id||null);
+  let customerId=b.customer_id!==undefined?id(b.customer_id):(cur.customer_id||null);
+  let supplierId=b.supplier_id!==undefined?id(b.supplier_id):(cur.supplier_id||null);
+  if(type==='cash'||type==='bank_mfs'){
+   customerId=null;supplierId=null;
+   accountId=await resolveAccountId(null,accountId,branchId);}
+  else if(type==='customer_due'){accountId=null;supplierId=null;
+   if(customerId&&!await one(`SELECT id FROM customers WHERE id=?`,[customerId]))
+    throw bad('Customer not found');}
+  else if(type==='supplier_due'){accountId=null;customerId=null;
+   if(supplierId&&!await one(`SELECT id FROM suppliers WHERE id=?`,[supplierId]))
+    throw bad('Supplier not found');}
+  else{accountId=null;customerId=null;supplierId=null;}
+  return{branch_id:branchId,account_id:accountId,customer_id:customerId,
+   supplier_id:supplierId,balance_type:type,entry_date:date,
+   amount:taka(amountC),direction,
+   note:b.note!==undefined?clean(b.note,500):(cur.note??null),applied:1};}
+ app.get('/opening-balances',{preHandler:requirePerm('openingbalance','view')},
+  async req=>{resolveBranch(req,req.query.branch_id);
+   const scope=branchScope(req,'o.branch_id');
+   const rows=await q(`${obSelect} WHERE ${scope.sql}
+    ORDER BY o.entry_date DESC,o.id DESC LIMIT 500`,scope.params);
+   return{data:rows,opening_balances:rows};});
+ app.post('/opening-balances',{preHandler:requirePerm('openingbalance','create')},
+  async(req,reply)=>{const v=await obValidate(req);
+   const out=await tx(async conn=>{
+    await assertNotLocked(conn,v.branch_id,v.entry_date,v.account_id);
+    const r=await q(`INSERT INTO opening_balances(branch_id,account_id,
+      customer_id,supplier_id,balance_type,entry_date,amount,direction,
+      note,applied,created_by) VALUES(?,?,?,?,?,?,?,?,?,1,?)`,
+     [v.branch_id,v.account_id,v.customer_id,v.supplier_id,v.balance_type,
+      v.entry_date,v.amount,v.direction,v.note,req.user.id],conn);
+    await obApply(conn,v,1);return{id:r.insertId,...v};});
+   await audit(req,'Opening Balance Create',
+    `${v.balance_type} ${v.amount} ${v.direction}`,v.branch_id);
+   reply.code(201);return{ok:true,...out};});
+ app.put('/opening-balances/:id',{preHandler:requirePerm('openingbalance','edit')},
+  async req=>{const oid=reqId(req.params.id,'Opening balance');
+   const cur=await one(`SELECT * FROM opening_balances WHERE id=?`,[oid]);
+   if(!cur)throw notFound('Opening balance not found');
+   resolveBranch(req,cur.branch_id);
+   if(cur.source_closing_id)throw bad(
+    'Carried opening from a locked closing cannot be edited');
+   const v=await obValidate(req,cur);
+   await tx(async conn=>{
+    await assertNotLocked(conn,cur.branch_id,
+     String(cur.entry_date).slice(0,10),cur.account_id);
+    await assertNotLocked(conn,v.branch_id,v.entry_date,v.account_id);
+    await obApply(conn,cur,-1);
+    await q(`UPDATE opening_balances SET branch_id=?,account_id=?,
+      customer_id=?,supplier_id=?,balance_type=?,entry_date=?,amount=?,
+      direction=?,note=? WHERE id=?`,
+     [v.branch_id,v.account_id,v.customer_id,v.supplier_id,v.balance_type,
+      v.entry_date,v.amount,v.direction,v.note,oid],conn);
+    await obApply(conn,v,1);});
+   await audit(req,'Opening Balance Edit',String(oid),v.branch_id);
+   return{ok:true,id:oid,...v};});
+ app.delete('/opening-balances/:id',
+  {preHandler:requirePerm('openingbalance','delete')},async req=>{
+   const oid=reqId(req.params.id,'Opening balance');
+   const cur=await one(`SELECT * FROM opening_balances WHERE id=?`,[oid]);
+   if(!cur)throw notFound('Opening balance not found');
+   resolveBranch(req,cur.branch_id);
+   if(cur.source_closing_id)throw bad(
+    'Carried opening from a locked closing cannot be deleted');
+   await tx(async conn=>{
+    await assertNotLocked(conn,cur.branch_id,
+     String(cur.entry_date).slice(0,10),cur.account_id);
+    await obApply(conn,cur,-1);
+    await q(`DELETE FROM opening_balances WHERE id=?`,[oid],conn);});
+   await audit(req,'Opening Balance Delete',String(oid),cur.branch_id);
+   return{ok:true,id:oid};});
+
+ function closePeriod(b,cur={}){
+  const type=b.period_type!==undefined?b.period_type:(cur.period_type||'day');
+  if(!['day','shift','month'].includes(type))throw bad('Select a period');
+  const date=b.period_date!==undefined?optDate(b.period_date)
+   :String(cur.period_date||'').slice(0,10);
+  if(!date)throw bad('Closing date is required');
+  const start=type==='month'?date.slice(0,8)+'01':date;
+  const shift=type==='shift'
+   ?(clean(b.shift_name,60)||cur.shift_name||'Full-Day'):null;
+  return{period_type:type,period_date:date,period_start:start,shift_name:shift};}
+ // Opening + In - Out = Closing from the single cash ledger.
+ async function closeCompute(conn,branchId,accountId,start,end){
+  const accWhere=accountId?'AND a.id=?':'';
+  const accArgs=accountId?[accountId]:[];
+  const op=await one(`SELECT COALESCE(SUM(a.opening_balance),0) bal
+   FROM accounts a WHERE a.status='active'
+   AND (a.branch_id IS NULL OR a.branch_id=?) ${accWhere}`,
+   [branchId,...accArgs],conn);
+  const ledWhere=`(branch_id IS NULL OR branch_id=?)`+
+   (accountId?' AND account_id=?':'');
+  const ledArgs=[branchId,...accArgs];
+  const before=await one(`SELECT COALESCE(SUM(amount),0) net
+   FROM cash_ledger WHERE ${ledWhere} AND entry_date<?`,
+   [...ledArgs,start],conn);
+  const range=await one(`SELECT
+    COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
+    COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
+   FROM cash_ledger WHERE ${ledWhere} AND entry_date BETWEEN ? AND ?`,
+   [...ledArgs,start,end],conn);
+  const openingC=cents(op.bal)+cents(before.net);
+  const inC=cents(range.total_in),outC=cents(range.total_out);
+  return{opening_amount:taka(openingC),total_in:taka(inC),
+   total_out:taka(outC),closing_amount:taka(openingC+inC-outC)};}
+ async function closeValidate(req,cur={}){
+  const b=req.body||{};
+  const branchId=b.branch_id!==undefined
+   ?resolveBranch(req,b.branch_id,{required:true}):cur.branch_id;
+  if(cur.branch_id)resolveBranch(req,cur.branch_id);
+  let accountId=b.account_id!==undefined?id(b.account_id):(cur.account_id||null);
+  if(accountId)accountId=await resolveAccountId(null,accountId,branchId);
+  const p=closePeriod(b,cur);
+  const calc=await closeCompute(null,branchId,accountId,p.period_start,p.period_date);
+  const physical=b.physical_cash!==undefined&&b.physical_cash!==null
+   &&b.physical_cash!==''?taka(cents(b.physical_cash))
+   :(cur.physical_cash??null);
+  if(physical!==null&&cents(physical)<0)
+   throw bad('Physical cash cannot be negative');
+  const diffC=physical===null?0:cents(physical)-cents(calc.closing_amount);
+  const reason=b.difference_reason!==undefined
+   ?clean(b.difference_reason,500):(cur.difference_reason??null);
+  if(diffC&&!reason)throw bad(
+   'Difference reason is required when physical cash is short or excess');
+  return{branch_id:branchId,account_id:accountId,...p,...calc,
+   physical_cash:physical,difference:taka(diffC),difference_reason:reason};}
+ app.get('/closing-balances/preview',
+  {preHandler:requirePerm('closingbalance','view')},async req=>{
+   const branchId=resolveBranch(req,req.query.branch_id,{required:true});
+   let accountId=id(req.query.account_id);
+   if(accountId)accountId=await resolveAccountId(null,accountId,branchId);
+   const p=closePeriod(req.query);
+   const calc=await closeCompute(null,branchId,accountId,
+    p.period_start,p.period_date);
+   return{branch_id:branchId,account_id:accountId,...p,...calc};});
+ app.get('/closing-balances',{preHandler:requirePerm('closingbalance','view')},
+  async req=>{resolveBranch(req,req.query.branch_id);
+   const scope=branchScope(req,'x.branch_id');
+   const rows=await q(`${closeSelect} WHERE ${scope.sql}
+    ORDER BY x.period_date DESC,x.id DESC LIMIT 500`,scope.params);
+   return{data:rows,closing_balances:rows};});
+ app.post('/closing-balances',{preHandler:requirePerm('closingbalance','create')},
+  async(req,reply)=>{const v=await closeValidate(req);
+   const dup=await one(`SELECT id,status FROM closing_balances
+    WHERE branch_id=? AND account_id<=>? AND period_type=?
+    AND period_date=? AND shift_name<=>?`,
+    [v.branch_id,v.account_id,v.period_type,v.period_date,v.shift_name]);
+   if(dup)throw conflict(dup.status==='locked'
+    ?'This period is already locked':'Closing already exists for this period — edit it instead');
+   const r=await q(`INSERT INTO closing_balances(branch_id,account_id,
+     period_type,period_date,period_start,shift_name,opening_amount,
+     total_in,total_out,closing_amount,physical_cash,difference,
+     difference_reason,status,created_by)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?)`,
+    [v.branch_id,v.account_id,v.period_type,v.period_date,v.period_start,
+     v.shift_name,v.opening_amount,v.total_in,v.total_out,v.closing_amount,
+     v.physical_cash,v.difference,v.difference_reason,req.user.id]);
+   await audit(req,'Closing Balance Create',
+    `${v.period_date} closing ${v.closing_amount}`,v.branch_id);
+   reply.code(201);return{ok:true,id:r.insertId,status:'draft',...v};});
+ app.put('/closing-balances/:id',{preHandler:requirePerm('closingbalance','edit')},
+  async req=>{const cid=reqId(req.params.id,'Closing balance');
+   const cur=await one(`SELECT * FROM closing_balances WHERE id=?`,[cid]);
+   if(!cur)throw notFound('Closing balance not found');
+   resolveBranch(req,cur.branch_id);
+   if(cur.status==='locked')throw conflict(
+    'Closing is locked — previous period cannot be edited');
+   const v=await closeValidate(req,cur);
+   await q(`UPDATE closing_balances SET branch_id=?,account_id=?,
+     period_type=?,period_date=?,period_start=?,shift_name=?,
+     opening_amount=?,total_in=?,total_out=?,closing_amount=?,
+     physical_cash=?,difference=?,difference_reason=? WHERE id=?`,
+    [v.branch_id,v.account_id,v.period_type,v.period_date,v.period_start,
+     v.shift_name,v.opening_amount,v.total_in,v.total_out,v.closing_amount,
+     v.physical_cash,v.difference,v.difference_reason,cid]);
+   await audit(req,'Closing Balance Edit',String(cid),v.branch_id);
+   return{ok:true,id:cid,status:cur.status,...v};});
+ app.delete('/closing-balances/:id',
+  {preHandler:requirePerm('closingbalance','delete')},async req=>{
+   const cid=reqId(req.params.id,'Closing balance');
+   const cur=await one(`SELECT * FROM closing_balances WHERE id=?`,[cid]);
+   if(!cur)throw notFound('Closing balance not found');
+   resolveBranch(req,cur.branch_id);
+   if(cur.status==='locked')throw conflict(
+    'Closing is locked — unlock it first (Admin)');
+   await q(`DELETE FROM closing_balances WHERE id=?`,[cid]);
+   await audit(req,'Closing Balance Delete',String(cid),cur.branch_id);
+   return{ok:true,id:cid};});
+ app.post('/closing-balances/:id/lock',
+  {preHandler:requirePerm('closingbalance','edit')},async req=>{
+   const cid=reqId(req.params.id,'Closing balance');
+   const out=await tx(async conn=>{
+    const cur=await one(`SELECT * FROM closing_balances WHERE id=? FOR UPDATE`,
+     [cid],conn);
+    if(!cur)throw notFound('Closing balance not found');
+    resolveBranch(req,cur.branch_id);
+    if(cur.status==='locked')throw conflict('Closing is already locked');
+    // Recompute at lock time so late entries are inside the closing.
+    const calc=await closeCompute(conn,cur.branch_id,cur.account_id,
+     String(cur.period_start).slice(0,10),String(cur.period_date).slice(0,10));
+    const physical=req.body&&req.body.physical_cash!==undefined
+     &&req.body.physical_cash!==''?taka(cents(req.body.physical_cash))
+     :cur.physical_cash;
+    if(physical===null||physical===undefined)throw bad(
+     'Physical cash is required before locking');
+    if(cents(physical)<0)throw bad('Physical cash cannot be negative');
+    const diffC=cents(physical)-cents(calc.closing_amount);
+    const reason=clean(req.body&&req.body.difference_reason,500)
+     ||cur.difference_reason;
+    if(diffC&&!reason)throw bad(
+     'Difference reason is required when physical cash is short or excess');
+    const accountId=cur.account_id
+     ||await resolveAccountId(conn,null,cur.branch_id);
+    // Short/excess adjusts the ledger so account/dashboard/next opening
+    // all carry the counted physical cash.
+    if(diffC)await ledger(conn,{accountId,branchId:cur.branch_id,
+     type:'closing_difference',amount:taka(diffC),
+     refType:'closing_balance',refId:cid,
+     date:String(cur.period_date).slice(0,10),userId:req.user.id});
+    await q(`UPDATE closing_balances SET opening_amount=?,total_in=?,
+      total_out=?,closing_amount=?,physical_cash=?,difference=?,
+      difference_reason=?,status='locked',locked_by=?,locked_at=NOW()
+      WHERE id=?`,
+     [calc.opening_amount,calc.total_in,calc.total_out,calc.closing_amount,
+      physical,taka(diffC),reason,req.user.id,cid],conn);
+    // Next-day opening carry (record only — balance already carries via
+    // account opening + ledger, applying it again would double-count).
+    const next=new Date(String(cur.period_date).slice(0,10)+'T00:00:00Z');
+    next.setUTCDate(next.getUTCDate()+1);
+    const nextDate=next.toISOString().slice(0,10);
+    await q(`INSERT INTO opening_balances(branch_id,account_id,balance_type,
+      entry_date,amount,direction,note,applied,source_closing_id,created_by)
+     VALUES(?,?,'cash',?,?,'receivable',?,0,?,?)
+     ON DUPLICATE KEY UPDATE entry_date=VALUES(entry_date),
+      amount=VALUES(amount),note=VALUES(note)`,
+     [cur.branch_id,accountId,nextDate,physical,
+      `Carried from closing ${String(cur.period_date).slice(0,10)}`,
+      cid,req.user.id],conn);
+    return{id:cid,branch_id:cur.branch_id,status:'locked',...calc,
+     physical_cash:Number(physical),difference:taka(diffC),
+     next_opening_date:nextDate,next_opening_amount:Number(physical)};});
+   await audit(req,'Closing Balance Lock',
+    `#${cid} difference ${out.difference}`,out.branch_id);
+   return{ok:true,...out};});
+ app.post('/closing-balances/:id/unlock',
+  {preHandler:requireRole('admin')},async req=>{
+   const cid=reqId(req.params.id,'Closing balance');
+   const out=await tx(async conn=>{
+    const cur=await one(`SELECT * FROM closing_balances WHERE id=? FOR UPDATE`,
+     [cid],conn);
+    if(!cur)throw notFound('Closing balance not found');
+    if(cur.status!=='locked')throw bad('Closing is not locked');
+    await q(`DELETE FROM cash_ledger WHERE ref_type='closing_balance'
+     AND ref_id=?`,[cid],conn);
+    await q(`DELETE FROM opening_balances WHERE source_closing_id=?`,
+     [cid],conn);
+    await q(`UPDATE closing_balances SET status='draft',locked_by=NULL,
+     locked_at=NULL WHERE id=?`,[cid],conn);
+    return{id:cid,branch_id:cur.branch_id,status:'draft'};});
+   await audit(req,'Closing Balance Unlock',String(cid),out.branch_id);
+   return{ok:true,...out};});
+
 };

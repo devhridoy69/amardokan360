@@ -2368,6 +2368,41 @@ body.login-page header.top,body.login-page aside.side,body.login-page #scrim,bod
 body.login-page main{margin:0!important;padding:0!important;max-width:none!important;width:100%}
 body.login-page .loginwrap{min-height:100dvh;padding:28px 20px;box-sizing:border-box}
 @media(max-width:480px){body.login-page .loginwrap{padding:16px 10px}}
+
+/* ===== responsive polish: small laptop / mobile touch / no auto-zoom / floating ===== */
+/* 1) small laptop 1181-1400 (1280-1366 + 110% zoom): tighter card/table so
+   POS + report tables need less horizontal scroll; sidebar untouched */
+@media screen and (min-width:1181px) and (max-width:1400px){
+ .card{padding:16px 18px}
+ table.tbl{font-size:13.5px}
+ table.tbl th,table.tbl td{padding:7px 8px}
+ .tblwrap table.tbl th,.tblwrap table.tbl td,.saleswide table.tbl th,.saleswide table.tbl td{padding:7px 8px}
+ .stat{padding:14px 16px}
+ .invgrid{gap:14px}
+}
+/* 2) mobile touch targets: cart +/- and table action buttons min 40x40,
+   qty buttons must not flex-shrink inside the narrow cart table cell */
+@media screen and (max-width:560px){
+ .qtyctl button{flex:0 0 40px;width:40px;min-width:40px;height:44px;min-height:44px}
+ .qtyctl input{flex:0 0 52px;width:52px}
+ .act,.iconbtn{min-width:40px;min-height:40px}
+ .pillbtn{min-height:40px}
+}
+/* 3) mobile: every text input/select/textarea 16px so iOS Safari does not
+   auto-zoom on focus (covers header search, branch switch, pager, plain
+   selects without .in that the <=1024 rule missed) */
+@media screen and (max-width:560px){
+ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+ select,textarea{font-size:16px!important}
+ html body header.top .branchswitch select{font-size:16px!important}
+}
+/* 4) mobile POS: floating toast/calculator never cover the fixed
+   Save/Print/Pay bottom bar (bar is ~137px tall on phones) */
+@media screen and (max-width:860px){
+ body:has(>.stickybar) #toasts{bottom:calc(152px + env(safe-area-inset-bottom,0px))}
+ body:has(>.stickybar) .calcbtn{bottom:calc(160px + env(safe-area-inset-bottom,0px))}
+ .weare{display:none!important}
+}
 </style>
 </head>
 <body>

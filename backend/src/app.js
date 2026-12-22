@@ -41,7 +41,9 @@ function buildApp(opts={}){
  app.register(require('@fastify/compress'),{global:true,threshold:1024,encodings:['gzip','deflate']});
  app.register(require('@fastify/rate-limit'),{global:true,max:600,timeWindow:'1 minute',
   keyGenerator:req=>req.user?`u${req.user.id}`:req.ip,
-  errorResponseBuilder:()=>({error:{code:'RATE_LIMIT',message:'Too many requests, slow down'}})});
+  // statusCode is required: the builder result is thrown, and without
+  // it the error handler turned every rate-limit hit into a 500.
+  errorResponseBuilder:()=>({statusCode:429,error:{code:'RATE_LIMIT',message:'Too many requests, slow down'}})});
  // Routes inside after(): plugin hooks (compress/rate-limit) must load
  // first, otherwise onSend compression never attaches to the routes.
  app.after(()=>{

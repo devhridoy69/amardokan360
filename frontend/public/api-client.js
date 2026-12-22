@@ -1101,6 +1101,10 @@
       });
       Object.keys(before[k]).forEach(function (idKey) {
         if (now[idKey]) return;
+        // Branch delete goes only through delBranchConfirm with the
+        // user's password — never a password-less diff DELETE (a stale
+        // snapshot from an earlier action could otherwise fire one).
+        if (k === "shops") return;
         var oldRow = null;
         try { oldRow = JSON.parse(before[k][idKey]); } catch (e) {}
         var delPath = null;
@@ -1116,8 +1120,11 @@
       });
     });
   }
+  // delBranch is NOT diff-synced: it only opens the password modal, and
+  // delBranchConfirm calls DELETE explicitly with the password. A diff
+  // pass here would re-DELETE without the password after local removal.
   ["submitCrud", "submitModal", "submitSupplierPayment", "saveBranch", "toggleBranch",
-   "delBranch", "saveUser", "applyUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit", "doConfirm",
+   "saveUser", "applyUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit", "doConfirm",
    "simpleDel", "deleteCustomerGroup", "saveQuickProduct"].forEach(function (m) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
@@ -1330,6 +1337,31 @@
     };
   }
 
+  /* ---------- branch delete: password re-entry, server verifies first.
+     No optimistic local delete — wrong password leaves the branch and
+     the modal exactly as they were. ---------- */
+  var branchDelBusy = false;
+  App.delBranchConfirm = async function (e, id) {
+    e.preventDefault();
+    if (guardDown()) return false;
+    if (branchDelBusy) return false;
+    var pwEl = document.getElementById("bd-password");
+    var pw = pwEl ? pwEl.value : "";
+    if (!pw) { toast("Enter your password to delete this branch"); return false; }
+    if (!/^\d+$/.test(String(id))) { toast("Branch not found"); return false; }
+    branchDelBusy = true;
+    try {
+      await api("/api/branches/" + id, { method: "DELETE", body: { password: pw } });
+      if (pwEl) pwEl.value = "";
+      if (App.applyDelBranch) App.applyDelBranch(id); // local removal + toast
+      refreshSoon();
+    } catch (err) {
+      if (pwEl) { pwEl.value = ""; pwEl.focus(); }
+      toast(err.message); // e.g. Incorrect password — branch was not deleted
+    } finally { branchDelBusy = false; }
+    return false;
+  };
+
   /* ---------- password change (own) + reset (admin/delegated) ---------- */
   App.changePassword = async function (e) {
     e.preventDefault();
@@ -1445,6 +1477,7 @@
     "printLabels", "barcodeReprint", "cbAdd", "cbSaveEdit", "cbDelete",
     // admin panel: branch / user / permission
     "branchModal", "saveBranch", "applyBranch", "toggleBranch", "delBranch",
+    "delBranchConfirm",
     "userModal", "saveUser", "applyUser", "toggleUser", "delUser",
     "resetPasswordModal", "resetPassword", "changePasswordModal", "changePassword", "resetDemo",
     "roleModal", "saveRole", "delRole",

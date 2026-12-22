@@ -1,5 +1,6 @@
 'use strict';
 const {q,one}=require('../db');
+const {checkPassword}=require('../auth');
 const {requireAuth,requirePerm,adminOnly}=require('../middleware');
 const {reqStr,clean,reqId,notFound,bad,audit,conflict}=require('../helpers');
 const body={type:'object',required:['name'],additionalProperties:false,properties:{
@@ -29,10 +30,23 @@ module.exports=async app=>{
    catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Branch code already exists');throw e;}
    await audit(req,'Branch Update',b.name,bid);
    return{ok:true,branch:await one(`SELECT * FROM branches WHERE id=?`,[bid])};});
- app.delete('/branches/:id',{preHandler:[adminOnly,requirePerm('branches','delete')]},
+ // Branch delete is destructive: the current user must re-enter their
+ // login password (verified server-side with bcrypt) before anything is
+ // deleted. Rate-limited like change-password so the password cannot be
+ // brute-forced through this endpoint. Wrong/missing password = clear
+ // English error, branch untouched. In-use/last-branch guards stay.
+ app.delete('/branches/:id',{preHandler:[adminOnly,requirePerm('branches','delete')],
+   config:{rateLimit:{max:10,timeWindow:'15 minutes'}},
+   schema:{body:{type:'object',additionalProperties:false,properties:{
+    password:{type:'string',maxLength:128}}}}},
   async req=>{const bid=reqId(req.params.id,'Branch');
    const cur=await one(`SELECT id FROM branches WHERE id=?`,[bid]);
    if(!cur)throw notFound('Branch not found');
+   const pw=req.body&&req.body.password;
+   if(!pw)throw bad('Password is required to delete a branch');
+   const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
+   if(!u||!await checkPassword(pw,u.password_hash))
+    throw bad('Incorrect password — branch was not deleted');
    const c=await one(`SELECT COUNT(*) c FROM branches`);
    if(c.c<=1)throw bad('Cannot delete the last branch');
    const used=await one(`SELECT (SELECT COUNT(*) FROM users WHERE branch_id=?)+

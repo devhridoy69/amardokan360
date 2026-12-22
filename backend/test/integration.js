@@ -852,12 +852,22 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   &&await ledgerSum(`ref_type='salary_payment' AND ref_id=?`,[delSalId])===0);
  r=await callDel('/api/employees/'+delEmpId,admin);
  ok('employee delete',r.status===200);
- // branch + user delete; branch with data blocked clearly
+ // branch + user delete; branch delete needs password re-entry,
+ // branch with data blocked clearly even with the right password
  r=await call('POST','/api/branches',admin,{name:'Delete Branch Test'});
  const dbId=r.body.id;
  r=await callDel('/api/branches/'+dbId,admin);
- ok('empty branch delete',r.status===200);
- r=await callDel('/api/branches/1',admin);
+ ok('branch delete without password blocked',r.status===400
+  &&/Password is required/.test(r.body.error.message));
+ r=await call('DELETE','/api/branches/'+dbId,admin,{password:'wrong-password'});
+ ok('branch delete wrong password blocked',r.status===400
+  &&/Incorrect password/.test(r.body.error.message)&&noGeneric(r));
+ r=await call('GET','/api/branches',admin);
+ ok('branch still exists after wrong password',
+  r.body.branches.some(b=>b.id===dbId));
+ r=await call('DELETE','/api/branches/'+dbId,admin,{password:'admin123'});
+ ok('empty branch delete with password',r.status===200);
+ r=await call('DELETE','/api/branches/1',admin,{password:'admin123'});
  ok('branch with data delete blocked clear',r.status===400&&noGeneric(r));
  r=await call('POST','/api/users',admin,{username:'deluser',password:'Deluser1234',
   full_name:'Delete User',role:'staff',branch_ids:[1],permissions:{home:['view']}});

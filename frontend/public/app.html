@@ -7721,11 +7721,33 @@ var App={
   var users=S.users.filter(function(u){return u.role!=="Admin"&&userCanBranch(u,id)}).length;
   var data=["invoices","purchases","returns","recycle","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","staff"].reduce(function(a,k){return a+branchRows(S[k]||[],id).length},0)+S.products.reduce(function(a,p){return a+(branchStockQty(p,id)>0?1:0)},0);
   if(users||data){toast("This branch has "+users+" users and "+data+" records — set it Inactive instead of deleting");return}
-  confirmModal("Branch "+r.name+" — delete?",function(){
-   S.shops=S.shops.filter(function(sh){return sh.id!==id});
-   S.products.forEach(function(p){if(p.shops)delete p.shops[id];syncProductQty(p)});
-   if(S.activeShopId===id)S.activeShopId="all";
-   adminAudit("Delete","Branch deleted: "+r.name);toast("Branch deleted");render(false)})},
+  /* Branch delete always needs the current user's password re-entered.
+     API mode: api-client verifies it on the server first and only then
+     removes the branch locally (wrong password = nothing is deleted). */
+  openModal("Delete Branch",
+   '<form onsubmit="return App.delBranchConfirm(event,'+jsArg(id)+')">'+
+   '<p>Branch <b>'+esc(r.name)+'</b> — delete? This cannot be undone.</p>'+
+   '<div class="field"><label class="fl">Your Password*</label>'+
+   '<input class="in" id="bd-password" type="password" required maxlength="128" placeholder="Your password" autocomplete="current-password"></div>'+
+   '<div class="helper">Enter your login password to confirm. Wrong password — the branch will not be deleted.</div>'+
+   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+   '<button type="submit" class="btn red">Yes, Delete Branch</button></div></form>');
+  setTimeout(function(){var el=document.getElementById("bd-password");if(el)el.focus()},60)},
+ delBranchConfirm:function(e,id){e.preventDefault();
+  if(!requireAdmin("Delete Branch"))return false;
+  if(!can("branches","delete"))return denyPerm("branches","delete"),false;
+  if(!val("bd-password")){toast("Enter your password to delete this branch");return false}
+  /* Demo mode only — no server password exists to verify against.
+     In API mode api-client overrides this and the server checks the
+     password with bcrypt before deleting anything. */
+  App.applyDelBranch(id);return false},
+ applyDelBranch:function(id){
+  var r=shopById(id);if(!r)return;
+  S.shops=S.shops.filter(function(sh){return sh.id!==id});
+  S.products.forEach(function(p){if(p.shops)delete p.shops[id];syncProductQty(p)});
+  if(S.activeShopId===id)S.activeShopId="all";
+  closeModal();
+  adminAudit("Delete","Branch deleted: "+r.name);toast("Branch deleted");render(false)},
  resetDemo:function(){if(!SESSION_AUTH||currentUser().role!=="Admin"){toast("Only Admin can reset demo data");return}confirmModal("Reset demo data to the original state? Demo changes saved in this browser will be erased.",function(){
    try{localStorage.removeItem(DEMO_KEY)}catch(e){}
    location.hash="#/home";location.reload()})},

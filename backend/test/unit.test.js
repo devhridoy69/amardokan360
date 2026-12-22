@@ -38,6 +38,12 @@ test('crossbranch: grantable action, staff preset lacks it',()=>{
  assert.ok(preset('manager').stocktransfer.includes('crossbranch'));
  assert.ok(can({role:'staff',permissions:{stocktransfer:['crossbranch']}},
   'stocktransfer','crossbranch'));});
+test('customer due pay: create grantable, staff preset can pay',()=>{
+ assert.deepEqual(sanitizePerms({customerdue:['view','create','print','delete']},'staff'),
+  {customerdue:['view','create','print']});
+ assert.ok(preset('staff').customerdue.includes('create'));
+ assert.ok(preset('staff').customerlist.includes('create'));
+ assert.ok(can({role:'staff',permissions:{customerdue:['create']}},'customerdue','create'));});
 test('can: admin all, staff granular',()=>{
  assert.ok(can({role:'admin'},'users','delete'));
  assert.ok(can({role:'staff',permissions:{home:['view']}},'home','view'));

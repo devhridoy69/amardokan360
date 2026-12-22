@@ -1280,16 +1280,19 @@
   if (typeof App.doPay === "function") {
     var origDoPay = App.doPay;
     App.doPay = function (e, store, id) {
-      var amt = 0; try { amt = parseFloat(new FormData(e.target).get("amount")) || 0; } catch (x) {}
+      var amt = 0, payAcc = null, payDate = null;
+      try { var _fd = new FormData(e.target);
+        amt = parseFloat(_fd.get("amount")) || 0;
+        payAcc = _fd.get("account"); payDate = _fd.get("date"); } catch (x) {}
       var inv = (S[store] || []).filter(function (r) { return r.id === id; })[0];
       var out = origDoPay.apply(this, arguments);
       if (online && token && amt > 0 && inv) sync("Payment", async function () {
         if (store === "invoices") await api("/api/collections", { method: "POST", body: {
           customer_id: apiIdOf(S.customers, inv.customer), branch_id: Number(inv.shopId),
-          account_id: apiIdOf(S.accounts, inv.account), amount: amt } });
+          account_id: apiIdOf(S.accounts, payAcc || inv.account), amount: amt, date: payDate || undefined } });
         else await api("/api/supplier-payments", { method: "POST", body: {
           supplier_id: apiIdOf(S.suppliers, inv.supplier), branch_id: Number(inv.shopId),
-          account_id: apiIdOf(S.accounts, inv.account), amount: amt } }); });
+          account_id: apiIdOf(S.accounts, payAcc || inv.account), amount: amt, date: payDate || undefined } }); });
       return out;
     };
   }

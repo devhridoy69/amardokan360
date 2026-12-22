@@ -5,7 +5,7 @@ const PAGES={
  dashboard:{home:'vp'},
  accounts:{cashiershift:'vcep',collection:'vcedp',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingclosing:'vp'},
  invoice:{advancebooking:'vcep',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
- crm:{newcustomer:'vcedp',customerdue:'vp',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vp',supplierwisesales:'vp'},
+ crm:{newcustomer:'vcedp',customerdue:'vcep',todaysdue:'vcep',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vcep',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
@@ -27,7 +27,7 @@ function preset(name){
   for(const p of['adminpanel','serverinfo','users','incomehead','expensehead','expensesubhead'])delete m[p];
   m.businessinfo=['view'];m.branches=['view'];return m;}
  return{home:['view'],collection:['view','create'],newinvoice:['view','create'],
-  invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view'],
+  invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','create','print'],
   newproduct:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
   multishopstock:['view','create'],stockupdate:['view','create'],stockcheck:['view'],
   cashiershift:['view','create'],advancebooking:['view','create'],draftlist:['view','edit']};}

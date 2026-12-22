@@ -539,7 +539,7 @@ module.exports=async app=>{
   await audit(req,'Invoice Restore',String(invId));
   return{ok:true,status:restoredStatus};});
  // Due collection: allocate opening -> oldest invoice, ledger sync.
- app.post('/collections',{preHandler:requirePerm('collection','create')},async(req,reply)=>{
+ app.post('/collections',{preHandler:requireAnyPerm([['collection','create'],['customerdue','create'],['customerlist','create']])},async(req,reply)=>{
   const customerId=reqId(req.body.customer_id,'Customer');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Collection amount required');
   const branchId=await moneyBranch(req,req.body.branch_id,[req.body.account_id]);

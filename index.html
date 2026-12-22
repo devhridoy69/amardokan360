@@ -2873,7 +2873,7 @@ var PERM_PAGES={
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
  settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"]],
  warehouse:[["warehouses","Warehouses","vced"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vced"]],
- hrm:[["employees","Employees","vced"],["attendance","Attendance","vce"],["salary","Salary Payment","vcep"]],
+ hrm:[["employees","Employees","vced"],["attendance","Attendance","vced"],["salary","Salary Payment","vcep"]],
  morefeatures:[["stockcheck","Stock Check","v"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print",x:"crossbranch",g:"exchange",t:"return"};
@@ -5783,44 +5783,177 @@ function renderCashierShift(){
     s.expected==null?"—":"৳"+money(s.expected),s.counted==null?"—":"৳"+money(s.counted),
     s.difference==null?"—":"৳"+money(s.difference),modStatusPill(s.status),
     s.status==="open"&&can("cashiershift","edit")?'<button type="button" class="pillbtn" onclick="App.csCloseModal('+jsArg(s.id)+')">Close Shift</button>':""]})))}
+function hrmActiveStaff(){return scopedRows(modArr("staff")).filter(function(e){return e.status==="Active"})}
+function hrmSummaryCards(){
+ var staff=scopedRows(modArr("staff")),att=modArr("attendance").filter(function(a){return a.date===today()});
+ var present=att.filter(function(a){return["Present","Late","Half day"].indexOf(a.status)>=0}).length;
+ var month=today().slice(0,7),pay=modArr("payrolls").filter(function(p){return p.month===month})[0];
+ function c(label,val){return '<div style="flex:1 1 160px;border:1px solid var(--line,#ddd);border-radius:12px;padding:12px"><div class="meta">'+label+'</div><b style="font-size:22px">'+val+'</b></div>'}
+ return '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'
+  +c("Total Employees",staff.length)+c("Active",staff.filter(function(e){return e.status==="Active"}).length)
+  +c("Present Today",present)+c("Late Today",att.filter(function(a){return a.status==="Late"}).length)
+  +c("Absent Today",att.filter(function(a){return a.status==="Absent"}).length)
+  +c("Payroll "+month,pay?esc(pay.status)+" · ৳"+money(pay.net):"Not generated")+'</div>'}
 function renderEmployees(){
- var rows=scopedRows(modArr("staff"));
- return card("Employees","users",
-  '<div class="formgrid">'+modField("Employee Name",modIn("emp-name","Employee Name"))+
-  modField("Mobile",modIn("emp-mobile","Mobile","tel"))+
-  modField("Designation",modIn("emp-desig","Designation"))+
-  modField("Department",modIn("emp-dept","Department"))+
-  modField("Branch",modSel("emp-shop",modShopOpts(operatingShopId())))+
-  modField("Monthly Salary",modIn("emp-salary","Monthly Salary","number"))+
-  modField("Join Date",modIn("emp-join","","date",today()))+'</div>'+
-  (can("employees","create")?'<button type="button" class="btn" onclick="App.empAdd()">Add Employee</button>':"")+
-  '<h2 class="sec" style="margin-top:18px">Employee List</h2>'+
-  modTable(["Name","Designation","Department","Branch","Mobile","Salary","Status","Action"],rows.map(function(e){
-   return [esc(e.name),esc(e.desig||"—"),esc(e.dept||"—"),esc(shopName(e.shopId)),esc(e.mobile||"—"),
-    "৳"+money(e.salary),modStatusPill(e.status),
-    modStatusAction("employees","employee",e)]})))}
+ var rows=scopedRows(modArr("staff")),u=ui("employees"),ed=rows.filter(function(e){return String(e.id)===String(u.editId)})[0]||{};
+ function f(label,id,ph,type,val){return modField(label,modIn(id,ph,type,val==null?"":val))}
+ function sel(label,id,opts,val){return modField(label,modSel(id,opts.map(function(o){return '<option'+(o===val?" selected":"")+'>'+esc(o)+'</option>'}).join("")))}
+ return card("Employees","users",hrmSummaryCards()
+  +'<h2 class="sec">Personal Info</h2><div class="formgrid">'
+  +f("Employee Name","emp-name","Employee Name",null,ed.name)+f("Employee ID","emp-code","Employee ID",null,ed.empId)
+  +f("Mobile","emp-mobile","Mobile","tel",ed.mobile)+f("Email","emp-email","Email","email",ed.email)
+  +f("Emergency Contact","emp-emergency","Emergency Contact",null,ed.emergency)+f("NID","emp-nid","NID",null,ed.nid)
+  +modField("Photo",'<input class="in" id="emp-photo" type="file" accept="image/*">')+'</div>'
+  +'<h2 class="sec">Job Info</h2><div class="formgrid">'
+  +f("Designation","emp-desig","Designation",null,ed.desig)+f("Department","emp-dept","Department",null,ed.dept)
+  +modField("Branch",modSel("emp-shop",modShopOpts(ed.shopId||operatingShopId())))
+  +f("Join Date","emp-join","","date",ed.join||today())
+  +sel("Employment Type","emp-type",["Full Time","Part Time","Contract","Intern"],ed.empType||"Full Time")
+  +sel("Status","emp-status",["Active","Inactive","Resigned","Terminated","Archived"],ed.status||"Active")
+  +f("Leave Balance (days)","emp-leave","Leave Balance","number",ed.leaveBalance||0)+'</div>'
+  +'<h2 class="sec">Salary Structure</h2><div class="formgrid">'
+  +f("Basic Salary","emp-basic","Basic Salary","number",ed.basic||ed.salary||"")
+  +f("House Rent","emp-house","House Rent","number",ed.houseRent||"")
+  +f("Medical","emp-medical","Medical","number",ed.medical||"")
+  +f("Transport","emp-transport","Transport","number",ed.transport||"")
+  +f("Other Allowances","emp-other","Other Allowances","number",ed.otherAllowance||"")
+  +f("Tax Deduction","emp-tax","Tax Deduction","number",ed.tax||"")
+  +f("PF Deduction","emp-pf","PF Deduction","number",ed.pf||"")+'</div>'
+  +'<h2 class="sec">Payment Info</h2><div class="formgrid">'
+  +sel("Payment Method","emp-paymethod",["Cash","Bank Transfer","bKash","Nagad"],ed.payMethod||"Cash")
+  +f("Bank Name","emp-bank","Bank Name",null,ed.bankName)
+  +f("Bank Account","emp-bankacct","Bank Account",null,ed.bankAccount)
+  +f("bKash / Nagad No","emp-mfs","bKash / Nagad No","tel",ed.mobileBanking)+'</div>'
+  +(canAny("employees",["create","edit"])?'<button type="button" class="btn" onclick="App.empAdd()">'+(ed.id?"Update Employee":"Add Employee")+'</button> ':"")
+  +(ed.id?'<button type="button" class="btn gray" onclick="App.empEditCancel()">Cancel Edit</button>':"")
+  +'<h2 class="sec" style="margin-top:18px">Employee List</h2>'
+  +(rows.length?modTable(["Employee","Designation","Department","Branch","Mobile","Gross Salary","Leave","Status","Action"],rows.map(function(e){
+   var act='';
+   if(can("employees","edit"))act+='<button type="button" class="pillbtn" onclick="App.empEdit('+jsArg(e.id)+')">Edit</button> ';
+   act+='<button type="button" class="pillbtn" onclick="App.empDocs('+jsArg(e.id)+')">Documents</button> ';
+   if(can("employees","delete")&&e.status==="Active")
+    act+='<button type="button" class="pillbtn" onclick="App.empArchive('+jsArg(e.id)+')">Archive</button>';
+   if(can("employees","edit")&&e.status!=="Active")
+    act+='<button type="button" class="pillbtn" onclick="App.empReactivate('+jsArg(e.id)+')">Reactivate</button>';
+   return [(e.photo?'<img src="'+esc(e.photo)+'" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle"> ':"")
+    +"<b>"+esc(e.name)+"</b>"+(e.empId?'<div class="meta">'+esc(e.empId)+"</div>":""),
+    esc(e.desig||"—"),esc(e.dept||"—"),esc(shopName(e.shopId)),esc(e.mobile||"—"),
+    "৳"+money(e.salary),num(e.leaveBalance||0),modStatusPill(e.status),act]}))
+   :'<div class="empty">No employees yet. Add the first employee above.</div>'))}
 function renderAttendance(){
- var rows=scopedRows(modArr("attendance"));
- return card("Attendance","users",
-  '<div class="formgrid">'+modField("Employee",modSel("att-emp",modArr("staff").filter(function(e){return e.status!=="Inactive"}).map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(shopName(e.shopId))+'</option>'}).join("")))+
-  modField("Date",modIn("att-date","","date",today()))+
-  modField("Status",modSel("att-status",'<option>Present</option><option>Absent</option><option>Leave</option>'))+'</div>'+
-  (can("attendance","create")?'<button type="button" class="btn" onclick="App.attSave()">Save Attendance</button>':"")+
-  '<h2 class="sec" style="margin-top:18px">Attendance List</h2>'+
-  modTable(["Employee","Branch","Date","Status"],rows.map(function(a){
-   return [esc(a.staff||""),esc(shopName(a.shopId)),esc(a.date||""),modStatusPill(a.status)]})))}
+ var u=ui("attendance"),date=u.f.date||today(),month=u.f.month||today().slice(0,7);
+ var staff=hrmActiveStaff(),att=modArr("attendance");
+ var shift=modArr("hrmShiftSettings").filter(function(s){return String(s.shopId)===String(operatingShopId())})[0]
+  ||{start:"09:00",end:"18:00",grace:15,halfDay:240,latePenalty:0,overtimeRate:0,weekend:"5"};
+ function rec(e){return att.filter(function(a){return String(a.employeeId)===String(e.id)&&a.date===date})[0]||{}}
+ var bulk=staff.length?modTable(["Employee","Branch","Check-in","Check-out","Status","Working / OT"],staff.map(function(e){
+   var r=rec(e);
+   return ["<b>"+esc(e.name)+"</b>",esc(shopName(e.shopId)),
+    '<input class="in" type="time" id="att-in-'+e.id+'" value="'+esc(r.checkIn||"")+'">',
+    '<input class="in" type="time" id="att-out-'+e.id+'" value="'+esc(r.checkOut||"")+'">',
+    '<select class="in" id="att-st-'+e.id+'">'+["","Present","Late","Half day","Absent","Leave","Holiday"].map(function(o){
+      return '<option value="'+o+'"'+(o===(r.status||"")?" selected":"")+'>'+(o||"Auto")+'</option>'}).join("")+'</select>',
+    r.workingMinutes?Math.round(r.workingMinutes/60*100)/100+"h / "+Math.round((r.overtimeMinutes||0)/60*100)/100+"h OT":"—"]}))
+  :'<div class="empty">No active employees.</div>';
+ var summary=staff.map(function(e){
+   var rows=att.filter(function(a){return String(a.employeeId)===String(e.id)&&String(a.date).slice(0,7)===month});
+   function n(st){return rows.filter(function(a){return a.status===st}).length}
+   return [esc(e.name),n("Present")+n("Late")+n("Half day")*0.5,n("Late"),n("Absent"),n("Leave"),
+    Math.round(rows.reduce(function(s,a){return s+(a.overtimeMinutes||0)},0)/60*100)/100]});
+ var leaves=scopedRows(modArr("leaveRequests")),hols=modArr("holidays");
+ return card("Attendance","users",hrmSummaryCards()
+  +'<div class="formgrid">'+modField("Date",'<input class="in" type="date" value="'+date+'" onchange="App.hrmFilter(\'attendance\',\'date\',this.value)">')
+  +modField("Import CSV (employee_id,date,check_in,check_out,status)",'<input class="in" id="att-csv" type="file" accept=".csv">')+'</div>'
+  +'<h2 class="sec">Bulk Attendance — '+esc(date)+'</h2>'+bulk
+  +(canAny("attendance",["create","edit"])?'<button type="button" class="btn" onclick="App.attBulkSave()">Save Attendance</button> '
+   +'<button type="button" class="btn gray" onclick="App.attCsvImport()">Import CSV</button>':"")
+  +'<h2 class="sec" style="margin-top:18px">Office Shift Settings</h2><div class="formgrid">'
+  +modField("Branch",modSel("shift-shop",modShopOpts(operatingShopId())))
+  +modField("Start Time",modIn("shift-start","","time",shift.start))
+  +modField("End Time",modIn("shift-end","","time",shift.end))
+  +modField("Grace (minutes)",modIn("shift-grace","Grace Minutes","number",shift.grace))
+  +modField("Half-Day Below (minutes)",modIn("shift-half","Half-Day Minutes","number",shift.halfDay))
+  +modField("Late Penalty (৳/day)",modIn("shift-late","Late Penalty","number",shift.latePenalty))
+  +modField("Overtime Rate (৳/hour, 0 = auto)",modIn("shift-ot","Overtime Rate","number",shift.overtimeRate))
+  +modField("Weekend Days (0=Sun..6=Sat)",modIn("shift-weekend","Weekend Days",null,shift.weekend))+'</div>'
+  +(can("attendance","edit")?'<button type="button" class="btn" onclick="App.shiftSave()">Save Shift Settings</button>':"")
+  +'<h2 class="sec" style="margin-top:18px">Leave Management</h2><div class="formgrid">'
+  +modField("Employee",modSel("leave-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+" — balance "+num(e.leaveBalance||0)+"</option>"}).join("")))
+  +modField("From",modIn("leave-from","","date",today()))+modField("To",modIn("leave-to","","date",today()))
+  +modField("Type",modSel("leave-type",["Casual","Sick","Annual","Unpaid"].map(function(o){return "<option>"+o+"</option>"}).join("")))
+  +modField("Reason",modIn("leave-reason","Reason"))+'</div>'
+  +(can("attendance","create")?'<button type="button" class="btn" onclick="App.leaveAdd()">Request Leave</button>':"")
+  +(leaves.length?modTable(["Employee","From","To","Days","Type","Status","Action"],leaves.map(function(l){
+    return [esc(l.staff),esc(l.from),esc(l.to),num(l.days),esc(l.type),modStatusPill(l.status),
+     l.status==="Pending"&&can("attendance","edit")
+      ?'<button type="button" class="pillbtn" onclick="App.leaveAction('+jsArg(l.id)+',\'approve\')">Approve</button> '
+       +'<button type="button" class="pillbtn" onclick="App.leaveAction('+jsArg(l.id)+',\'reject\')">Reject</button>':""]}))
+   :'<div class="empty">No leave requests.</div>')
+  +'<h2 class="sec" style="margin-top:18px">Holidays</h2><div class="formgrid">'
+  +modField("Date",modIn("hol-date","","date",today()))+modField("Holiday Name",modIn("hol-name","Holiday Name"))
+  +modField("Branch (blank = all)",modSel("hol-shop",'<option value="">All Branches</option>'+modShopOpts("")))+'</div>'
+  +(can("attendance","create")?'<button type="button" class="btn" onclick="App.holidayAdd()">Add Holiday</button>':"")
+  +(hols.length?modTable(["Date","Holiday","Branch","Action"],hols.map(function(h){
+    return [esc(h.date),esc(h.name),h.shopId?esc(shopName(h.shopId)):"All Branches",
+     can("attendance","delete")?'<button type="button" class="pillbtn" onclick="App.holidayDelete('+jsArg(h.id)+')">Delete</button>':""]}))
+   :'<div class="empty">No holidays added.</div>')
+  +'<h2 class="sec" style="margin-top:18px">Monthly Summary</h2>'
+  +'<div class="formgrid">'+modField("Month",'<input class="in" type="month" value="'+month+'" onchange="App.hrmFilter(\'attendance\',\'month\',this.value)">')+'</div>'
+  +modTable(["Employee","Present","Late","Absent","Leave","OT Hours"],summary))}
 function renderSalary(){
- var rows=scopedRows(modArr("staffPayments"));
- return card("Salary Payment","wallet",
-  '<div class="formgrid">'+modField("Employee",modSel("sal-emp",modArr("staff").filter(function(e){return e.status!=="Inactive"}).map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+' — ৳'+money(e.salary)+'</option>'}).join("")))+
-  modField("Month",modIn("sal-month","Month",null,new Date().toLocaleString("en",{month:"long"})+" "+new Date().getFullYear()))+
-  modField("Amount",modIn("sal-amount","Amount","number"))+
-  modField("Account",modSel("sal-account",modAcctOpts()))+
-  modField("Payment Date",modIn("sal-date","","date",today()))+'</div>'+
-  (can("salary","create")?'<button type="button" class="btn" onclick="App.salPay()">Pay Salary</button>':"")+
-  '<h2 class="sec" style="margin-top:18px">Salary Payment History</h2>'+
-  modTable(["Employee","Month","Branch","Account","Amount","Date"],rows.map(function(s){
-   return [esc(s.staff||""),esc(s.month||""),esc(shopName(s.shopId)),esc(s.account||""),"৳"+money(s.amount),esc(s.date||"")]})))}
+ var u=ui("salary"),month=u.f.month||today().slice(0,7);
+ var payrolls=scopedRows(modArr("payrolls")),items=modArr("payrollItems");
+ var cur=payrolls.filter(function(p){return p.month===month})[0];
+ var curItems=cur?items.filter(function(i){return String(i.payrollId)===String(cur.id)}):[];
+ var staff=hrmActiveStaff(),adv=scopedRows(modArr("employeeAdvances"));
+ return card("Salary Payment","wallet",hrmSummaryCards()
+  +'<h2 class="sec">Monthly Payroll</h2><div class="formgrid">'
+  +modField("Branch",modSel("pay-shop",modShopOpts(operatingShopId())))
+  +modField("Month",'<input class="in" id="pay-month" type="month" value="'+month+'" onchange="App.hrmFilter(\'salary\',\'month\',this.value)">')
+  +modField("Pay From Account",modSel("pay-account",modAcctOpts()))+'</div>'
+  +(can("salary","create")?'<button type="button" class="btn" onclick="App.payrollGenerate()">Generate Payroll</button> ':"")
+  +(cur&&cur.status==="Draft"&&can("salary","edit")?'<button type="button" class="btn" onclick="App.payrollAction('+jsArg(cur.id)+',\'approve\')">Approve</button> ':"")
+  +(cur&&cur.status==="Approved"&&can("salary","edit")?'<button type="button" class="btn" onclick="App.payrollAction('+jsArg(cur.id)+',\'lock\')">Lock</button> ':"")
+  +(curItems.length&&can("salary","print")?'<button type="button" class="btn gray" onclick="App.payrollExport()">Download Excel</button>':"")
+  +(cur?'<p class="helper" style="font-size:15px">Payroll '+esc(cur.month)+" · "+esc(cur.status)
+    +" · Gross ৳"+money(cur.gross)+" · Additions ৳"+money(cur.additions)
+    +" · Deductions ৳"+money(cur.deductions)+" · <b>Net ৳"+money(cur.net)+"</b> · Paid ৳"+money(cur.paid)+"</p>"
+    +modTable(["Employee","Present/Late/Absent","Gross","Additions","Deductions","Net","Paid","Status","Action"],curItems.map(function(i){
+      var act='<button type="button" class="pillbtn" onclick="App.payslip('+jsArg(i.id)+')">Payslip</button> ';
+      if(cur.status==="Draft"&&can("salary","edit"))
+       act+='<button type="button" class="pillbtn" onclick="App.payrollAdjust('+jsArg(i.id)+')">Adjust</button> ';
+      if(["Approved","Locked","Paid"].indexOf(cur.status)>=0&&i.status!=="Paid"&&can("salary","create"))
+       act+='<button type="button" class="pillbtn" onclick="App.payrollPayModal('+jsArg(i.id)+')">Pay</button>';
+      return ["<b>"+esc(i.staff)+"</b>"+(i.desig?'<div class="meta">'+esc(i.desig)+"</div>":""),
+       num(i.present)+"/"+num(i.late)+"/"+num(i.absent),"৳"+money(i.gross),
+       "৳"+money(i.additions),"৳"+money(i.deductions),"<b>৳"+money(i.net)+"</b>",
+       "৳"+money(i.paid),modStatusPill(i.status),act]}))
+   :'<div class="empty">No payroll generated for '+esc(month)+' yet.</div>')
+  +'<h2 class="sec" style="margin-top:18px">Advance / Loan</h2><div class="formgrid">'
+  +modField("Employee",modSel("adv-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+"</option>"}).join("")))
+  +modField("Amount",modIn("adv-amount","Amount","number"))
+  +modField("Monthly Installment",modIn("adv-installment","Monthly Installment","number"))
+  +modField("Account",modSel("adv-account",modAcctOpts()))
+  +modField("Date",modIn("adv-date","","date",today()))+'</div>'
+  +(can("salary","create")?'<button type="button" class="btn" onclick="App.advanceAdd()">Give Advance</button>':"")
+  +(adv.length?modTable(["Employee","Amount","Recovered","Balance","Installment","Status"],adv.map(function(a){
+    return [esc(a.staff),"৳"+money(a.amount),"৳"+money(a.paid),"৳"+money(a.balance),
+     "৳"+money(a.installment),modStatusPill(a.status)]}))
+   :'<div class="empty">No advances.</div>')
+  +'<h2 class="sec" style="margin-top:18px">Manual Salary Payment</h2><div class="formgrid">'
+  +modField("Employee",modSel("sal-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+" — ৳"+money(e.salary)+"</option>"}).join("")))
+  +modField("Month",modIn("sal-month","Month",null,month))
+  +modField("Amount",modIn("sal-amount","Amount","number"))
+  +modField("Account",modSel("sal-account",modAcctOpts()))
+  +modField("Method",modSel("sal-method",["Cash","Bank Transfer","bKash","Nagad"].map(function(o){return "<option>"+o+"</option>"}).join("")))
+  +modField("Transaction Ref",modIn("sal-ref","Transaction Ref"))
+  +modField("Payment Date",modIn("sal-date","","date",today()))+'</div>'
+  +(can("salary","create")?'<button type="button" class="btn" onclick="App.salPay()">Pay Salary</button>':"")
+  +'<h2 class="sec" style="margin-top:18px">Salary Payment History</h2>'
+  +modTable(["Employee","Month","Branch","Account","Method","Amount","Date","Status"],
+   scopedRows(modArr("staffPayments")).map(function(s){
+    return [esc(s.staff||""),esc(s.month||""),esc(shopName(s.shopId)),esc(s.account||""),
+     esc(s.payMethod||"Cash"),"৳"+money(s.amount),esc(s.date||""),modStatusPill(cap(s.payStatus||"paid"))]})))}
 function renderAdvanceBooking(){
  var rows=scopedRows(modArr("advanceBookings"));
  return card("Advance Booking","file",
@@ -8572,29 +8705,204 @@ App.csClose=async function(id){
  var s=modArr("cashierShifts").filter(function(x){return String(x.id)===String(id)})[0];
  if(s){s.counted=counted;s.expected=s.opening;s.difference=counted-s.expected;s.status="closed"}
  modDone("Cashier shift closed")};
-App.empAdd=async function(){
+App.hrmFilter=function(route,k,v){ui(route).f[k]=v;render(false)};
+function hrmFileData(inputId,cb){var el=document.getElementById(inputId);
+ if(!el||!el.files||!el.files[0])return cb(null,null);
+ var file=el.files[0],reader=new FileReader();
+ reader.onload=function(){cb(String(reader.result||""),file)};
+ reader.onerror=function(){cb(null,file)};reader.readAsDataURL(file)}
+App.empEdit=function(id){ui("employees").editId=id;render(false);window.scrollTo(0,0)};
+App.empEditCancel=function(){ui("employees").editId=null;render(false)};
+App.empAdd=function(){
  var name=modVal("emp-name");if(!name)return toast("Employee name required");
- var body={branch_id:+modVal("emp-shop")||null,name:name,phone:modVal("emp-mobile"),
-  designation:modVal("emp-desig"),department:modVal("emp-dept"),
-  salary:modNum("emp-salary"),join_date:modVal("emp-join")||null};
- var r=await modApi("/api/employees",body);
- if(r==="blocked")return;if(r)return toast("Employee added");
- modArr("staff").unshift({id:uid("st"),shopId:modVal("emp-shop"),name:name,
-  mobile:body.phone,desig:body.designation,dept:body.department,
-  salary:body.salary,join:body.join_date||today(),status:"Active",email:"",address:""});
- modDone("Employee added")};
-App.empDelete=function(id){App.modToggleStatus("employee",id)};
-App.attSave=async function(){
- var empId=modVal("att-emp"),date=modVal("att-date")||today(),status=modVal("att-status");
- var emp=modArr("staff").filter(function(x){return String(x.id)===String(empId)})[0];
- if(!emp)return toast("Employee required");
- var r=await modApi("/api/attendance",{employee_id:+empId,branch_id:+emp.shopId||null,
-  att_date:date,status:status.toLowerCase()});
+ hrmFileData("emp-photo",async function(photo){
+  var editId=ui("employees").editId;
+  var body={branch_id:+modVal("emp-shop")||null,name:name,employee_code:modVal("emp-code")||null,
+   phone:modVal("emp-mobile"),email:modVal("emp-email"),emergency_contact:modVal("emp-emergency"),
+   nid:modVal("emp-nid"),designation:modVal("emp-desig"),department:modVal("emp-dept"),
+   employment_type:modVal("emp-type"),join_date:modVal("emp-join")||null,
+   status:modVal("emp-status").toLowerCase(),leave_balance:modNum("emp-leave"),
+   basic_salary:modNum("emp-basic"),house_rent:modNum("emp-house"),
+   medical_allowance:modNum("emp-medical"),transport_allowance:modNum("emp-transport"),
+   other_allowance:modNum("emp-other"),tax_deduction:modNum("emp-tax"),
+   pf_deduction:modNum("emp-pf"),payment_method:modVal("emp-paymethod"),
+   bank_name:modVal("emp-bank"),bank_account:modVal("emp-bankacct"),
+   mobile_banking_no:modVal("emp-mfs")};
+  if(photo)body.photo_url=photo;
+  var r=editId?await modApi("/api/employees/"+editId,body,"PUT")
+   :await modApi("/api/employees",body);
+  if(r==="blocked")return;
+  ui("employees").editId=null;
+  if(r)return toast(editId?"Employee updated":"Employee added");
+  var gross=body.basic_salary+body.house_rent+body.medical_allowance+body.transport_allowance+body.other_allowance;
+  var row={id:editId||uid("st"),shopId:modVal("emp-shop"),name:name,empId:body.employee_code||"",
+   photo:photo||"",mobile:body.phone,email:body.email,emergency:body.emergency_contact,nid:body.nid,
+   desig:body.designation,dept:body.department,empType:body.employment_type,salary:gross,
+   basic:body.basic_salary,houseRent:body.house_rent,medical:body.medical_allowance,
+   transport:body.transport_allowance,otherAllowance:body.other_allowance,tax:body.tax_deduction,
+   pf:body.pf_deduction,payMethod:body.payment_method,bankName:body.bank_name,
+   bankAccount:body.bank_account,mobileBanking:body.mobile_banking_no,
+   leaveBalance:body.leave_balance,join:body.join_date||today(),
+   status:cap(body.status),address:""};
+  if(editId){var i=modArr("staff").findIndex(function(x){return String(x.id)===String(editId)});
+   if(i>=0)modArr("staff")[i]=Object.assign({},modArr("staff")[i],row)}
+  else modArr("staff").unshift(row);
+  modDone(editId?"Employee updated":"Employee added")})};
+App.empArchive=async function(id){
+ if(!confirm("Archive this employee? Records will be preserved."))return;
+ var r=await modApi("/api/employees/"+id,{status:"archived"},"DELETE");
+ if(r==="blocked")return;if(r)return toast("Employee archived");
+ var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0];
+ if(e)e.status="Archived";modDone("Employee archived")};
+App.empReactivate=async function(id){
+ var r=await modApi("/api/employees/"+id+"/status",{status:"active"},"PATCH");
+ if(r==="blocked")return;if(r)return toast("Employee reactivated");
+ var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0];
+ if(e)e.status="Active";modDone("Employee reactivated")};
+App.empDelete=function(id){App.empArchive(id)};
+App.empDocs=async function(id){
+ var e=modArr("staff").filter(function(x){return String(x.id)===String(id)})[0]||{};
+ var docs=[];
+ if(window.AD360&&AD360.api&&AD360.online){
+  try{var r=await AD360.api("/api/employees/"+id+"/documents");docs=r.data||[]}catch(err){toast(err.message)}}
+ openModal("Documents — "+(e.name||"Employee"),
+  (docs.length?modTable(["Type","File","Date","Action"],docs.map(function(d){
+    return [esc(d.doc_type),esc(d.file_name),esc(String(d.created_at||"").slice(0,10)),
+     can("employees","delete")?'<button type="button" class="pillbtn" onclick="App.empDocDelete('+jsArg(d.id)+','+jsArg(id)+')">Delete</button>':""]}))
+   :'<div class="empty">No documents uploaded.</div>')
+  +'<div class="formgrid" style="margin-top:12px">'
+  +modField("Document Type",modSel("doc-type",["CV","NID","Offer Letter","Certificate","Other"].map(function(o){return "<option>"+o+"</option>"}).join("")))
+  +modField("File (image/PDF, max 2 MB)",'<input class="in" id="doc-file" type="file" accept="image/*,application/pdf">')+'</div>'
+  +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'
+  +(can("employees","edit")?'<button type="button" class="btn" onclick="App.empDocAdd('+jsArg(id)+')">Upload</button>':"")
+  +'</div>',true)};
+App.empDocAdd=function(id){hrmFileData("doc-file",async function(data,file){
+ if(!file)return toast("Select a file first");
+ var r=await modApi("/api/employees/"+id+"/documents",
+  {doc_type:modVal("doc-type"),file_name:file.name,mime_type:file.type,data_url:data});
+ if(r==="blocked")return;if(r){toast("Document uploaded");App.empDocs(id);return}
+ toast("Document upload needs API mode")})};
+App.empDocDelete=async function(docId,empId){
+ var r=await modApi("/api/employee-documents/"+docId,{},"DELETE");
+ if(r==="blocked")return;toast("Document deleted");App.empDocs(empId)};
+App.attBulkSave=async function(){
+ var date=ui("attendance").f.date||today(),records=[];
+ hrmActiveStaff().forEach(function(e){
+  var st=modVal("att-st-"+e.id),ci=modVal("att-in-"+e.id),co=modVal("att-out-"+e.id);
+  if(st||ci||co)records.push({employee_id:+e.id,att_date:date,
+   status:st?st.toLowerCase().replace(" ","_"):undefined,check_in:ci||null,check_out:co||null})});
+ if(!records.length)return toast("Mark at least one employee");
+ var r=await modApi("/api/attendance",{records:records});
  if(r==="blocked")return;if(r)return toast("Attendance saved");
- var list=modArr("attendance").filter(function(a){
-  return !(a.staff===emp.name&&a.date===date)});
- list.unshift({id:uid("at"),shopId:emp.shopId,staff:emp.name,date:date,status:status});
- S.attendance=list;modDone("Attendance saved")};
+ records.forEach(function(rec){var e=modArr("staff").filter(function(x){return String(x.id)===String(rec.employee_id)})[0];
+  S.attendance=S.attendance.filter(function(a){return !(String(a.employeeId)===String(rec.employee_id)&&a.date===date)});
+  S.attendance.unshift({id:uid("at"),shopId:e.shopId,employeeId:e.id,staff:e.name,date:date,
+   status:cap((rec.status||"present").replace("_"," ")),checkIn:rec.check_in||"",checkOut:rec.check_out||""})});
+ modDone("Attendance saved")};
+App.attCsvImport=function(){var el=document.getElementById("att-csv");
+ if(!el||!el.files||!el.files[0])return toast("Select a CSV file first");
+ var reader=new FileReader();reader.onload=async function(){
+  var lines=String(reader.result||"").trim().split(/\r?\n/).slice(1),records=[];
+  lines.forEach(function(line){var p=line.split(",").map(function(x){return x.trim()});
+   if(p[0])records.push({employee_id:+p[0],att_date:p[1]||today(),
+    check_in:p[2]||null,check_out:p[3]||null,
+    status:p[4]?p[4].toLowerCase().replace(" ","_"):undefined})});
+  if(!records.length)return toast("No rows found in CSV");
+  var r=await modApi("/api/attendance",{records:records});
+  if(r==="blocked")return;toast(r?"CSV attendance imported":"CSV import needs API mode")};
+ reader.readAsText(el.files[0])};
+App.shiftSave=async function(){
+ var r=await modApi("/api/hrm/shift-settings",{branch_id:+modVal("shift-shop"),
+  start_time:modVal("shift-start"),end_time:modVal("shift-end"),
+  grace_minutes:modNum("shift-grace"),half_day_minutes:modNum("shift-half"),
+  late_penalty:modNum("shift-late"),overtime_rate:modNum("shift-ot"),
+  weekend_days:modVal("shift-weekend")},"PUT");
+ if(r==="blocked")return;toast(r?"Shift settings saved":"Shift settings need API mode")};
+App.leaveAdd=async function(){
+ var r=await modApi("/api/leave-requests",{employee_id:+modVal("leave-emp"),
+  from_date:modVal("leave-from"),to_date:modVal("leave-to"),
+  leave_type:modVal("leave-type"),reason:modVal("leave-reason")});
+ if(r==="blocked")return;toast(r?"Leave request saved":"Leave needs API mode")};
+App.leaveAction=async function(id,action){
+ var r=await modApi("/api/leave-requests/"+id+"/"+action,{});
+ if(r==="blocked")return;toast(r?"Leave "+action+"d":"Leave action needs API mode")};
+App.holidayAdd=async function(){
+ var r=await modApi("/api/holidays",{holiday_date:modVal("hol-date"),
+  name:modVal("hol-name"),branch_id:+modVal("hol-shop")||null});
+ if(r==="blocked")return;toast(r?"Holiday added":"Holiday needs API mode")};
+App.holidayDelete=async function(id){
+ var r=await modApi("/api/holidays/"+id,{},"DELETE");
+ if(r==="blocked")return;toast(r?"Holiday deleted":"Holiday needs API mode")};
+App.advanceAdd=async function(){
+ var amount=modNum("adv-amount");if(!(amount>0))return toast("Advance amount required");
+ var r=await modApi("/api/employee-advances",{employee_id:+modVal("adv-emp"),
+  amount:amount,installment:modNum("adv-installment"),
+  account_id:+modVal("adv-account")||null,advance_date:modVal("adv-date")||today()});
+ if(r==="blocked")return;toast(r?"Advance given":"Advance needs API mode")};
+App.payrollGenerate=async function(){
+ var month=modVal("pay-month")||today().slice(0,7);
+ ui("salary").f.month=month;
+ var r=await modApi("/api/payrolls/generate",
+  {branch_id:+modVal("pay-shop"),month:month});
+ if(r==="blocked")return;toast(r?"Payroll generated":"Payroll needs API mode")};
+App.payrollAction=async function(id,action){
+ var r=await modApi("/api/payrolls/"+id+"/"+action,{});
+ if(r==="blocked")return;toast(r?"Payroll "+action+"d":"Payroll needs API mode")};
+App.payrollAdjust=function(id){
+ openModal("Payroll Adjustment",
+  '<div class="formgrid">'+modField("Kind",modSel("adj-kind","<option>addition</option><option>deduction</option>"))
+  +modField("Label",modIn("adj-label","Bonus / Advance / Penalty"))
+  +modField("Amount",modIn("adj-amount","Amount","number"))+'</div>'
+  +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'
+  +'<button type="button" class="btn" onclick="App.payrollAdjustSave('+jsArg(id)+')">Save Adjustment</button></div>')};
+App.payrollAdjustSave=async function(id){
+ var r=await modApi("/api/payroll-items/"+id+"/adjustments",
+  {kind:modVal("adj-kind"),label:modVal("adj-label"),amount:modNum("adj-amount")});
+ if(r==="blocked")return;closeModal();toast(r?"Adjustment saved":"Adjustment needs API mode")};
+App.payrollPayModal=function(id){
+ var i=modArr("payrollItems").filter(function(x){return String(x.id)===String(id)})[0]||{};
+ openModal("Pay Salary — "+(i.staff||""),
+  '<div class="formgrid">'+modField("Amount",modIn("pp-amount","Amount","number",(i.net||0)-(i.paid||0)))
+  +modField("Account",modSel("pp-account",modAcctOpts()))
+  +modField("Method",modSel("pp-method",["Cash","Bank Transfer","bKash","Nagad"].map(function(o){return "<option>"+o+"</option>"}).join("")))
+  +modField("Transaction Ref",modIn("pp-ref","Transaction Ref"))
+  +modField("Payment Date",modIn("pp-date","","date",today()))+'</div>'
+  +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'
+  +'<button type="button" class="btn" onclick="App.payrollPay('+jsArg(id)+')">Pay</button></div>')};
+App.payrollPay=async function(id){
+ var r=await modApi("/api/payroll-items/"+id+"/pay",
+  {amount:modNum("pp-amount"),account_id:+modVal("pp-account")||null,
+   payment_method:modVal("pp-method"),transaction_ref:modVal("pp-ref"),
+   payment_date:modVal("pp-date")||today()});
+ if(r==="blocked")return;closeModal();toast(r?"Salary paid":"Payment needs API mode")};
+App.payslip=function(id){
+ var i=modArr("payrollItems").filter(function(x){return String(x.id)===String(id)})[0];if(!i)return;
+ var p=modArr("payrolls").filter(function(x){return String(x.id)===String(i.payrollId)})[0]||{};
+ var b=i.breakdown||{};
+ function row(l,v){return '<tr><td style="padding:6px;border:1px solid #ccc">'+esc(l)+'</td><td style="padding:6px;border:1px solid #ccc;text-align:right">৳'+money(v||0)+'</td></tr>'}
+ printHtml('<div style="font-family:sans-serif;padding:20px"><h2>Payslip — '+esc(p.month||"")+'</h2>'
+  +'<p><b>'+esc(i.staff)+'</b>'+(i.empId?" ("+esc(i.empId)+")":"")+" · "+esc(i.desig||"")+" · "+esc(i.dept||"")+'</p>'
+  +'<p>Present '+num(i.present)+" · Late "+num(i.late)+" · Absent "+num(i.absent)
+  +" · Leave "+num(i.leave)+" · OT "+num(i.overtime)+"h</p>"
+  +'<table style="width:100%;border-collapse:collapse">'
+  +row("Basic Salary",b.basic)+row("House Rent",b.house_rent)+row("Medical",b.medical)
+  +row("Transport",b.transport)+row("Other Allowances",b.other_allowance)
+  +row("Gross Salary",i.gross)+row("Additions (incl. overtime ৳"+money(b.overtime_pay||0)+")",i.additions)
+  +row("Absent Deduction",b.absent_deduction)+row("Late Penalty",b.late_penalty)
+  +row("Tax",b.tax)+row("PF",b.pf)+row("Advance Installment",b.advance_installment)
+  +row("Total Deductions",i.deductions)
+  +'<tr><td style="padding:8px;border:1px solid #ccc"><b>Net Salary</b></td><td style="padding:8px;border:1px solid #ccc;text-align:right"><b>৳'+money(i.net)+'</b></td></tr>'
+  +row("Paid",i.paid)+'</table>'
+  +'<p>Status: '+esc(i.status)+(i.payMethod?" · "+esc(i.payMethod):"")
+  +(i.txnRef?" · Ref "+esc(i.txnRef):"")+'</p></div>')};
+App.payrollExport=function(){
+ var month=ui("salary").f.month||today().slice(0,7);
+ var p=scopedRows(modArr("payrolls")).filter(function(x){return x.month===month})[0];if(!p)return;
+ var rows=[["Employee","Employee ID","Designation","Present","Late","Absent","Leave","OT Hours","Gross","Additions","Deductions","Net","Paid","Status"]];
+ modArr("payrollItems").filter(function(i){return String(i.payrollId)===String(p.id)})
+  .forEach(function(i){rows.push([i.staff,i.empId,i.desig,i.present,i.late,i.absent,i.leave,
+   i.overtime,i.gross,i.additions,i.deductions,i.net,i.paid,i.status])});
+ downloadRowsCsv("Payroll-"+month,rows)};
 App.salPay=async function(){
  var empId=modVal("sal-emp"),amount=modNum("sal-amount"),month=modVal("sal-month"),
   acct=modVal("sal-account"),date=modVal("sal-date")||today();
@@ -8602,7 +8910,8 @@ App.salPay=async function(){
  if(!emp||!(amount>0))return toast("Employee and Amount required");
  var r=await modApi("/api/salary-payments",{employee_id:+empId,
   branch_id:+emp.shopId||null,account_id:+acct||null,month_label:month,
-  amount:amount,payment_date:date});
+  amount:amount,payment_date:date,payment_method:modVal("sal-method"),
+  transaction_ref:modVal("sal-ref")});
  if(r==="blocked")return;if(r)return toast("Salary paid");
  modArr("staffPayments").unshift({id:uid("stp"),shopId:emp.shopId,staff:emp.name,
   date:date,month:month,category:"Salary",account:modAcctName(acct),

@@ -432,30 +432,58 @@ module.exports=async app=>{
     `#${sid} difference ${out.difference}`,out.branch_id);
    return{ok:true,...out};});
 
- // ---------- HRM: employees / attendance / salary ----------
+ // ---------- HRM: employees / attendance / salary / payroll ----------
+ const EMP_STATUSES=['active','inactive','resigned','terminated','archived'];
+ const ATT_STATUSES=['present','late','half_day','absent','leave','holiday'];
+ const moneyField=(b,k,cur)=>b[k]!==undefined?taka(Math.max(0,cents(b[k]))):(cur[k]??0);
+ const empFields=(b,cur={})=>{const f={
+  name:b.name!==undefined?reqStr(b.name,'Employee name',120):cur.name,
+  employee_code:b.employee_code!==undefined?clean(b.employee_code,40):(cur.employee_code??null),
+  photo_url:b.photo_url!==undefined?(b.photo_url&&String(b.photo_url).length>1500000
+   ?(()=>{throw bad('Photo is too large (max about 1 MB)')})():clean(b.photo_url,1500000)):(cur.photo_url??null),
+  phone:b.phone!==undefined?clean(b.phone,30):(cur.phone??null),
+  email:b.email!==undefined?clean(b.email,160):(cur.email??null),
+  emergency_contact:b.emergency_contact!==undefined?clean(b.emergency_contact,60):(cur.emergency_contact??null),
+  nid:b.nid!==undefined?clean(b.nid,40):(cur.nid??null),
+  designation:b.designation!==undefined?clean(b.designation,80):(cur.designation??null),
+  department:b.department!==undefined?clean(b.department,80):(cur.department??null),
+  employment_type:b.employment_type!==undefined?clean(b.employment_type,30)||'Full Time':(cur.employment_type||'Full Time'),
+  join_date:b.join_date!==undefined?optDate(b.join_date):(cur.join_date??null),
+  exit_date:b.exit_date!==undefined?optDate(b.exit_date):(cur.exit_date??null),
+  payment_method:b.payment_method!==undefined?clean(b.payment_method,30)||'Cash':(cur.payment_method||'Cash'),
+  bank_name:b.bank_name!==undefined?clean(b.bank_name,80):(cur.bank_name??null),
+  bank_account:b.bank_account!==undefined?clean(b.bank_account,60):(cur.bank_account??null),
+  mobile_banking_no:b.mobile_banking_no!==undefined?clean(b.mobile_banking_no,30):(cur.mobile_banking_no??null),
+  leave_balance:b.leave_balance!==undefined?Math.max(0,Number(b.leave_balance)||0):(cur.leave_balance??0),
+  status:statusOf(String(b.status||'').toLowerCase(),EMP_STATUSES,cur.status||'active')};
+  for(const k of['basic_salary','house_rent','medical_allowance','transport_allowance',
+   'other_allowance','tax_deduction','pf_deduction'])f[k]=moneyField(b,k,cur);
+  if(b.salary!==undefined&&b.basic_salary===undefined)
+   f.basic_salary=taka(Math.max(0,cents(b.salary)));
+  f.salary=taka(cents(f.basic_salary)+cents(f.house_rent)+cents(f.medical_allowance)
+   +cents(f.transport_allowance)+cents(f.other_allowance));
+  return f;};
+ const EMP_COLS=['name','employee_code','photo_url','phone','email','emergency_contact','nid',
+  'designation','department','employment_type','salary','basic_salary','house_rent',
+  'medical_allowance','transport_allowance','other_allowance','tax_deduction','pf_deduction',
+  'payment_method','bank_name','bank_account','mobile_banking_no','leave_balance',
+  'join_date','exit_date','status'];
  app.get('/employees',{preHandler:requirePerm('employees','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'e.branch_id');
   const rows=await q(`SELECT e.*,b.name branch_name FROM employees e
    JOIN branches b ON b.id=e.branch_id WHERE ${scope.sql}
-   ORDER BY e.id DESC LIMIT 200`,scope.params);
+   ORDER BY e.id DESC LIMIT 500`,scope.params);
   return{data:rows,employees:rows};});
- const empFields=(b,cur={})=>({
-  name:b.name!==undefined?reqStr(b.name,'Employee name',120):cur.name,
-  phone:b.phone!==undefined?clean(b.phone,30):(cur.phone??null),
-  email:b.email!==undefined?clean(b.email,160):(cur.email??null),
-  designation:b.designation!==undefined?clean(b.designation,80):(cur.designation??null),
-  department:b.department!==undefined?clean(b.department,80):(cur.department??null),
-  salary:b.salary!==undefined?taka(Math.max(0,cents(b.salary))):(cur.salary??0),
-  join_date:b.join_date!==undefined?optDate(b.join_date):(cur.join_date??null),
-  status:statusOf(b.status,['active','inactive'],cur.status||'active')});
  app.post('/employees',{preHandler:requirePerm('employees','create')},
   async(req,reply)=>{
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
    const f=empFields(req.body);
-   const r=await q(`INSERT INTO employees(branch_id,name,phone,email,designation,
-     department,salary,join_date,status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-    [branchId,f.name,f.phone,f.email,f.designation,f.department,f.salary,
-     f.join_date,f.status,req.user.id]);
+   if(f.employee_code){const dup=await one(
+    `SELECT id FROM employees WHERE employee_code=?`,[f.employee_code]);
+    if(dup)throw conflict('Employee ID already exists');}
+   const r=await q(`INSERT INTO employees(branch_id,${EMP_COLS.join(',')},created_by)
+    VALUES(${['?',...EMP_COLS.map(()=>'?'),'?'].join(',')})`,
+    [branchId,...EMP_COLS.map(k=>f[k]),req.user.id]);
    await audit(req,'Employee Create',f.name,branchId);
    reply.code(201);return{id:r.insertId,branch_id:branchId,...f};});
  app.put('/employees/:id',{preHandler:requirePerm('employees','edit')},async req=>{
@@ -465,21 +493,88 @@ module.exports=async app=>{
   const branchId=req.body.branch_id!==undefined
    ?resolveBranch(req,req.body.branch_id,{required:true}):e.branch_id;
   const f=empFields(req.body,e);
-  await q(`UPDATE employees SET branch_id=?,name=?,phone=?,email=?,designation=?,
-   department=?,salary=?,join_date=?,status=? WHERE id=?`,
-   [branchId,f.name,f.phone,f.email,f.designation,f.department,f.salary,
-    f.join_date,f.status,eid]);
+  if(f.employee_code){const dup=await one(
+   `SELECT id FROM employees WHERE employee_code=? AND id<>?`,[f.employee_code,eid]);
+   if(dup)throw conflict('Employee ID already exists');}
+  await q(`UPDATE employees SET branch_id=?,${EMP_COLS.map(k=>k+'=?').join(',')} WHERE id=?`,
+   [branchId,...EMP_COLS.map(k=>f[k]),eid]);
   await audit(req,'Employee Update',f.name,branchId);return{ok:true,id:eid,...f};});
  app.delete('/employees/:id',{preHandler:requirePerm('employees','delete')},
   async req=>{const eid=reqId(req.params.id,'Employee');
    const e=await one(`SELECT * FROM employees WHERE id=?`,[eid]);
    if(!e)throw notFound('Employee not found');resolveBranch(req,e.branch_id);
-   await q(`UPDATE employees SET status='inactive' WHERE id=?`,[eid]);
-   await audit(req,'Employee Delete',e.name,e.branch_id);
-   return{ok:true,id:eid,status:'inactive'};});
+   const st=statusOf(String(req.body&&req.body.status||'archived').toLowerCase(),
+    ['archived','resigned','terminated','inactive'],'archived');
+   await q(`UPDATE employees SET status=?,exit_date=COALESCE(exit_date,CURDATE()) WHERE id=?`,[st,eid]);
+   await audit(req,'Employee '+st,e.name,e.branch_id);
+   return{ok:true,id:eid,status:st};});
  app.patch('/employees/:id/status',
   {preHandler:requireAnyPerm([['employees','edit'],['employees','delete']])},
-  async req=>statusToggle(req,'employees','Employee'));
+  async req=>{const eid=reqId(req.params.id,'Employee');
+   const status=statusOf(String(req.body&&req.body.status||'').toLowerCase(),EMP_STATUSES,null);
+   if(!status)throw bad('Invalid employee status');
+   const e=await one(`SELECT * FROM employees WHERE id=?`,[eid]);
+   if(!e)throw notFound('Employee not found');resolveBranch(req,e.branch_id);
+   await q(`UPDATE employees SET status=? WHERE id=?`,[status,eid]);
+   await audit(req,'Employee Status '+status,e.name,e.branch_id);
+   return{ok:true,id:eid,status};});
+ app.get('/employees/:id/documents',{preHandler:requirePerm('employees','view')},
+  async req=>{const eid=reqId(req.params.id,'Employee');
+   const e=await one(`SELECT * FROM employees WHERE id=?`,[eid]);
+   if(!e)throw notFound('Employee not found');resolveBranch(req,e.branch_id);
+   const rows=await q(`SELECT id,employee_id,branch_id,doc_type,file_name,mime_type,
+    created_at,(data_url IS NOT NULL) has_file FROM employee_documents
+    WHERE employee_id=? ORDER BY id DESC`,[eid]);
+   return{data:rows};});
+ app.post('/employees/:id/documents',{preHandler:requirePerm('employees','edit')},
+  async(req,reply)=>{const eid=reqId(req.params.id,'Employee');
+   const e=await one(`SELECT * FROM employees WHERE id=?`,[eid]);
+   if(!e)throw notFound('Employee not found');resolveBranch(req,e.branch_id);
+   const dataUrl=req.body.data_url?String(req.body.data_url):null;
+   if(dataUrl&&dataUrl.length>2800000)throw bad('Document is too large (max about 2 MB)');
+   if(dataUrl&&!/^data:(image\/(png|jpe?g|webp|gif)|application\/pdf);base64,/.test(dataUrl))
+    throw bad('Only image or PDF documents are allowed');
+   const r=await q(`INSERT INTO employee_documents(employee_id,branch_id,doc_type,
+    file_name,mime_type,data_url,created_by) VALUES(?,?,?,?,?,?,?)`,
+    [eid,e.branch_id,reqStr(req.body.doc_type||'Document','Document type',40),
+     reqStr(req.body.file_name,'File name',160),clean(req.body.mime_type,80),
+     dataUrl,req.user.id]);
+   await audit(req,'Employee Document Add',e.name,e.branch_id);
+   reply.code(201);return{id:r.insertId,employee_id:eid};});
+ app.delete('/employee-documents/:id',{preHandler:requirePerm('employees','delete')},
+  async req=>{const did=reqId(req.params.id,'Document');
+   const d=await one(`SELECT * FROM employee_documents WHERE id=?`,[did]);
+   if(!d)throw notFound('Document not found');resolveBranch(req,d.branch_id);
+   await q(`DELETE FROM employee_documents WHERE id=?`,[did]);
+   return{ok:true,id:did};});
+ // Shift settings per branch
+ const shiftFor=async(branchId,conn)=>await one(
+  `SELECT * FROM hrm_shift_settings WHERE branch_id=?`,[branchId],conn)
+  ||{branch_id:branchId,start_time:'09:00:00',end_time:'18:00:00',grace_minutes:15,
+     half_day_minutes:240,late_penalty:0,overtime_rate:0,weekend_days:'5'};
+ app.get('/hrm/shift-settings',{preHandler:requirePerm('attendance','view')},
+  async req=>{const branchId=resolveBranch(req,req.query.branch_id,{required:true});
+   return{data:await shiftFor(branchId)};});
+ app.put('/hrm/shift-settings',{preHandler:requirePerm('attendance','edit')},
+  async req=>{const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+   const time=v=>/^\d{2}:\d{2}(:\d{2})?$/.test(v||'')?v:null;
+   const start=time(req.body.start_time),end=time(req.body.end_time);
+   if(!start||!end)throw bad('Start and end time required (HH:MM)');
+   await q(`INSERT INTO hrm_shift_settings(branch_id,start_time,end_time,grace_minutes,
+    half_day_minutes,late_penalty,overtime_rate,weekend_days) VALUES(?,?,?,?,?,?,?,?)
+    ON DUPLICATE KEY UPDATE start_time=VALUES(start_time),end_time=VALUES(end_time),
+    grace_minutes=VALUES(grace_minutes),half_day_minutes=VALUES(half_day_minutes),
+    late_penalty=VALUES(late_penalty),overtime_rate=VALUES(overtime_rate),
+    weekend_days=VALUES(weekend_days)`,
+    [branchId,start,end,Math.max(0,parseInt(req.body.grace_minutes)||0),
+     Math.max(0,parseInt(req.body.half_day_minutes)||240),
+     taka(Math.max(0,cents(req.body.late_penalty))),
+     taka(Math.max(0,cents(req.body.overtime_rate))),
+     clean(req.body.weekend_days,30)||'5']);
+   await audit(req,'HRM Shift Settings','Branch '+branchId,branchId);
+   return{ok:true,data:await shiftFor(branchId)};});
+ const mins=t=>{if(!t)return null;const p=String(t).split(':');
+  return (+p[0])*60+(+p[1]||0);};
  app.get('/attendance',{preHandler:requirePerm('attendance','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'a.branch_id');
   const where=[scope.sql];const args=[...scope.params];
@@ -492,8 +587,27 @@ module.exports=async app=>{
   const rows=await q(`SELECT a.*,e.name employee_name,e.designation,b.name branch_name
    FROM employee_attendance a JOIN employees e ON e.id=a.employee_id
    JOIN branches b ON b.id=a.branch_id
-   WHERE ${where.join(' AND ')} ORDER BY a.att_date DESC,a.id DESC LIMIT 200`,args);
+   WHERE ${where.join(' AND ')} ORDER BY a.att_date DESC,a.id DESC LIMIT 1000`,args);
   return{data:rows,attendance:rows};});
+ app.get('/attendance/summary',{preHandler:requirePerm('attendance','view')},
+  async req=>{resolveBranch(req,req.query.branch_id);
+   const month=/^\d{4}-\d{2}$/.test(req.query.month||'')?req.query.month:today().slice(0,7);
+   const scope=branchScope(req,'e.branch_id');
+   const rows=await q(`SELECT e.id employee_id,e.name employee_name,e.branch_id,
+    SUM(a.status IN ('present','late')) present_days,
+    SUM(a.status='late') late_days,SUM(a.status='half_day') half_days,
+    SUM(a.status='absent') absent_days,SUM(a.status='leave') leave_days,
+    SUM(a.status='holiday') holiday_days,
+    COALESCE(SUM(a.overtime_minutes),0)/60 overtime_hours,
+    COALESCE(SUM(a.working_minutes),0)/60 working_hours
+    FROM employees e LEFT JOIN employee_attendance a ON a.employee_id=e.id
+     AND DATE_FORMAT(a.att_date,'%Y-%m')=?
+    WHERE ${scope.sql} GROUP BY e.id,e.name,e.branch_id ORDER BY e.name`,
+    [month,...scope.params]);
+   return{month,data:rows.map(r=>({...r,
+    present_days:Number(r.present_days||0)+Number(r.half_days||0)*0.5,
+    overtime_hours:Math.round(Number(r.overtime_hours||0)*100)/100,
+    working_hours:Math.round(Number(r.working_hours||0)*100)/100}))};});
  app.post('/attendance',
   {preHandler:requireAnyPerm([['attendance','create'],['attendance','edit']])},
   async(req,reply)=>{
@@ -505,21 +619,142 @@ module.exports=async app=>{
     for(const rec of records){
      const employeeId=reqId(rec.employee_id,'Employee');
      const attDate=optDate(rec.att_date||rec.date)||today();
-     const status=statusOf(rec.status,['present','absent','leave'],null);
-     if(!status)throw bad('Attendance status must be present, absent or leave');
      const emp=await one(`SELECT * FROM employees WHERE id=?`,[employeeId],conn);
      if(!emp)throw bad('Employee not found');
      assertBranchAccess(req,emp.branch_id);
-     await q(`INSERT INTO employee_attendance(employee_id,branch_id,att_date,status,note)
-      VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE branch_id=VALUES(branch_id),
-      status=VALUES(status),note=VALUES(note)`,
-      [employeeId,emp.branch_id,attDate,status,clean(rec.note)],conn);
-     out.push({employee_id:employeeId,branch_id:emp.branch_id,
-      att_date:attDate,status});}
+     const shift=await shiftFor(emp.branch_id,conn);
+     const checkIn=/^\d{2}:\d{2}/.test(rec.check_in||'')?rec.check_in:null;
+     const checkOut=/^\d{2}:\d{2}/.test(rec.check_out||'')?rec.check_out:null;
+     let status=statusOf(String(rec.status||'').toLowerCase().replace('-','_')
+      .replace('half day','half_day'),ATT_STATUSES,null);
+     // Approved leave / holiday / weekend always win over absent.
+     const leave=await one(`SELECT id FROM leave_requests WHERE employee_id=?
+      AND status='approved' AND ? BETWEEN from_date AND to_date`,[employeeId,attDate],conn);
+     const holiday=await one(`SELECT id FROM holidays WHERE holiday_date=?
+      AND (branch_id IS NULL OR branch_id=?)`,[attDate,emp.branch_id],conn);
+     const dow=new Date(attDate+'T00:00:00Z').getUTCDay();
+     const weekend=String(shift.weekend_days||'5').split(',').map(Number).includes(dow);
+     if(leave)status='leave';
+     else if(holiday||weekend)status=status==='present'||status==='late'?'present':'holiday';
+     if(!status){
+      if(!checkIn)status='absent';
+      else status=mins(checkIn)>mins(shift.start_time)+Number(shift.grace_minutes||0)
+       ?'late':'present';}
+     let work=0,ot=0;
+     if(checkIn&&checkOut){work=Math.max(0,mins(checkOut)-mins(checkIn));
+      const shiftMins=Math.max(0,mins(shift.end_time)-mins(shift.start_time));
+      ot=Math.max(0,work-shiftMins);
+      if(status==='present'||status==='late'){
+       if(work>0&&work<Number(shift.half_day_minutes||240))status='half_day';}}
+     await q(`INSERT INTO employee_attendance(employee_id,branch_id,att_date,status,
+      check_in,check_out,working_minutes,overtime_minutes,note)
+      VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE branch_id=VALUES(branch_id),
+      status=VALUES(status),check_in=VALUES(check_in),check_out=VALUES(check_out),
+      working_minutes=VALUES(working_minutes),overtime_minutes=VALUES(overtime_minutes),
+      note=VALUES(note)`,
+      [employeeId,emp.branch_id,attDate,status,checkIn,checkOut,work,ot,clean(rec.note)],conn);
+     out.push({employee_id:employeeId,branch_id:emp.branch_id,att_date:attDate,
+      status,check_in:checkIn,check_out:checkOut,working_minutes:work,overtime_minutes:ot});}
     return out;});
-   await audit(req,'Attendance Save',`${saved.length} record(s)`,
-    saved[0]?.branch_id);
+   await audit(req,'Attendance Save',`${saved.length} record(s)`,saved[0]?.branch_id);
    reply.code(201);return{ok:true,data:saved,attendance:saved};});
+ // Leave + holidays
+ app.get('/leave-requests',{preHandler:requirePerm('attendance','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'l.branch_id');
+  const rows=await q(`SELECT l.*,e.name employee_name,e.leave_balance
+   FROM leave_requests l JOIN employees e ON e.id=l.employee_id
+   WHERE ${scope.sql} ORDER BY l.id DESC LIMIT 500`,scope.params);
+  return{data:rows};});
+ app.post('/leave-requests',{preHandler:requirePerm('attendance','create')},
+  async(req,reply)=>{const employeeId=reqId(req.body.employee_id,'Employee');
+   const emp=await one(`SELECT * FROM employees WHERE id=?`,[employeeId]);
+   if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
+   const from=optDate(req.body.from_date),to=optDate(req.body.to_date||req.body.from_date);
+   if(!from||!to||to<from)throw bad('Valid leave dates required');
+   const days=req.body.days!==undefined?Number(req.body.days)
+    :(Date.parse(to)-Date.parse(from))/86400000+1;
+   if(!(days>0))throw bad('Leave days required');
+   const r=await q(`INSERT INTO leave_requests(employee_id,branch_id,from_date,to_date,
+    days,leave_type,reason,created_by) VALUES(?,?,?,?,?,?,?,?)`,
+    [employeeId,emp.branch_id,from,to,days,clean(req.body.leave_type,40)||'Casual',
+     clean(req.body.reason,500),req.user.id]);
+   await audit(req,'Leave Request',emp.name,emp.branch_id);
+   reply.code(201);return{id:r.insertId,employee_id:employeeId,days,status:'pending'};});
+ app.post('/leave-requests/:id/:action',{preHandler:requirePerm('attendance','edit')},
+  async req=>{const lid=reqId(req.params.id,'Leave request');
+   if(!['approve','reject'].includes(req.params.action))throw bad('Invalid action');
+   const out=await tx(async conn=>{
+    const l=await one(`SELECT l.*,e.name employee_name,e.leave_balance
+     FROM leave_requests l JOIN employees e ON e.id=l.employee_id
+     WHERE l.id=? FOR UPDATE`,[lid],conn);
+    if(!l)throw notFound('Leave request not found');
+    resolveBranch(req,l.branch_id);
+    if(l.status!=='pending')throw bad('Leave request already '+l.status);
+    const st=req.params.action==='approve'?'approved':'rejected';
+    if(st==='approved'&&Number(l.leave_balance)<Number(l.days))
+     throw bad('Insufficient leave balance ('+l.leave_balance+' day(s) left)');
+    await q(`UPDATE leave_requests SET status=?,reviewed_by=? WHERE id=?`,
+     [st,req.user.id,lid],conn);
+    if(st==='approved'){
+     await q(`UPDATE employees SET leave_balance=leave_balance-? WHERE id=?`,
+      [l.days,l.employee_id],conn);
+     // Mark each leave date in attendance so payroll never counts absence.
+     for(let d=new Date(l.from_date);d<=new Date(l.to_date);d.setDate(d.getDate()+1)){
+      const ds=d.toISOString().slice(0,10);
+      await q(`INSERT INTO employee_attendance(employee_id,branch_id,att_date,status,note)
+       VALUES(?,?,?,'leave','Approved leave')
+       ON DUPLICATE KEY UPDATE status='leave'`,[l.employee_id,l.branch_id,ds],conn);}}
+    return{...l,status:st};});
+   await audit(req,'Leave '+out.status,out.employee_name,out.branch_id);
+   return{ok:true,id:lid,status:out.status};});
+ app.get('/holidays',{preHandler:requirePerm('attendance','view')},async req=>{
+  const rows=await q(`SELECT h.*,b.name branch_name FROM holidays h
+   LEFT JOIN branches b ON b.id=h.branch_id ORDER BY h.holiday_date DESC LIMIT 500`);
+  return{data:rows.filter(h=>!h.branch_id||req.user.role==='admin'
+   ||req.user.branch_ids.includes(Number(h.branch_id)))};});
+ app.post('/holidays',{preHandler:requirePerm('attendance','create')},
+  async(req,reply)=>{const date=optDate(req.body.holiday_date||req.body.date);
+   if(!date)throw bad('Holiday date required');
+   const branchId=req.body.branch_id?resolveBranch(req,req.body.branch_id,{required:true}):null;
+   const r=await q(`INSERT INTO holidays(branch_id,holiday_date,name,created_by)
+    VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name)`,
+    [branchId,date,reqStr(req.body.name,'Holiday name',120),req.user.id]);
+   reply.code(201);return{id:r.insertId,holiday_date:date};});
+ app.delete('/holidays/:id',{preHandler:requirePerm('attendance','delete')},
+  async req=>{const hid=reqId(req.params.id,'Holiday');
+   const h=await one(`SELECT * FROM holidays WHERE id=?`,[hid]);
+   if(!h)throw notFound('Holiday not found');
+   if(h.branch_id)resolveBranch(req,h.branch_id);
+   await q(`DELETE FROM holidays WHERE id=?`,[hid]);return{ok:true,id:hid};});
+ // Advances / loans
+ app.get('/employee-advances',{preHandler:requirePerm('salary','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'a.branch_id');
+  const rows=await q(`SELECT a.*,e.name employee_name,
+   (a.amount-a.paid_amount) balance FROM employee_advances a
+   JOIN employees e ON e.id=a.employee_id WHERE ${scope.sql}
+   ORDER BY a.id DESC LIMIT 500`,scope.params);
+  return{data:rows};});
+ app.post('/employee-advances',{preHandler:requirePerm('salary','create')},
+  async(req,reply)=>{const employeeId=reqId(req.body.employee_id,'Employee');
+   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Advance amount required');
+   const out=await tx(async conn=>{
+    const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,[employeeId],conn);
+    if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
+    const accountId=await resolveAccountId(conn,req.body.account_id,emp.branch_id);
+    const date=optDate(req.body.advance_date)||today();
+    const r=await q(`INSERT INTO employee_advances(employee_id,branch_id,amount,
+     installment,advance_date,note,created_by) VALUES(?,?,?,?,?,?,?)`,
+     [employeeId,emp.branch_id,taka(amountC),
+      taka(Math.max(0,cents(req.body.installment))),date,clean(req.body.note,500),req.user.id],conn);
+    await q(`INSERT INTO expenses(branch_id,account_id,title,category,amount,expense_date,created_by)
+     VALUES(?,?,?,?,?,?,?)`,[emp.branch_id,accountId,
+      `Salary Advance - ${emp.name}`,'Salary',taka(amountC),date,req.user.id],conn);
+    await ledger(conn,{accountId,branchId:emp.branch_id,type:'salary',
+     amount:-taka(amountC),refType:'employee_advance',refId:r.insertId,date,userId:req.user.id});
+    return{id:r.insertId,employee_id:employeeId,amount:taka(amountC)};});
+   await audit(req,'Employee Advance',String(out.id));
+   reply.code(201);return{ok:true,...out};});
+ // Salary payments (manual, legacy) + payroll
  app.get('/salary-payments',{preHandler:requirePerm('salary','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'sp.branch_id');
   const rows=await q(`SELECT sp.*,e.name employee_name,b.name branch_name,
@@ -527,7 +762,7 @@ module.exports=async app=>{
     JOIN employees e ON e.id=sp.employee_id JOIN branches b ON b.id=sp.branch_id
     LEFT JOIN accounts a ON a.id=sp.account_id
     LEFT JOIN users u ON u.id=sp.created_by
-    WHERE ${scope.sql} ORDER BY sp.id DESC LIMIT 200`,scope.params);
+    WHERE ${scope.sql} ORDER BY sp.id DESC LIMIT 500`,scope.params);
   return{data:rows,salary_payments:rows};});
  app.post('/salary-payments',{preHandler:requirePerm('salary','create')},
   async(req,reply)=>{
@@ -537,19 +772,17 @@ module.exports=async app=>{
    const monthLabel=reqStr(req.body.month_label||req.body.month,'Month',40);
    const payDate=optDate(req.body.payment_date||req.body.date)||today();
    const out=await tx(async conn=>{
-    const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,
-     [employeeId],conn);
+    const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,[employeeId],conn);
     if(!emp)throw bad('Employee not found');
     assertBranchAccess(req,emp.branch_id);
-    if(req.body.branch_id!==undefined&&id(req.body.branch_id)!==Number(emp.branch_id))
-     throw bad('Employee does not belong to this branch');
     const branchId=emp.branch_id;
     const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
     const r=await q(`INSERT INTO salary_payments(employee_id,branch_id,account_id,
-      month_label,amount,payment_date,note,created_by) VALUES(?,?,?,?,?,?,?,?)`,
+      month_label,amount,payment_date,payment_method,transaction_ref,status,note,created_by)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
      [employeeId,branchId,accountId,monthLabel,taka(amountC),payDate,
-      clean(req.body.note,500),req.user.id],conn);
-    // Expense row (dashboard/report sync) + ONE ledger row (account sync).
+      clean(req.body.payment_method,30)||emp.payment_method||'Cash',
+      clean(req.body.transaction_ref,80),'paid',clean(req.body.note,500),req.user.id],conn);
     await q(`INSERT INTO expenses(branch_id,account_id,title,category,subcategory,
       amount,expense_date,created_by) VALUES(?,?,?,?,?,?,?,?)`,
      [branchId,accountId,`Salary - ${emp.name} (${monthLabel})`,'Salary',null,
@@ -559,9 +792,206 @@ module.exports=async app=>{
     return{id:r.insertId,employee_id:employeeId,employee_name:emp.name,
      branch_id:branchId,account_id:accountId,month_label:monthLabel,
      amount:taka(amountC),payment_date:payDate};});
-   await audit(req,'Salary Payment',
-    `${out.employee_name} ${monthLabel} ${out.amount}`,out.branch_id);
+   await audit(req,'Salary Payment',`${out.employee_name} ${monthLabel} ${out.amount}`,out.branch_id);
    reply.code(201);return{ok:true,...out};});
+ const payrollTotals=async(conn,payrollId)=>{
+  const t=await one(`SELECT COALESCE(SUM(gross),0) g,COALESCE(SUM(additions),0) a,
+   COALESCE(SUM(deductions),0) d,COALESCE(SUM(net),0) n,COALESCE(SUM(paid_amount),0) p
+   FROM payroll_items WHERE payroll_id=?`,[payrollId],conn);
+  await q(`UPDATE payrolls SET total_gross=?,total_additions=?,total_deductions=?,
+   total_net=?,total_paid=? WHERE id=?`,[t.g,t.a,t.d,t.n,t.p,payrollId],conn);
+  return t;};
+ app.get('/payrolls',{preHandler:requirePerm('salary','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'p.branch_id');
+  const rows=await q(`SELECT p.*,b.name branch_name FROM payrolls p
+   JOIN branches b ON b.id=p.branch_id WHERE ${scope.sql}
+   ORDER BY p.month_label DESC,p.id DESC LIMIT 200`,scope.params);
+  return{data:rows};});
+ app.get('/payrolls/:id',{preHandler:requirePerm('salary','view')},async req=>{
+  const pid=reqId(req.params.id,'Payroll');
+  const p=await one(`SELECT p.*,b.name branch_name FROM payrolls p
+   JOIN branches b ON b.id=p.branch_id WHERE p.id=?`,[pid]);
+  if(!p)throw notFound('Payroll not found');resolveBranch(req,p.branch_id);
+  const items=await q(`SELECT i.*,e.name employee_name,e.employee_code,e.designation,
+   e.department,e.payment_method emp_payment_method,e.bank_name,e.bank_account,
+   e.mobile_banking_no FROM payroll_items i JOIN employees e ON e.id=i.employee_id
+   WHERE i.payroll_id=? ORDER BY e.name`,[pid]);
+  for(const it of items)it.adjustments=await q(
+   `SELECT * FROM payroll_adjustments WHERE payroll_item_id=? ORDER BY id`,[it.id]);
+  return{data:{...p,items}};});
+ app.post('/payrolls/generate',{preHandler:requirePerm('salary','create')},
+  async(req,reply)=>{
+   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+   const month=/^\d{4}-\d{2}$/.test(req.body.month||'')?req.body.month:today().slice(0,7);
+   const out=await tx(async conn=>{
+    let p=await one(`SELECT * FROM payrolls WHERE branch_id=? AND month_label=? FOR UPDATE`,
+     [branchId,month],conn);
+    if(p&&p.status!=='draft')throw bad('Payroll for '+month+' is already '+p.status);
+    if(!p){const r=await q(`INSERT INTO payrolls(branch_id,month_label,created_by)
+      VALUES(?,?,?)`,[branchId,month,req.user.id],conn);
+     p={id:r.insertId,branch_id:branchId,month_label:month,status:'draft'};}
+    await q(`DELETE FROM payroll_items WHERE payroll_id=?`,[p.id],conn);
+    const shift=await shiftFor(branchId,conn);
+    const [y,m]=month.split('-').map(Number);
+    const daysInMonth=new Date(Date.UTC(y,m,0)).getUTCDate();
+    const weekend=String(shift.weekend_days||'5').split(',').map(Number);
+    let workingDays=0;
+    for(let d=1;d<=daysInMonth;d++)
+     if(!weekend.includes(new Date(Date.UTC(y,m-1,d)).getUTCDay()))workingDays++;
+    const holidayCount=Number((await one(`SELECT COUNT(*) c FROM holidays
+     WHERE DATE_FORMAT(holiday_date,'%Y-%m')=? AND (branch_id IS NULL OR branch_id=?)`,
+     [month,branchId],conn)).c);
+    workingDays=Math.max(1,workingDays-holidayCount);
+    const emps=await q(`SELECT * FROM employees WHERE branch_id=? AND status='active'
+     ORDER BY name`,[branchId],conn);
+    for(const e of emps){
+     const att=await one(`SELECT SUM(status IN ('present','late')) present_days,
+      SUM(status='late') late_days,SUM(status='half_day') half_days,
+      SUM(status='absent') absent_days,SUM(status='leave') leave_days,
+      COALESCE(SUM(overtime_minutes),0) ot_mins FROM employee_attendance
+      WHERE employee_id=? AND DATE_FORMAT(att_date,'%Y-%m')=?`,[e.id,month],conn);
+     const grossC=cents(e.basic_salary||e.salary)+cents(e.house_rent)
+      +cents(e.medical_allowance)+cents(e.transport_allowance)+cents(e.other_allowance);
+     const perDayC=Math.round(grossC/workingDays);
+     const absentDays=Number(att.absent_days||0)+Number(att.half_days||0)*0.5;
+     const absentC=Math.round(perDayC*absentDays);
+     const lateC=cents(shift.late_penalty)*Number(att.late_days||0);
+     const otHours=Math.round(Number(att.ot_mins||0)/60*100)/100;
+     const otRateC=cents(shift.overtime_rate)
+      ||Math.round(perDayC/Math.max(1,(mins(shift.end_time)-mins(shift.start_time))/60));
+     const otC=Math.round(otRateC*otHours);
+     const adv=await one(`SELECT COALESCE(SUM(LEAST(installment,amount-paid_amount)),0) due
+      FROM employee_advances WHERE employee_id=? AND status='active' AND installment>0`,
+      [e.id],conn);
+     const advC=cents(adv.due);
+     const additionsC=otC;
+     const deductionsC=absentC+lateC+cents(e.tax_deduction)+cents(e.pf_deduction)+advC;
+     const netC=Math.max(0,grossC+additionsC-deductionsC);
+     const breakdown={basic:Number(e.basic_salary||e.salary),house_rent:Number(e.house_rent),
+      medical:Number(e.medical_allowance),transport:Number(e.transport_allowance),
+      other_allowance:Number(e.other_allowance),working_days:workingDays,
+      absent_deduction:taka(absentC),late_penalty:taka(lateC),
+      overtime_pay:taka(otC),tax:Number(e.tax_deduction),pf:Number(e.pf_deduction),
+      advance_installment:taka(advC)};
+     await q(`INSERT INTO payroll_items(payroll_id,employee_id,branch_id,gross,
+      additions,deductions,net,present_days,late_days,absent_days,leave_days,
+      overtime_hours,breakdown) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [p.id,e.id,branchId,taka(grossC),taka(additionsC),taka(deductionsC),taka(netC),
+       Number(att.present_days||0)+Number(att.half_days||0)*0.5,
+       Number(att.late_days||0),absentDays,Number(att.leave_days||0),
+       otHours,JSON.stringify(breakdown)],conn);}
+    const t=await payrollTotals(conn,p.id);
+    return{id:p.id,branch_id:branchId,month_label:month,status:'draft',
+     employees:emps.length,total_net:Number(t.n)};});
+   await audit(req,'Payroll Generate',month,branchId);
+   reply.code(201);return{ok:true,...out};});
+ app.post('/payroll-items/:id/adjustments',{preHandler:requirePerm('salary','edit')},
+  async(req,reply)=>{const iid=reqId(req.params.id,'Payroll item');
+   const kind=statusOf(req.body.kind,['addition','deduction'],null);
+   if(!kind)throw bad('Kind must be addition or deduction');
+   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Amount required');
+   const out=await tx(async conn=>{
+    const it=await one(`SELECT i.*,p.status payroll_status FROM payroll_items i
+     JOIN payrolls p ON p.id=i.payroll_id WHERE i.id=? FOR UPDATE`,[iid],conn);
+    if(!it)throw notFound('Payroll item not found');
+    resolveBranch(req,it.branch_id);
+    if(it.payroll_status!=='draft')throw bad('Payroll is '+it.payroll_status+' — adjustments are locked');
+    const r=await q(`INSERT INTO payroll_adjustments(payroll_item_id,kind,label,amount,created_by)
+     VALUES(?,?,?,?,?)`,[iid,kind,reqStr(req.body.label,'Label',80),taka(amountC),req.user.id],conn);
+    const addC=cents(it.additions)+(kind==='addition'?amountC:0);
+    const dedC=cents(it.deductions)+(kind==='deduction'?amountC:0);
+    const netC=Math.max(0,cents(it.gross)+addC-dedC);
+    await q(`UPDATE payroll_items SET additions=?,deductions=?,net=? WHERE id=?`,
+     [taka(addC),taka(dedC),taka(netC),iid],conn);
+    await payrollTotals(conn,it.payroll_id);
+    return{id:r.insertId,item_id:iid,net:taka(netC)};});
+   reply.code(201);return{ok:true,...out};});
+ app.post('/payrolls/:id/:action',{preHandler:requirePerm('salary','edit')},
+  async req=>{const pid=reqId(req.params.id,'Payroll');
+   const flow={approve:['draft','approved'],lock:['approved','locked']};
+   if(!flow[req.params.action])throw bad('Invalid action');
+   const p=await one(`SELECT * FROM payrolls WHERE id=?`,[pid]);
+   if(!p)throw notFound('Payroll not found');resolveBranch(req,p.branch_id);
+   if(p.status!==flow[req.params.action][0])
+    throw bad('Payroll is '+p.status+', cannot '+req.params.action);
+   await q(`UPDATE payrolls SET status=?,approved_by=? WHERE id=?`,
+    [flow[req.params.action][1],req.user.id,pid]);
+   await audit(req,'Payroll '+req.params.action,p.month_label,p.branch_id);
+   return{ok:true,id:pid,status:flow[req.params.action][1]};});
+ app.post('/payroll-items/:id/pay',{preHandler:requirePerm('salary','create')},
+  async req=>{const iid=reqId(req.params.id,'Payroll item');
+   const out=await tx(async conn=>{
+    const it=await one(`SELECT i.*,p.status payroll_status,p.month_label,
+     e.name employee_name,e.payment_method emp_payment_method
+     FROM payroll_items i JOIN payrolls p ON p.id=i.payroll_id
+     JOIN employees e ON e.id=i.employee_id WHERE i.id=? FOR UPDATE`,[iid],conn);
+    if(!it)throw notFound('Payroll item not found');
+    resolveBranch(req,it.branch_id);
+    if(!['approved','locked','paid'].includes(it.payroll_status))
+     throw bad('Payroll must be approved before payment');
+    const dueC=cents(it.net)-cents(it.paid_amount);
+    if(dueC<=0)throw bad('This salary is already fully paid');
+    const amountC=req.body.amount!==undefined?cents(req.body.amount):dueC;
+    if(amountC<=0||amountC>dueC)throw bad('Amount must be between 0 and '+taka(dueC));
+    const accountId=await resolveAccountId(conn,req.body.account_id,it.branch_id);
+    const payDate=optDate(req.body.payment_date)||today();
+    const method=clean(req.body.payment_method,30)||it.emp_payment_method||'Cash';
+    const ref=clean(req.body.transaction_ref,80);
+    const r=await q(`INSERT INTO salary_payments(employee_id,branch_id,account_id,
+     payroll_item_id,month_label,amount,payment_date,payment_method,transaction_ref,
+     status,note,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+     [it.employee_id,it.branch_id,accountId,iid,it.month_label,taka(amountC),payDate,
+      method,ref,amountC===dueC?'paid':'partial','Payroll '+it.month_label,req.user.id],conn);
+    await q(`INSERT INTO expenses(branch_id,account_id,title,category,amount,expense_date,created_by)
+     VALUES(?,?,?,?,?,?,?)`,[it.branch_id,accountId,
+      `Salary - ${it.employee_name} (${it.month_label})`,'Salary',taka(amountC),payDate,req.user.id],conn);
+    await ledger(conn,{accountId,branchId:it.branch_id,type:'salary',
+     amount:-taka(amountC),refType:'salary_payment',refId:r.insertId,date:payDate,userId:req.user.id});
+    const paidC=cents(it.paid_amount)+amountC;
+    const st=paidC>=cents(it.net)?'paid':'partial';
+    await q(`UPDATE payroll_items SET paid_amount=?,status=?,payment_method=?,
+     transaction_ref=?,payment_date=?,account_id=? WHERE id=?`,
+     [taka(paidC),st,method,ref,payDate,accountId,iid],conn);
+    // Advance installment recovery on full/partial pay (proportional cap).
+    const bd=typeof it.breakdown==='string'?JSON.parse(it.breakdown||'{}'):(it.breakdown||{});
+    let recoverC=Math.min(amountC,Math.max(0,
+     cents(bd.advance_installment||0)-cents(bd.advance_recovered||0)));
+    const recoverTotalC=recoverC;
+    if(recoverC>0){
+     const advs=await q(`SELECT * FROM employee_advances WHERE employee_id=?
+      AND status='active' ORDER BY id FOR UPDATE`,[it.employee_id],conn);
+     for(const a of advs){if(recoverC<=0)break;
+      const balC=cents(a.amount)-cents(a.paid_amount);
+      const takeC=Math.min(recoverC,balC,Math.max(cents(a.installment),balC));
+      await q(`UPDATE employee_advances SET paid_amount=paid_amount+?,
+       status=IF(paid_amount+?>=amount,'closed','active') WHERE id=?`,
+       [taka(takeC),taka(takeC),a.id],conn);recoverC-=takeC;}}
+    if(recoverTotalC>0){bd.advance_recovered=taka(cents(bd.advance_recovered||0)+recoverTotalC);
+     await q(`UPDATE payroll_items SET breakdown=? WHERE id=?`,
+      [JSON.stringify(bd),iid],conn);}
+    await payrollTotals(conn,it.payroll_id);
+    const left=await one(`SELECT COUNT(*) c FROM payroll_items
+     WHERE payroll_id=? AND status<>'paid'`,[it.payroll_id],conn);
+    if(!Number(left.c))await q(`UPDATE payrolls SET status='paid' WHERE id=?`,
+     [it.payroll_id],conn);
+    return{id:iid,paid_amount:taka(paidC),status:st,amount:taka(amountC)};});
+   await audit(req,'Payroll Pay',String(iid));
+   return{ok:true,...out};});
+ app.get('/hrm/summary',{preHandler:requireAnyPerm(
+  [['employees','view'],['attendance','view'],['salary','view']])},async req=>{
+  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
+  const emp=await one(`SELECT COUNT(*) total,SUM(status='active') active
+   FROM employees WHERE ${scope.sql}`,scope.params);
+  const att=await one(`SELECT SUM(status IN ('present','late','half_day')) present,
+   SUM(status='late') late,SUM(status='absent') absent,SUM(status='leave') on_leave
+   FROM employee_attendance WHERE att_date=CURDATE() AND ${scope.sql}`,scope.params);
+  const pay=await one(`SELECT status,total_net,total_paid FROM payrolls
+   WHERE month_label=DATE_FORMAT(CURDATE(),'%Y-%m') AND ${scope.sql}
+   ORDER BY id DESC LIMIT 1`,scope.params);
+  return{total_employees:Number(emp.total||0),active_employees:Number(emp.active||0),
+   today:{present:Number(att.present||0),late:Number(att.late||0),
+    absent:Number(att.absent||0),on_leave:Number(att.on_leave||0)},
+   payroll:pay||null};});
 
  // ---------- Advance bookings ----------
  app.get('/advance-bookings',{preHandler:requirePerm('advancebooking','view')},

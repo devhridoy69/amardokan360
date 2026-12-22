@@ -10,7 +10,7 @@ const PAGES={
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
  warehouse:{warehouses:'vced',stocktransfer:'vcepx',rackmanagement:'vced'},
- hrm:{employees:'vced',attendance:'vce',salary:'vcep'},
+ hrm:{employees:'vced',attendance:'vced',salary:'vcep'},
  morefeatures:{stockcheck:'v'},
  logs:{activitylogs:'vp'}};
 const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print',x:'crossbranch',g:'exchange',t:'return'};

@@ -440,19 +440,68 @@
         closedAt: String(x.closed_at || "").slice(0, 16).replace("T", " ") }; });
     if (b.employees) S.staff = b.employees.map(function (e) {
       return { id: sid(e.id), shopId: sid(e.branch_id), name: e.name,
+        empId: e.employee_code || "", photo: e.photo_url || "",
         mobile: e.phone || "", email: e.email || "", desig: e.designation || "",
         dept: e.department || "", salary: num(e.salary),
-        join: String(e.join_date || "").slice(0, 10), status: cap(e.status || "active"),
-        address: "" }; });
+        basic: num(e.basic_salary), houseRent: num(e.house_rent),
+        medical: num(e.medical_allowance), transport: num(e.transport_allowance),
+        otherAllowance: num(e.other_allowance), tax: num(e.tax_deduction),
+        pf: num(e.pf_deduction), emergency: e.emergency_contact || "",
+        nid: e.nid || "", empType: e.employment_type || "Full Time",
+        payMethod: e.payment_method || "Cash", bankName: e.bank_name || "",
+        bankAccount: e.bank_account || "", mobileBanking: e.mobile_banking_no || "",
+        leaveBalance: num(e.leave_balance),
+        join: String(e.join_date || "").slice(0, 10),
+        exitDate: String(e.exit_date || "").slice(0, 10),
+        status: cap(e.status || "active"), address: "" }; });
     if (b.attendance) S.attendance = b.attendance.map(function (a) {
-      return { id: sid(a.id), shopId: sid(a.branch_id),
+      return { id: sid(a.id), shopId: sid(a.branch_id), employeeId: sid(a.employee_id),
         staff: a.employee_name || "", date: String(a.att_date || "").slice(0, 10),
-        status: cap(a.status || "present") }; });
+        status: cap(String(a.status || "present").replace("_", " ")),
+        checkIn: String(a.check_in || "").slice(0, 5),
+        checkOut: String(a.check_out || "").slice(0, 5),
+        workingMinutes: num(a.working_minutes), overtimeMinutes: num(a.overtime_minutes) }; });
     if (b.salary_payments) S.staffPayments = b.salary_payments.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), staff: x.employee_name || "",
+        employeeId: sid(x.employee_id),
         date: String(x.payment_date || "").slice(0, 10), month: x.month_label || "",
         category: "Salary", account: x.account_name || "Cash",
-        amount: num(x.amount), desc: x.note || "Monthly salary", desig: "" }; });
+        amount: num(x.amount), desc: x.note || "Monthly salary", desig: "",
+        payMethod: x.payment_method || "Cash", txnRef: x.transaction_ref || "",
+        payStatus: x.status || "paid" }; });
+    S.hrmShiftSettings = (b.hrm_shift_settings || []).map(function (x) {
+      return { shopId: sid(x.branch_id), start: String(x.start_time || "09:00").slice(0, 5),
+        end: String(x.end_time || "18:00").slice(0, 5), grace: num(x.grace_minutes),
+        halfDay: num(x.half_day_minutes), latePenalty: num(x.late_penalty),
+        overtimeRate: num(x.overtime_rate), weekend: x.weekend_days || "5" }; });
+    S.leaveRequests = (b.leave_requests || []).map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id), employeeId: sid(x.employee_id),
+        staff: x.employee_name || "", from: String(x.from_date || "").slice(0, 10),
+        to: String(x.to_date || "").slice(0, 10), days: num(x.days),
+        type: x.leave_type || "Casual", reason: x.reason || "", status: cap(x.status) }; });
+    S.holidays = (b.holidays || []).map(function (x) {
+      return { id: sid(x.id), shopId: x.branch_id ? sid(x.branch_id) : "",
+        date: String(x.holiday_date || "").slice(0, 10), name: x.name }; });
+    S.employeeAdvances = (b.employee_advances || []).map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id), employeeId: sid(x.employee_id),
+        staff: x.employee_name || "", amount: num(x.amount), paid: num(x.paid_amount),
+        balance: num(x.balance), installment: num(x.installment),
+        date: String(x.advance_date || "").slice(0, 10), status: cap(x.status) }; });
+    S.payrolls = (b.payrolls || []).map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id), month: x.month_label,
+        status: cap(x.status), gross: num(x.total_gross), additions: num(x.total_additions),
+        deductions: num(x.total_deductions), net: num(x.total_net), paid: num(x.total_paid) }; });
+    S.payrollItems = (b.payroll_items || []).map(function (x) {
+      var bd = x.breakdown; if (typeof bd === "string") { try { bd = JSON.parse(bd); } catch (e) { bd = {}; } }
+      return { id: sid(x.id), payrollId: sid(x.payroll_id), shopId: sid(x.branch_id),
+        employeeId: sid(x.employee_id), staff: x.employee_name || "",
+        empId: x.employee_code || "", desig: x.designation || "", dept: x.department || "",
+        gross: num(x.gross), additions: num(x.additions), deductions: num(x.deductions),
+        net: num(x.net), paid: num(x.paid_amount), present: num(x.present_days),
+        late: num(x.late_days), absent: num(x.absent_days), leave: num(x.leave_days),
+        overtime: num(x.overtime_hours), breakdown: bd || {}, status: cap(x.status),
+        payMethod: x.payment_method || "", txnRef: x.transaction_ref || "",
+        payDate: String(x.payment_date || "").slice(0, 10) }; });
     if (b.advance_bookings) S.advanceBookings = b.advance_bookings.map(function (x) {
       return { id: sid(x.id), no: x.booking_no || "", shopId: sid(x.branch_id),
         customer: x.customer_name, phone: x.phone || "", total: num(x.total),

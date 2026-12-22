@@ -1227,6 +1227,82 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await callDel('/api/accounts/'+balAcc,admin);
  ok('account with balance delete blocked with amount',r.status===400
   &&/balance of ৳700\.00/.test(r.body.error.message));
+ // HRM complete: profile/structure, shift, leave/holiday, payroll workflow
+ r=await call('POST','/api/employees',admin,{branch_id:1,name:'HRM Payroll Emp',
+  employee_code:'EMP-HRM-1',phone:'01XXX-700001',emergency_contact:'01XXX-700002',
+  nid:'1234567890',designation:'Cashier',department:'Sales',employment_type:'Full Time',
+  basic_salary:20000,house_rent:5000,medical_allowance:1000,transport_allowance:1000,
+  tax_deduction:500,pf_deduction:500,payment_method:'bKash',mobile_banking_no:'01XXX-700001',
+  leave_balance:10,join_date:'2026-01-01'});
+ ok('hrm employee profile+structure gross 27000',r.status===201&&r.body.salary===27000);
+ const hrmEmp=r.body.id;
+ r=await call('POST','/api/employees',admin,{branch_id:1,name:'Dup Code',employee_code:'EMP-HRM-1'});
+ ok('duplicate employee code 409',r.status===409);
+ r=await call('POST',`/api/employees/${hrmEmp}/documents`,admin,
+  {doc_type:'NID',file_name:'nid.pdf',mime_type:'application/pdf',
+   data_url:'data:application/pdf;base64,JVBERi0='});
+ ok('employee document upload',r.status===201);
+ r=await call('PUT','/api/hrm/shift-settings',admin,{branch_id:1,start_time:'09:00',
+  end_time:'18:00',grace_minutes:15,half_day_minutes:240,late_penalty:100,
+  overtime_rate:100,weekend_days:'5'});
+ ok('shift settings save',r.status===200);
+ r=await call('POST','/api/holidays',admin,{branch_id:1,holiday_date:'2026-11-09',name:'Test Holiday'});
+ ok('holiday add',r.status===201);
+ r=await call('POST','/api/leave-requests',admin,{employee_id:hrmEmp,
+  from_date:'2026-11-04',to_date:'2026-11-05',leave_type:'Casual',reason:'Family'});
+ ok('leave request',r.status===201);const leaveId=r.body.id;
+ r=await call('POST',`/api/leave-requests/${leaveId}/approve`,admin,{});
+ ok('leave approve',r.status===200&&r.body.status==='approved');
+ r=await call('POST','/api/attendance',admin,{records:[
+  {employee_id:hrmEmp,att_date:'2026-11-02',check_in:'09:30',check_out:'19:00'},
+  {employee_id:hrmEmp,att_date:'2026-11-03',status:'absent'},
+  {employee_id:hrmEmp,att_date:'2026-11-04',status:'absent'},
+  {employee_id:hrmEmp,att_date:'2026-11-09',status:'absent'}]});
+ ok('bulk attendance save',r.status===201&&r.body.data[0].status==='late'
+  &&r.body.data[0].overtime_minutes===30
+  &&r.body.data[2].status==='leave'&&r.body.data[3].status==='holiday');
+ r=await call('GET','/api/attendance/summary?month=2026-11&branch_id=1',admin);
+ const sumRow=r.body.data.find(x=>x.employee_id===hrmEmp);
+ ok('monthly summary late1 absent1 leave2 ot0.5',sumRow&&sumRow.late_days===1
+  &&sumRow.absent_days===1&&sumRow.leave_days===2&&sumRow.overtime_hours===0.5);
+ r=await call('POST','/api/employee-advances',admin,{employee_id:hrmEmp,
+  amount:6000,installment:2000,advance_date:'2026-11-01'});
+ ok('advance given ledger sync',r.status===201);
+ r=await call('POST','/api/payrolls/generate',admin,{branch_id:1,month:'2026-11'});
+ ok('payroll generate',r.status===201);const payrollId=r.body.id;
+ r=await call('GET',`/api/payrolls/${payrollId}`,admin);
+ let pItem=r.body.data.items.find(x=>x.employee_id===hrmEmp);
+ ok('payroll net 22870 (27000+50 OT-4180 ded)',pItem&&Number(pItem.net)===22870);
+ r=await call('POST',`/api/payroll-items/${pItem.id}/adjustments`,admin,
+  {kind:'addition',label:'Bonus',amount:1000});
+ ok('payroll bonus adjust net 23870',r.status===201&&r.body.net===23870);
+ r=await call('POST',`/api/payroll-items/${pItem.id}/pay`,admin,{amount:100});
+ ok('pay before approve blocked',r.status===400);
+ r=await call('POST',`/api/payrolls/${payrollId}/approve`,admin,{});
+ ok('payroll approve',r.status===200&&r.body.status==='approved');
+ r=await call('POST',`/api/payroll-items/${pItem.id}/adjustments`,admin,
+  {kind:'addition',label:'Late Bonus',amount:100});
+ ok('adjust after approve locked',r.status===400);
+ r=await call('POST',`/api/payroll-items/${pItem.id}/pay`,admin,
+  {amount:10000,payment_method:'bKash',transaction_ref:'TXN-HRM-1',payment_date:'2026-11-30'});
+ ok('payroll partial pay',r.status===200&&r.body.status==='partial');
+ r=await call('POST',`/api/payroll-items/${pItem.id}/pay`,admin,
+  {payment_method:'bKash',transaction_ref:'TXN-HRM-2',payment_date:'2026-11-30'});
+ ok('payroll full pay',r.status===200&&r.body.status==='paid'&&r.body.paid_amount===23870);
+ const advRow=(await pool.query(
+  `SELECT amount-paid_amount bal FROM employee_advances WHERE employee_id=?`,[hrmEmp]))[0][0];
+ ok('advance recovered 2000 balance 4000',Number(advRow.bal)===4000);
+ const salLedger=Number((await pool.query(
+  `SELECT COALESCE(SUM(amount),0) s FROM cash_ledger WHERE type='salary'
+   AND ref_type='salary_payment' AND ref_id IN
+   (SELECT id FROM salary_payments WHERE payroll_item_id=?)`,[pItem.id]))[0][0].s);
+ ok('payroll ledger -23870 sync',salLedger===-23870);
+ r=await call('GET','/api/hrm/summary?branch_id=1',admin);
+ ok('hrm summary employees',r.status===200&&r.body.total_employees>=1);
+ r=await call('DELETE',`/api/employees/${hrmEmp}`,admin,{status:'resigned'});
+ ok('employee soft delete resigned',r.status===200&&r.body.status==='resigned');
+ const empStill=(await pool.query(`SELECT status FROM employees WHERE id=?`,[hrmEmp]))[0][0];
+ ok('resigned employee record preserved',empStill.status==='resigned');
  // Login lockout enumeration: locked account must look exactly like
  // a wrong password / unknown user — same status, code and message,
  // never a distinct 429 that proves the User ID exists.

@@ -34,6 +34,15 @@
   var apiOnline = false, dbOnline = false;
   var barcodeCache = {}; // code -> product (local, instant scan)
   var lastDownModal = 0, checking = false;
+  var DOWN_MSG = "API DOWN — no server connection.";
+  var lastDownToast = 0, lastOnlineToast = 0;
+  function toastDown(manual) {
+    var now = Date.now();
+    // One toast per outage; manual Retry may re-show after 5s only.
+    if (now - lastDownToast < (manual ? 5000 : 60000)) return;
+    lastDownToast = now;
+    if (window.toast) toast(DOWN_MSG);
+  }
 
 
   /* ---------- boot loading overlay: never hang blank ---------- */
@@ -118,13 +127,15 @@
   function setOnline(v) {
     var was = online, wasKnown = known;
     online = v; known = true; badge();
-    if (wasKnown && !was && v) { // recovery
-      if (window.toast) toast("API and database are online");
+    if (wasKnown && !was && v) { // recovery: toast once, flap-proof
+      if (Date.now() - lastOnlineToast >= 60000) {
+        lastOnlineToast = Date.now();
+        if (window.toast) toast("API and database are online");
+      }
       if (window.closeModal) closeModal();
       if (token) refresh(true, true); // server truth overwrites any stale local state
     }
-    if (wasKnown && was && !v && window.toast)
-      toast("API DOWN — no server connection. Nothing will be saved.");
+    if (wasKnown && was && !v) toastDown(false);
     // No background health poll: status changes only from real API
     // requests, manual Retry, boot, or the Server Info page tick.
   }
@@ -136,14 +147,14 @@
       var h = await api("/api/health", { timeout: 4000 });
       apiOnline = true;
       dbOnline = !!(h && h.db !== false);
-      if (!dbOnline) { setOnline(false); if (manual && window.toast) toast("API is online, but database is offline."); return false; }
+      if (!dbOnline) { setOnline(false); if (manual) toastDown(true); return false; }
       setOnline(true);
       return true;
     } catch (e) {
       if (!apiOnline || !dbOnline) { /* keep partial state from health response */ }
       if (!(e && e.message === "MariaDB down")) { apiOnline = false; dbOnline = false; }
       setOnline(false);
-      if (manual && window.toast) toast("API DOWN — still no connection. Please check the server/hosting.");
+      if (manual) toastDown(true);
       return false;
     } finally { checking = false; }
   }
@@ -164,7 +175,7 @@
     var now = Date.now();
     if (now - lastDownModal < 1500) return false; // don't stack modals/toasts
     lastDownModal = now;
-    if (window.toast) toast("API DOWN — no server connection, so this action was blocked. Nothing was saved.");
+    toastDown(true);
     if (window.openModal) openModal("✕ API DOWN",
       '<p style="margin:0 0 8px"><b>No connection to the server (Node.js / MariaDB).</b></p>' +
       '<p style="margin:0 0 8px">Save, edit, delete and POS sale are unavailable right now, ' +
@@ -223,18 +234,32 @@
         err.status = res.status;
         err.code = data.error && data.error.code;
         err.details = data.error && data.error.details;
-        if (res.status >= 502 && res.status <= 504) setOnline(false); // proxy: backend down
+        // Database could not take the data (or backend/proxy down):
+        // one exact error everywhere, status flips down once.
+        if (err.code === "DATABASE" || err.code === "API_DOWN" ||
+            (res.status >= 502 && res.status <= 504)) {
+          err.message = DOWN_MSG; err.isDown = true;
+          apiOnline = res.status === 503; dbOnline = false;
+          setOnline(false);
+        }
         throw err;
       }
-      if (path.indexOf("/api/health") === 0 && data.db === false) setOnline(false);
+      if (opts.statusNeutral) { /* e.g. metrics: proves nothing about DB */ }
+      else if (path.indexOf("/api/health") === 0 && data.db === false) setOnline(false);
       else setOnline(true);
       return data;
     } catch (e) {
-      if (!e.status) setOnline(false); // network/abort/timeout = API down
+      if (!e.status) { // network/abort/timeout = API down
+        e.message = DOWN_MSG; e.isDown = true;
+        apiOnline = false; dbOnline = false;
+        setOnline(false);
+      }
       throw e;
     } finally { clearTimeout(t); }
   }
-  var isOffline = function (e) { return !e.status || (e.status >= 502 && e.status <= 504); };
+  var isOffline = function (e) { return !e.status || e.isDown ||
+    e.code === "DATABASE" || e.code === "API_DOWN" ||
+    (e.status >= 502 && e.status <= 504); };
 
   /* ---------- mapping API rows -> demo state shapes ---------- */
   var sid = function (v) { return v == null ? "" : String(v); };
@@ -1630,7 +1655,7 @@
     });}
   async function refreshMetrics(){
     if(metricsBusy||!token)return;metricsBusy=true;
-    try{renderMetrics(await api("/api/system/metrics",{timeout:6000}));}
+    try{renderMetrics(await api("/api/system/metrics",{timeout:6000,statusNeutral:true}));}
     catch(e){if(e.status===403)renderMetrics(null);}
     finally{metricsBusy=false;}}
   var serverInfoBusy=false;

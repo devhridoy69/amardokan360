@@ -5688,7 +5688,7 @@ function modTable(cols,rows){return tableHtml(cols,rows.map(function(r){return{c
 function modStatusPill(s){return '<span class="stockpill '+(s==="completed"||s==="converted"||s==="closed"||s==="Active"||s==="Present"?"ok":s==="pending"||s==="booked"||s==="open"?"":"none")+'">'+esc(s||"")+'</span>'}
 async function modApi(path,body,method){
  if(window.AD360&&AD360.api){
-  if(!AD360.online){toast("API DOWN — action blocked, nothing was saved");return "blocked"}
+  if(!AD360.online){toast("API DOWN — no server connection.");return "blocked"}
   try{var r=await AD360.api(path,{method:method||"POST",body:body||{}});
    if(AD360.refresh)await AD360.refresh(true,true);
    return r}catch(e){toast(e.message||"Save failed");return "blocked"}}

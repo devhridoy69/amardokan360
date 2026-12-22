@@ -68,7 +68,7 @@ function buildApp(opts={}){
     message:'This record is used in other data — it cannot be deleted. Set it Inactive instead.'}});
   if(err.code&&String(err.code).startsWith('ER_')){
    req.log.error(err);
-   return reply.code(503).send({error:{code:'DATABASE',message:'Database unavailable'}});}
+   return reply.code(503).send({error:{code:'DATABASE',message:'API DOWN — no server connection.'}});}
   if(err.code==='INVALID_JSON'||String(err.code||'').startsWith('FST_ERR_CTP'))
    return reply.code(400)
     .send({error:{code:'VALIDATION',message:'Invalid request body — please try again'}});
@@ -91,7 +91,7 @@ function buildApp(opts={}){
  app.get('/health',health);app.get('/api/health',health);
  app.addHook('onRequest',async(req,reply)=>{ // fail safe: no writes on broken schema
   if(migState.failed&&req.url.startsWith('/api/')&&!req.url.startsWith('/api/health'))
-   return reply.code(503).send({error:{code:'API_DOWN',message:'Database migration failed — API down, contact admin'}});});
+   return reply.code(503).send({error:{code:'API_DOWN',message:'API DOWN — no server connection.'}});});
  for(const r of['auth','branches','users','products','customers','sales','accounts','dashboard','reports','bootstrap','system','modules'])
   app.register(require(`./routes/${r}`),{prefix:'/api'});
 

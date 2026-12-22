@@ -27,14 +27,19 @@ module.exports=async app=>{
   config:{rateLimit:{max:20,timeWindow:'5 minutes'}}},async(req,reply)=>{
   const username=clean(req.body.username,60);
   const u=await one(`SELECT * FROM users WHERE username=?`,[username]);
-  if(u?.locked_until&&new Date(u.locked_until)>new Date())
-   return reply.code(429).send({error:{code:'LOCKED',message:'Too many failed attempts. Try again later.'}});
-  // Always run bcrypt (dummy hash for unknown users) so response
-  // timing does not reveal whether the User ID exists.
+  const locked=!!(u?.locked_until&&new Date(u.locked_until)>new Date());
+  // Always run bcrypt (dummy hash for unknown users), including while
+  // locked, so neither the response nor its timing reveals whether
+  // the User ID exists or is locked. A locked account gets the same
+  // generic 401 as a wrong password — never a distinct 429. (The
+  // IP-based rate limit above still returns 429; that reveals
+  // nothing about any account.)
   const passwordOk=await checkPassword(req.body.password,u&&u.password_hash);
-  const ok=!!u&&u.status==='active'&&passwordOk;
+  const ok=!!u&&!locked&&u.status==='active'&&passwordOk;
   if(!ok){
-   if(u){ // atomic increment: parallel guesses cannot lose counts
+   if(u&&!locked){ // atomic increment: parallel guesses cannot lose counts
+    // Attempts while locked do not increment, so they cannot extend
+    // the lock and keep the real user locked out indefinitely.
     // locked_until first: MySQL evaluates UPDATE assignments left to
     // right, so the IF must see the pre-increment count.
     await q(`UPDATE users SET

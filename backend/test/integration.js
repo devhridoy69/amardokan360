@@ -1152,9 +1152,33 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('sales-return page 3: 105 rows, totals still full dataset',
   r.body.data.length===105&&Number(r.body.total)===505
   &&near(r.body.totals.returned_amount,50500));
- // Login lockout: 5 fails on pos4
- for(let i=0;i<5;i++)await login('pos4','wrongpass');
- r=await login('pos4','Pos4pass123');ok('login lockout 429',r.status===429);
+ // Login lockout enumeration: locked account must look exactly like
+ // a wrong password / unknown user — same status, code and message,
+ // never a distinct 429 that proves the User ID exists.
+ const generic={error:{code:'UNAUTHORIZED',message:'Invalid User ID or password'}};
+ r=await login('nosuchuser','wrongpass');
+ ok('unknown user generic 401',r.status===401
+  &&JSON.stringify(r.body)===JSON.stringify(generic));
+ for(let i=0;i<5;i++){
+  r=await login('pos4','wrongpass');
+  ok(`wrong password generic 401 #${i+1}`,r.status===401
+   &&JSON.stringify(r.body)===JSON.stringify(generic));}
+ const lockRow=(await pool.query(
+  `SELECT locked_until FROM users WHERE username='pos4'`))[0][0];
+ ok('account locked after 5 fails',!!lockRow.locked_until
+  &&new Date(lockRow.locked_until)>new Date());
+ r=await login('pos4','Pos4pass123');
+ ok('correct password while locked: generic 401, no enumeration',
+  r.status===401&&JSON.stringify(r.body)===JSON.stringify(generic));
+ const lockRow2=(await pool.query(
+  `SELECT locked_until FROM users WHERE username='pos4'`))[0][0];
+ ok('attempt while locked does not extend lock',
+  new Date(lockRow2.locked_until).getTime()
+  ===new Date(lockRow.locked_until).getTime());
+ await pool.query(`UPDATE users SET locked_until=DATE_SUB(NOW(),INTERVAL 1 MINUTE)
+  WHERE username='pos4'`);
+ r=await login('pos4','Pos4pass123');
+ ok('login ok after lock expires',r.status===200&&!!r.body.token);
  console.log(`\nALL ${pass} INTEGRATION TESTS PASS`);
  await app.close();await pool.end();
 })().catch(async e=>{console.error('FAIL',e);try{await pool.end();}catch{}process.exit(1);});

@@ -8,9 +8,17 @@ function signToken(user){return jwt.sign(
 function verifyToken(token){return jwt.verify(token,cfg.jwtSecret,
  {issuer:'amardokan360',audience:'amardokan360-pos',algorithms:['HS256']});}
 const hashPassword=p=>bcrypt.hash(p,cfg.bcryptRounds);
-// Dummy hash compare for unknown users: same timing, no user enumeration.
-const DUMMY='$2a$12$C6UzMDM.H6dfI/f/IKcEeO7ZBpJkJkJkJkJkJkJkJkJkJkJkJkJk';
-const checkPassword=(p,h)=>bcrypt.compare(p,h||DUMMY).catch(()=>false);
+// Dummy hash compare for unknown users: same timing, no user
+// enumeration. Generated at load with the configured cost so it
+// matches real password hashes; a malformed/short dummy string
+// would make bcrypt.compare return instantly and leak existence
+// through response timing.
+const DUMMY=bcrypt.hash(crypto.randomBytes(32).toString('hex'),cfg.bcryptRounds)
+ .catch(()=>null);
+const checkPassword=async(p,h)=>{
+ const hash=h||await DUMMY;
+ if(!hash)return false;
+ return bcrypt.compare(p,hash).catch(()=>false);};
 // Strong password policy (server-side, authoritative).
 function passwordError(pw,username){
  pw=String(pw||'');

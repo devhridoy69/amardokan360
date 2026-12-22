@@ -151,6 +151,22 @@ test('security headers + CORS deny + static traversal boundary',async()=>{
   const r=await app.inject({method:'GET',url});
   assert.ok(!r.body.includes('jwtSecret'),url+' leaked config');}
  await app.close();await require('../src/db').pool.end();});
+test('login enumeration: dummy bcrypt timing + no locked response',async()=>{
+ const {checkPassword,hashPassword}=require('../src/auth');
+ const hash=await hashPassword('CorrectPass123');
+ assert.equal(await checkPassword('CorrectPass123',hash),true);
+ assert.equal(await checkPassword('WrongPass123',hash),false);
+ // Unknown user: dummy compare must do real bcrypt work, not return
+ // instantly (that timing gap would reveal the User ID does not exist).
+ const t0=Date.now();
+ assert.equal(await checkPassword('WrongPass123',null),false);
+ assert.ok(Date.now()-t0>=50,'dummy compare too fast: '+(Date.now()-t0)+'ms');
+ // Locked account: route must not have a distinct locked response.
+ const fs=require('node:fs');const path=require('node:path');
+ const src=fs.readFileSync(path.join(__dirname,'../src/routes/auth.js'),'utf8');
+ assert.ok(!src.includes('Too many failed attempts'));
+ assert.ok(!src.includes("'LOCKED'"));
+ assert.ok(src.includes("message:'Invalid User ID or password'"));});
 test('seed-users script refuses production / non-demo env',()=>{
  const {execFileSync}=require('node:child_process');
  const run=env=>{try{execFileSync(process.execPath,

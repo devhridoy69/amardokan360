@@ -109,6 +109,14 @@ test('password policy: any non-empty password up to 128 chars',()=>{
   assert.equal(passwordError(pw,'owner'),null,pw);
  assert.match(passwordError('','owner'),/required/);
  assert.match(passwordError('x'.repeat(129),'owner'),/too long/);});
+test('login rate limit: 100/5min per IP, account lockout kept',()=>{
+ const fs=require('node:fs');const path=require('node:path');
+ const src=fs.readFileSync(path.join(__dirname,'../src/routes/auth.js'),'utf8');
+ // Many POS terminals share one shop IP: 100 logins per 5 minutes.
+ assert.ok(src.includes("rateLimit:{max:100,timeWindow:'5 minutes'}"));
+ // Per-account lockout security is unchanged.
+ assert.ok(src.includes('cfg.loginMaxFails'));
+ assert.ok(src.includes('locked_until'));});
 test('seed users: SEED_DEMO=0 never creates demo users',async()=>{
  const {seedUsersIfEmpty}=require('../src/migrate');
  const log={info(){},warn(){},error(){}};

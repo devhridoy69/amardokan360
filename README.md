@@ -90,7 +90,8 @@ Demo barcode **1006** Pran Chips ৳10 − ৳2 discount = ৳8.
 ## Security
 
 - bcrypt (cost 12) passwords, timing-safe unknown-user handling, login
-  lockout (5 fails → 5 min) + IP rate limit, generic error messages
+  lockout (5 fails → 5 min) + IP rate limit (100 logins/5 min per IP, so
+  many POS terminals on one shop IP can sign in), generic error messages
 - JWT HS256 with issuer/audience/expiry + `token_version` revocation;
   live user/branch/permission load per request — deactivation, permission
   or password change applies immediately

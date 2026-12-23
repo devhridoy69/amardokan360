@@ -24,7 +24,10 @@ module.exports=async app=>{
  app.post('/auth/login',{schema:{body:{type:'object',required:['username','password'],
    additionalProperties:false,properties:{username:{type:'string',minLength:1,maxLength:60},
    password:{type:'string',minLength:1,maxLength:128}}}},
-  config:{rateLimit:{max:20,timeWindow:'5 minutes'}}},async(req,reply)=>{
+  // 100/5min per IP: many POS terminals share one shop IP, so a tight
+  // limit blocks legitimate counter logins. Per-account lockout below
+  // (failed_attempts/locked_until) still stops password guessing.
+  config:{rateLimit:{max:100,timeWindow:'5 minutes'}}},async(req,reply)=>{
   const username=clean(req.body.username,60);
   const u=await one(`SELECT * FROM users WHERE username=?`,[username]);
   const locked=!!(u?.locked_until&&new Date(u.locked_until)>new Date());

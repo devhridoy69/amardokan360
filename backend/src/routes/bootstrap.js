@@ -83,7 +83,7 @@ module.exports=async app=>{
    ||view('purchaseinvoicelist')||view('stock')||view('multishopstock')
    ||view('multishopdiscount')||view('productdamage')||view('salesprofit');
   const canCustomers=view('customerlist')||view('newcustomer')
-   ||view('customerdue')||view('newinvoice');
+   ||view('customerdue')||view('todaysdue')||view('newinvoice');
   const canSuppliers=view('supplier')||view('purchase')||view('supplierpayment');
   // Account balance/opening only with New Account or Statement view;
   // other account pickers (POS, collection, expense, ...) get minimal
@@ -94,6 +94,7 @@ module.exports=async app=>{
   const canAccounts=canAccountBalance||view('newinvoice')
    ||view('collection')||view('expense')||view('transfer')
    ||view('supplierpayment')||view('salary')||view('advancebooking')
+   ||view('customerdue')||view('todaysdue')||view('customerlist')
    ||view('cashiershift')||view('purchase')||view('openingclosing')
    ||view('openingbalance')||view('closingbalance');
   const canUsers=u.role==='admin'||!!u.can_create_users;
@@ -103,7 +104,7 @@ module.exports=async app=>{
    branches,users,products,stock,customers,suppliers,accounts,
    invoices,invoiceItems,purchases,purchaseItems,collections,expenses,
    supplierPayments,transfers,drafts,draftItems,settingsRows,
-   productGroups,productUnits,customerGroups,supplierGroupNames,logs,
+   productGroups,productUnits,customerGroups,supplierGroupNames,logs,deletedReports,
    stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
    dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,dOpeningRecords,balanceRows,
@@ -155,12 +156,12 @@ module.exports=async app=>{
        FROM accounts a WHERE a.status='active' ORDER BY a.id`
      :`SELECT a.id,a.name,a.branch_id,a.status FROM accounts a
        WHERE a.status='active' ORDER BY a.id`)),
-   P(view('invoicelist'),()=>q(`SELECT i.*,b.name branch_name,
+   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist'),()=>q(`SELECT i.*,b.name branch_name,
      u.full_name created_by_name,u.username created_by_username FROM invoices i
      JOIN branches b ON b.id=i.branch_id LEFT JOIN users u ON u.id=i.created_by
      WHERE ${invScope.sql} AND i.status IN ${invStatuses}
      ORDER BY i.id DESC LIMIT 200`,invScope.params)),
-   P(view('invoicelist'),()=>q(`SELECT ii.* FROM invoice_items ii
+   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist'),()=>q(`SELECT ii.* FROM invoice_items ii
      JOIN (SELECT id FROM invoices WHERE ${plainScope.sql}
        AND status IN ${invStatuses} ORDER BY id DESC LIMIT 200) recent
        ON recent.id=ii.invoice_id`,plainScope.params)),
@@ -175,7 +176,7 @@ module.exports=async app=>{
      JOIN (SELECT id FROM purchases WHERE ${plainScope.sql}
        AND status!='deleted' ORDER BY id DESC LIMIT 200) recent
        ON recent.id=pi.purchase_id`,plainScope.params)),
-   P(view('collection'),()=>q(`SELECT c.*,cu.name customer_name,
+   P(view('collection')||view('customerdue')||view('todaysdue')||view('customerlist'),()=>q(`SELECT c.*,cu.name customer_name,
      cu.mobile customer_mobile,u.full_name created_by_name FROM collections c
      JOIN customers cu ON cu.id=c.customer_id
      LEFT JOIN users u ON u.id=c.created_by
@@ -225,6 +226,12 @@ module.exports=async app=>{
      LEFT JOIN branches b ON b.id=l.branch_id
      WHERE ${sc('l.branch_id').sql} ORDER BY l.id DESC LIMIT 100`,
      sc('l.branch_id').params)),
+   OPT('deleted_reports',view('deletedreports'),()=>q(`SELECT d.*,
+     b.name branch_name,u.username deleted_by_username FROM deleted_reports d
+     LEFT JOIN branches b ON b.id=d.branch_id
+     LEFT JOIN users u ON u.id=d.deleted_by
+     WHERE ${sc('d.branch_id').sql} ORDER BY d.id DESC LIMIT 500`,
+     sc('d.branch_id').params)),
    OPT('stock_updates',view('multishopstock'),()=>q(`SELECT t.*,p.name product_name,p.barcode,
      b.name branch_name,u.full_name updated_by FROM stock_updates t
      JOIN products p ON p.id=t.product_id JOIN branches b ON b.id=t.branch_id
@@ -644,7 +651,7 @@ module.exports=async app=>{
    expense_subheads:view('expensesubhead')||view('expense')
     ?nameList('expense_subheads'):[],
    stock_updates:stockUpdates,discount_updates:discountUpdates,
-   damages,logs,
+   damages,logs,deleted_reports:deletedReports,
    opening_balances:openingBalances,closing_balances:closingBalances,
    warehouses,warehouse_stock:warehouseStock,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,

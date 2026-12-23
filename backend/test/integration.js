@@ -143,7 +143,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   `SELECT COALESCE(SUM(amount),0) s FROM cash_ledger WHERE ref_type='purchase' AND ref_id=?`,
   [vatPur]))[0][0].s);
  ok('VAT purchase ledger nets zero',vatLedger===0);
- r=await call('DELETE',`/api/purchases/${vatPur}`,admin);
+ r=await call('DELETE',`/api/purchases/${vatPur}`,admin,{cause:'Integration test cleanup'});
  ok('fully returned purchase delete blocked',r.status===400);
  // Partial return scales discount/VAT/transport proportionally, twice
  r=await call('POST','/api/purchases',admin,{branch_id:1,supplier_id:auditSup,
@@ -166,7 +166,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST',`/api/purchases/${delPur}/return`,admin,
   {items:[{product_id:6,qty:40}]});
  ok('return 40 before delete refund 400',r.body.refund===400);
- r=await call('DELETE',`/api/purchases/${delPur}`,admin);
+ r=await call('DELETE',`/api/purchases/${delPur}`,admin,{cause:'Integration test cleanup'});
  ok('delete after partial return succeeds',r.status===200);
  const stockTea1=Number((await pool.query(
   `SELECT qty FROM branch_stock WHERE branch_id=1 AND product_id=6`))[0][0].qty);
@@ -660,7 +660,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('restore-test completed sale 16',r.status===201&&r.body.invoice.total_bill===16);
  const rcId=r.body.invoice.id;
  const rcStock0=await stockQty(1,1);
- r=await call('DELETE',`/api/invoices/${rcId}`,admin);
+ r=await call('DELETE',`/api/invoices/${rcId}`,admin,{cause:'Integration test cleanup'});
  ok('completed invoice delete',r.status===200);
  ok('delete stores deleted_from_status=completed',
   (await invRow(rcId)).deleted_from_status==='completed');
@@ -678,7 +678,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST',`/api/invoices/${rrId}/return`,admin,{});
  ok('restore-test return refund 16',r.status===200&&r.body.refund===16);
  const rrStock0=await stockQty(1,1);
- r=await call('DELETE',`/api/invoices/${rrId}`,admin);
+ r=await call('DELETE',`/api/invoices/${rrId}`,admin,{cause:'Integration test cleanup'});
  ok('returned invoice delete',r.status===200
   &&(await invRow(rrId)).deleted_from_status==='returned');
  r=await call('POST',`/api/invoices/${rrId}/restore`,admin,{});
@@ -693,7 +693,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('restore-test draft created',r.status===201&&r.body.invoice.status==='draft');
  const rdId=r.body.invoice.id;
  const rdStock0=await stockQty(1,1);
- r=await call('DELETE',`/api/invoices/${rdId}`,admin);
+ r=await call('DELETE',`/api/invoices/${rdId}`,admin,{cause:'Integration test cleanup'});
  ok('draft invoice delete',r.status===200
   &&(await invRow(rdId)).deleted_from_status==='draft');
  r=await call('POST',`/api/invoices/${rdId}/restore`,admin,{});
@@ -703,7 +703,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   &&await invLedger(rdId)===0&&await stockQty(1,1)===rdStock0);
  // legacy deleted invoice (no status tracking): restore blocked, stays deleted
  await pool.query(`UPDATE invoices SET deleted_from_status=NULL WHERE id=?`,[rdId]);
- r=await call('DELETE',`/api/invoices/${rdId}`,admin); // draft -> deleted again
+ r=await call('DELETE',`/api/invoices/${rdId}`,admin,{cause:'Integration test cleanup'}); // draft -> deleted again
  await pool.query(`UPDATE invoices SET deleted_from_status=NULL WHERE id=?`,[rdId]);
  r=await call('POST',`/api/invoices/${rdId}/restore`,admin,{});
  ok('legacy deleted invoice restore blocked 400',
@@ -961,7 +961,8 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('custom barcode delete',r.status===200);
 
  // ---- Delete audit: every entity, browser-style body-less DELETE ----
- const callDel=async(url,token)=>{const r=await app.inject({method:'DELETE',url,
+ const callDel=async(url,token,cause)=>{const r=await app.inject({method:'DELETE',url,
+  payload:cause?{cause}:undefined,
   headers:{authorization:`Bearer ${token}`,'content-type':'application/json'}});
   return{status:r.statusCode,body:r.json()};};
  const noGeneric=r=>!/Something went wrong/.test(r.body?.error?.message||'');
@@ -1009,13 +1010,13 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  const deId=r.body.id;
  const expLedger0=await ledgerSum(
   `ref_type='expense' AND ref_id=?`,[deId]);
- r=await callDel('/api/expenses/'+deId,admin);
+ r=await callDel('/api/expenses/'+deId,admin,'Wrong expense entry');
  ok('expense delete + ledger nets zero',r.status===200&&expLedger0===-25
   &&await ledgerSum(`ref_type='expense' AND ref_id=?`,[deId])===0);
  r=await call('POST','/api/transfers',admin,
   {from_account_id:1,to_account_id:2,branch_id:1,amount:40});
  const dtId=r.body.id;
- r=await callDel('/api/transfers/'+dtId,admin);
+ r=await callDel('/api/transfers/'+dtId,admin,'Wrong transfer entry');
  ok('transfer delete + ledger nets zero',r.status===200
   &&await ledgerSum(`ref_type='transfer' AND ref_id=?`,[dtId])===0);
  // collection delete: due returns exactly
@@ -1027,13 +1028,13 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST','/api/collections',admin,{customer_id:ccId,branch_id:1,amount:16});
  const colId=r.body.id;
  ok('collection clears due before delete',r.body.current_due===0);
- r=await callDel('/api/collections/'+colId,admin);
+ r=await callDel('/api/collections/'+colId,admin,'Wrong collection entry');
  ok('collection delete',r.status===200);
  r=await call('GET','/api/customers/'+ccId,admin);
  ok('collection delete: due back 16',Number(r.body.customer.previous_due)===16);
- r=await callDel('/api/invoices/'+ccInv,admin); // cleanup due invoice
+ r=await callDel('/api/invoices/'+ccInv,admin,'Due invoice created by mistake'); // cleanup due invoice
  ok('invoice delete body-less',r.status===200);
- r=await callDel('/api/invoices/'+ccInv+'/permanent',admin);
+ r=await callDel('/api/invoices/'+ccInv+'/permanent',admin,'Permanent cleanup');
  ok('recycle permanent delete',r.status===200);
  r=await call('POST','/api/invoices/'+ccInv+'/restore',admin,{});
  ok('permanent deleted invoice gone 404 clear',r.status===404&&noGeneric(r));
@@ -1043,7 +1044,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST','/api/supplier-payments',admin,{supplier_id:psId,branch_id:1,amount:90});
  const spId=r.body.id;
  ok('supplier payment clears due',r.body.current_due===0);
- r=await callDel('/api/supplier-payments/'+spId,admin);
+ r=await callDel('/api/supplier-payments/'+spId,admin,'Wrong supplier payment');
  ok('supplier payment delete',r.status===200);
  r=await call('GET','/api/suppliers/'+psId+'/report',admin);
  ok('supplier payment delete: due back 90',Number(r.body.current_due)===90);
@@ -1662,15 +1663,15 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
    COALESCE((SELECT SUM(amount) FROM cash_ledger WHERE account_id=a.id),0) bal
   FROM accounts a WHERE a.id=?`,[obAcc]))[0][0];
  ok('unlock reverses difference 1300',Number(obRow.bal)===1300);
- r=await call('DELETE',`/api/closing-balances/${closeBalId}`,admin);
+ r=await call('DELETE',`/api/closing-balances/${closeBalId}`,admin,{cause:'Balance entry deleted in test'});
  ok('draft closing delete',r.status===200);
- r=await call('DELETE',`/api/opening-balances/${obCash}`,admin);
+ r=await call('DELETE',`/api/opening-balances/${obCash}`,admin,{cause:'Balance entry deleted in test'});
  ok('opening cash delete',r.status===200);
  obRow=(await pool.query(
   `SELECT opening_balance FROM accounts WHERE id=?`,[obAcc]))[0][0];
  ok('opening delete reverses account',Number(obRow.opening_balance)===0);
- await call('DELETE',`/api/opening-balances/${obCustEntry}`,admin);
- await call('DELETE',`/api/opening-balances/${obSupEntry}`,admin);
+ await call('DELETE',`/api/opening-balances/${obCustEntry}`,admin,{cause:'Balance entry deleted in test'});
+ await call('DELETE',`/api/opening-balances/${obSupEntry}`,admin,{cause:'Balance entry deleted in test'});
 
  // Mismatch regression: opening 5000 dated Dec 10 must stay 5000 even
  // though ledger net before that date is -1172 (dashboard showed 3828);
@@ -1713,7 +1714,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   &&Number(r.body.next_opening_amount)===3828);
  r=await call('POST',`/api/closing-balances/${mmClose}/unlock`,admin,{});
  ok('mismatch closing unlock',r.status===200);
- r=await call('DELETE',`/api/closing-balances/${mmClose}`,admin);
+ r=await call('DELETE',`/api/closing-balances/${mmClose}`,admin,{cause:'Balance entry deleted in test'});
  ok('mismatch closing delete',r.status===200);
  obRow=(await pool.query(`SELECT
    (SELECT COUNT(*) FROM cash_ledger WHERE ref_type='closing_balance'
@@ -1731,7 +1732,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('after closing delete balance back to opening 5000',r.status===200
   &&Number(r.body.opening_amount)===5000
   &&Number(r.body.closing_amount)===5000);
- await call('DELETE',`/api/opening-balances/${mmOb}`,admin);
+ await call('DELETE',`/api/opening-balances/${mmOb}`,admin,{cause:'Balance entry deleted in test'});
 
  // Payroll isolation: HRM money never plus/minus dashboard, account,
  // expense, cash ledger or profit; advance recovery stays inside HRM.
@@ -1819,6 +1820,94 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('legacy HRM ledger archived+removed, expense deleted, record preserved',
   legacyLedger===0&&legacyArchive===1&&legacyExpense===0
   &&legacyRow.account_id===null&&Number(legacyRow.amount)===777);
+
+ // ---- Customer Due Pay: partial stays payable, full Paid, new due returns ----
+ r=await call('POST','/api/customers',admin,{name:'Due Pay Test',mobile:'01799900001'});
+ const dpCust=r.body.customer&&r.body.customer.id;ok('due pay customer create',r.status===201&&!!dpCust);
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:dpCust,payment:0,
+  items:[{product_id:2,qty:1}]}); // Rice 380 due
+ ok('due pay sale due 380',r.status===201&&r.body.invoice.due===380);
+ const dpInv=r.body.invoice.id;
+ r=await call('POST','/api/collections',admin,
+  {customer_id:dpCust,branch_id:1,amount:200,note:'Due payment'});
+ ok('partial due pay remaining 180',r.status===201&&r.body.current_due===180);
+ const dpCol=r.body.id;
+ const dpLedger=Number((await pool.query(
+  `SELECT COALESCE(SUM(amount),0) s FROM cash_ledger WHERE ref_type='collection' AND ref_id=?`,
+  [dpCol]))[0][0].s);
+ ok('partial due pay ledger +200',dpLedger===200);
+ r=await call('GET','/api/bootstrap?branch_id=1',admin);
+ const dpBootInv=(r.body.invoices||[]).find(i=>i.id===dpInv);
+ const dpBootCol=(r.body.collections||[]).find(c=>c.id===dpCol);
+ ok('bootstrap partial: invoice due 180 + collection history',
+  !!dpBootInv&&Number(dpBootInv.payment)===200&&Number(dpBootInv.due)===180
+  &&!!dpBootCol&&Number(dpBootCol.amount)===200
+  &&Number(dpBootCol.previous_due)===380&&Number(dpBootCol.remaining_due)===180);
+ // Due-only permission user: bootstrap must carry due page data + can pay
+ r=await call('POST','/api/users',admin,{username:'duepay1',password:'Duepay12345',
+  full_name:'Due Pay User',role:'staff',branch_ids:[1],
+  permissions:{home:['view'],customerdue:['view','create','print']}});
+ ok('due-only user create',r.status===201);
+ r=await login('duepay1','Duepay12345');const dpToken=r.body.token;
+ ok('due-only user login',r.status===200&&!!dpToken);
+ r=await call('GET','/api/bootstrap?branch_id=1',dpToken);
+ ok('due-only bootstrap customers/invoices/collections/accounts',
+  (r.body.customers||[]).some(c=>c.id===dpCust)
+  &&(r.body.invoices||[]).some(i=>i.id===dpInv)
+  &&(r.body.collections||[]).some(c=>c.id===dpCol)
+  &&(r.body.accounts||[]).length>0);
+ r=await call('POST','/api/collections',dpToken,
+  {customer_id:dpCust,branch_id:1,amount:180,note:'Due payment'});
+ ok('full due pay by due-only user clears due',
+  r.status===201&&r.body.current_due===0);
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:dpCust,payment:0,
+  items:[{product_id:2,qty:1}]});
+ ok('new due after Paid returns 380',r.status===201&&r.body.invoice.due===380);
+ r=await call('GET','/api/bootstrap?branch_id=1',dpToken);
+ const dpCustBoot=(r.body.customers||[]).find(c=>c.id===dpCust);
+ ok('bootstrap new due previous_due 380 (Pay returns)',
+  !!dpCustBoot&&Number(dpCustBoot.previous_due)===380);
+
+ // ---- Deleted Reports: Cause of Delete mandatory + detail report ----
+ r=await call('POST','/api/expenses',admin,{branch_id:1,title:'Cause Test Expense',amount:33});
+ const ceId=r.body.id;
+ r=await callDel('/api/expenses/'+ceId,admin);
+ ok('expense delete without cause blocked',r.status===400
+  &&/Cause of Delete is required/.test(r.body.error.message));
+ r=await call('GET','/api/expenses?branch_id=1',admin);
+ ok('cause-less delete kept expense',r.body.expenses.some(e=>e.id===ceId));
+ r=await callDel('/api/expenses/'+ceId,admin,'Duplicate tea bill entered twice');
+ ok('expense delete with cause',r.status===200);
+ r=await call('GET','/api/deleted-reports?type=expense&q=Duplicate%20tea',admin);
+ const delRow=r.body.deleted_reports&&r.body.deleted_reports[0];
+ ok('deleted report row detail',r.status===200&&!!delRow
+  &&delRow.record_type==='expense'&&Number(delRow.amount)===33
+  &&delRow.cause==='Duplicate tea bill entered twice'
+  &&!!delRow.deleted_by_name&&!!delRow.deleted_at);
+ r=await call('GET','/api/deleted-reports?type=due_invoice',admin);
+ ok('due invoice delete in report',r.body.deleted_reports
+  .some(d=>/Due invoice created by mistake/.test(d.cause)&&Number(d.due_amount)===16));
+ r=await call('GET','/api/deleted-reports?type=opening_balance',admin);
+ ok('opening balance delete in report',r.body.deleted_reports
+  .some(d=>d.cause==='Balance entry deleted in test'));
+ r=await call('GET','/api/deleted-reports?type=closing_balance',admin);
+ ok('closing balance delete in report',r.body.deleted_reports
+  .some(d=>d.cause==='Balance entry deleted in test'));
+ r=await call('POST','/api/opening-balances',admin,{branch_id:1,
+  balance_type:'stock_value',entry_date:'2026-12-23',amount:10,
+  direction:'receivable',note:'Cause gate test'});
+ const svOb=r.body.id;
+ r=await callDel('/api/opening-balances/'+svOb,admin);
+ ok('opening delete without cause blocked',r.status===400
+  &&/Cause of Delete is required/.test(r.body.error.message));
+ r=await callDel('/api/opening-balances/'+svOb,admin,'Stock value entered by mistake');
+ ok('opening delete with cause',r.status===200);
+ r=await call('GET','/api/deleted-reports',staff);
+ ok('staff without permission blocked deleted reports',r.status===403);
+ r=await call('GET','/api/bootstrap?branch_id=1',admin);
+ ok('bootstrap deleted_reports section',Array.isArray(r.body.deleted_reports)
+  &&r.body.deleted_reports.some(d=>d.cause==='Duplicate tea bill entered twice'));
+
  // Login lockout enumeration: locked account must look exactly like
  // a wrong password / unknown user — same status, code and message,
  // never a distinct 429 that proves the User ID exists.
@@ -1846,6 +1935,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   WHERE username='pos4'`);
  r=await login('pos4','Pos4pass123');
  ok('login ok after lock expires',r.status===200&&!!r.body.token);
+
  console.log(`\nALL ${pass} INTEGRATION TESTS PASS`);
  await app.close();await pool.end();
 })().catch(async e=>{console.error('FAIL',e);try{await pool.end();}catch{}process.exit(1);});

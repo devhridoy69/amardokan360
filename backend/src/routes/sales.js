@@ -4,7 +4,7 @@ const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,requireAnyPerm,requireExcRet,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange,
  ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId,
- moneyBranch,assertMoneyDeleteBranch}=require('../helpers');
+ moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
 const {can}=require('../permissions');
 const {cents,taka}=require('../money');
 const amountOf=(v,unit,baseC)=>unit==='%'?Math.round(baseC*(Number(v)||0)/100):cents(v);
@@ -455,7 +455,7 @@ module.exports=async app=>{
   await audit(req,'Exchange',out.invoice_no);
   return{ok:true,...out};});
  app.delete('/invoices/:id',{preHandler:requirePerm('invoicelist','delete')},async req=>{
-  const invId=reqId(req.params.id,'Invoice');
+  const invId=reqId(req.params.id,'Invoice');const cause=deleteCause(req);
   await tx(async conn=>{
    const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
    if(!inv)throw notFound('Invoice not found');resolveBranch(req,inv.branch_id);
@@ -479,11 +479,16 @@ module.exports=async app=>{
     if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points-?+?) WHERE id=?`,
      [inv.points_earned,inv.points_used,inv.customer_id],conn);}
    await q(`UPDATE invoices SET status='deleted',deleted_from_status=? WHERE id=?`,
-    [inv.status,invId],conn);});
+    [inv.status,invId],conn);
+   await logDeleted(conn,req,{branchId:inv.branch_id,
+    type:Number(inv.due)>0?'due_invoice':'invoice',recordId:invId,
+    recordNo:inv.invoice_no,party:inv.customer_name,amount:inv.total_bill,
+    due:inv.due,cause,
+    detail:`Invoice ${inv.invoice_no} (${inv.status}) — total ${inv.total_bill}, paid ${inv.payment}, due ${inv.due}, date ${inv.sale_date||''}`});});
   await audit(req,'Invoice Delete',String(invId));return{ok:true};});
  app.delete('/invoices/:id/permanent',{preHandler:requirePerm('recyclebin','delete')},
   async req=>{
-  const invId=reqId(req.params.id,'Invoice');
+  const invId=reqId(req.params.id,'Invoice');const cause=deleteCause(req);
   await tx(async conn=>{
    const inv=await one(`SELECT * FROM invoices WHERE id=? FOR UPDATE`,[invId],conn);
    if(!inv)throw notFound('Invoice not found');resolveBranch(req,inv.branch_id);
@@ -493,7 +498,11 @@ module.exports=async app=>{
    // permanent delete only removes the record itself.
    await q(`DELETE FROM invoice_payments WHERE invoice_id=?`,[invId],conn);
    await q(`DELETE FROM invoice_items WHERE invoice_id=?`,[invId],conn);
-   await q(`DELETE FROM invoices WHERE id=?`,[invId],conn);});
+   await q(`DELETE FROM invoices WHERE id=?`,[invId],conn);
+   await logDeleted(conn,req,{branchId:inv.branch_id,type:'invoice_permanent',
+    recordId:invId,recordNo:inv.invoice_no,party:inv.customer_name,
+    amount:inv.total_bill,due:inv.due,cause,
+    detail:`Invoice ${inv.invoice_no} permanently deleted from Recycle Bin — total ${inv.total_bill}, paid ${inv.payment}, due ${inv.due}`});});
   await audit(req,'Invoice Permanent Delete',String(invId));return{ok:true};});
  app.post('/invoices/:id/restore',{preHandler:requirePerm('recyclebin','delete')},async req=>{
   const invId=reqId(req.params.id,'Invoice');
@@ -572,9 +581,10 @@ module.exports=async app=>{
   await audit(req,'Collection',String(customerId),branchId);reply.code(201);return out;});
  app.delete('/collections/:id',{preHandler:requirePerm('collection','delete')},
   async req=>{
-  const colId=reqId(req.params.id,'Collection');
+  const colId=reqId(req.params.id,'Collection');const cause=deleteCause(req);
   await tx(async conn=>{
-   const col=await one(`SELECT * FROM collections WHERE id=? FOR UPDATE`,[colId],conn);
+   const col=await one(`SELECT c.*,cu.name customer_name FROM collections c
+    LEFT JOIN customers cu ON cu.id=c.customer_id WHERE c.id=? FOR UPDATE`,[colId],conn);
    if(!col)throw notFound('Collection not found');
    assertMoneyDeleteBranch(req,col.branch_id);
    const allocs=await q(`SELECT ip.*,i.status FROM invoice_payments ip
@@ -594,7 +604,11 @@ module.exports=async app=>{
     branchId:col.branch_id,type:'collection_delete',amount:-Number(col.amount),
     refType:'collection',refId:colId,userId:req.user.id});
    await q(`DELETE FROM invoice_payments WHERE collection_id=?`,[colId],conn);
-   await q(`DELETE FROM collections WHERE id=?`,[colId],conn);});
+   await q(`DELETE FROM collections WHERE id=?`,[colId],conn);
+   await logDeleted(conn,req,{branchId:col.branch_id,type:'due_collection',
+    recordId:colId,recordNo:'COL-'+colId,party:col.customer_name,
+    amount:col.amount,due:col.remaining_due,cause,
+    detail:`Due collection ${col.amount} from ${col.customer_name||'customer'} on ${col.collection_date||''} — previous due ${col.previous_due??''}, remaining due ${col.remaining_due??''}`});});
   await audit(req,'Collection Delete',String(colId));return{ok:true};});
  app.get('/collections',{preHandler:requirePerm('collection','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'c.branch_id');

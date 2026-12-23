@@ -12,7 +12,7 @@ const PAGES={
  warehouse:{warehouses:'vced',stocktransfer:'vcepx',rackmanagement:'vced'},
  hrm:{employees:'vced',attendance:'vced',salary:'vcep'},
  morefeatures:{stockcheck:'v'},
- logs:{activitylogs:'vp'}};
+ logs:{activitylogs:'vp',deletedreports:'vp'}};
 const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print',x:'crossbranch',g:'exchange',t:'return'};
 const ACTIONS=['view','create','edit','delete','print','crossbranch','exchange','return'];
 const ALL={};for(const m of Object.values(PAGES))for(const [page,codes]of Object.entries(m))

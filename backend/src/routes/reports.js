@@ -232,8 +232,76 @@ module.exports=async app=>{
     COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
     COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
     FROM cash_ledger WHERE entry_date=? AND ${scope.sql}`);
-  return{date,sales,purchase,expense:Number(expense.total),
-   due_collection:Number(collection.total),supplier_payment:Number(supplierPay.total),cash};});
+  // Day Closing Report extras: anchored Opening/Closing (same math as
+  // dashboard cards), physical counted cash + difference from the day
+  // closing record, and salary paid (HRM-only, never in shop closing).
+  const gScope=col=>`(${col} IS NULL OR ${scope.sql.replaceAll('branch_id',col)})`;
+  const salary=await one1(`SELECT COALESCE(SUM(amount),0) total
+    FROM salary_payments WHERE payment_date=? AND ${scope.sql}`);
+  const closingRec=await one1(`SELECT COUNT(*) records,
+    SUM(physical_cash IS NOT NULL) counted,
+    COALESCE(SUM(physical_cash),0) physical,
+    SUM(status='locked') locked,MAX(difference_reason) reason
+    FROM closing_balances WHERE period_type='day'
+    AND period_date=? AND ${scope.sql}`);
+  const accounts=await q(`SELECT a.id account_id,
+    a.opening_balance-COALESCE((SELECT SUM(CASE
+      WHEN o.direction='payable' THEN -o.amount ELSE o.amount END)
+     FROM opening_balances o WHERE o.account_id=a.id AND o.applied=1
+     AND o.balance_type IN ('cash','bank_mfs')),0) opening
+    FROM accounts a WHERE a.status='active' AND ${gScope('a.branch_id')}`,
+    scope.params);
+  const anchors=await q(`SELECT o.account_id,
+    DATE_FORMAT(o.entry_date,'%Y-%m-%d') date,
+    CASE WHEN o.direction='payable' THEN -o.amount ELSE o.amount END delta
+    FROM opening_balances o WHERE o.account_id IS NOT NULL
+     AND o.balance_type IN ('cash','bank_mfs')
+     AND (o.applied=1 OR o.source_closing_id IS NOT NULL)
+     AND ${gScope('o.branch_id')} ORDER BY o.entry_date,o.id`,scope.params);
+  const ledger=await q(`SELECT account_id,
+    DATE_FORMAT(entry_date,'%Y-%m-%d') date,COALESCE(SUM(amount),0) net
+    FROM cash_ledger WHERE ${gScope('branch_id')}
+    GROUP BY account_id,entry_date ORDER BY entry_date`,scope.params);
+  const anchored=(base,anch,led,day)=>{
+   const past=anch.filter(o=>o.date<=day);
+   if(past.length){const a=past[past.length-1];
+    return a.delta+past.filter(o=>o.date>a.date)
+      .reduce((x,o)=>x+o.delta,0)
+     +led.filter(r=>r.date>=a.date&&r.date<=day)
+      .reduce((x,r)=>x+r.net,0);}
+   return base+led.filter(r=>r.date<=day).reduce((x,r)=>x+r.net,0);};
+  const prevDay=new Date(date+'T00:00:00Z');
+  prevDay.setUTCDate(prevDay.getUTCDate()-1);
+  const prev=prevDay.toISOString().slice(0,10);
+  let openingBalance=0,closingBalance=0;
+  for(const acc of accounts){
+   const anch=anchors.filter(o=>o.account_id===acc.account_id)
+    .map(o=>({date:o.date,delta:Number(o.delta)}));
+   const led=ledger.filter(r=>r.account_id===acc.account_id)
+    .map(r=>({date:r.date,net:Number(r.net)}));
+   openingBalance+=anch.some(o=>o.date===date)
+    ?anchored(Number(acc.opening),anch,led,date)
+     -led.filter(r=>r.date===date).reduce((x,r)=>x+r.net,0)
+    :anchored(Number(acc.opening),anch,led,prev);
+   closingBalance+=anchored(Number(acc.opening),anch,led,date);}
+  const r2=n=>Math.round(n*100)/100;
+  openingBalance=r2(openingBalance);closingBalance=r2(closingBalance);
+  const physical=Number(closingRec.records)>0
+   &&Number(closingRec.counted)===Number(closingRec.records)
+   ?r2(Number(closingRec.physical)):null;
+  return{date,branch_id:req.branchId||null,sales,purchase,
+   expense:Number(expense.total),
+   due_collection:Number(collection.total),
+   supplier_payment:Number(supplierPay.total),cash,
+   opening_balance:openingBalance,closing_balance:closingBalance,
+   total_in:Number(cash.total_in),total_out:Number(cash.total_out),
+   salary_paid:Number(salary.total),
+   physical_cash:physical,
+   difference:physical==null?null:r2(physical-closingBalance),
+   difference_reason:closingRec.reason||null,
+   closing_status:Number(closingRec.records)===0?'none'
+    :Number(closingRec.locked)===Number(closingRec.records)
+     ?'locked':'draft'};});
  app.get('/reports/monthly-sales',{preHandler:requirePerm('monthlysales','view')},async req=>{
   const{where,args,from,to}=invWhere(req);
   const rows=await q(`SELECT DATE_FORMAT(i.sale_date,'%Y-%m') month,COUNT(*) invoices,
@@ -345,4 +413,24 @@ module.exports=async app=>{
    q(`SELECT id,company_name,mobile FROM suppliers WHERE status='active'
      AND (company_name LIKE ? OR mobile LIKE ?) LIMIT 8`,[l,l])]);
   return{invoices,customers,products,suppliers};});
+ app.get('/deleted-reports',{preHandler:requirePerm('deletedreports','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);
+  const scope=branchScope(req,'d.branch_id');const p=paging(req.query);
+  const where=[scope.sql];const args=[...scope.params];
+  if(req.query.from||req.query.to){const{from,to}=dateRange(req.query);
+   where.push('DATE(d.deleted_at) BETWEEN ? AND ?');args.push(from,to);}
+  const types=['invoice','due_invoice','invoice_permanent','purchase','expense',
+   'due_collection','supplier_payment','transfer','opening_balance','closing_balance'];
+  if(types.includes(req.query.type)){where.push('d.record_type=?');args.push(req.query.type);}
+  if(req.query.q){where.push(`(d.record_no LIKE ? OR d.party_name LIKE ?
+   OR d.cause LIKE ? OR d.deleted_by_name LIKE ? OR d.detail LIKE ?)`);
+   const l=like(req.query.q);args.push(l,l,l,l,l);}
+  const total=(await one(`SELECT COUNT(*) c FROM deleted_reports d
+   WHERE ${where.join(' AND ')}`,args)).c;
+  const rows=await q(`SELECT d.*,b.name branch_name,u.username deleted_by_username
+   FROM deleted_reports d LEFT JOIN branches b ON b.id=d.branch_id
+   LEFT JOIN users u ON u.id=d.deleted_by
+   WHERE ${where.join(' AND ')} ORDER BY d.id DESC LIMIT ? OFFSET ?`,
+   [...args,p.limit,p.offset]);
+  return{...pageOut(rows,total,p),deleted_reports:rows};});
 };

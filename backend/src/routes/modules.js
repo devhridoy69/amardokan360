@@ -8,7 +8,7 @@ const crypto=require('crypto');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,requireAnyPerm,requireRole,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqStr,reqId,id,notFound,bad,conflict,HttpError,audit,ledger,
- customerDue,resolveAccountId,ledgerAccountId}=require('../helpers');
+ customerDue,resolveAccountId,ledgerAccountId,deleteCause,logDeleted}=require('../helpers');
 const {cents,taka}=require('../money');
 const {can}=require('../permissions');
 const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
@@ -1863,7 +1863,7 @@ module.exports=async app=>{
    return{ok:true,id:oid,...v};});
  app.delete('/opening-balances/:id',
   {preHandler:requirePerm('openingbalance','delete')},async req=>{
-   const oid=reqId(req.params.id,'Opening balance');
+   const oid=reqId(req.params.id,'Opening balance');const cause=deleteCause(req);
    const cur=await one(`SELECT * FROM opening_balances WHERE id=?`,[oid]);
    if(!cur)throw notFound('Opening balance not found');
    resolveBranch(req,cur.branch_id);
@@ -1873,7 +1873,10 @@ module.exports=async app=>{
     await assertNotLocked(conn,cur.branch_id,
      String(cur.entry_date).slice(0,10),cur.account_id);
     await obApply(conn,cur,-1);
-    await q(`DELETE FROM opening_balances WHERE id=?`,[oid],conn);});
+    await q(`DELETE FROM opening_balances WHERE id=?`,[oid],conn);
+    await logDeleted(conn,req,{branchId:cur.branch_id,type:'opening_balance',
+     recordId:oid,recordNo:'OB-'+oid,party:cur.balance_type,amount:cur.amount,
+     cause,detail:`Opening balance ${cur.balance_type} ${cur.amount} (${cur.direction}) on ${String(cur.entry_date).slice(0,10)}${cur.note?' — '+cur.note:''}`});});
    await audit(req,'Opening Balance Delete',String(oid),cur.branch_id);
    return{ok:true,id:oid};});
 
@@ -2021,7 +2024,7 @@ module.exports=async app=>{
    return{ok:true,id:cid,status:cur.status,...v};});
  app.delete('/closing-balances/:id',
   {preHandler:requirePerm('closingbalance','delete')},async req=>{
-   const cid=reqId(req.params.id,'Closing balance');
+   const cid=reqId(req.params.id,'Closing balance');const cause=deleteCause(req);
    const cur=await one(`SELECT * FROM closing_balances WHERE id=?`,[cid]);
    if(!cur)throw notFound('Closing balance not found');
    resolveBranch(req,cur.branch_id);
@@ -2034,7 +2037,11 @@ module.exports=async app=>{
      AND ref_id=?`,[cid],conn);
     await q(`DELETE FROM opening_balances WHERE source_closing_id=?`,
      [cid],conn);
-    await q(`DELETE FROM closing_balances WHERE id=?`,[cid],conn);});
+    await q(`DELETE FROM closing_balances WHERE id=?`,[cid],conn);
+    await logDeleted(conn,req,{branchId:cur.branch_id,type:'closing_balance',
+     recordId:cid,recordNo:'CB-'+cid,party:cur.period_type,
+     amount:cur.closing_amount,cause,
+     detail:`Closing balance ${cur.period_type} ${String(cur.period_date).slice(0,10)} — opening ${cur.opening_amount}, in ${cur.total_in}, out ${cur.total_out}, closing ${cur.closing_amount}, physical ${cur.physical_cash??''}, difference ${cur.difference??''}`});});
    await audit(req,'Closing Balance Delete',String(cid),cur.branch_id);
    return{ok:true,id:cid};});
  app.post('/closing-balances/:id/lock',

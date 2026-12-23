@@ -143,6 +143,19 @@ function assertMoneyDeleteBranch(req,branchId){
   req.branchId=Number(branchId);return;}
  if(req.user.role!=='admin')
   throw forbidden('Only Admin can delete this old entry without a branch');}
-module.exports={HttpError,bad,notFound,forbidden,conflict,clean,reqStr,id,reqId,
+// Deleted Reports: a financial delete is only allowed with a written
+// Cause of Delete, and the delete + report row commit in one transaction.
+function deleteCause(req){
+ const cause=clean(req.body&&req.body.cause,500);
+ if(!cause)throw bad('Cause of Delete is required — write why this record is being deleted');
+ return cause;}
+async function logDeleted(conn,req,{branchId,type,recordId,recordNo,party,amount,due,detail,cause}){
+ await q(`INSERT INTO deleted_reports(branch_id,record_type,record_id,record_no,
+  party_name,amount,due_amount,detail,cause,deleted_by,deleted_by_name)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+  [branchId||null,type,recordId||null,clean(recordNo,60),clean(party,160),
+   taka(cents(amount||0)),taka(cents(due||0)),clean(detail,500),cause,
+   req.user?.id||null,clean(req.user?.full_name||req.user?.username,120)],conn);}
+module.exports={HttpError,bad,notFound,forbidden,conflict,clean,reqStr,id,reqId,deleteCause,logDeleted,
  paging,pageOut,dateRange,like,audit,ledger,customerDue,supplierDue,defaultAccountId,
  resolveAccountId,ledgerAccountId,moneyBranch,assertMoneyDeleteBranch};

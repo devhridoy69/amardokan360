@@ -4,7 +4,7 @@ const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqStr,reqId,id,notFound,bad,forbidden,audit,like,paging,pageOut,dateRange,
  ledger,supplierDue,resolveAccountId,ledgerAccountId,
- moneyBranch,assertMoneyDeleteBranch}=require('../helpers');
+ moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
 const {cents,taka}=require('../money');
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
@@ -104,7 +104,7 @@ module.exports=async app=>{
   purchase.items=await q(`SELECT * FROM purchase_items WHERE purchase_id=?`,[purchase.id]);
   return{purchase};});
  app.delete('/purchases/:id',{preHandler:requirePerm('purchaseinvoicelist','delete')},async req=>{
-  const pid=reqId(req.params.id,'Purchase');
+  const pid=reqId(req.params.id,'Purchase');const cause=deleteCause(req);
   await tx(async conn=>{
    const p=await one(`SELECT * FROM purchases WHERE id=? FOR UPDATE`,[pid],conn);
    if(!p)throw notFound('Purchase not found');resolveBranch(req,p.branch_id);
@@ -125,7 +125,10 @@ module.exports=async app=>{
    await q(`UPDATE purchases SET status='deleted' WHERE id=?`,[pid],conn);
    await ledger(conn,{accountId:await ledgerAccountId(conn,p.account_id,p.branch_id),
     branchId:p.branch_id,type:'purchase_delete',
-    amount:Number(p.payment),refType:'purchase',refId:pid,userId:req.user.id});});
+    amount:Number(p.payment),refType:'purchase',refId:pid,userId:req.user.id});
+   await logDeleted(conn,req,{branchId:p.branch_id,type:'purchase',recordId:pid,
+    recordNo:p.purchase_no,party:p.supplier_name,amount:p.total_amount,due:p.due,cause,
+    detail:`Purchase ${p.purchase_no} — total ${p.total_amount}, paid ${p.payment}, due ${p.due}, date ${p.purchase_date||''}`});});
   await audit(req,'Purchase Delete',String(pid));return{ok:true};});
  app.post('/purchases/:id/return',{preHandler:requirePerm('purchaseinvoicelist','edit')},async req=>{
   const pid=reqId(req.params.id,'Purchase');
@@ -316,7 +319,7 @@ module.exports=async app=>{
    WHERE ${where.join(' AND ')} ORDER BY e.id DESC LIMIT ? OFFSET ?`,[...args,p.limit,p.offset]);
   return{...pageOut(rows,total,p),expenses:rows};});
  app.delete('/expenses/:id',{preHandler:requirePerm('expense','delete')},async req=>{
-  const eid=reqId(req.params.id,'Expense');
+  const eid=reqId(req.params.id,'Expense');const cause=deleteCause(req);
   await tx(async conn=>{
    const e=await one(`SELECT * FROM expenses WHERE id=? FOR UPDATE`,[eid],conn);
    if(!e||e.status==='deleted')throw notFound('Expense not found');
@@ -324,7 +327,10 @@ module.exports=async app=>{
    await q(`UPDATE expenses SET status='deleted' WHERE id=?`,[eid],conn);
    await ledger(conn,{accountId:await ledgerAccountId(conn,e.account_id,e.branch_id),
     branchId:e.branch_id,type:'expense_delete',
-    amount:Number(e.amount),refType:'expense',refId:eid,userId:req.user.id});});
+    amount:Number(e.amount),refType:'expense',refId:eid,userId:req.user.id});
+   await logDeleted(conn,req,{branchId:e.branch_id,type:'expense',recordId:eid,
+    recordNo:'EXP-'+eid,party:e.category||e.title,amount:e.amount,cause,
+    detail:`Expense ${e.title}${e.category?' ('+e.category+')':''} — ${e.amount}, date ${e.expense_date||''}`});});
   await audit(req,'Expense Delete',String(eid));return{ok:true};});
  app.post('/transfers',{preHandler:requirePerm('transfer','create')},async(req,reply)=>{
   const fromId=reqId(req.body.from_account_id,'From account');
@@ -349,9 +355,10 @@ module.exports=async app=>{
   await audit(req,'Transfer',String(amountC/100),branchId);reply.code(201);return out;});
  app.delete('/supplier-payments/:id',{preHandler:requirePerm('supplierpayment','delete')},
   async req=>{
-  const spid=reqId(req.params.id,'Supplier payment');
+  const spid=reqId(req.params.id,'Supplier payment');const cause=deleteCause(req);
   await tx(async conn=>{
-   const sp=await one(`SELECT * FROM supplier_payments WHERE id=? FOR UPDATE`,[spid],conn);
+   const sp=await one(`SELECT sp.*,s.company_name supplier_name FROM supplier_payments sp
+    LEFT JOIN suppliers s ON s.id=sp.supplier_id WHERE sp.id=? FOR UPDATE`,[spid],conn);
    if(!sp)throw notFound('Supplier payment not found');
    assertMoneyDeleteBranch(req,sp.branch_id);
    // Reverse the allocation: due goes back to completed purchases
@@ -370,12 +377,17 @@ module.exports=async app=>{
    await ledger(conn,{accountId:await ledgerAccountId(conn,sp.account_id,sp.branch_id),
     branchId:sp.branch_id,type:'supplier_payment_delete',amount:Number(sp.amount),
     refType:'supplier_payment',refId:spid,userId:req.user.id});
-   await q(`DELETE FROM supplier_payments WHERE id=?`,[spid],conn);});
+   await q(`DELETE FROM supplier_payments WHERE id=?`,[spid],conn);
+   await logDeleted(conn,req,{branchId:sp.branch_id,type:'supplier_payment',
+    recordId:spid,recordNo:'SP-'+spid,party:sp.supplier_name,amount:sp.amount,cause,
+    detail:`Supplier payment ${sp.amount} to ${sp.supplier_name||'supplier'} on ${sp.payment_date||''}`});});
   await audit(req,'Supplier Payment Delete',String(spid));return{ok:true};});
  app.delete('/transfers/:id',{preHandler:requirePerm('transfer','delete')},async req=>{
-  const tid=reqId(req.params.id,'Transfer');
+  const tid=reqId(req.params.id,'Transfer');const cause=deleteCause(req);
   await tx(async conn=>{
-   const t=await one(`SELECT * FROM transfers WHERE id=? FOR UPDATE`,[tid],conn);
+   const t=await one(`SELECT t.*,fa.name from_name,ta.name to_name FROM transfers t
+    LEFT JOIN accounts fa ON fa.id=t.from_account_id
+    LEFT JOIN accounts ta ON ta.id=t.to_account_id WHERE t.id=? FOR UPDATE`,[tid],conn);
    if(!t)throw notFound('Transfer not found');
    assertMoneyDeleteBranch(req,t.branch_id);
    await ledger(conn,{accountId:t.from_account_id,branchId:t.branch_id,
@@ -384,7 +396,11 @@ module.exports=async app=>{
    await ledger(conn,{accountId:t.to_account_id,branchId:t.branch_id,
     type:'transfer_delete',amount:-Number(t.amount),refType:'transfer',
     refId:tid,userId:req.user.id});
-   await q(`DELETE FROM transfers WHERE id=?`,[tid],conn);});
+   await q(`DELETE FROM transfers WHERE id=?`,[tid],conn);
+   await logDeleted(conn,req,{branchId:t.branch_id,type:'transfer',recordId:tid,
+    recordNo:'TR-'+tid,party:`${t.from_name||''} to ${t.to_name||''}`,
+    amount:t.amount,cause,
+    detail:`Transfer ${t.amount} from ${t.from_name||'account'} to ${t.to_name||'account'} on ${t.transfer_date||''}`});});
   await audit(req,'Transfer Delete',String(tid));return{ok:true};});
  app.get('/statement',{preHandler:requirePerm('statement','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'l.branch_id');

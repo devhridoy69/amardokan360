@@ -383,7 +383,12 @@
         account: c.account_name || "Cash", amount: num(c.amount), desc: c.note || "",
         user: c.created_by_name || "",
         prevDue: c.previous_due == null ? null : num(c.previous_due),
-        remainingDue: c.remaining_due == null ? null : num(c.remaining_due) }; });
+        remainingDue: c.remaining_due == null ? null : num(c.remaining_due),
+        // Server already allocated this collection to opening due /
+        // invoice payment+due. Marking it applied stops customerDue()
+        // subtracting it a second time after bootstrap refresh (that
+        // hid the remaining due and the Pay button after partial pay).
+        _appliedParts: [{ invoiceId: "", amount: num(c.amount), server: true }] }; });
     if (b.expenses) S.expenses = b.expenses.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), date: String(x.expense_date || "").slice(0, 10),
         account: x.account_name || "Cash", desc: x.title || x.note || "",
@@ -436,6 +441,13 @@
       return { id: sid(l.id), shopId: sid(l.branch_id), ts: Date.parse(l.created_at) || Date.now(),
         userId: l.username || "", userName: l.user_name || "", module: "settings",
         action: l.action || "", details: l.details || "" }; });
+    if (b.deleted_reports) S.deletedReports = b.deleted_reports.map(function (d) {
+      return { id: sid(d.id), shopId: sid(d.branch_id), type: d.record_type || "",
+        recordId: d.record_id, recordNo: d.record_no || "", party: d.party_name || "",
+        amount: num(d.amount), due: num(d.due_amount), detail: d.detail || "",
+        cause: d.cause || "", userName: d.deleted_by_name || "",
+        userId: d.deleted_by_username || "",
+        ts: Date.parse(d.deleted_at) || Date.now() }; });
     if (b.roles && b.roles.length) S.roles = b.roles.map(function (r) {
       var perms = r.permissions;
       if (typeof perms === "string") { try { perms = JSON.parse(perms); } catch (e) { perms = null; } }
@@ -1130,6 +1142,12 @@
   // is handled by create/delete diff, so skip PUT for them.
   var NO_PUT_SIMPLE = { prodGroups: 1, units: 1, groups: 1, supplierGroups: 1,
     incomeCats: 1, expenseCats: 1, expenseSubCats: 1 };
+  // Cause of Delete typed in the confirm modal (window.__deleteCause,
+  // set by App.doConfirm). Financial deletes must carry it to the API.
+  function deleteCauseText() {
+    var c = window.__deleteCause;
+    return c && c.cause && Date.now() - c.at < 300000 ? c.cause : "";
+  }
   function snapshot() {
     var snap = {};
     Object.keys(ENDPOINTS).forEach(function (k) {
@@ -1248,8 +1266,10 @@
         var fromServer = isApi || /^(sg|ic|ec|es)\d+$/.test(idKey);
         if (!before[k][idKey]) { if (fromServer) return; // server row, not a create
           diffOnce(k + ":add:" + idKey, function () {
-            return sync(k, async function () {
+            return sync(k === "collections" ? "Customer Due payment" : k, async function () {
               var body = PAYLOADS[k](r);
+              if (k === "collections" && (!body.customer_id || !body.account_id))
+                throw new Error("Customer/account not found on server — refresh and try again");
               if (k === "users") {
                 var pw = extra && extra.password &&
                   (!extra.userKey || extra.userKey === r.userId ||
@@ -1294,9 +1314,12 @@
           delPath = ENDPOINTS[k] + "/" + oldRow.apiId;
         else if (/^\d+$/.test(idKey)) delPath = ENDPOINTS[k] + "/" + idKey;
         if (!delPath) return; // local-only row, nothing on server
+        var finDel = { collections: 1, expenses: 1, supplierPayments: 1,
+          transfers: 1 }[k];
         diffOnce(k + ":del:" + delPath, function () {
           return sync(k, async function () {
-            await api(delPath, { method: "DELETE" }); }); });
+            await api(delPath, { method: "DELETE",
+              body: finDel ? { cause: deleteCauseText() } : undefined }); }); });
       });
     });
   }
@@ -1305,7 +1328,7 @@
   // pass here would re-DELETE without the password after local removal.
   ["submitCrud", "submitModal", "submitSupplierPayment", "saveBranch", "toggleBranch",
    "saveUser", "applyUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit", "doConfirm",
-   "simpleDel", "deleteCustomerGroup", "saveQuickProduct"].forEach(function (m) {
+   "simpleDel", "deleteCustomerGroup", "saveQuickProduct", "doCustPay"].forEach(function (m) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
     App[m] = function () {
@@ -1454,12 +1477,14 @@
   }
   wrapInvoiceAction("invDelete", function (a) {
     if (!/^\d+$/.test(String(a[1]))) return;
+    var causeBody = { cause: deleteCauseText() };
     if (a[0] === "invoices") sync("Delete", async function () {
-      await api("/api/invoices/" + a[1], { method: "DELETE" }); });
+      await api("/api/invoices/" + a[1], { method: "DELETE", body: causeBody }); });
     else if (a[0] === "purchases") sync("Delete", async function () {
-      await api("/api/purchases/" + a[1], { method: "DELETE" }); });
+      await api("/api/purchases/" + a[1], { method: "DELETE", body: causeBody }); });
     else if (a[0] === "recycle") sync("Delete", async function () {
-      await api("/api/invoices/" + a[1] + "/permanent", { method: "DELETE" }); }); });
+      await api("/api/invoices/" + a[1] + "/permanent",
+        { method: "DELETE", body: causeBody }); }); });
   wrapInvoiceAction("delStaffPayment", function (a) {
     if (/^\d+$/.test(String(a[0]))) sync("Delete", async function () {
       await api("/api/salary-payments/" + a[0], { method: "DELETE" }); }); });

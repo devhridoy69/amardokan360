@@ -13,8 +13,8 @@ restart. `.env` and `node_modules` in the app root are never touched.
    Nothing to import: on first start the app auto-migrates —
    fresh DB gets `database/schema.sql`; with `SEED_DEMO=0` (production)
    only Main Branch + Cash account are seeded and the first Admin is
-   created from `ADMIN_USERNAME`/`ADMIN_PASSWORD` env (strong password
-   required — no demo users). Demo data/users seed only with explicit
+   created from `ADMIN_USERNAME`/`ADMIN_PASSWORD` env (any non-empty
+   password allowed — no demo users). Demo data/users seed only with explicit
    `SEED_DEMO=1` (local/demo only). Existing DBs are never re-seeded.
 2. **Clone**: cPanel → Git Version Control → Create → clone
    `https://github.com/devhridoy69/amardokan360.git`

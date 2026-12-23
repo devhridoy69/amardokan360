@@ -59,7 +59,7 @@ cd frontend && npm install && npm run dev   # :5173, proxies /api to :4000
 Demo logins exist only with explicit `SEED_DEMO=1` / `seed:users`
 (local/demo): `admin/admin123` (all branches), `manager1/manager123`
 (Branch 1), `staff1/staff123` (Branch 2). Production fresh install:
-`SEED_DEMO=0` + strong `ADMIN_PASSWORD` creates only the first Admin
+`SEED_DEMO=0` + `ADMIN_PASSWORD` creates only the first Admin
 (+ Main Branch + Cash account); no demo users are created.
 Demo barcode **1006** Pran Chips ৳10 − ৳2 discount = ৳8.
 

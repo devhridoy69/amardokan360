@@ -65,7 +65,7 @@ module.exports=async app=>{
  app.post('/auth/change-password',{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:'15 minutes'}},schema:{body:{type:'object',
    required:['current_password','new_password'],additionalProperties:false,properties:{
    current_password:{type:'string',maxLength:128},
-   new_password:{type:'string',minLength:10,maxLength:128}}}}},async(req,reply)=>{
+   new_password:{type:'string',minLength:1,maxLength:128}}}}},async(req,reply)=>{
   const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
   if(!await checkPassword(req.body.current_password,u.password_hash))
    throw bad('Current password is wrong');

@@ -2998,11 +2998,9 @@ function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user|
  return false}
 function requireAdmin(actionLabel){if(SESSION_AUTH&&currentUser()&&currentUser().role==="Admin"&&currentUser().status==="Active")return true;
  toast("Admin only — "+(actionLabel||"this action")+" is restricted to Admin");return false}
-function passwordStrength(pw){pw=String(pw||"");var score=0;
- if(pw.length>=8)score++;if(pw.length>=12)score++;if(/[a-z]/.test(pw)&&/[A-Z]/.test(pw))score++;
- if(/\d/.test(pw))score++;if(/[^A-Za-z0-9]/.test(pw))score++;
- return{score:score,label:pw.length<10?"Too short — minimum 10 characters":score<=2?"Weak":score===3?"Medium":"Strong",
-  ok:pw.length>=10&&/[a-z]/.test(pw)&&/[A-Z]/.test(pw)&&/\d/.test(pw)}}
+function passwordStrength(pw){pw=String(pw||"");var score=pw?Math.min(5,Math.ceil(pw.length/4)):0;
+ return{score:score,label:!pw?"":pw.length<8?"Weak":pw.length<12?"Medium":"Strong",
+  ok:pw.length>0&&pw.length<=128}}
 function adminAudit(action,details){logActivity("settings",action,"Admin Panel: "+details)}
 function canAny(route,actions){return actions.some(function(a){return can(route,a)})}
 function denyPerm(route,action){toast("Permission required: "+pageLabel(route)+" — "+actionLabel(route,action)+" access — ask Admin to grant it");return false}
@@ -8635,7 +8633,7 @@ var App={
     S.shops.filter(function(sh){return currentUser().role==="Admin"||userCanBranch(currentUser(),sh.id)}).map(function(sh){var checked=r?userCanBranch(r,sh.id):sh.id===operatingShopId();
       return '<label><input type="checkbox" class="uf-branch" value="'+esc(sh.id)+'" onchange="App.userBranchChanged()"'+(checked?" checked":"")+'> '+esc(sh.name)+(sh.status==="Inactive"?" (Inactive)":"")+'</label>'}).join("")+
     '</div><div class="helper" id="uf-shop-help">Select one branch, multiple branches, or All Branches. User can switch only between assigned branches.</div></div>'+
-   '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"New password (blank = keep current)":"Password")+'" autocomplete="new-password" oninput="App.passwordMeter(this.value)"><div class="pw-meter"><i id="uf-pw-bar"></i></div><div class="helper" id="uf-pw-help">Minimum 10 characters with uppercase, lowercase and a number. Frontend demo — passwords are never shown or saved.</div></div>'+
+   '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"New password (blank = keep current)":"Password")+'" autocomplete="new-password" oninput="App.passwordMeter(this.value)"><div class="pw-meter"><i id="uf-pw-bar"></i></div><div class="helper" id="uf-pw-help">Use any password you like. Passwords are never shown or saved.</div></div>'+
    '<div class="field"><label class="fl">Status</label><select class="in" id="uf-status" aria-label="Status">'+
     ["Active","Inactive"].map(function(x){return '<option'+(r&&r.status===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div>'+
    '<div class="field"><label class="fl">Can Create User ID?</label><select class="in" id="uf-can-create" aria-label="Can create user ID">'+
@@ -8712,8 +8710,8 @@ var App={
  passwordMeter:function(pw){var st=passwordStrength(pw);
   var bar=document.getElementById("uf-pw-bar"),help=document.getElementById("uf-pw-help");
   if(bar)bar.style.width=(pw?Math.max(12,st.score*20):0)+"%";
-  if(help)help.textContent=pw?("Password strength: "+st.label+" — minimum 10 characters, uppercase + lowercase + number. Passwords are never shown or saved.")
-   :"Minimum 10 characters with uppercase, lowercase and a number. Frontend demo — passwords are never shown or saved."},
+  if(help)help.textContent=pw?("Password strength: "+st.label+". Use any password you like. Passwords are never shown or saved.")
+   :"Use any password you like. Passwords are never shown or saved."},
  userRoleChange:function(role){
   var all=document.getElementById("uf-all-branches");
   if(role==="Admin"){if(all){all.checked=true;App.userAllBranchesToggle(all)}App.permPreset("admin")}
@@ -8827,7 +8825,7 @@ var App={
    toast("This User ID already exists — choose another");return false}
   if(password.length>128){toast("Password is too long — maximum 128 characters");return false}
   if((!id||password)&&!passwordStrength(password).ok){
-   toast("Password must be at least 10 characters with uppercase, lowercase and a number");return false}
+   toast("Enter a password (maximum 128 characters)");return false}
   var canCreateUsers=val("uf-can-create")==="1";
   if(currentUser().role!=="Admin"){ /* delegated limit (server also enforces) */
    if(role==="Admin"){toast("Only Admin can create an Admin user");return false}
@@ -8911,14 +8909,14 @@ var App={
    '<div class="field"><label class="fl">New Password*</label>'+
    '<input class="in" id="cp-new" type="password" required maxlength="128" placeholder="New password" autocomplete="new-password" oninput="App.passwordMeter(this.value)">'+
    '<div class="pw-meter"><i id="uf-pw-bar"></i></div>'+
-   '<div class="helper" id="uf-pw-help">Minimum 10 characters, uppercase + lowercase + number. Changing it will log out all devices.</div></div>'+
+   '<div class="helper" id="uf-pw-help">Use any password you like. Changing it will log out all devices.</div></div>'+
    '<div class="field"><label class="fl">Confirm New Password*</label>'+
    '<input class="in" id="cp-confirm" type="password" required maxlength="128" placeholder="Confirm new password" autocomplete="new-password"></div>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
    '<button type="submit" class="btn">Change Password</button></div></form>')},
  changePassword:function(e){e.preventDefault();
   var cur=val("cp-current"),nw=val("cp-new"),cf=val("cp-confirm");
-  if(!passwordStrength(nw).ok){toast("Password must be at least 10 characters with uppercase, lowercase and a number");return false}
+  if(!passwordStrength(nw).ok){toast("Enter a password (maximum 128 characters)");return false}
   if(nw!==cf){toast("Passwords do not match");return false}
   if(cur===nw){toast("New password must be different from current password");return false}
   toast("Demo mode — password change works in API mode");return false},
@@ -8929,7 +8927,7 @@ var App={
    '<div class="field"><label class="fl">New Password*</label>'+
    '<input class="in" id="rp-password" type="password" required maxlength="128" placeholder="New password" autocomplete="new-password" oninput="App.passwordMeter(this.value)">'+
    '<div class="pw-meter"><i id="uf-pw-bar"></i></div>'+
-   '<div class="helper" id="uf-pw-help">Minimum 10 characters with uppercase, lowercase and a number. Passwords are never shown or saved in the demo.</div></div>'+
+   '<div class="helper" id="uf-pw-help">Use any password you like. Passwords are never shown or saved.</div></div>'+
    '<div class="field"><label class="fl">Confirm New Password*</label>'+
    '<input class="in" id="rp-confirm" type="password" required maxlength="128" placeholder="Confirm new password" autocomplete="new-password"></div>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
@@ -8938,7 +8936,7 @@ var App={
   if(!requireUserManager("Reset Password"))return false;
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return false;
   var pw=val("rp-password"),cf=val("rp-confirm");
-  if(!passwordStrength(pw).ok){toast("Password must be at least 10 characters with uppercase, lowercase and a number");return false}
+  if(!passwordStrength(pw).ok){toast("Enter a password (maximum 128 characters)");return false}
   if(pw!==cf){toast("Passwords do not match");return false}
   App._pendingReset={id:id};
   confirmModal("Reset password for "+r.userId+" ("+r.name+")? The old password will stop working in the real system.",

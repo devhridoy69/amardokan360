@@ -103,6 +103,12 @@ test('ledger: non-zero movement without account fails, zero is a no-op',async()=
   amount:100,refType:'invoice',refId:1}),/No active cash account/);
  await ledger(null,{accountId:null,branchId:1,type:'sale',amount:0,
   refType:'invoice',refId:1});});
+test('password policy: any non-empty password up to 128 chars',()=>{
+ const {passwordError}=require('../src/auth');
+ for(const pw of ['a','abc','123456','password','admin','OWNER','x'.repeat(128)])
+  assert.equal(passwordError(pw,'owner'),null,pw);
+ assert.match(passwordError('','owner'),/required/);
+ assert.match(passwordError('x'.repeat(129),'owner'),/too long/);});
 test('seed users: SEED_DEMO=0 never creates demo users',async()=>{
  const {seedUsersIfEmpty}=require('../src/migrate');
  const log={info(){},warn(){},error(){}};
@@ -116,12 +122,8 @@ test('seed users: SEED_DEMO=0 never creates demo users',async()=>{
   delete process.env.ADMIN_PASSWORD;process.env.SEED_DEMO='0';
   let conn=fakeConn();await seedUsersIfEmpty(conn,log);
   assert.equal(conn.inserts.length,0);
-  // Weak ADMIN_PASSWORD: nobody created.
-  process.env.ADMIN_PASSWORD='admin123';
-  conn=fakeConn();await seedUsersIfEmpty(conn,log);
-  assert.equal(conn.inserts.length,0);
-  // Strong ADMIN_PASSWORD: exactly one Admin, no manager1/staff1.
-  process.env.ADMIN_PASSWORD='StrongPass123';process.env.ADMIN_USERNAME='owner';
+  // Any non-empty ADMIN_PASSWORD works, even a single character.
+  process.env.ADMIN_USERNAME='owner';process.env.ADMIN_PASSWORD='a';
   conn=fakeConn();await seedUsersIfEmpty(conn,log);
   const userInserts=conn.inserts.filter(([sql])=>sql.includes('INSERT INTO users'));
   assert.equal(userInserts.length,1);

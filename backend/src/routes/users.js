@@ -192,7 +192,7 @@ module.exports=async app=>{
    if(rr&&!rr.is_system&&rr.permissions)eff=sanitizePerms(parsePerms(rr.permissions),u.role);}
   return{user:{...shape(u),permissions:u.role==='admin'?preset('all'):eff}};});
  const body={type:'object',additionalProperties:true,properties:{
-  username:{type:'string',minLength:3,maxLength:60},password:{type:'string',minLength:10,maxLength:128},can_create_users:{type:'boolean'},
+  username:{type:'string',minLength:3,maxLength:60},password:{type:'string',minLength:1,maxLength:128},can_create_users:{type:'boolean'},
   full_name:{type:'string',minLength:1,maxLength:120},
   email:{type:['string','null'],maxLength:160},mobile:{type:['string','null'],maxLength:30},
   role:{type:'string',enum:['admin','manager','staff']},role_id:{type:['integer','null']},
@@ -282,7 +282,7 @@ module.exports=async app=>{
   await audit(req,'User Update',target.username);return{ok:true};});
  app.post('/users/:id/reset-password',{config:{rateLimit:{max:20,timeWindow:'15 minutes'}},
   schema:{body:{type:'object',required:['password'],additionalProperties:false,
-   properties:{password:{type:'string',minLength:10,maxLength:128}}}}},async req=>{
+   properties:{password:{type:'string',minLength:1,maxLength:128}}}}},async req=>{
   const uid=reqId(req.params.id,'User');
   const target=await one(`SELECT * FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');

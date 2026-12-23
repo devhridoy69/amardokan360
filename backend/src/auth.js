@@ -19,15 +19,10 @@ const checkPassword=async(p,h)=>{
  const hash=h||await DUMMY;
  if(!hash)return false;
  return bcrypt.compare(p,hash).catch(()=>false);};
-// Strong password policy (server-side, authoritative).
-function passwordError(pw,username){
+// Any non-empty password is allowed (max 128 characters).
+function passwordError(pw){
  pw=String(pw||'');
- if(pw.length<10)return 'Password must be at least 10 characters';
+ if(!pw)return 'Password is required';
  if(pw.length>128)return 'Password is too long (max 128)';
- if(!/[a-z]/.test(pw)||!/[A-Z]/.test(pw)||!/\d/.test(pw))
-  return 'Password needs uppercase, lowercase and a number';
- if(username&&pw.toLowerCase()===String(username).toLowerCase())
-  return 'Password cannot be the User ID';
- if(/^(password|admin|123456|qwerty|letmein)/i.test(pw))return 'Password is too common';
  return null;}
 module.exports={signToken,verifyToken,hashPassword,checkPassword,passwordError};

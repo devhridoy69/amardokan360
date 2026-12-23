@@ -504,6 +504,8 @@
         supplier: o.supplier_name || "", type: o.balance_type,
         date: String(o.entry_date || "").slice(0, 10), amount: num(o.amount),
         direction: o.direction, note: o.note || "", applied: !!o.applied,
+        salesmanId: sid(o.salesman_user_id), salesman: o.salesman_name || "",
+        shiftName: o.shift_name || "", receivedFrom: o.received_from || "",
         sourceClosingId: sid(o.source_closing_id),
         createdBy: o.created_by_name || "" }; });
     if (b.closing_balances) S.closingBalances = b.closing_balances.map(function (x) {
@@ -512,11 +514,17 @@
         date: String(x.period_date || "").slice(0, 10),
         periodStart: String(x.period_start || "").slice(0, 10),
         shiftName: x.shift_name || "", opening: num(x.opening_amount),
+        salesmanId: sid(x.salesman_user_id), salesman: x.salesman_name || "",
+        sales: num(x.sales_amount), collection: num(x.collection_amount),
+        expense: num(x.expense_amount), otherIn: num(x.other_in),
+        otherOut: num(x.other_out),
         totalIn: num(x.total_in), totalOut: num(x.total_out),
         closing: num(x.closing_amount),
         physical: x.physical_cash == null ? null : num(x.physical_cash),
         difference: num(x.difference), reason: x.difference_reason || "",
-        status: x.status, lockedBy: x.locked_by_name || "",
+        status: x.status, submittedTo: x.submitted_to || "",
+        handoverStatus: x.handover_status || "pending",
+        lockedBy: x.locked_by_name || "",
         createdBy: x.created_by_name || "" }; });
     if (b.cashier_shifts) S.cashierShifts = b.cashier_shifts.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), userName: x.user_name || "",
@@ -1341,8 +1349,8 @@
       return out;
     };
   });
-  /* stock / discount update */
-  ["saveMultiStock", "saveMultiDiscount", "saveStockUpdate"].forEach(function (m) {
+  /* Multi Shop Discount: own endpoint + own permission, qty untouched */
+  ["saveMultiDiscount"].forEach(function (m) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
     App[m] = function () {
@@ -1354,10 +1362,32 @@
         Object.keys(p.shops || {}).forEach(function (bid) {
           if (!/^\d+$/.test(bid)) return;
           var o = old.shops[bid] || {}, n = p.shops[bid];
-          if (num(o.qty) !== num(n.qty) || num(o.discount) !== num(n.discount))
+          if (num(o.discount) !== num(n.discount))
+            sync("Discount", async function () {
+              await api("/api/products/" + p.id + "/discount", { method: "PUT", body: {
+                branch_id: Number(bid), discount: num(n.discount) } }); });
+        });
+      });
+      return out;
+    };
+  });
+  /* stock update only — discount never sent, stock perm cannot change it */
+  ["saveMultiStock", "saveStockUpdate"].forEach(function (m) {
+    if (typeof App[m] !== "function") return;
+    var orig = App[m];
+    App[m] = function () {
+      var before = JSON.parse(JSON.stringify(S.products));
+      var out = orig.apply(this, arguments);
+      if (online && token) S.products.forEach(function (p) {
+        var old = before.filter(function (x) { return x.id === p.id; })[0];
+        if (!old || !/^\d+$/.test(p.id)) return;
+        Object.keys(p.shops || {}).forEach(function (bid) {
+          if (!/^\d+$/.test(bid)) return;
+          var o = old.shops[bid] || {}, n = p.shops[bid];
+          if (num(o.qty) !== num(n.qty))
             sync("Stock", async function () {
               await api("/api/products/" + p.id + "/stock", { method: "PUT", body: {
-                branch_id: Number(bid), qty: num(n.qty), discount: num(n.discount) } }); });
+                branch_id: Number(bid), qty: num(n.qty) } }); });
         });
       });
       return out;

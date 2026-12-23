@@ -9,8 +9,8 @@ const PAGES={
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced'},
- warehouse:{warehouses:'vced',stocktransfer:'vcepx',rackmanagement:'vced'},
- hrm:{employees:'vced',attendance:'vced',salary:'vcep'},
+ warehouse:{warehouses:'vcedp',stocktransfer:'vcepx',rackmanagement:'vcedp'},
+ hrm:{employees:'vced',attendance:'vced',salary:'vcedp'},
  morefeatures:{stockcheck:'v'},
  logs:{activitylogs:'vp',deletedreports:'vp'}};
 const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print',x:'crossbranch',g:'exchange',t:'return'};
@@ -30,7 +30,8 @@ function preset(name){
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','create','print'],
   newproduct:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
   multishopstock:['view','create'],stockupdate:['view','create'],stockcheck:['view'],
-  cashiershift:['view','create'],advancebooking:['view','create'],draftlist:['view','edit']};}
+  cashiershift:['view','create'],openingbalance:['view','create','edit','print'],
+  closingbalance:['view','create','edit','print'],advancebooking:['view','create'],draftlist:['view','edit']};}
 // Validate/sanitize a permission map from Admin input. Unknown pages/actions
 // dropped; adminpanel can never be granted to a non-admin.
 function sanitizePerms(input,role){

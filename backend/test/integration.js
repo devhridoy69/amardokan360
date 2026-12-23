@@ -1673,6 +1673,111 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  await call('DELETE',`/api/opening-balances/${obCustEntry}`,admin,{cause:'Balance entry deleted in test'});
  await call('DELETE',`/api/opening-balances/${obSupEntry}`,admin,{cause:'Balance entry deleted in test'});
 
+ // Salesman counter workflow: opening cash in hand -> day expense ->
+ // closing (opening + sales + collection - expense) -> lock + print data.
+ // Counter opening/closing must NOT double-count account/dashboard.
+ const counterPerms={home:['view'],expense:['view','create'],
+  openingbalance:['view','create','edit','print'],
+  closingbalance:['view','create','edit','print']};
+ const salesman=await mkUser('counterman',[1],counterPerms);
+ const salesman2=await mkUser('counterman2',[1],counterPerms);
+ const smId=(await pool.query(
+  `SELECT id FROM users WHERE username='counterman'`))[0][0].id;
+ const sm2Id=(await pool.query(
+  `SELECT id FROM users WHERE username='counterman2'`))[0][0].id;
+ r=await call('POST','/api/accounts',admin,
+  {name:'Counter Test Account',type:'cash',branch_id:1,opening_balance:7000});
+ const counterAcc=r.body.id;ok('counter account',r.status===201);
+ r=await call('POST','/api/opening-balances',salesman,{counter:1,branch_id:1,
+  account_id:counterAcc,entry_date:'2026-12-04',shift_name:'Morning',
+  amount:5000,received_from:'Owner',note:'Cash in hand'});
+ ok('salesman counter opening submit',r.status===201
+  &&Number(r.body.salesman_user_id)===Number(smId)
+  &&Number(r.body.applied)===0&&r.body.received_from==='Owner');
+ const counterOb=r.body.id;
+ obRow=(await pool.query(
+  `SELECT opening_balance FROM accounts WHERE id=?`,[counterAcc]))[0][0];
+ ok('counter opening no double count account 7000',
+  Number(obRow.opening_balance)===7000);
+ r=await call('POST','/api/opening-balances',salesman,{counter:1,branch_id:1,
+  account_id:counterAcc,entry_date:'2026-12-04',shift_name:'Morning',
+  amount:5000});
+ ok('duplicate counter opening blocked',r.status===409);
+ r=await call('GET','/api/opening-balances?branch_id=1',admin);
+ ok('admin sees salesman opening 5000',r.status===200
+  &&r.body.data.some(x=>x.id===counterOb&&Number(x.amount)===5000
+   &&x.salesman_name==='counterman'));
+ r=await call('GET','/api/opening-balances?branch_id=1',salesman2);
+ ok('other salesman cannot see counter opening',r.status===200
+  &&!r.body.data.some(x=>x.id===counterOb));
+ r=await call('PUT',`/api/opening-balances/${counterOb}`,salesman2,
+  {counter:1,amount:1});
+ ok('other salesman edit opening 403',r.status===403);
+ // Day activity by this salesman: expense via API, sale+collection ledger;
+ // another salesman's 9999 same day must not enter his closing.
+ r=await call('POST','/api/expenses',salesman,{branch_id:1,
+  account_id:counterAcc,title:'Counter expense',category:'Transport',
+  amount:300,date:'2026-12-04'});
+ ok('salesman day expense entry',r.status===201);
+ await pool.query(`INSERT INTO cash_ledger
+  (account_id,branch_id,type,amount,ref_type,entry_date,created_by) VALUES
+  (?,?, 'sale',2000,'test','2026-12-04',?),
+  (?,?, 'collection',500,'test','2026-12-04',?),
+  (?,?, 'sale',9999,'test','2026-12-04',?)`,
+  [counterAcc,1,smId,counterAcc,1,smId,counterAcc,1,sm2Id]);
+ r=await call('GET','/api/closing-balances/preview?branch_id=1&counter=1'+
+  `&account_id=${counterAcc}&period_date=2026-12-04&shift_name=Morning`,
+  salesman);
+ ok('counter closing preview 5000+2000+500-300=7200',r.status===200
+  &&Number(r.body.opening_amount)===5000
+  &&Number(r.body.sales_amount)===2000
+  &&Number(r.body.collection_amount)===500
+  &&Number(r.body.expense_amount)===300
+  &&Number(r.body.closing_amount)===7200);
+ r=await call('POST','/api/closing-balances',salesman,{counter:1,branch_id:1,
+  account_id:counterAcc,period_date:'2026-12-04',shift_name:'Morning',
+  physical_cash:7150});
+ ok('counter closing difference reason required',r.status===400);
+ r=await call('POST','/api/closing-balances',salesman,{counter:1,branch_id:1,
+  account_id:counterAcc,period_date:'2026-12-04',shift_name:'Morning',
+  physical_cash:7150,difference_reason:'Cash short 50',submitted_to:'Owner'});
+ ok('counter day closing draft short 50',r.status===201
+  &&Number(r.body.closing_amount)===7200&&Number(r.body.difference)===-50);
+ const counterCb=r.body.id;
+ const ledgerBefore=(await pool.query(
+  `SELECT COALESCE(SUM(amount),0) net,COUNT(*) n FROM cash_ledger
+   WHERE account_id=?`,[counterAcc]))[0][0];
+ r=await call('POST',`/api/closing-balances/${counterCb}/lock`,salesman,{});
+ ok('counter day close lock submits to owner',r.status===200
+  &&r.body.status==='locked'&&r.body.handover_status==='submitted'
+  &&r.body.submitted_to==='Owner'
+  &&Number(r.body.sales_amount)===2000&&r.body.next_opening_amount===null);
+ r=await call('POST',`/api/closing-balances/${counterCb}/accept`,salesman,{});
+ ok('salesman cannot accept own handover 403',r.status===403);
+ r=await call('POST',`/api/closing-balances/${counterCb}/accept`,admin,{});
+ ok('owner/admin accepts handover',r.status===200
+  &&r.body.handover_status==='accepted');
+ obRow=(await pool.query(
+  `SELECT COALESCE(SUM(amount),0) net,COUNT(*) n FROM cash_ledger
+   WHERE account_id=?`,[counterAcc]))[0][0];
+ ok('counter lock posts no ledger (no double count)',
+  Number(obRow.net)===Number(ledgerBefore.net)
+  &&Number(obRow.n)===Number(ledgerBefore.n));
+ r=await call('PUT',`/api/opening-balances/${counterOb}`,salesman,
+  {counter:1,amount:6000});
+ ok('locked counter opening edit blocked',r.status===409);
+ r=await call('GET','/api/closing-balances?branch_id=1',admin);
+ ok('admin sees salesman day closing',r.status===200
+  &&r.body.data.some(x=>x.id===counterCb&&x.salesman_name==='counterman'
+   &&Number(x.sales_amount)===2000&&x.status==='locked'));
+ r=await call('GET','/api/bootstrap?branch_id=1',salesman2);
+ ok('bootstrap other salesman counter rows hidden',r.status===200
+  &&!(r.body.opening_balances||[]).some(x=>x.id===counterOb)
+  &&!(r.body.closing_balances||[]).some(x=>x.id===counterCb));
+ r=await call('POST','/api/closing-balances',salesman,{counter:1,branch_id:1,
+  period_date:'2026-12-05',shift_name:'Morning',physical_cash:0});
+ ok('closing without counter opening blocked',r.status===400);
+
  // Mismatch regression: opening 5000 dated Dec 10 must stay 5000 even
  // though ledger net before that date is -1172 (dashboard showed 3828);
  // deleting the closing must leave nothing behind.
@@ -1907,6 +2012,62 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('GET','/api/bootstrap?branch_id=1',admin);
  ok('bootstrap deleted_reports section',Array.isArray(r.body.deleted_reports)
   &&r.body.deleted_reports.some(d=>d.cause==='Duplicate tea bill entered twice'));
+
+ // Permission gaps 2026-12-23: discount own perm, salary delete,
+ // users/branches checkbox real effect.
+ const mkPermUser=async(username,permissions)=>{
+  const rr=await call('POST','/api/users',admin,{username,
+   password:'PermGap123',full_name:username,role:'staff',
+   branch_ids:[2],permissions});
+  assert.equal(rr.status,201,username+' create '+JSON.stringify(rr.body));
+  const lr=await login(username,'PermGap123');
+  assert.equal(lr.status,200,username+' login');return lr.body.token;};
+ const discTok=await mkPermUser('disconly',{home:['view'],
+  multishopdiscount:['view','create','edit']});
+ r=await call('PUT','/api/products/1/discount',discTok,
+  {branch_id:2,discount:3});
+ ok('discount-only user saves discount',r.status===200&&Number(r.body.discount)===3);
+ r=await call('PUT','/api/products/1/stock',discTok,{branch_id:2,qty:80});
+ ok('discount-only user cannot change stock',r.status===403);
+ const stockTok=await mkPermUser('stockonly',{home:['view'],
+  multishopstock:['view','create']});
+ r=await call('PUT','/api/products/1/stock',stockTok,
+  {branch_id:2,qty:80,discount:1});
+ ok('stock user cannot change discount',r.status===403);
+ r=await call('PUT','/api/products/1/stock',stockTok,{branch_id:2,qty:80});
+ ok('stock user qty-only save ok',r.status===200);
+ r=await call('PUT','/api/products/1/discount',admin,{branch_id:2,discount:2});
+ ok('discount restored',r.status===200);
+ const salTok=await mkPermUser('saldel',{home:['view'],
+  salary:['view','create','edit','delete','print']});
+ r=await call('POST','/api/employees',admin,{branch_id:2,
+  name:'Perm Gap Emp',salary:1000});
+ const permEmpId=r.body.id;
+ r=await call('POST','/api/salary-payments',admin,
+  {employee_id:permEmpId,month:'December',amount:100});
+ ok('salary payment created for delete test',r.status===201||r.status===200);
+ const salPayId=r.body.id||r.body.payment?.id;
+ r=await call('DELETE','/api/salary-payments/'+salPayId,staff);
+ ok('salary delete without checkbox 403',r.status===403);
+ r=await call('DELETE','/api/salary-payments/'+salPayId,salTok);
+ ok('salary delete with checkbox ok',r.status===200);
+ const mgrTok=await mkPermUser('branchmgr',{home:['view'],
+  branches:['view','create','edit'],users:['view','create','edit','delete']});
+ r=await call('POST','/api/branches',mgrTok,{name:'Perm Gap Branch'});
+ ok('branches create checkbox works non-admin',r.status===201);
+ r=await call('POST','/api/branches',staff,{name:'No Perm Branch'});
+ ok('branches create without checkbox 403',r.status===403);
+ r=await call('POST','/api/users',mgrTok,{username:'permgapkid',
+  password:'PermGap123',full_name:'Perm Gap Kid',role:'staff',
+  branch_ids:[2],permissions:{home:['view']}});
+ ok('users create checkbox works non-admin',r.status===201);
+ const kidId=r.body.id;
+ r=await call('DELETE','/api/users/'+kidId,mgrTok);
+ ok('users delete checkbox own-created ok',r.status===200);
+ r=await call('GET','/api/users',mgrTok);
+ const staffRow=r.body.users.find(u=>u.username==='staff1');
+ ok('users view checkbox lists scoped users only',r.status===200
+  &&r.body.users.some(u=>u.username==='branchmgr')&&!staffRow);
 
  // Login lockout enumeration: locked account must look exactly like
  // a wrong password / unknown user — same status, code and message,

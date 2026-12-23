@@ -3,7 +3,7 @@ const {q,one,tx}=require('../db');const {hashPassword,passwordError}=require('..
 const {revokeAllSessions}=require('../session');
 const {requireAuth,adminOnly,requirePerm}=require('../middleware');
 const {forbidden}=require('../helpers');
-const {preset,sanitizePerms,PAGES,excessPerms}=require('../permissions');
+const {preset,sanitizePerms,PAGES,excessPerms,can}=require('../permissions');
 const {reqStr,clean,reqId,id,notFound,bad,audit,conflict,like,paging,pageOut}=require('../helpers');
 const parsePerms=v=>{try{return typeof v==='string'?JSON.parse(v):(v||{})}catch{return{}}};
 // Writes exactly the permission set the caller resolved + grant-checked.
@@ -44,7 +44,13 @@ const userSelect=`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,u.r
  FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN roles r ON r.id=u.role_id`;
 const shape=u=>({...u,branch_ids:(()=>{try{return JSON.parse(u.branch_ids||'[]');}catch{return[];}})()});
 const isAdmin=req=>req.user.role==='admin';
-const canCreate=req=>isAdmin(req)||!!req.user.can_create_users;
+const canCreate=req=>isAdmin(req)||!!req.user.can_create_users
+ ||can(req.user,'users','create');
+const canViewUsers=req=>isAdmin(req)||!!req.user.can_create_users
+ ||can(req.user,'users','view')||can(req.user,'users','create')
+ ||can(req.user,'users','edit');
+const canEditUsers=req=>isAdmin(req)||!!req.user.can_create_users
+ ||can(req.user,'users','edit');
 // Server-side delegated limit: non-admin creator grants only what they have.
 function enforceGrant(req,role,branchIds,permissions,canCreateFlag){
  if(isAdmin(req))return;
@@ -56,9 +62,11 @@ function enforceGrant(req,role,branchIds,permissions,canCreateFlag){
  if(excess.length)throw forbidden('You cannot grant permissions you do not have: '+excess.slice(0,5).join(', '));
  if(canCreateFlag&&!req.user.can_create_users)
   throw forbidden('You cannot grant user-creation permission');}
-function manageGuard(req,target){
+function manageGuard(req,target,action){
  if(isAdmin(req))return;
- if(!canCreate(req))throw forbidden('User creation is not allowed for your account');
+ const ok=action==='delete'?can(req.user,'users','delete')
+  :action==='edit'?canEditUsers(req):canCreate(req);
+ if(!ok)throw forbidden('Permission required: User & Permission Access — ask Admin');
  if(target.role==='admin')throw forbidden('Only Admin can manage an Admin user');
  if(Number(target.created_by)!==Number(req.user.id))
   throw forbidden('You can only manage users you created');}
@@ -107,7 +115,7 @@ module.exports=async app=>{
   if(row.is_system&&row.slug==='custom')return{role:'staff',roleId:row.id,roleRow:row};
   return{role:row.base_role,roleId:row.id,roleRow:row};}
  app.get('/roles',async req=>{
-  if(!canCreate(req)&&!isAdmin(req))throw forbidden('Permission required — ask Admin');
+  if(!canViewUsers(req))throw forbidden('Permission required — ask Admin');
   const rows=await q(`SELECT r.*,(SELECT COUNT(*) FROM users u WHERE u.role_id=r.id) user_count
    FROM roles r ORDER BY r.is_system DESC,r.id`);
   return{roles:rows.map(shapeRole)};});
@@ -155,7 +163,7 @@ module.exports=async app=>{
   await q(`DELETE FROM roles WHERE id=?`,[rid]);
   await audit(req,'Role Delete',row.name);return{ok:true};});
  app.get('/users',async req=>{
-  if(!canCreate(req)&&!isAdmin(req))throw forbidden('Permission required — ask Admin');
+  if(!canViewUsers(req))throw forbidden('Permission required — ask Admin');
   const p=paging(req.query);const where=[];const args=[];
   if(!isAdmin(req)){where.push('(u.created_by=? OR u.id=?)');args.push(req.user.id,req.user.id);}
   if(req.query.search){where.push('(u.username LIKE ? OR u.full_name LIKE ? OR u.mobile LIKE ?)');
@@ -174,7 +182,7 @@ module.exports=async app=>{
   // Self + Admin always; a delegated creator only while they still hold
   // can_create_users (revoked creators lose detail access to their users).
   if(!isAdmin(req)&&u.id!==req.user.id
-   &&!(canCreate(req)&&Number(u.created_by)===Number(req.user.id)))
+   &&!(canViewUsers(req)&&Number(u.created_by)===Number(req.user.id)))
    throw forbidden('You can only view users you created');
   const permissions={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
@@ -221,7 +229,7 @@ module.exports=async app=>{
   const uid=reqId(req.params.id,'User');const b=req.body;
   const target=await one(`SELECT * FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
-  manageGuard(req,target);
+  manageGuard(req,target,'edit');
   const resolved=(b.role_id!==undefined||b.role)
    ?await resolveRole(b,req):{role:target.role,roleId:target.role_id,roleRow:null};
   const role=resolved.role;
@@ -278,7 +286,7 @@ module.exports=async app=>{
   const uid=reqId(req.params.id,'User');
   const target=await one(`SELECT * FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
-  manageGuard(req,target);
+  manageGuard(req,target,'edit');
   await assertWithinCreatorScope(req,target);
   const pwErr=passwordError(req.body.password,target.username);if(pwErr)throw bad(pwErr);
   const r=await q(`UPDATE users SET password_hash=?,token_version=token_version+1,
@@ -287,11 +295,12 @@ module.exports=async app=>{
   if(!r.affectedRows)throw notFound('User not found');
   await revokeAllSessions(uid);
   await audit(req,'User Password Reset',target.username);return{ok:true};});
- app.delete('/users/:id',{preHandler:adminOnly},async req=>{
+ app.delete('/users/:id',async req=>{
   const uid=reqId(req.params.id,'User');
   if(uid===req.user.id)throw bad('You cannot delete your own account');
-  const target=await one(`SELECT role FROM users WHERE id=?`,[uid]);
+  const target=await one(`SELECT role,created_by FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
+  manageGuard(req,target,'delete');
   if(target.role==='admin'){
    const c=await one(`SELECT COUNT(*) c FROM users WHERE role='admin' AND status='active'`);
    if(c.c<=1)throw bad('Cannot delete the last active Admin');}

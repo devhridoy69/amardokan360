@@ -97,7 +97,7 @@ module.exports=async app=>{
    ||view('customerdue')||view('todaysdue')||view('customerlist')
    ||view('cashiershift')||view('purchase')||view('openingclosing')
    ||view('openingbalance')||view('closingbalance');
-  const canUsers=u.role==='admin'||!!u.can_create_users;
+  const canUsers=u.role==='admin'||!!u.can_create_users||view('users');
   const dash=view('home');
   const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
   const [
@@ -337,26 +337,42 @@ module.exports=async app=>{
      WHERE (branch_id IS NULL OR ${dScope.sql})
      GROUP BY entry_date,branch_id,account_id,type
      ORDER BY entry_date`,dScope.params)),
-   OPT('opening_balances',view('openingbalance'),()=>q(
+   // Salesman sees only his own counter rows; manager/admin see all
+   // salesmen of the branch (who started with how much).
+   OPT('opening_balances',view('openingbalance'),()=>{const bs=sc('o.branch_id');
+    const own=['admin','manager'].includes(u.role)?{sql:'1=1',params:[]}
+     :{sql:'(o.salesman_user_id=? OR (o.salesman_user_id IS NULL AND o.created_by=?))',
+       params:[u.id,u.id]};
+    return q(
     `SELECT o.*,b.name branch_name,a.name account_name,
       c.name customer_name,s.company_name supplier_name,
-      u.full_name created_by_name FROM opening_balances o
+      u.full_name created_by_name,su.full_name salesman_name
+     FROM opening_balances o
      JOIN branches b ON b.id=o.branch_id
      LEFT JOIN accounts a ON a.id=o.account_id
      LEFT JOIN customers c ON c.id=o.customer_id
      LEFT JOIN suppliers s ON s.id=o.supplier_id
      LEFT JOIN users u ON u.id=o.created_by
-     WHERE ${sc('o.branch_id').sql}
-     ORDER BY o.entry_date DESC,o.id DESC LIMIT 500`,sc('o.branch_id').params)),
-   OPT('closing_balances',view('closingbalance'),()=>q(
+     LEFT JOIN users su ON su.id=o.salesman_user_id
+     WHERE ${bs.sql} AND ${own.sql}
+     ORDER BY o.entry_date DESC,o.id DESC LIMIT 500`,
+     [...bs.params,...own.params]);}),
+   OPT('closing_balances',view('closingbalance'),()=>{const bs=sc('x.branch_id');
+    const own=['admin','manager'].includes(u.role)?{sql:'1=1',params:[]}
+     :{sql:'(x.salesman_user_id=? OR (x.salesman_user_id IS NULL AND x.created_by=?))',
+       params:[u.id,u.id]};
+    return q(
     `SELECT x.*,b.name branch_name,a.name account_name,
-      u.full_name created_by_name,lu.full_name locked_by_name
+      u.full_name created_by_name,lu.full_name locked_by_name,
+      su.full_name salesman_name
      FROM closing_balances x JOIN branches b ON b.id=x.branch_id
      LEFT JOIN accounts a ON a.id=x.account_id
      LEFT JOIN users u ON u.id=x.created_by
      LEFT JOIN users lu ON lu.id=x.locked_by
-     WHERE ${sc('x.branch_id').sql}
-     ORDER BY x.period_date DESC,x.id DESC LIMIT 500`,sc('x.branch_id').params)),
+     LEFT JOIN users su ON su.id=x.salesman_user_id
+     WHERE ${bs.sql} AND ${own.sql}
+     ORDER BY x.period_date DESC,x.id DESC LIMIT 500`,
+     [...bs.params,...own.params]);}),
    // New modules (2026-12-20) — permission-gated, branch-scoped, LIMIT 200.
    OPT('warehouses',view('warehouses')||view('stocktransfer')||view('rackmanagement'),
     ()=>{const base=`SELECT w.*,b.name branch_name,

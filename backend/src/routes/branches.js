@@ -2,7 +2,7 @@
 const {q,one}=require('../db');
 const {checkPassword}=require('../auth');
 const {requireAuth,requirePerm,adminOnly}=require('../middleware');
-const {reqStr,clean,reqId,notFound,bad,audit,conflict}=require('../helpers');
+const {reqStr,clean,reqId,notFound,bad,audit,conflict,forbidden}=require('../helpers');
 const body={type:'object',required:['name'],additionalProperties:false,properties:{
  name:{type:'string',minLength:1,maxLength:120},code:{type:['string','null'],maxLength:30},
  address:{type:['string','null'],maxLength:255},mobile:{type:['string','null'],maxLength:30},
@@ -15,15 +15,17 @@ module.exports=async app=>{
   if(!req.user.branch_ids.length)return{branches:[]};
   return{branches:await q(`SELECT * FROM branches WHERE id IN (${req.user.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,
    req.user.branch_ids)};});
- app.post('/branches',{preHandler:[adminOnly,requirePerm('branches','create')],schema:{body}},
+ app.post('/branches',{preHandler:[requirePerm('branches','create')],schema:{body}},
   async(req,reply)=>{const b=req.body;
    try{const r=await q(`INSERT INTO branches(code,name,address,mobile,status) VALUES(?,?,?,?,?)`,
      [clean(b.code,30),reqStr(b.name,'Branch name',120),clean(b.address),clean(b.mobile,30),b.status||'active']);
     await audit(req,'Branch Create',b.name,r.insertId);reply.code(201);
     return{id:r.insertId,branch:await one(`SELECT * FROM branches WHERE id=?`,[r.insertId])};}
    catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Branch code already exists');throw e;}});
- app.put('/branches/:id',{preHandler:[adminOnly,requirePerm('branches','edit')],schema:{body}},
+ app.put('/branches/:id',{preHandler:[requirePerm('branches','edit')],schema:{body}},
   async req=>{const bid=reqId(req.params.id,'Branch');const b=req.body;
+   if(req.user.role!=='admin'&&!req.user.branch_ids.includes(bid))
+    throw forbidden('You can only edit your assigned branch');
    try{const r=await q(`UPDATE branches SET code=?,name=?,address=?,mobile=?,status=? WHERE id=?`,
      [clean(b.code,30),reqStr(b.name,'Branch name',120),clean(b.address),clean(b.mobile,30),b.status||'active',bid]);
     if(!r.affectedRows)throw notFound('Branch not found');}
@@ -35,11 +37,13 @@ module.exports=async app=>{
  // deleted. Rate-limited like change-password so the password cannot be
  // brute-forced through this endpoint. Wrong/missing password = clear
  // English error, branch untouched. In-use/last-branch guards stay.
- app.delete('/branches/:id',{preHandler:[adminOnly,requirePerm('branches','delete')],
+ app.delete('/branches/:id',{preHandler:[requirePerm('branches','delete')],
    config:{rateLimit:{max:10,timeWindow:'15 minutes'}},
    schema:{body:{type:'object',additionalProperties:false,properties:{
     password:{type:'string',maxLength:128}}}}},
   async req=>{const bid=reqId(req.params.id,'Branch');
+   if(req.user.role!=='admin'&&!req.user.branch_ids.includes(bid))
+    throw forbidden('You can only delete your assigned branch');
    const cur=await one(`SELECT id FROM branches WHERE id=?`,[bid]);
    if(!cur)throw notFound('Branch not found');
    const pw=req.body&&req.body.password;

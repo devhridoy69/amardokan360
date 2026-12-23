@@ -1,6 +1,7 @@
 'use strict';
 const {q,one,tx}=require('../db');
-const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
+const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
+const {forbidden}=require('../helpers');
 const {reqStr,clean,reqId,id,notFound,bad,audit,conflict,like,paging,pageOut,dateRange}=require('../helpers');
 const {can}=require('../permissions');
 const {cents,taka}=require('../money');
@@ -161,7 +162,33 @@ module.exports=async app=>{
   await q(`UPDATE products SET status='inactive' WHERE id=?`,[pid]);
   await audit(req,'Product Delete',String(pid));return{ok:true};});
  // Stock update (set or add) + history stamp. Restock flow uses mode:'add'.
- app.put('/products/:id/stock',{preHandler:requirePerm('multishopstock','create')},async req=>{
+ // Multi Shop Discount has its OWN permission: discount-only users save
+ // here without any stock grant, and stock users cannot change discount
+ // through the stock endpoint below.
+ app.put('/products/:id/discount',{preHandler:requireAnyPerm(
+   [['multishopdiscount','create'],['multishopdiscount','edit']])},async req=>{
+  const pid=reqId(req.params.id,'Product');
+  const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+  const product=await one(`SELECT * FROM products WHERE id=? AND status='active'`,[pid]);
+  if(!product)throw notFound('Product not found');
+  const discount=req.body.discount;
+  if(discount===undefined)throw bad('Discount is required');
+  checkDiscount(product.sell_price,product.buy_price,discount);
+  const out=await tx(async conn=>{
+   const cur=await one(`SELECT qty,discount FROM branch_stock
+     WHERE branch_id=? AND product_id=? FOR UPDATE`,[branchId,pid],conn);
+   if(!cur)throw bad('Product is not available in this branch');
+   await q(`UPDATE branch_stock SET discount=? WHERE branch_id=? AND product_id=?`,
+    [discount,branchId,pid],conn);
+   await q(`INSERT INTO discount_updates
+     (branch_id,product_id,discount,new_price,created_by) VALUES(?,?,?,?,?)`,
+    [branchId,pid,discount,taka(cents(product.sell_price)-cents(discount)),req.user.id],conn);
+   return{qty:Number(cur.qty),discount};});
+  await audit(req,'Discount Update',`${product.name}: ${out.discount}`,branchId);
+  return{ok:true,...out};});
+ app.put('/products/:id/stock',{preHandler:requireAnyPerm(
+   [['multishopstock','create'],['multishopstock','edit'],
+    ['stockupdate','create'],['stockupdate','edit']])},async req=>{
   const pid=reqId(req.params.id,'Product');
   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
   const product=await one(`SELECT * FROM products WHERE id=? AND status='active'`,[pid]);
@@ -173,6 +200,10 @@ module.exports=async app=>{
    const cur=await one(`SELECT qty,discount FROM branch_stock
      WHERE branch_id=? AND product_id=? FOR UPDATE`,[branchId,pid],conn);
    const newQty=req.body.mode==='add'?(cur?Number(cur.qty):0)+qty:qty;
+   if(discount!==undefined&&cents(discount)!==cents(cur?cur.discount:0)
+     &&!can(req.user,'multishopdiscount','create')
+     &&!can(req.user,'multishopdiscount','edit'))
+    throw forbidden('Permission required: Multi Shop Discount — ask Admin');
    const newDisc=discount!==undefined?discount:(cur?cur.discount:0);
    await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,?)
      ON DUPLICATE KEY UPDATE qty=VALUES(qty),discount=VALUES(discount)`,

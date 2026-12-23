@@ -2906,8 +2906,8 @@ var PERM_PAGES={
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"]],
  settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["loyaltypoints","Loyalty Point Settings","ve"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"]],
- warehouse:[["warehouses","Warehouses","vced"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vced"]],
- hrm:[["employees","Employees","vced"],["attendance","Attendance","vced"],["salary","Salary Payment","vcep"]],
+ warehouse:[["warehouses","Warehouses","vcedp"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vcedp"]],
+ hrm:[["employees","Employees","vced"],["attendance","Attendance","vced"],["salary","Salary Payment","vcedp"]],
  morefeatures:[["stockcheck","Stock Check","v"]],
  logs:[["activitylogs","Activity Logs","vp"],["deletedreports","Deleted Reports","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print",x:"crossbranch",g:"exchange",t:"return"};
@@ -2929,7 +2929,7 @@ function presetPerms(name){
  /* staff preset */
  return{home:["view"],collection:["view","create"],newinvoice:["view","create"],invoicelist:["view","print"],
   newcustomer:["view","create"],customerdue:["view","create","print"],customerlist:["view","create","print"],newproduct:["view"],stock:["view"],
-  barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],multishopstock:["view","create"],stockupdate:["view","create"],stockcheck:["view"],cashiershift:["view","create"],advancebooking:["view","create"],draftlist:["view","edit"]}}
+  barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],multishopstock:["view","create"],stockupdate:["view","create"],stockcheck:["view"],cashiershift:["view","create"],openingbalance:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],draftlist:["view","edit"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
 function roleList(){if(!Array.isArray(S.roles)||!S.roles.length)S.roles=[
  {id:"sys-admin",slug:"admin",name:"Admin",baseRole:"Admin",isSystem:true,permissions:null},
@@ -2962,8 +2962,8 @@ S.users.forEach(migrateUserPerms);
 migrateDemoState();
 initSecuritySession();
 function isAdminOnlyAction(route,action){
- return route==="adminpanel"||route==="serverinfo"||(route==="branches"&&action!=="view")||(route==="users"&&action==="delete")}
-function canManageUsers(u){u=u||currentUser();return !!u&&u.status==="Active"&&(u.role==="Admin"||!!u.canCreateUsers)}
+ return route==="adminpanel"||route==="serverinfo"}
+function canManageUsers(u){u=u||currentUser();return !!u&&u.status==="Active"&&(u.role==="Admin"||!!u.canCreateUsers||can("users","create",u)||can("users","edit",u))}
 function requireUserManager(label){if(SESSION_AUTH&&canManageUsers())return true;
  toast("User creation is not allowed for your account — ask Admin");return false}
 function canExchangeReturn(kind,user){var u=user||currentUser();if(!u||u.status!=="Active")return false;
@@ -4770,7 +4770,7 @@ REPORTS.staffpaymentlist={title:"Staff Payment List",icon:"brief",reportTitle:"S
  cols:["#","Staff Name","Designation","Month","Year","Description","Amount","Action"],
  rows:function(f){var rs=scopedRows(S.staffPayments).filter(function(r){return(!f.staff||r.staff===f.staff)&&(!f.month||r.month===f.month)&&(!f.year||r.year===f.year)});
   return{rows:rs.map(function(r,i){return{cells:[i+1,esc(r.staff),esc(r.desig||""),esc(r.month||""),esc(r.year||""),esc(r.desc||""),money(r.amount),
-   (can("staffpaymentlist","delete")?'<button type="button" class="act del" title="Delete" onclick="App.delStaffPayment('+jsArg(r.id)+')">'+ic("trash")+'</button>':"")]}}),
+   (can("salary","delete")?'<button type="button" class="act del" title="Delete" onclick="App.delStaffPayment('+jsArg(r.id)+')">'+ic("trash")+'</button>':"")]}}),
    raw:rs.map(function(r,i){return[i+1,r.staff,r.desig,r.month,r.year,r.desc,r.amount,""]}),
    footer:["","","","","","Total",money(sum(rs,"amount")),""]}}};
 REPORTS.staffsalaryreport={title:"Staff Salary Report",icon:"brief",reportTitle:"Staff Salary Report",
@@ -5986,7 +5986,7 @@ function renderWarehouses(){
   modField("Manager / Storekeeper",modIn("wh-manager","Manager Name"))+
   modField("Capacity",modIn("wh-capacity","Capacity","number"))+'</div>'+
   (can("warehouses","create")?'<button type="button" class="btn" onclick="App.whAdd()">Add Warehouse</button> ':"")+
-  (can("warehouses","print")||can("warehouses","view")?'<button type="button" class="btn gray" onclick="App.whPrintStock()">Print Stock Report</button>':"")+
+  (can("warehouses","print")?'<button type="button" class="btn gray" onclick="App.whPrintStock()">Print Stock Report</button>':"")+
   '<h2 class="sec" style="margin-top:18px">Warehouse List</h2>'+
   modTable(["Warehouse","Type","Branch","Manager","Capacity","Products","Stock Qty","Stock Value","Low Stock","Status","Action"],
    rows.map(function(w){
@@ -5999,7 +5999,7 @@ function renderWarehouses(){
      "৳"+money(w.stockValue||0),
      (w.lowStock?'<span class="stockpill none">'+num(w.lowStock)+'</span>':"0"),
      modStatusPill(w.status),
-     '<button type="button" class="pillbtn" onclick="App.whPrintStock('+jsArg(w.id)+')">Print</button> '+
+     (can("warehouses","print")?'<button type="button" class="pillbtn" onclick="App.whPrintStock('+jsArg(w.id)+')">Print</button> ':"")+
      modStatusAction("warehouses","warehouse",w)]})))}
 function stProductFieldHtml(){var p=modProd(ST_PRODUCT_ID);
  return '<div class="ddwrap"><input class="in" id="st-product-search" autocomplete="off" placeholder="Search product" style="padding-right:42px" value="'+esc(p?p.name:"")+'" '+
@@ -6082,7 +6082,7 @@ function renderRackManagement(){
   modField("Capacity Qty",modIn("rk-capacity","Capacity Qty","number"))+
   modField("Description",modIn("rk-desc","Description"))+'</div>'+
   (can("rackmanagement","create")?'<button type="button" class="btn" onclick="App.rkAdd()">Add Rack</button> ':"")+
-  '<button type="button" class="btn gray" onclick="App.rkPrintReport()">Print Location Report</button>'+
+  (can("rackmanagement","print")?'<button type="button" class="btn gray" onclick="App.rkPrintReport()">Print Location Report</button>':"")+
   '<h2 class="sec" style="margin-top:18px">Put-away: Assign Product to Rack</h2>'+
   '<div class="formgrid">'+modField("Product",modSel("rk-product",modProdOpts()))+
   modField("Branch",modSel("rk-ashop",modShopOpts(operatingShopId())))+
@@ -6122,12 +6122,40 @@ var OB_TYPES=[["cash","Cash"],["bank_mfs","Bank / MFS"],["supplier_due","Supplie
 function obTypeLabel(t){var f=OB_TYPES.filter(function(x){return x[0]===t})[0];return f?f[1]:t}
 function obPartyOpts(list,sel){return '<option value="">Select (optional)</option>'+list.map(function(x){
  return '<option value="'+esc(x.id)+'"'+(String(x.id)===String(sel)?" selected":"")+'>'+esc(x.name)+'</option>'}).join("")}
+function isBossUser(){var u=currentUser();return u&&(u.role==="Admin"||u.role==="Manager")}
+function salesmanOpts(sel){return S.users.filter(function(u){return u.role!=="Admin"})
+ .map(function(u){return '<option value="'+esc(u.apiId||"")+'"'
+  +(String(u.apiId)===String(sel)?" selected":"")+'>'+esc(u.name)
+  +' ('+esc(u.role)+')</option>'}).join("")}
+function shiftOpts(sel){return ["Morning","Evening","Full-Day"].map(function(x){
+ return '<option value="'+x+'"'+(x===(sel||"Full-Day")?" selected":"")+'>'+x+'</option>'}).join("")}
 function renderOpeningBalance(){
  var u=ui("openingbalance"),rows=scopedRows(modArr("openingBalances"));
  var ed=rows.filter(function(r){return String(r.id)===String(u.editId)})[0]||{};
  var tot={receivable:0,payable:0};
  rows.forEach(function(r){tot[r.direction]=(tot[r.direction]||0)+(+r.amount||0)});
- var form='<div class="formgrid">'
+ var ced=ed.salesmanId?ed:{};
+ var counterForm='<h2 class="sec">Counter Opening (Salesman)</h2>'
+  +'<p class="helper">Before sitting at the counter, submit the cash in hand. '
+  +'Manager / Admin will see how much you started with and who gave it. This does not change '
+  +'the account or dashboard balance (no double count).</p>'
+  +'<div class="formgrid">'
+  +(isBossUser()?modField("Salesman",modSel("ob-salesman",salesmanOpts(ced.salesmanId))):"")
+  +modField("Branch",modSel("ob-cshop",modShopOpts(ced.shopId||operatingShopId())))
+  +modField("Account (Cash / Bank)",modSel("ob-caccount",modAcctOpts(ced.accountId)))
+  +modField("Date",modIn("ob-cdate","","date",ced.date||today()))
+  +modField("Shift",modSel("ob-cshift",shiftOpts(ced.shiftName)))
+  +modField("Cash in Hand",modIn("ob-camount","Cash in Hand","number",ced.amount==null?"":ced.amount))
+  +modField("Received From (Owner / Manager)",modIn("ob-cfrom","Owner / Manager Name",null,ced.receivedFrom||""))
+  +modField("Note",modIn("ob-cnote","Note",null,ced.note||""))
+  +'</div>'
+  +(can("openingbalance",ced.id?"edit":"create")
+    ?'<button type="button" class="btn" onclick="App.obCounterSave()">'
+     +(ced.id?"Update Counter Opening":"Submit Counter Opening")+'</button> ':"")
+  +(ced.id?'<button type="button" class="btn gray" onclick="App.obCancel()">Cancel Edit</button> ':"")
+  +'<hr style="margin:18px 0">';
+ var form=(isBossUser()?'<h2 class="sec">Account Opening Balance</h2>':"")
+  +'<div class="formgrid">'
   +modField("Balance Type",modSel("ob-type",OB_TYPES.map(function(t){
     return '<option value="'+t[0]+'"'+(t[0]===(ed.type||"cash")?" selected":"")+'>'+t[1]+'</option>'}).join("")))
   +modField("Branch",modSel("ob-shop",modShopOpts(ed.shopId||operatingShopId())))
@@ -6148,10 +6176,11 @@ function renderOpeningBalance(){
   +(can("openingbalance","print")
     ?'<button type="button" class="btn gray" onclick="App.balancePrint(\'opening\')">Print Report (A4)</button>':"");
  return card("Opening Balance","wallet",moduleErrorBanner(["opening_balances"],"Opening Balance")
-  +form+'<h2 class="sec" style="margin-top:18px">Opening Entries</h2>'
+  +counterForm+(isBossUser()?form:"")
+  +'<h2 class="sec" style="margin-top:18px">Opening Entries</h2>'
   +'<p class="helper">Total Receivable / Deposit: <b>৳'+money(tot.receivable)
   +'</b> · Total Payable / Due: <b>৳'+money(tot.payable)+'</b></p>'
-  +(rows.length?modTable(["Date","Balance Type","Branch","Account / Party","Amount","Type","Note","Action"],
+  +(rows.length?modTable(["Date","Salesman","Shift","Balance Type","Branch","Account / Party","Amount","Type","Note","Action"],
     rows.map(function(r){
      var act="";
      if(!r.sourceClosingId&&can("openingbalance","edit"))
@@ -6159,7 +6188,9 @@ function renderOpeningBalance(){
      if(!r.sourceClosingId&&can("openingbalance","delete"))
       act+='<button type="button" class="pillbtn" style="background:#dc2626" onclick="App.obDelete('+jsArg(r.id)+')">Delete</button>';
      if(r.sourceClosingId)act='<span class="chip">Carried from Closing</span>';
-     return [fmtDate(r.date),esc(obTypeLabel(r.type)),esc(shopName(r.shopId)),
+     return [fmtDate(r.date),esc(r.salesman||r.createdBy||"—")
+      +(r.receivedFrom?'<div class="meta">Received from: '+esc(r.receivedFrom)+'</div>':""),
+      esc(r.shiftName||"—"),esc(obTypeLabel(r.type)),esc(shopName(r.shopId)),
       esc(r.account||r.customer||r.supplier||"—"),"৳"+money(r.amount),
       r.direction==="payable"?'<span class="stockpill none">Payable</span>'
        :'<span class="stockpill ok">Receivable</span>',
@@ -6168,7 +6199,28 @@ function renderOpeningBalance(){
 function renderClosingBalance(){
  var u=ui("closingbalance"),rows=scopedRows(modArr("closingBalances"));
  var ed=rows.filter(function(r){return String(r.id)===String(u.editId)})[0]||{};
- var form='<div class="formgrid">'
+ var ced=ed.salesmanId?ed:{};
+ var counterForm='<h2 class="sec">Salesman Day Closing</h2>'
+  +'<p class="helper">Expected Closing = Counter Opening + Sales + Collection '
+  +'− Expense. Count the physical cash, give a reason if short/excess, then '
+  +'Lock / Close submits the final summary and physical cash to the owner / manager — then print the day closing slip.</p>'
+  +'<div class="formgrid">'
+  +(isBossUser()?modField("Salesman",modSel("cb-salesman",salesmanOpts(ced.salesmanId))):"")
+  +modField("Branch",modSel("cb-cshop",modShopOpts(ced.shopId||operatingShopId())))
+  +modField("Account",modSel("cb-caccount",'<option value="">All Accounts</option>'+modAcctOpts(ced.accountId)))
+  +modField("Closing Date",modIn("cb-cdate","","date",ced.date||today()))
+  +modField("Shift",modSel("cb-cshift",shiftOpts(ced.shiftName)))
+  +modField("Physical Cash (counted)",modIn("cb-cphysical","Physical Cash","number",ced.physical==null?"":ced.physical))
+  +modField("Difference Reason",modIn("cb-creason","Short / excess reason",null,ced.reason||""))
+  +modField("Submit To (Owner / Manager)",modIn("cb-cto","Owner / Manager Name",null,ced.submittedTo||""))
+  +'</div>'
+  +(can("closingbalance",ced.id?"edit":"create")
+    ?'<button type="button" class="btn" onclick="App.cbCounterSave()">'
+     +(ced.id?"Update Day Closing":"Create Day Closing")+'</button> ':"")
+  +(ced.id?'<button type="button" class="btn gray" onclick="App.cbCancel()">Cancel Edit</button> ':"")
+  +'<hr style="margin:18px 0">';
+ var form=(isBossUser()?'<h2 class="sec">Account Closing Balance</h2>':"")
+  +'<div class="formgrid">'
   +modField("Period",modSel("cb-period",
     [["day","Day"],["shift","Shift"],["month","Month"]].map(function(t){
      return '<option value="'+t[0]+'"'+(t[0]===(ed.periodType||"day")?" selected":"")+'>'+t[1]+'</option>'}).join("")))
@@ -6188,8 +6240,9 @@ function renderClosingBalance(){
   +(can("closingbalance","print")
     ?'<button type="button" class="btn gray" onclick="App.balancePrint(\'closing\')">Print Report (A4)</button>':"");
  return card("Closing Balance","wallet",moduleErrorBanner(["closing_balances"],"Closing Balance")
-  +form+'<h2 class="sec" style="margin-top:18px">Closing Records</h2>'
-  +(rows.length?modTable(["Date","Period","Branch","Account","Opening","In","Out","Closing","Physical","Difference","Status","Action"],
+  +counterForm+(isBossUser()?form:"")
+  +'<h2 class="sec" style="margin-top:18px">Closing Records</h2>'
+  +(rows.length?modTable(["Date","Salesman","Period","Branch","Opening","Sales","Collection","Expense","Expected Closing","Physical","Difference","Status","Action"],
     rows.map(function(r){
      var act="";
      if(r.status!=="locked"&&can("closingbalance","edit"))
@@ -6197,20 +6250,29 @@ function renderClosingBalance(){
        +'<button type="button" class="pillbtn green" onclick="App.cbLock('+jsArg(r.id)+')">Lock / Close</button> ';
      if(r.status!=="locked"&&can("closingbalance","delete"))
       act+='<button type="button" class="pillbtn" style="background:#dc2626" onclick="App.cbDelete('+jsArg(r.id)+')">Delete</button>';
+     if(r.status==="locked"&&r.salesmanId&&r.handoverStatus==="submitted"&&isBossUser())
+      act+='<button type="button" class="pillbtn green" onclick="App.cbAccept('+jsArg(r.id)+')">Accept Handover</button> ';
      if(r.status==="locked"&&currentUser()&&currentUser().role==="Admin")
       act+='<button type="button" class="pillbtn" onclick="App.cbUnlock('+jsArg(r.id)+')">Unlock</button>';
      if(can("closingbalance","print"))
-      act+=' <button type="button" class="pillbtn" onclick="App.balancePrint(\'closing\','+jsArg(r.id)+')">Print</button>';
+      act+=' <button type="button" class="pillbtn" onclick="App.balancePrint(\'closing\','+jsArg(r.id)+')">Print A4</button>'
+       +' <button type="button" class="pillbtn" onclick="App.balancePrintPos('+jsArg(r.id)+')">Print POS</button>';
      var diff=(+r.difference||0);
-     return [fmtDate(r.date),esc(r.periodType+(r.shiftName?" · "+r.shiftName:"")),
-      esc(shopName(r.shopId)),esc(r.account||"All Accounts"),
-      "৳"+money(r.opening),"৳"+money(r.totalIn),"৳"+money(r.totalOut),
+     return [fmtDate(r.date),esc(r.salesman||r.createdBy||"—"),
+      esc(r.periodType+(r.shiftName?" · "+r.shiftName:"")),
+      esc(shopName(r.shopId)),
+      "৳"+money(r.opening),
+      "৳"+money(r.salesmanId?r.sales:r.totalIn),
+      "৳"+money(r.salesmanId?r.collection:0),
+      "৳"+money(r.salesmanId?r.expense:r.totalOut),
       "<b>৳"+money(r.closing)+"</b>",
       r.physical==null?"—":"৳"+money(r.physical),
       diff?'<span class="stockpill '+(diff<0?"none":"")+'">'+(diff<0?"Short ":"Excess ")+"৳"+money(Math.abs(diff))+"</span>"
        +(r.reason?'<div class="meta">'+esc(r.reason)+"</div>":""):"৳0",
-      r.status==="locked"?'<span class="stockpill none">Locked</span>'
-       :'<span class="stockpill">Draft</span>',act]}))
+      (r.status==="locked"?'<span class="stockpill none">Locked</span>'
+       :'<span class="stockpill">Draft</span>')
+      +(r.salesmanId?'<div class="meta">Handover: '+esc(r.handoverStatus||"pending")
+        +(r.submittedTo?" to "+esc(r.submittedTo):"")+'</div>':""),act]}))
    :'<div class="empty">No closing records yet.</div>'))}
 function renderCashierShift(){
  var rows=scopedRows(modArr("cashierShifts"));
@@ -8119,7 +8181,7 @@ var App={
   if(_ac)addLoyaltyPoints(_ac,+r.pointEarned||0,"Restore "+r.no);
   logActivity("invoice","Restore","Invoice "+r.no+" restored from Recycle Bin — "+shopName(r.shopId));
   toast("Invoice restored: "+r.no);render(false)},
- delStaffPayment:function(id){if(!can("staffpaymentlist","delete"))return denyPerm("staffpaymentlist","delete");var _sp=S.staffPayments.filter(function(r){return r.id===id})[0];confirmModal("Delete staff payment — "+recName(_sp)+(_sp?", ৳"+money(_sp.amount):"")+"?",function(){
+ delStaffPayment:function(id){if(!can("salary","delete"))return denyPerm("salary","delete");var _sp=S.staffPayments.filter(function(r){return r.id===id})[0];confirmModal("Delete staff payment — "+recName(_sp)+(_sp?", ৳"+money(_sp.amount):"")+"?",function(){
    var row=S.staffPayments.filter(function(r){return r.id===id})[0];
    S.staffPayments=S.staffPayments.filter(function(r){return r.id!==id});
    logActivity("staff","Delete","Staff payment deleted: "+recName(row)+(row?" — ৳"+money(row.amount):""));
@@ -9176,6 +9238,20 @@ App.obSave=async function(){
   else rows.unshift(row);
   S.openingBalances=rows;}
  ui("openingbalance").editId="";modDone("Opening balance saved")};
+App.obCounterSave=async function(){
+ var id=ui("openingbalance").editId;
+ var body={counter:1,branch_id:+modVal("ob-cshop")||null,
+  account_id:+modVal("ob-caccount")||null,entry_date:modVal("ob-cdate"),
+  shift_name:modVal("ob-cshift"),amount:modNum("ob-camount"),
+  received_from:modVal("ob-cfrom"),note:modVal("ob-cnote")};
+ if(isBossUser())body.salesman_user_id=+modVal("ob-salesman")||null;
+ if(body.amount<0||modVal("ob-camount")==="")
+  return toast("Cash in hand is required");
+ var r=await modApi(id?"/api/opening-balances/"+id:"/api/opening-balances",
+  body,id?"PUT":"POST");
+ if(r==="blocked")return;
+ if(!r)return toast("Counter opening needs the server — API DOWN — no server connection.");
+ ui("openingbalance").editId="";modDone("Counter opening submitted")};
 App.obDelete=function(id){confirmModal("Delete this opening balance? Account / party balance will reverse.",async function(cause){
  var r=await modApi("/api/opening-balances/"+id,{cause:cause},"DELETE");
  if(r==="blocked")return;
@@ -9195,6 +9271,25 @@ App.cbSave=async function(){
  if(r==="blocked")return;
  if(!r)return toast("Closing calculation needs the server — API DOWN — no server connection.");
  ui("closingbalance").editId="";modDone("Closing balance saved")};
+App.cbCounterSave=async function(){
+ var id=ui("closingbalance").editId;
+ var body={counter:1,period_type:"shift",
+  branch_id:+modVal("cb-cshop")||null,
+  account_id:+modVal("cb-caccount")||null,period_date:modVal("cb-cdate"),
+  shift_name:modVal("cb-cshift"),
+  physical_cash:modVal("cb-cphysical")===""?null:modNum("cb-cphysical"),
+  difference_reason:modVal("cb-creason"),submitted_to:modVal("cb-cto")};
+ if(isBossUser())body.salesman_user_id=+modVal("cb-salesman")||null;
+ var r=await modApi(id?"/api/closing-balances/"+id:"/api/closing-balances",
+  body,id?"PUT":"POST");
+ if(r==="blocked")return;
+ if(!r)return toast("Day closing needs the server — API DOWN — no server connection.");
+ ui("closingbalance").editId="";modDone("Day closing saved — Lock / Close, then print")};
+App.cbAccept=function(id){confirmModal("Accept this day closing handover? Physical cash and final summary received from the salesman.",
+ async function(){
+  var r=await modApi("/api/closing-balances/"+id+"/accept",{},"POST");
+  if(r==="blocked")return;modDone("Day closing handover accepted")},
+ "Accept Handover")};
 App.cbDelete=function(id){confirmModal("Delete this draft closing?",async function(cause){
  var r=await modApi("/api/closing-balances/"+id,{cause:cause},"DELETE");
  if(r==="blocked")return;modDone("Closing deleted")},null,{cause:true})};
@@ -9202,36 +9297,88 @@ App.cbLock=function(id){
  var row=modArr("closingBalances").filter(function(x){return String(x.id)===String(id)})[0];
  if(!row)return;
  confirmModal("Lock closing "+fmtDate(row.date)+"? Physical cash ৳"+money(row.physical||0)
-  +", difference ৳"+money(row.difference||0)+". Locked period cannot be edited and counted cash becomes next day opening.",
+  +", difference ৳"+money(row.difference||0)+". "
+  +(row.salesmanId?"Day close will lock for this salesman/shift."
+    :"Locked period cannot be edited and counted cash becomes next day opening."),
   async function(){
-   var r=await modApi("/api/closing-balances/"+id+"/lock",{},"POST");
-   if(r==="blocked")return;modDone("Closing locked — next day opening carried")},
+   var r=await modApi("/api/closing-balances/"+id+"/lock",
+    {submitted_to:row.submittedTo||""},"POST");
+   if(r==="blocked")return;modDone(row.salesmanId
+    ?"Day closing submitted to owner / manager — print the slip":"Closing locked — next day opening carried")},
   "Lock / Close")};
 App.cbUnlock=function(id){confirmModal("Unlock this closing? Difference adjustment and carried opening will reverse.",async function(){
  var r=await modApi("/api/closing-balances/"+id+"/unlock",{},"POST");
  if(r==="blocked")return;modDone("Closing unlocked")},"Unlock")};
+function dayCloseLines(r){
+ var diff=+r.difference||0;
+ return [["Salesman",r.salesman||r.createdBy||"—"],
+  ["Branch",shopName(r.shopId)],["Date",fmtDate(r.date)],
+  ["Shift",r.shiftName||"Full-Day"],["Account",r.account||"All Accounts"],
+  ["Counter Opening (Cash in Hand)","৳"+money(r.opening)],
+  ["Opening Received From",(modArr("openingBalances").filter(function(o){
+    return String(o.salesmanId)===String(r.salesmanId)
+     &&o.date===r.date&&(o.shiftName||"Full-Day")===(r.shiftName||"Full-Day")})[0]||{}).receivedFrom||"—"],
+  ["Sales Collection","৳"+money(r.sales)],
+  ["Due Collection","৳"+money(r.collection)],
+  ["Other In","৳"+money(r.otherIn)],
+  ["Expense","৳"+money(r.expense)],
+  ["Other Out","৳"+money(r.otherOut)],
+  ["Expected Closing","৳"+money(r.closing)],
+  ["Physical Cash (counted)",r.physical==null?"—":"৳"+money(r.physical)],
+  ["Difference",(diff<0?"Short ":diff>0?"Excess ":"")+"৳"+money(Math.abs(diff))],
+  ["Difference Reason",r.reason||"—"],["Status",r.status],
+  ["Submitted To (Owner / Manager)",r.submittedTo||"Owner / Manager"],
+  ["Handover Status",r.handoverStatus||"pending"]]}
+App.balancePrintPos=function(id){
+ var r=scopedRows(modArr("closingBalances"))
+  .filter(function(x){return String(x.id)===String(id)})[0];
+ if(!r)return toast("Closing record not found");
+ var lines=dayCloseLines(r);
+ printHtml(reportPosHtml({title:"Day Closing Slip",
+  range:fmtDate(r.date)+" · "+(r.shiftName||"Full-Day"),
+  sub:"Salesman: "+(r.salesman||r.createdBy||"—"),
+  cols:["Item","Amount"],
+  rows:lines.map(function(x){return{cells:x}}),
+  raw:lines,footer:["Expected Closing","৳"+money(r.closing)]})
+  +'<div class="rep-pos"><div class="rp-sub">AmarDokan360- 01780960370</div></div>')};
 App.balancePrint=function(kind,id){
+ if(kind==="closing"&&id){
+  var one=scopedRows(modArr("closingBalances"))
+   .filter(function(x){return String(x.id)===String(id)})[0];
+  if(one&&one.salesmanId){
+   var lines=dayCloseLines(one);
+   printHtml(bizHead("Salesman Day Closing Report")
+    +tableHtml(["Item","Detail"],lines.map(function(x){
+      return{cells:[esc(x[0]),esc(x[1])]}}),null)
+    +'<p class="helper">Expected Closing = Counter Opening + Sales + Collection − Expense. '
+    +'Generated by '+esc(currentUser().name)+' · '+fmtDate(today())+'</p>');
+   return;}}
  var title=kind==="opening"?"Opening Balance Report":"Closing Balance Report";
  var cols,rows,footer;
  if(kind==="opening"){
   var list=scopedRows(modArr("openingBalances"));
-  cols=["SL","Date","Balance Type","Branch","Account / Party","Amount","Type","Note"];
-  rows=list.map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(obTypeLabel(r.type)),
+  cols=["SL","Date","Salesman","Shift","Balance Type","Branch","Account / Party","Amount","Type","Note"];
+  rows=list.map(function(r,i){return{cells:[i+1,fmtDate(r.date),
+   esc(r.salesman||r.createdBy||"—"),esc(r.shiftName||"—"),esc(obTypeLabel(r.type)),
    esc(shopName(r.shopId)),esc(r.account||r.customer||r.supplier||"—"),
    "৳"+money(r.amount),r.direction==="payable"?"Payable":"Receivable",esc(r.note||"—")]}});
   var rec=list.filter(function(r){return r.direction!=="payable"})
    .reduce(function(a,r){return a+(+r.amount||0)},0);
   var pay=list.filter(function(r){return r.direction==="payable"})
    .reduce(function(a,r){return a+(+r.amount||0)},0);
-  footer=["","","","","Receivable ৳"+money(rec),"Payable ৳"+money(pay),"",""];
+  footer=["","","","","","","Receivable ৳"+money(rec),"Payable ৳"+money(pay),"",""];
  }else{
   var all=scopedRows(modArr("closingBalances"));
   var list2=id?all.filter(function(r){return String(r.id)===String(id)}):all;
-  cols=["SL","Date","Period","Branch","Account","Opening","In","Out","Closing","Physical","Difference","Status"];
+  cols=["SL","Date","Salesman","Period","Branch","Account","Opening","Sales","Collection","Expense","Expected Closing","Physical","Difference","Status"];
   rows=list2.map(function(r,i){return{cells:[i+1,fmtDate(r.date),
+   esc(r.salesman||r.createdBy||"—"),
    esc(r.periodType+(r.shiftName?" · "+r.shiftName:"")),esc(shopName(r.shopId)),
-   esc(r.account||"All Accounts"),"৳"+money(r.opening),"৳"+money(r.totalIn),
-   "৳"+money(r.totalOut),"<b>৳"+money(r.closing)+"</b>",
+   esc(r.account||"All Accounts"),"৳"+money(r.opening),
+   "৳"+money(r.salesmanId?r.sales:r.totalIn),
+   "৳"+money(r.salesmanId?r.collection:0),
+   "৳"+money(r.salesmanId?r.expense:r.totalOut),
+   "<b>৳"+money(r.closing)+"</b>",
    r.physical==null?"—":"৳"+money(r.physical),
    ((+r.difference||0)<0?"Short ":"")+ "৳"+money(Math.abs(+r.difference||0))
     +(r.reason?" ("+esc(r.reason)+")":""),
@@ -9273,7 +9420,7 @@ App.whAdd=async function(){
   phone:body.phone,manager:body.manager_name,capacity:body.capacity,
   totalProducts:0,totalQty:0,stockValue:0,lowStock:0,status:"Active"});
  modDone("Warehouse added")};
-App.whPrintStock=function(id){
+App.whPrintStock=function(id){if(!can("warehouses","print"))return denyPerm("warehouses","print");
  var rows=modArr("warehouses").filter(function(w){
   return !id||String(w.id)===String(id)});
  var stock=whStockRows(id);
@@ -9557,7 +9704,7 @@ App.rkRemove=async function(id,pid,shopId){
    return id?String(x.id)!==String(id)
     :!(String(x.productId)===String(pid)&&String(x.shopId)===String(shopId))});
   modDone("Rack location removed")},"Yes, Remove")};
-App.rkPrintReport=function(){
+App.rkPrintReport=function(){if(!can("rackmanagement","print"))return denyPerm("rackmanagement","print");
  var assign=modArr("productRacks"),racks=scopedRows(modArr("racks"));
  var body='<style>@page{size:auto;margin:0}.rk-rep table{width:100%;border-collapse:collapse}.rk-rep th,.rk-rep td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}</style>'+
   '<div class="rk-rep">'+bizHead("Rack Location Report")+

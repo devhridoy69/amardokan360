@@ -548,7 +548,7 @@ module.exports=async app=>{
   await audit(req,'Invoice Restore',String(invId));
   return{ok:true,status:restoredStatus};});
  // Due collection: allocate opening -> oldest invoice, ledger sync.
- app.post('/collections',{preHandler:requireAnyPerm([['collection','create'],['customerdue','create'],['customerlist','create']])},async(req,reply)=>{
+ app.post('/collections',{preHandler:requireAnyPerm([['customerdue','create'],['customerlist','create']])},async(req,reply)=>{
   const customerId=reqId(req.body.customer_id,'Customer');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Collection amount required');
   const branchId=await moneyBranch(req,req.body.branch_id,[req.body.account_id]);
@@ -579,7 +579,7 @@ module.exports=async app=>{
     refType:'collection',refId:r.insertId,date,userId:req.user.id});
    return{id:r.insertId,amount:taka(amountC),current_due:await customerDue(customerId,conn)};});
   await audit(req,'Collection',String(customerId),branchId);reply.code(201);return out;});
- app.delete('/collections/:id',{preHandler:requirePerm('collection','delete')},
+ app.delete('/collections/:id',{preHandler:requirePerm('customerdue','delete')},
   async req=>{
   const colId=reqId(req.params.id,'Collection');const cause=deleteCause(req);
   await tx(async conn=>{
@@ -610,7 +610,7 @@ module.exports=async app=>{
     amount:col.amount,due:col.remaining_due,cause,
     detail:`Due collection ${col.amount} from ${col.customer_name||'customer'} on ${col.collection_date||''} — previous due ${col.previous_due??''}, remaining due ${col.remaining_due??''}`});});
   await audit(req,'Collection Delete',String(colId));return{ok:true};});
- app.get('/collections',{preHandler:requirePerm('collection','view')},async req=>{
+ app.get('/collections',{preHandler:requireAnyPerm([['customerdue','view'],['todaysdue','view'],['customerlist','view']])},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'c.branch_id');
   const p=paging(req.query);
   const rows=await q(`SELECT c.*,cu.name customer_name,cu.mobile customer_mobile,

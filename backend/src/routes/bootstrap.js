@@ -86,13 +86,13 @@ module.exports=async app=>{
    ||view('customerdue')||view('todaysdue')||view('newinvoice');
   const canSuppliers=view('supplier')||view('purchase')||view('supplierpayment');
   // Account balance/opening only with New Account or Statement view;
-  // other account pickers (POS, collection, expense, ...) get minimal
+  // other account pickers (POS, due payment, expense, ...) get minimal
   // id/name/branch rows with no balance.
   const canAccountBalance=view('newaccount')||view('statement')
    ||view('openingclosing')||view('openingbalance')
    ||view('closingbalance');
   const canAccounts=canAccountBalance||view('newinvoice')
-   ||view('collection')||view('expense')||view('transfer')
+   ||view('expense')||view('transfer')
    ||view('supplierpayment')||view('salary')||view('advancebooking')
    ||view('customerdue')||view('todaysdue')||view('customerlist')
    ||view('cashiershift')||view('purchase')||view('openingclosing')
@@ -189,7 +189,7 @@ module.exports=async app=>{
      JOIN (SELECT id FROM purchases WHERE ${plainScope.sql}
        AND status!='deleted' ORDER BY id DESC LIMIT 200) recent
        ON recent.id=pi.purchase_id`,plainScope.params)),
-   P(view('collection')||view('customerdue')||view('todaysdue')||view('customerlist'),()=>q(`SELECT c.*,cu.name customer_name,
+   P(view('customerdue')||view('todaysdue')||view('customerlist'),()=>q(`SELECT c.*,cu.name customer_name,
      cu.mobile customer_mobile,u.full_name created_by_name FROM collections c
      JOIN customers cu ON cu.id=c.customer_id
      LEFT JOIN users u ON u.id=c.created_by

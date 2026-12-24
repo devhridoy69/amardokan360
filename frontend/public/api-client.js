@@ -1291,7 +1291,7 @@
      Backend requirePerm remains the second line of defence. */
   var PERM_ROUTE = { shops: "branches", users: "users", products: "newproduct",
     customers: "newcustomer", suppliers: "supplier", accounts: "newaccount",
-    collections: "collection", expenses: "expense",
+    collections: "customerdue", expenses: "expense",
     supplierPayments: "supplierpayment", transfers: "transfer",
     prodGroups: "productgroup", units: "productunit", groups: "newgroup",
     supplierGroups: "supplier", incomeCats: "incomehead",
@@ -1303,7 +1303,7 @@
       return (typeof window.canManageUsers === "function" && canManageUsers()) ||
         can("users", action);
     if (k === "collections" && action === "create")
-      return can("collection", "create") || can("customerdue", "create") ||
+      return can("customerdue", "create") ||
         can("customerlist", "create");
     if (k === "products" && action === "edit")
       return can("newproduct", "edit") || can("purchase", "create") ||

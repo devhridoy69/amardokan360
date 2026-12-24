@@ -736,17 +736,23 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,status:'draft',
   items:[{product_id:1,qty:99999}]});
  ok('draft oversell blocked',r.status===400);
- // draft delete permission gate: staff preset has draftlist view/edit only,
- // so own-draft delete is 403 and reserve stays; Admin-granted delete works.
+ // draft cancel: POS staff preset can cancel his OWN held draft (stock
+ // back, no ledger), but never another user's draft.
  const gateStock0=await stockQty(2,1);
  r=await call('POST','/api/sales',staff,{branch_id:2,customer_id:2,status:'draft',
-  items:[{product_id:1,qty:1}]});
- ok('staff draft saved, stock reserved',r.status===201
-  &&await stockQty(2,1)===gateStock0-1);
+  payment:8,items:[{product_id:1,qty:1}]});
+ ok('staff draft saved, stock held, no money moved',r.status===201
+  &&await stockQty(2,1)===gateStock0-1&&await invLedger(r.body.invoice.id)===0);
  const gateDraftId=r.body.invoice.id;
- r=await call('DELETE',`/api/drafts/${gateDraftId}`,staff);
- ok('draft delete without permission 403, reserve kept',r.status===403
-  &&await stockQty(2,1)===gateStock0-1&&!!(await invRow(gateDraftId)));
+ r=await call('POST','/api/sales',admin,{branch_id:2,customer_id:2,status:'draft',
+  items:[{product_id:1,qty:1}]});
+ const otherDraftId=r.body.invoice.id;
+ r=await call('DELETE',`/api/drafts/${otherDraftId}`,staff);
+ ok('staff cannot cancel another user draft 403, reserve kept',r.status===403
+  &&await stockQty(2,1)===gateStock0-2&&!!(await invRow(otherDraftId)));
+ r=await call('DELETE',`/api/drafts/${otherDraftId}`,admin);
+ ok('admin draft cancel releases reserve',r.status===200
+  &&await stockQty(2,1)===gateStock0-1);
  r=await call('POST','/api/users',admin,{username:'draftdel',password:'Draftdel123',
   full_name:'Draft Deleter',role:'staff',branch_ids:[2],
   permissions:{home:['view'],newinvoice:['view','create'],
@@ -759,9 +765,9 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('DELETE',`/api/drafts/${grantedDraftId}`,draftDelTok);
  ok('granted draft delete releases reserve',r.status===200
   &&await stockQty(2,1)===gateStock0-1);
- r=await call('DELETE',`/api/drafts/${gateDraftId}`,admin); // cleanup staff draft
- ok('admin draft delete releases reserve',r.status===200
-  &&await stockQty(2,1)===gateStock0);
+ r=await call('DELETE',`/api/drafts/${gateDraftId}`,staff); // POS user cancels own hold
+ ok('staff cancels own draft, stock back, no ledger',r.status===200
+  &&await stockQty(2,1)===gateStock0&&await invLedger(gateDraftId)===0);
  // Legacy draft (created before stock reserve, flag 0, stock never taken):
  // admin delete with browser-style empty JSON body must succeed and must
  // NOT inflate stock.

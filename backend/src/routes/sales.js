@@ -347,8 +347,8 @@ module.exports=async app=>{
      [inv.branch_id,it.product_id,back],conn);
     await q(`UPDATE invoice_items SET returned_qty=qty WHERE id=?`,[it.id],conn);}
    const refund=Number(inv.payment);
-   await q(`UPDATE invoices SET status='returned',return_date=CURDATE(),
-     returned_amount=total_bill,due=0 WHERE id=?`,[invId],conn);
+   await q(`UPDATE invoices SET status='returned',return_date=CURDATE(),returned_by=?,
+     returned_amount=total_bill,due=0 WHERE id=?`,[req.user.id,invId],conn);
    await ledger(conn,{accountId:await ledgerAccountId(conn,inv.account_id,inv.branch_id),
     branchId:inv.branch_id,type:'sale_return',
     amount:-refund,refType:'invoice',refId:invId,userId:req.user.id});
@@ -437,9 +437,9 @@ module.exports=async app=>{
     ?Math.floor(taka(totalC)/loy.money_amount)*loy.points:0;
    await q(`UPDATE invoices SET subtotal=?,discount=?,vat=?,total_bill=?,
      cost_total=?,payment=?,due=?,points_earned=?,
-     returned_amount=returned_amount+?,return_date=CURDATE() WHERE id=?`,
+     returned_amount=returned_amount+?,return_date=CURDATE(),returned_by=? WHERE id=?`,
     [taka(lineNewC),taka(discountC),taka(vatC),taka(totalC),taka(costC),
-     taka(paymentC),taka(dueC),pointsEarned,taka(returnedC),invId],conn);
+     taka(paymentC),taka(dueC),pointsEarned,taka(returnedC),req.user.id,invId],conn);
    if(inv.customer_id&&pointsEarned!==inv.points_earned)
     await q(`UPDATE customers SET points=GREATEST(0,points+?) WHERE id=?`,
      [pointsEarned-inv.points_earned,inv.customer_id],conn);

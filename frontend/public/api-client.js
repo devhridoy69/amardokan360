@@ -301,7 +301,10 @@
       payments: num(r.payment) > 0 ? [{ date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
         account: r.account_name || "Cash", amount: num(r.payment) }] : [],
       pointEarned: num(r.points_earned), pointsUsed: num(r.points_used), status: r.status,
-      returnedAmount: num(r.returned_amount), returnDate: String(r.return_date || "").slice(0,10) };
+      returnedAmount: num(r.returned_amount), returnDate: String(r.return_date || "").slice(0,10),
+      returnUser: r.returned_by_name || "", returnedBy: r.returned_by_name || "",
+      returnedById: r.returned_by_resolved != null ? r.returned_by_resolved : (r.returned_by != null ? r.returned_by : null),
+      returnedByUsername: r.returned_by_username || "" };
   }
   function applyBootstrap(b) {
     // Optional-module failures arrive as safe per-section reasons;
@@ -368,7 +371,7 @@
       S.invoices = b.invoices.filter(function (r) { return r.status === "completed"; })
         .map(function (r) { return mapInvoice(r, "sale"); });
       S.returns = b.invoices.filter(function (r) { return r.status === "returned"; })
-        .map(function (r) { var m = mapInvoice(r, "sale"); m.returnDate = m.date; return m; });
+        .map(function (r) { var m = mapInvoice(r, "sale"); if (!m.returnDate) m.returnDate = m.date; return m; });
       S.recycle = b.invoices.filter(function (r) { return r.status === "deleted"; })
         .map(function (r) { return mapInvoice(r, "sale"); });
     }

@@ -168,7 +168,7 @@ CREATE TABLE IF NOT EXISTS invoices(
  previous_due DECIMAL(12,2) NOT NULL DEFAULT 0,
  account VARCHAR(60) NOT NULL DEFAULT 'cash', payment_method VARCHAR(60) NOT NULL DEFAULT 'COD',
  customer_note VARCHAR(500) NULL, due_collection_date DATE NULL,
- sale_date DATE NULL, return_date DATE NULL,
+ sale_date DATE NULL, return_date DATE NULL, returned_by BIGINT UNSIGNED NULL,
  returned_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
  status ENUM('completed','draft','returned','deleted') NOT NULL DEFAULT 'completed',
  deleted_from_status ENUM('completed','draft','returned') NULL,
@@ -178,10 +178,12 @@ CREATE TABLE IF NOT EXISTS invoices(
  CONSTRAINT fk_inv_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
  CONSTRAINT fk_inv_customer FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE SET NULL,
  CONSTRAINT fk_inv_user FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL,
+ CONSTRAINT fk_inv_returned_by FOREIGN KEY(returned_by) REFERENCES users(id) ON DELETE SET NULL,
  CONSTRAINT fk_inv_account FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE SET NULL,
  INDEX idx_inv_branch_status_date(branch_id,status,sale_date),
  INDEX idx_inv_customer_status(customer_id,status),
  INDEX idx_inv_status_date(status,sale_date), INDEX idx_inv_user_date(created_by,sale_date),
+ INDEX idx_inv_returned_by_date(returned_by,return_date),
  INDEX idx_inv_mobile(customer_mobile)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS invoice_items(

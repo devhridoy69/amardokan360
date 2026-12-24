@@ -117,12 +117,27 @@ module.exports=async app=>{
  app.get('/reports/sales-return',{preHandler:requirePerm('salesreturnreport','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'i.branch_id');
   const{from,to}=dateRange(req.query);const pg=pageParams(req);
-  const where=`i.return_date BETWEEN ? AND ? AND ${scope.sql}
+  // Returned-by: stored actor, old rows fall back to audit log, then
+  // cash ledger, then invoice creator (never blank when a user exists).
+  const returnedByExpr=`COALESCE(i.returned_by,
+    (SELECT l.user_id FROM activity_logs l
+      WHERE l.action IN ('Sale Return','Exchange') AND l.details=i.invoice_no
+      ORDER BY l.id DESC LIMIT 1),
+    (SELECT l.created_by FROM cash_ledger l
+      WHERE l.ref_type='invoice' AND l.ref_id=i.id
+        AND l.type IN ('sale_return','exchange_refund','exchange_payment')
+      ORDER BY l.id DESC LIMIT 1),i.created_by)`;
+  let where=`i.return_date BETWEEN ? AND ? AND ${scope.sql}
      AND (i.status='returned' OR i.returned_amount>0)`;
   const wArgs=[from,to,...scope.params];
+  if(id(req.query.user_id)){where+=` AND ${returnedByExpr}=?`;
+   wArgs.push(id(req.query.user_id));}
   const rows=await q(`SELECT i.id,i.invoice_no,i.sale_date,i.return_date,i.customer_name,
-    b.name branch_name,i.status,i.total_bill,i.payment,i.returned_amount
+    b.name branch_name,i.status,i.total_bill,i.payment,i.returned_amount,
+    ${returnedByExpr} returned_by,ru.full_name returned_by_name,
+    ru.username returned_by_username
    FROM invoices i JOIN branches b ON b.id=i.branch_id
+   LEFT JOIN users ru ON ru.id=${returnedByExpr}
    WHERE ${where} ORDER BY i.return_date DESC,i.id DESC
    ${pg?'LIMIT ? OFFSET ?':''}`,pg?[...wArgs,pg.limit,pg.offset]:wArgs);
   const totals=await one(`SELECT COUNT(*) returns,

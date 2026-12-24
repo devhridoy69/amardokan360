@@ -156,12 +156,25 @@ module.exports=async app=>{
        FROM accounts a WHERE a.status='active' ORDER BY a.id`
      :`SELECT a.id,a.name,a.branch_id,a.status FROM accounts a
        WHERE a.status='active' ORDER BY a.id`)),
-   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist'),()=>q(`SELECT i.*,b.name branch_name,
-     u.full_name created_by_name,u.username created_by_username FROM invoices i
+   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist')||view('salesreturnreport')||view('returnlist')||view('exchangereturn'),()=>q(`SELECT i.*,b.name branch_name,
+     u.full_name created_by_name,u.username created_by_username,
+     COALESCE(i.returned_by,
+       (SELECT l.user_id FROM activity_logs l WHERE l.action IN ('Sale Return','Exchange')
+         AND l.details=i.invoice_no ORDER BY l.id DESC LIMIT 1),
+       (SELECT l.created_by FROM cash_ledger l WHERE l.ref_type='invoice' AND l.ref_id=i.id
+         AND l.type IN ('sale_return','exchange_refund','exchange_payment')
+         ORDER BY l.id DESC LIMIT 1),i.created_by) returned_by_resolved,
+     ru.full_name returned_by_name,ru.username returned_by_username FROM invoices i
      JOIN branches b ON b.id=i.branch_id LEFT JOIN users u ON u.id=i.created_by
+     LEFT JOIN users ru ON ru.id=COALESCE(i.returned_by,
+       (SELECT l.user_id FROM activity_logs l WHERE l.action IN ('Sale Return','Exchange')
+         AND l.details=i.invoice_no ORDER BY l.id DESC LIMIT 1),
+       (SELECT l.created_by FROM cash_ledger l WHERE l.ref_type='invoice' AND l.ref_id=i.id
+         AND l.type IN ('sale_return','exchange_refund','exchange_payment')
+         ORDER BY l.id DESC LIMIT 1),i.created_by)
      WHERE ${invScope.sql} AND i.status IN ${invStatuses}
      ORDER BY i.id DESC LIMIT 200`,invScope.params)),
-   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist'),()=>q(`SELECT ii.* FROM invoice_items ii
+   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist')||view('salesreturnreport')||view('returnlist')||view('exchangereturn'),()=>q(`SELECT ii.* FROM invoice_items ii
      JOIN (SELECT id FROM invoices WHERE ${plainScope.sql}
        AND status IN ${invStatuses} ORDER BY id DESC LIMIT 200) recent
        ON recent.id=ii.invoice_id`,plainScope.params)),
@@ -342,8 +355,13 @@ module.exports=async app=>{
      ORDER BY entry_date`,dScope.params)),
    // Salesman sees only his own counter rows; manager/admin see all
    // salesmen of the branch (who started with how much).
-   OPT('opening_balances',view('openingbalance'),()=>{const bs=sc('o.branch_id');
-    const own=['admin','manager'].includes(u.role)?{sql:'1=1',params:[]}
+   // POS header chip: a POS (newinvoice) user without Opening Balance
+   // view still gets ONLY his own counter opening rows, so he can see
+   // how much he started with; boss all-rows needs openingbalance view.
+   OPT('opening_balances',view('openingbalance')||view('newinvoice'),()=>{
+    const bs=sc('o.branch_id');
+    const own=view('openingbalance')&&['admin','manager'].includes(u.role)
+     ?{sql:'1=1',params:[]}
      :{sql:'(o.salesman_user_id=? OR (o.salesman_user_id IS NULL AND o.created_by=?))',
        params:[u.id,u.id]};
     return q(

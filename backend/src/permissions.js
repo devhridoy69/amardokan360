@@ -31,7 +31,7 @@ function preset(name){
   newproduct:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
   multishopstock:['view','create'],stockupdate:['view','create'],stockcheck:['view'],
   cashiershift:['view','create'],openingbalance:['view','create','edit','print'],
-  closingbalance:['view','create','edit','print'],advancebooking:['view','create'],draftlist:['view','edit']};}
+  closingbalance:['view','create','edit','print'],advancebooking:['view','create'],draftlist:['view','edit','delete']};}
 // Validate/sanitize a permission map from Admin input. Unknown pages/actions
 // dropped; adminpanel can never be granted to a non-admin.
 function sanitizePerms(input,role){

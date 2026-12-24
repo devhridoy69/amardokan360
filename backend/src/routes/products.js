@@ -35,7 +35,9 @@ module.exports=async app=>{
   const branchId=resolveBranch(req,req.query.branch_id,{required:true});
   const product=await one(`SELECT p.*,COALESCE(bs.qty,0) branch_qty,
     COALESCE(bs.discount,0) branch_discount,
-    p.sell_price-COALESCE(bs.discount,0) final_price
+    p.sell_price-LEAST(COALESCE(bs.discount,0),
+     CASE WHEN p.buy_price>0 THEN GREATEST(p.sell_price-p.buy_price,0)
+     ELSE p.sell_price END) final_price
    FROM products p LEFT JOIN branch_stock bs ON bs.product_id=p.id AND bs.branch_id=?
    WHERE p.barcode=? AND p.status='active'`,[branchId,clean(req.params.code,64)]);
   if(!product)throw notFound('No product exist with this barcode');
@@ -79,9 +81,11 @@ module.exports=async app=>{
    checkPrices(buy,sell);
    if(canEdit)for(const s of stocks)checkDiscount(sell,buy,s.discount||0);
    await tx(async conn=>{
-    if(canEdit)await q(`UPDATE products SET group_name=?,unit=?,description=?,buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
+    if(canEdit){await q(`UPDATE products SET group_name=?,unit=?,description=?,buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
      [clean(b.group_name,80)||exist.group_name,clean(b.unit,40)||exist.unit,
       clean(b.description),buy,sell,b.alert_qty??exist.alert_qty,exist.id],conn);
+     await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
+      [Math.max(0,Number(sell)-Number(buy)),exist.id],conn);}
     for(const s of stocks){
      const cur=await one(`SELECT qty,discount FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
       [s.branch_id,exist.id],conn);
@@ -112,8 +116,7 @@ module.exports=async app=>{
   if(!cur)throw notFound('Product not found');
   const buy=b.buy_price??cur.buy_price,sell=b.sell_price??cur.sell_price;
   checkPrices(buy,sell);
-  const maxDisc=await one(`SELECT COALESCE(MAX(discount),0) d FROM branch_stock WHERE product_id=?`,[pid]);
-  checkDiscount(sell,buy,maxDisc.d);
+  // Existing branch discounts clamp to the new margin in the tx below.
   const stocks=(b.stocks||[]).filter(s=>{
    if(req.user.role==='admin')return true;
    if(!req.user.branch_ids.includes(Number(s.branch_id)))
@@ -136,6 +139,8 @@ module.exports=async app=>{
      await q(`INSERT INTO stock_updates(branch_id,product_id,qty_added,new_stock,created_by)
       VALUES(?,?,?,?,?)`,[s.branch_id,pid,newQty-(curStock?Number(curStock.qty):0),newQty,req.user.id],conn);
    }
+   await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
+    [Math.max(0,Number(sell)-Number(buy)),pid],conn);
    // Unselected branch in edit: remove availability only when it holds no
    // stock — a branch with qty>0 is never silently deleted.
    if(Array.isArray(b.stocks)&&req.user.role==='admin'){

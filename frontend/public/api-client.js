@@ -976,7 +976,20 @@
       capturedToasts.forEach(function (m) { origToast(m); }); // validation toast
     if (!online || !token || !d || after === before && mode !== "draft") return out;
     if (d.editId && /^\d+$/.test(String(d.editId))) {
-      if (window.toast) toast("Note: invoice edit is local-only (no API update endpoint yet)");
+      if (kind === "purchase") {
+        // Row Buy/Sell must reach product master on the server too.
+        var priceItems = d.items.map(function (i) {
+          var p = byName(S.products, i.name) || barcodeCache[i.code];
+          return { product_id: p && /^\d+$/.test(p.id) ? Number(p.id) : null,
+            buy_price: num(i.price), sell_price: num(i.sell),
+            discount: num(i.discAmt) };
+        }).filter(function (i) { return i.product_id; });
+        if (priceItems.length) sync("Purchase price", async function () {
+          await api("/api/purchases/" + d.editId + "/prices",
+            { method: "PUT", body: { items: priceItems } });
+        });
+      } else if (window.toast)
+        toast("Note: invoice edit is local-only (no API update endpoint yet)");
       return out;
     }
     var rec = (kind === "purchase" ? S.purchases : S.invoices)[0] || {};

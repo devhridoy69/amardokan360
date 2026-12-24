@@ -577,7 +577,10 @@ module.exports=async app=>{
    if(branchId){const cur=p.stock.find(s=>Number(s.branch_id)===branchId);
     p.branch_qty=cur?Number(cur.qty):0;
     p.branch_discount=cur?Number(cur.discount):0;
-    p.final_price=taka(cents(p.sell_price)-cents(p.branch_discount));}}
+    const maxDiscC=cents(p.buy_price)>0
+     ?Math.max(0,cents(p.sell_price)-cents(p.buy_price)):cents(p.sell_price);
+    p.final_price=taka(cents(p.sell_price)
+     -Math.min(cents(p.branch_discount),maxDiscC));}}
   const attach=(rows,items,key)=>{const by={};
    for(const it of items)(by[it[key]]||=[]).push(it);
    for(const r of rows)r.items=by[r.id]||[];return rows;};

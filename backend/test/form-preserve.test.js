@@ -54,7 +54,7 @@ test('background rerender preserves unsaved Add Product inputs',()=>{
 
 test('preserve only same-route background render; explicit reset clears',()=>{
  assert.match(html,/data-preserve-form="crud:/);
- assert.match(html,/scroll===false&&LAST_ROUTE===route&&!FORM_RESET_PENDING/);
+ assert.match(html,/scroll===false&&LAST_ROUTE===route&&!_formReset/);
  assert.match(html,/restorePreservedForm\(_preservedForm\)/);
  assert.match(html,/FORM_RESET_PENDING=true;render\(false\);return false/);
  assert.match(html,/FORM_RESET_PENDING=true;render\(false\);window\.scrollTo\(0,0\)/);

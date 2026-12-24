@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
-const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
+const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
 const {clean,reqStr,reqId,id,notFound,bad,forbidden,audit,like,paging,pageOut,dateRange,
  ledger,supplierDue,resolveAccountId,ledgerAccountId,
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
@@ -37,7 +37,7 @@ module.exports=async app=>{
      line_total:taka(Math.round(cents(buy)*qty))});}
    const discountC=Math.min(cents(b.discount||0),subtotalC);
    const totalC=Math.max(0,subtotalC-discountC+cents(b.vat||0)+cents(b.transport||0));
-   const paymentC=cents(b.payment??taka(totalC));
+   const paymentC=cents(b.payment??0); // empty payment = full supplier due
    if(paymentC<0||paymentC>totalC+(supplier?cents(await supplierDue(supplier.id,conn)):0))
     throw bad('Payment cannot exceed purchase total + supplier due');
    const appliedC=Math.min(paymentC,totalC);const dueC=totalC-appliedC;
@@ -65,7 +65,10 @@ module.exports=async app=>{
     await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,?)
       ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),discount=VALUES(discount)`,[branchId,l.product_id,l.qty,l.discount],conn);
     await q(`UPDATE products SET buy_price=?,sell_price=? WHERE id=?`,
-     [l.buy_price,l.sell_price,l.product_id],conn);}
+     [l.buy_price,l.sell_price,l.product_id],conn);
+    // Master price changed: no branch discount may take final below buy.
+    await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
+     [taka(Math.max(0,cents(l.sell_price)-cents(l.buy_price))),l.product_id],conn);}
    if(supplier&&paymentC>totalC){ // extra pays old supplier due, oldest first
     let left=paymentC-totalC;
     const openPay=Math.min(left,cents(supplier.opening_due));
@@ -82,6 +85,49 @@ module.exports=async app=>{
    return{id:r.insertId,purchase_no:purchaseNo,challan_no:challanNo,previous_due:prevDue,total_amount:taka(totalC),
     payment:taka(paymentC),due:taka(dueC),items:lines};});
   await audit(req,'Purchase',out.purchase_no,branchId);reply.code(201);return{ok:true,...out};});
+ // Purchase edit price sync: row Buy/Sell updates product master everywhere
+ // (list/POS/barcode/reports/stock value/profit read master), branch
+ // discounts clamp to the new margin, purchase totals/due recompute.
+ app.put('/purchases/:id/prices',{preHandler:requireAnyPerm(
+  [['purchase','edit'],['purchaseinvoicelist','edit']])},async req=>{
+  const pid=reqId(req.params.id,'Purchase');
+  const items=Array.isArray(req.body.items)?req.body.items:[];
+  if(!items.length)throw bad('Purchase items required');
+  const out=await tx(async conn=>{
+   const pur=await one(`SELECT * FROM purchases WHERE id=? FOR UPDATE`,[pid],conn);
+   if(!pur)throw notFound('Purchase not found');
+   resolveBranch(req,pur.branch_id);
+   if(pur.status==='deleted')throw bad('Purchase already deleted');
+   for(const it of items){
+    const prodId=reqId(it.product_id,'Product');
+    const row=await one(`SELECT pi.id,p.name FROM purchase_items pi
+     JOIN products p ON p.id=pi.product_id
+     WHERE pi.purchase_id=? AND pi.product_id=? FOR UPDATE`,[pid,prodId],conn);
+    if(!row)throw bad('Product is not in this purchase');
+    const buy=Number(it.buy_price),sell=Number(it.sell_price);
+    const disc=Number(it.discount||0);
+    if(!(buy>=0)||!(sell>=0))throw bad(`Invalid price for ${row.name}`);
+    if(cents(sell)<cents(buy))
+     throw bad(`Sales Price cannot be less than Purchase Price for ${row.name}`);
+    if(!(disc>=0)||cents(disc)>cents(sell)-cents(buy))
+     throw bad(`Discount cannot take Sell Price below Purchase Price for ${row.name}`);
+    await q(`UPDATE purchase_items SET buy_price=?,sell_price=?,discount=?,
+     line_total=ROUND(?*qty,2) WHERE id=?`,[buy,sell,disc,buy,row.id],conn);
+    await q(`UPDATE products SET buy_price=?,sell_price=? WHERE id=?`,
+     [buy,sell,prodId],conn);
+    await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
+     [taka(Math.max(0,cents(sell)-cents(buy))),prodId],conn);
+    await q(`UPDATE branch_stock SET discount=? WHERE branch_id=? AND product_id=?`,
+     [disc,pur.branch_id,prodId],conn);}
+   const sub=await one(`SELECT COALESCE(SUM(line_total),0) s FROM purchase_items
+    WHERE purchase_id=?`,[pid],conn);
+   const totalC=Math.max(0,cents(sub.s)-cents(pur.discount)
+    +cents(pur.vat)+cents(pur.transport));
+   const dueC=Math.max(0,totalC-cents(pur.payment));
+   await q(`UPDATE purchases SET subtotal=?,total_amount=?,due=? WHERE id=?`,
+    [taka(cents(sub.s)),taka(totalC),taka(dueC),pid],conn);
+   return{id:pid,total_amount:taka(totalC),due:taka(dueC)};});
+  await audit(req,'Purchase Price Sync',String(pid));return{ok:true,...out};});
  app.get('/purchases',{preHandler:requirePerm('purchaseinvoicelist','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'p.branch_id');
   const p=paging(req.query);const where=[scope.sql,`p.status!='deleted'`];const args=[...scope.params];

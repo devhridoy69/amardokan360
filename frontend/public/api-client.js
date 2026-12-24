@@ -394,6 +394,12 @@
       return { id: sid(a.id), name: a.name, number: a.number || "",
         shopId: sid(a.branch_id), balance: num(a.balance),
         desc: a.type || "", opening: num(a.opening_balance) }; });
+    window.AD360_INVOICES_LOADED = !!b.invoices;
+    window.AD360_POS_TODAY_SALES = b.pos_today_sales
+      ? b.pos_today_sales.map(function (r) {
+          return { branchId: sid(r.branch_id), total: num(r.total),
+            date: new Date().toLocaleDateString("en-CA") }; })
+      : null;
     if (b.invoices) {
       S.invoices = b.invoices.filter(function (r) { return r.status === "completed"; })
         .map(function (r) { return mapInvoice(r, "sale"); });
@@ -654,6 +660,7 @@
         advance: num(x.advance), due: num(x.due),
         deliveryDate: String(x.delivery_date || "").slice(0, 10),
         status: x.status, date: String(x.created_at || "").slice(0, 10),
+        createdBy: x.created_by_name || "", createdByUsername: x.created_by_username || x.created_by_name || "",
         account: x.account_name || "Cash",
         items: (x.items || []).map(function (i) { return {
           productId: sid(i.product_id), name: i.product_name,
@@ -736,7 +743,8 @@
     if (!bootLoaded) bootLoading("Please wait");
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        var b = await api("/api/bootstrap", { timeout: 15000 });
+        var b = await api("/api/bootstrap?today=" +
+          new Date().toLocaleDateString("en-CA"), { timeout: 15000 });
         // Server answered: a screen-apply/render error is NOT API DOWN.
         try { applyBootstrap(b); if (window.render) render(false); }
         catch (renderErr) {
@@ -862,7 +870,7 @@
     catch (e) {
       if (onFail) { try { onFail(e); } catch (e2) {} }
       else { if (isOffline(e)) setOnline(false); saveErrorPopup(label, e); }
-      refreshSoon(); // server truth replaces the optimistic local row
+      refresh(true); // immediate rollback: server truth replaces optimistic row
       return false;
     } finally { syncing--; badge(); }
   }
@@ -1275,7 +1283,100 @@
         (!userKey || pendingUserPassword.userKey === userKey))
       pendingUserPassword = null;
   }
+
+  /* Permission guard: NO optimistic local create/edit/delete without
+     permission — not even for one second. Runs synchronously right
+     after the UI handler, rolls the local change back immediately,
+     shows an English warning popup, and never calls the API.
+     Backend requirePerm remains the second line of defence. */
+  var PERM_ROUTE = { shops: "branches", users: "users", products: "newproduct",
+    customers: "newcustomer", suppliers: "supplier", accounts: "newaccount",
+    collections: "collection", expenses: "expense",
+    supplierPayments: "supplierpayment", transfers: "transfer",
+    prodGroups: "productgroup", units: "productunit", groups: "newgroup",
+    supplierGroups: "supplier", incomeCats: "incomehead",
+    expenseCats: "expensehead", expenseSubCats: "expensesubhead",
+    damages: "productdamage" };
+  function permAllowed(k, action) {
+    if (typeof window.can !== "function") return true;
+    if (k === "users")
+      return (typeof window.canManageUsers === "function" && canManageUsers()) ||
+        can("users", action);
+    if (k === "collections" && action === "create")
+      return can("collection", "create") || can("customerdue", "create") ||
+        can("customerlist", "create");
+    if (k === "products" && action === "edit")
+      return can("newproduct", "edit") || can("purchase", "create") ||
+        can("purchase", "edit");
+    return can(PERM_ROUTE[k], action);
+  }
+  function permDeniedPopup(k, action) {
+    var label = (window.pageLabel ? pageLabel(PERM_ROUTE[k]) : PERM_ROUTE[k]);
+    var act = action === "create" ? "Create / Add" :
+      action === "edit" ? "Edit" : "Delete";
+    var msg = "Permission required: " + label + " — " + act +
+      " access is required. Nothing was created or changed. Ask Admin to grant it.";
+    if (window.openModal) {
+      openModal("Permission required",
+        '<p class="helper" id="perm-guard-msg"></p>' +
+        '<div class="modalfoot"><button type="button" class="btn" onclick="App.closeModal()">OK</button></div>');
+      var el = document.getElementById("perm-guard-msg");
+      if (el) el.textContent = msg;
+    } else if (window.toast) toast(msg);
+  }
+  function guardDiff(before) {
+    var denied = null;
+    Object.keys(ENDPOINTS).forEach(function (k) {
+      var rows = S[k] || [], now = {};
+      rows.forEach(function (r) { now[r.id] = r; });
+      // unauthorized CREATE: remove local row at once
+      if (!permAllowed(k, "create")) {
+        S[k] = rows.filter(function (r) {
+          var fromServer = (k === "users" ? !!r.apiId : /^\d+$/.test(r.id)) ||
+            /^(sg|ic|ec|es)\d+$/.test(r.id);
+          if (!before[k][r.id] && !fromServer) {
+            denied = denied || { k: k, action: "create" }; return false;
+          }
+          return true;
+        });
+        rows = S[k]; now = {};
+        rows.forEach(function (r) { now[r.id] = r; });
+      }
+      // unauthorized EDIT: restore previous row (accounts balance-only
+      // changes from money entries are not an account edit)
+      if (k !== "accounts" && !NO_PUT[k] && !permAllowed(k, "edit")) {
+        rows.forEach(function (r, i) {
+          var isApi = k === "users" ? !!r.apiId : /^\d+$/.test(r.id);
+          if (before[k][r.id] && isApi &&
+              before[k][r.id] !== JSON.stringify(r)) {
+            try { rows[i] = JSON.parse(before[k][r.id]); } catch (e) {}
+            denied = denied || { k: k, action: "edit" };
+          }
+        });
+      }
+      // unauthorized DELETE: restore deleted server row
+      if (k !== "shops" && !permAllowed(k, "delete")) {
+        Object.keys(before[k]).forEach(function (idKey) {
+          if (now[idKey]) return;
+          var oldRow = null;
+          try { oldRow = JSON.parse(before[k][idKey]); } catch (e) {}
+          var isServer = oldRow && (DELETE_BY_NAME[k] ? !!oldRow.name :
+            k === "users" ? !!oldRow.apiId : /^\d+$/.test(idKey));
+          if (isServer) {
+            S[k].push(oldRow);
+            denied = denied || { k: k, action: "delete" };
+          }
+        });
+      }
+    });
+    if (denied) {
+      if (window.render) render(false);
+      permDeniedPopup(denied.k, denied.action);
+    }
+    return !!denied;
+  }
   function diffSync(before, extra) {
+    guardDiff(before); // second line: never POST/PUT/DELETE unauthorized
     if (!online || !token) return;
     /* Edit with a new password: reset-password API, never silently
        ignored (the row itself may be unchanged, so this cannot ride
@@ -1419,6 +1520,7 @@
       var before = snapshot(), extra = {};
       captureUserPassword(extra, m, arguments);
       var out = orig.apply(this, arguments);
+      guardDiff(before); // synchronous rollback before anything is seen/saved
       // confirm-modal deletes complete later; diff again shortly after
       setTimeout(function () { diffSync(before, extra); }, 60);
       setTimeout(function () { diffSync(before, extra); }, 1200);

@@ -108,7 +108,7 @@ module.exports=async app=>{
    stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
    dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,dOpeningRecords,balanceRows,
-   openingBalances,closingBalances,
+   openingBalances,closingBalances,posTodaySales,
    warehouses,warehouseStock,stockTransfers,stockTransferItems,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
    productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,
@@ -152,7 +152,7 @@ module.exports=async app=>{
      FROM suppliers s WHERE s.status='active' ORDER BY s.company_name LIMIT 10000`)),
    P(canAccounts,()=>q(canAccountBalance
      ?`SELECT a.*,a.opening_balance+COALESCE(
-       (SELECT SUM(l.amount) FROM cash_ledger l WHERE l.account_id=a.id),0) balance
+       (SELECT SUM(l.amount) FROM cash_ledger l WHERE l.account_id=a.id AND l.type NOT IN ('advance_booking','advance_refund')),0) balance
        FROM accounts a WHERE a.status='active' ORDER BY a.id`
      :`SELECT a.id,a.name,a.branch_id,a.status FROM accounts a
        WHERE a.status='active' ORDER BY a.id`)),
@@ -302,7 +302,7 @@ module.exports=async app=>{
       -- Purchase isolation: cash_flow excludes purchase/supplier-payment
       -- ledger rows; balance (net) keeps the full account ledger.
       COALESCE(SUM(CASE WHEN type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete') THEN amount END),0) flow_net
-     FROM cash_ledger WHERE entry_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND entry_date BETWEEN ? AND ? AND ${dScope.sql}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(bs.qty),0) qty,
      COALESCE(SUM(bs.qty*p.buy_price),0) value,COUNT(DISTINCT p.id) products,
@@ -323,7 +323,7 @@ module.exports=async app=>{
    // date range or branch switch without another request.
    P(dash,()=>q(`SELECT entry_date,branch_id,account_id,
      COALESCE(SUM(amount),0) net
-     FROM cash_ledger WHERE (branch_id IS NULL OR ${dScope.sql})
+     FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND (branch_id IS NULL OR ${dScope.sql})
      GROUP BY entry_date,branch_id,account_id ORDER BY entry_date`,
      dScope.params),null),
    // Per-account base opening = account opening_balance minus applied
@@ -350,7 +350,7 @@ module.exports=async app=>{
    // receive/expense/supplier/refund/other and closing for any range.
    OPT('balance_rows',view('openingclosing')||view('openingbalance')||view('closingbalance'),()=>q(`SELECT entry_date,branch_id,account_id,
      type,COALESCE(SUM(amount),0) amount FROM cash_ledger
-     WHERE (branch_id IS NULL OR ${dScope.sql})
+     WHERE type NOT IN ('advance_booking','advance_refund') AND (branch_id IS NULL OR ${dScope.sql})
      GROUP BY entry_date,branch_id,account_id,type
      ORDER BY entry_date`,dScope.params)),
    // Salesman sees only his own counter rows; manager/admin see all
@@ -358,6 +358,34 @@ module.exports=async app=>{
    // POS header chip: a POS (newinvoice) user without Opening Balance
    // view still gets ONLY his own counter opening rows, so he can see
    // how much he started with; boss all-rows needs openingbalance view.
+   // POS header Today Sales chip: logged-in user's OWN net sales
+   // today per branch (completed today minus whole returns done
+   // today on older invoices). Own only, never other users' sales;
+   // POS (newinvoice) permission is enough, no invoice-list needed.
+   OPT('pos_today_sales',view('newinvoice'),()=>{
+    const bs=sc('i.branch_id');
+    const day=/^\d{4}-\d{2}-\d{2}$/.test(req.query.today||'')
+     ?req.query.today:null;
+    return q(
+    `SELECT i.branch_id,
+      COALESCE(SUM(CASE
+        WHEN i.status='completed' AND i.sale_date=COALESCE(?,CURDATE())
+         AND i.created_by=? THEN i.total_bill
+        WHEN i.status='returned'
+         AND i.return_date=COALESCE(?,CURDATE())
+         AND i.sale_date<COALESCE(?,CURDATE())
+         AND i.returned_by=? THEN -i.total_bill
+        ELSE 0 END),0) total
+     FROM invoices i
+     WHERE ${bs.sql}
+       AND ((i.status='completed' AND i.sale_date=COALESCE(?,CURDATE())
+             AND i.created_by=?)
+         OR (i.status='returned'
+             AND i.return_date=COALESCE(?,CURDATE())
+             AND i.sale_date<COALESCE(?,CURDATE())
+             AND i.returned_by=?))
+     GROUP BY i.branch_id`,
+     [day,u.id,day,day,u.id,...bs.params,day,u.id,day,day,u.id]);}),
    OPT('opening_balances',view('openingbalance')||view('newinvoice'),()=>{
     const bs=sc('o.branch_id');
     const own=view('openingbalance')&&['admin','manager'].includes(u.role)
@@ -467,7 +495,7 @@ module.exports=async app=>{
      u.full_name user_name,a.name account_name,
      COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
        WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-       AND l.created_by=s.user_id AND l.created_at>=s.opened_at
+       AND l.created_by=s.user_id AND l.type NOT IN ('advance_booking','advance_refund') AND l.created_at>=s.opened_at
        AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) ledger_total,
      COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
        WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
@@ -506,14 +534,14 @@ module.exports=async app=>{
      LEFT JOIN users u ON u.id=sp.created_by
      WHERE ${sc('sp.branch_id').sql} ORDER BY sp.id DESC LIMIT 200`,
      sc('sp.branch_id').params)),
-   OPT('advance_bookings',view('advancebooking'),()=>q(`SELECT ab.*,b.name branch_name,
-     u.full_name created_by_name,i.invoice_no FROM advance_bookings ab
+   OPT('advance_bookings',view('advancebooking')||view('preorderpayment'),()=>q(`SELECT ab.*,b.name branch_name,
+     u.full_name created_by_name,u.username created_by_username,i.invoice_no FROM advance_bookings ab
      JOIN branches b ON b.id=ab.branch_id
      LEFT JOIN users u ON u.id=ab.created_by
      LEFT JOIN invoices i ON i.id=ab.invoice_id
      WHERE ${sc('ab.branch_id').sql} ORDER BY ab.id DESC LIMIT 200`,
      sc('ab.branch_id').params)),
-   OPT('advance_booking_items',view('advancebooking'),()=>q(`SELECT abi.* FROM advance_booking_items abi
+   OPT('advance_booking_items',view('advancebooking')||view('preorderpayment'),()=>q(`SELECT abi.* FROM advance_booking_items abi
      JOIN (SELECT id FROM advance_bookings WHERE ${plainScope.sql}
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=abi.booking_id`,plainScope.params)),
@@ -693,6 +721,7 @@ module.exports=async app=>{
    stock_updates:stockUpdates,discount_updates:discountUpdates,
    damages,logs,deleted_reports:deletedReports,
    opening_balances:openingBalances,closing_balances:closingBalances,
+   pos_today_sales:posTodaySales,
    warehouses,warehouse_stock:warehouseStock,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,
    advance_bookings:advanceBookings,racks,product_racks:productRacks,

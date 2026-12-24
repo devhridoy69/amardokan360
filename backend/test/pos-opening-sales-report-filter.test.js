@@ -13,7 +13,7 @@ const bootstrap=fs.readFileSync(
 test('POS header: own opening balance chip beside title, entry modal',()=>{
  assert.equal(html,appHtml,'index.html and app.html identical');
  // chip sits in the red area right of "New Invoice — POS Sale", sale only
- assert.match(html,/sale\?posOpeningChipHtml\(d\.shopId\):""/);
+ assert.match(html,/sale\?posOpeningChipHtml\(d\.shopId\)\+posSalesChipHtml\(d\.shopId\):""/);
  assert.match(html,/id="pos-opening-chip"/);
  assert.match(html,/"Opening Balance: ৳"\+money\(total\)/);
  assert.match(html,/"Set Opening Balance"/);

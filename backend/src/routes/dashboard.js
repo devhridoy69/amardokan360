@@ -37,7 +37,11 @@ module.exports=async app=>{
     -- Purchase isolation: cash_flow excludes purchase/supplier-payment
     -- ledger rows; balance (net) keeps the full account ledger.
     COALESCE(SUM(CASE WHEN type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete') THEN amount END),0) flow_net
-   FROM cash_ledger WHERE entry_date BETWEEN ? AND ? AND ${invScope.sql}`,
+   FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND entry_date BETWEEN ? AND ? AND ${invScope.sql}`,
+   [from,to,...invScope.params]);
+  const advancePay=await one(`SELECT COALESCE(SUM(advance),0) total
+   FROM advance_bookings WHERE status='booked'
+   AND DATE(created_at) BETWEEN ? AND ? AND ${invScope.sql}`,
    [from,to,...invScope.params]);
   const stockScope=branchScope(req,'bs.branch_id');
   const stock=await one(`SELECT COALESCE(SUM(bs.qty),0) qty,
@@ -61,6 +65,7 @@ module.exports=async app=>{
     invoices:Number(sales.invoices),expenses:Number(expense.total),profit,
     purchase:Number(purchase.total),sold_qty:Number(sold.qty),
     due_collection:Number(collection.total),supplier_payment:Number(supplierPay.total),
+    advance_payment:Number(advancePay.total),
     cash_flow:Number(cash.flow_net),balance:Number(cash.net)},
    stock,branches};});
 };

@@ -132,7 +132,7 @@ module.exports=async app=>{
    const dueC=totalC-appliedC;
    if(!isDraft&&dueC>0&&!customer)throw bad('Walking customer cannot keep due — take full payment');
    if(!isDraft&&paymentC>totalC+cents(previousDue))
-    throw bad('Payment cannot exceed Total Bill + Previous Due');
+    throw bad(`Payment is too much: entered ৳${taka(paymentC).toFixed(2)}, but Total Bill ৳${taka(totalC).toFixed(2)} + Previous Due ৳${Number(previousDue).toFixed(2)} = maximum ৳${taka(totalC+cents(previousDue)).toFixed(2)} (extra ৳${taka(paymentC-totalC-cents(previousDue)).toFixed(2)}). Correct the payment and save again.`);
    const receiveC=cents(b.receive||0);
    const changeC=Math.max(0,receiveC-paymentC);
    const loy=await loyalty(conn);

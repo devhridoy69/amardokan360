@@ -508,15 +508,15 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('booking create total 240 advance 100 due 140',
   r.status===201&&r.body.total===240&&r.body.due===140
   &&/^BKG-\d+$/.test(r.body.booking_no));const bkId=r.body.id;
- ok('booking advance ledger +100',
-  await ledgerSum(`type='advance_booking' AND ref_id=?`,[bkId])===100);
+ ok('booking advance isolated: no ledger row',
+  await ledgerSum(`ref_type='advance_booking' AND ref_id=?`,[bkId])===0);
  r=await call('POST',`/api/advance-bookings/${bkId}/convert`,admin,{payment:100});
  ok('booking convert payment 200 due 40 invoice',
   r.status===200&&r.body.payment===200&&r.body.due===40&&!!r.body.invoice_no);
  const bkInvId=r.body.invoice_id;
  ok('booking convert stock -2',await stockQty(1,6)===bkStock0-2);
- ok('booking convert ledger extra only +100',
-  await ledgerSum(`type='sale' AND ref_type='invoice' AND ref_id=?`,[bkInvId])===100);
+ ok('booking convert ledger full payment +200 once',
+  await ledgerSum(`type='sale' AND ref_type='invoice' AND ref_id=?`,[bkInvId])===200);
  const bkInv=(await pool.query(
   `SELECT total_bill,payment,due,status FROM invoices WHERE id=?`,[bkInvId]))[0][0];
  ok('booking invoice row sync',Number(bkInv.total_bill)===240
@@ -529,8 +529,8 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  const bk2=r.body.id;
  r=await call('POST',`/api/advance-bookings/${bk2}/cancel`,admin,{});
  ok('booking cancel refund 50',r.status===200&&r.body.refund===50);
- ok('booking cancel refund ledger -50',
-  await ledgerSum(`type='advance_refund' AND ref_id=?`,[bk2])===-50);
+ ok('booking cancel refund isolated: no ledger row',
+  await ledgerSum(`ref_type='advance_booking' AND ref_id=?`,[bk2])===0);
  r=await call('POST',`/api/advance-bookings/${bk2}/cancel`,admin,{});
  ok('booking re-cancel blocked',r.status===400);
  // Booking rate locked to final price, discount floor = purchase price

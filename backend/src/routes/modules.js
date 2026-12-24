@@ -708,7 +708,7 @@ module.exports=async app=>{
  // ---------- Cashier shifts ----------
  const shiftSums=`COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-    AND l.created_by=s.user_id AND l.created_at>=s.opened_at
+    AND l.created_by=s.user_id AND l.type NOT IN ('advance_booking','advance_refund') AND l.created_at>=s.opened_at
     AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) ledger_total,
    COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
@@ -774,7 +774,7 @@ module.exports=async app=>{
     resolveBranch(req,s.branch_id);
     if(s.status!=='open')throw bad('Shift is already closed');
     const sum=await one(`SELECT COALESCE(SUM(amount),0) total FROM cash_ledger
-     WHERE account_id=? AND branch_id=? AND created_by=? AND created_at>=?`,
+     WHERE account_id=? AND branch_id=? AND created_by=? AND type NOT IN ('advance_booking','advance_refund') AND created_at>=?`,
      [s.account_id,s.branch_id,s.user_id,s.opened_at],conn);
     const expectedC=cents(s.opening_cash)+cents(sum.total);
     const diffC=countedC-expectedC;
@@ -1514,7 +1514,7 @@ module.exports=async app=>{
    const where=[scope.sql];const args=[...scope.params];
    if(['booked','converted','cancelled'].includes(req.query.status)){
     where.push('ab.status=?');args.push(req.query.status);}
-   const rows=await q(`SELECT ab.*,b.name branch_name,u.full_name created_by_name,
+   const rows=await q(`SELECT ab.*,b.name branch_name,u.full_name created_by_name,u.username created_by_username,
      i.invoice_no FROM advance_bookings ab JOIN branches b ON b.id=ab.branch_id
      LEFT JOIN users u ON u.id=ab.created_by
      LEFT JOIN invoices i ON i.id=ab.invoice_id
@@ -1577,9 +1577,9 @@ module.exports=async app=>{
       VALUES(?,?,?,?,?,?,?)`,
      [r.insertId,l.product_id,l.product_name,l.rate,l.discount,l.qty,
       l.line_total],conn);
-    await ledger(conn,{accountId,branchId,type:'advance_booking',
-     amount:taka(advanceC),refType:'advance_booking',refId:r.insertId,
-     userId:req.user.id});
+    // Advance isolation: held pre-order cash writes NO cash-ledger row,
+    // so sales/income/account/cash-flow never reflect it. It shows only
+    // in Advance Booking / Pre Order Payment + dashboard Advance Payment.
     return{id:r.insertId,booking_no:bookingNo,branch_id:branchId,
      customer_id:customer?.id||null,customer_name:customerName,
      total:taka(totalC),advance:taka(advanceC),due:taka(totalC-advanceC),
@@ -1603,7 +1603,7 @@ module.exports=async app=>{
     if(!items.length)throw bad('Booking has no items');
     const totalC=cents(bk.total),advanceC=cents(bk.advance);
     const paymentC=Math.min(totalC,advanceC+extraInC);
-    const extraC=paymentC-advanceC; // only this hits the ledger now
+    const extraC=paymentC-advanceC; // advance was isolated; full payment hits ledger at convert
     const dueC=totalC-paymentC;
     // Named customer (typed name, legacy booking without customer_id)
     // is not walking: link/create the customer so due stays on them.
@@ -1662,7 +1662,7 @@ module.exports=async app=>{
       taka(cents(l.rate)-cents(l.discount||0)),l.buy_price,
       l.qty,l.line_total],conn);
     await ledger(conn,{accountId,branchId:bk.branch_id,type:'sale',
-     amount:taka(extraC),refType:'invoice',refId:r.insertId,date:saleDate,
+     amount:taka(paymentC),refType:'invoice',refId:r.insertId,date:saleDate,
      userId:req.user.id});
     await q(`UPDATE advance_bookings SET status='converted',invoice_id=?,due=?
      WHERE id=?`,[r.insertId,taka(dueC),bid],conn);
@@ -1686,9 +1686,7 @@ module.exports=async app=>{
     const accountId=id(req.body.account_id)
      ?await resolveAccountId(conn,req.body.account_id,bk.branch_id)
      :await ledgerAccountId(conn,bk.account_id,bk.branch_id);
-    await ledger(conn,{accountId,branchId:bk.branch_id,type:'advance_refund',
-     amount:-Number(bk.advance),refType:'advance_booking',refId:bid,
-     userId:req.user.id});
+    // Advance isolation: refunding held advance is not expense/ledger.
     await q(`UPDATE advance_bookings SET status='cancelled',due=0 WHERE id=?`,
      [bid],conn);
     return{id:bid,booking_no:bk.booking_no,status:'cancelled',
@@ -1991,7 +1989,7 @@ module.exports=async app=>{
      COALESCE(SUM(amount),0) net,
      COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
      COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
-    FROM cash_ledger WHERE ${ledWhere} AND entry_date<=?
+    FROM cash_ledger WHERE ${ledWhere} AND type NOT IN ('advance_booking','advance_refund') AND entry_date<=?
     GROUP BY account_id,entry_date`,[...ledArgs,end],conn);
   const day=String;
   let closingC=0,inC=0,outC=0;
@@ -2040,7 +2038,8 @@ module.exports=async app=>{
     :[branchId,salesmanId,date],conn);
   let salesC=0,collC=0,expC=0,otherInC=0,otherOutC=0;
   for(const r of rows){const a=cents(r.amt);
-   if(['sale','advance_booking','exchange_payment'].includes(r.type))salesC+=a;
+   if(['advance_booking','advance_refund'].includes(r.type))continue; // isolated pre-order cash
+   if(['sale','exchange_payment'].includes(r.type))salesC+=a;
    else if(['collection','due_collection'].includes(r.type))collC+=a;
    else if(r.type==='expense')expC+=-a;
    else if(a>0)otherInC+=a;else otherOutC+=-a;}

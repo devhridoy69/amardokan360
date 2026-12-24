@@ -246,7 +246,7 @@ module.exports=async app=>{
   const cash=await one1(`SELECT COALESCE(SUM(amount),0) net,
     COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
     COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
-    FROM cash_ledger WHERE entry_date=? AND ${scope.sql}`);
+    FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND entry_date=? AND ${scope.sql}`);
   // Day Closing Report extras: anchored Opening/Closing (same math as
   // dashboard cards), physical counted cash + difference from the day
   // closing record, and salary paid (HRM-only, never in shop closing).
@@ -275,7 +275,7 @@ module.exports=async app=>{
      AND ${gScope('o.branch_id')} ORDER BY o.entry_date,o.id`,scope.params);
   const ledger=await q(`SELECT account_id,
     DATE_FORMAT(entry_date,'%Y-%m-%d') date,COALESCE(SUM(amount),0) net
-    FROM cash_ledger WHERE ${gScope('branch_id')}
+    FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND ${gScope('branch_id')}
     GROUP BY account_id,entry_date ORDER BY entry_date`,scope.params);
   const anchored=(base,anch,led,day)=>{
    const past=anch.filter(o=>o.date<=day);

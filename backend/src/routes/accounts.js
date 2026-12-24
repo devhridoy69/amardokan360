@@ -305,7 +305,7 @@ module.exports=async app=>{
   resolveBranch(req,req.query.branch_id);
   const scope=accountScope(req);
   const rows=await q(`SELECT a.*,a.opening_balance+COALESCE((SELECT SUM(l.amount)
-    FROM cash_ledger l WHERE l.account_id=a.id AND ${scope.led.sql}),0) balance
+    FROM cash_ledger l WHERE l.account_id=a.id AND l.type NOT IN ('advance_booking','advance_refund') AND ${scope.led.sql}),0) balance
    FROM accounts a WHERE a.status='active' AND ${scope.acc.sql} ORDER BY a.id`,
    [...scope.led.params,...scope.acc.params]);
   return{data:rows,accounts:rows};});
@@ -334,7 +334,7 @@ module.exports=async app=>{
   if(!cur)throw notFound('Account not found');
   assertAccountEntity(req,cur);
   const bal=await one(`SELECT ?+COALESCE((SELECT SUM(amount) FROM cash_ledger
-    WHERE account_id=?),0) balance`,[Number(cur.opening_balance)||0,aid]);
+    WHERE account_id=? AND type NOT IN ('advance_booking','advance_refund')),0) balance`,[Number(cur.opening_balance)||0,aid]);
   if(Math.abs(Number(bal.balance))>0.004)
    throw bad(`This account has a balance of ৳${Number(bal.balance).toFixed(2)} — it cannot be deleted`);
   await q(`UPDATE accounts SET status='inactive' WHERE id=?`,[aid]);
@@ -451,7 +451,7 @@ module.exports=async app=>{
  app.get('/statement',{preHandler:requirePerm('statement','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'l.branch_id');
   const{from,to}=dateRange(req.query);const p=paging(req.query);
-  const where=[`l.entry_date BETWEEN ? AND ?`,scope.sql];const args=[from,to,...scope.params];
+  const where=[`l.entry_date BETWEEN ? AND ?`,scope.sql,`l.type NOT IN ('advance_booking','advance_refund')`]; // advance isolationconst args=[from,to,...scope.params];
   const accountId=id(req.query.account_id);
   if(accountId){
    // Filtering by another branch's account is not allowed; global ok.
@@ -470,7 +470,7 @@ module.exports=async app=>{
   const ledScope=branchScope(req,'l2.branch_id');
   const opening=await one(`SELECT COALESCE(SUM(a.opening_balance),0)+
     COALESCE((SELECT SUM(l2.amount) FROM cash_ledger l2
-      WHERE l2.entry_date<? AND ${ledScope.sql}
+      WHERE l2.type NOT IN ('advance_booking','advance_refund') AND l2.entry_date<? AND ${ledScope.sql}
       ${accountId?'AND l2.account_id=?':''}),0) bal
    FROM accounts a WHERE ${accountId?'a.id=?':`a.status='active' AND ${accScope.acc.sql}`}`,
    accountId?[from,...ledScope.params,accountId,accountId]

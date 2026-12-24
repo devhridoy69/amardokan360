@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 <meta name="referrer" content="no-referrer"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: http:; worker-src 'self' blob:; manifest-src 'self'"/>
 <meta name="color-scheme" content="light"/>
 <meta name="theme-color" content="#111111"/>
 <meta name="description" content="AmarDokan360 — complete shop management software with multi-shop stock and discount control."/>
@@ -3451,6 +3451,7 @@ function renderCrud(route){
  tableHtml(c.cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:c.cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}),c.footer?c.footer(rows):null)+
   pagerHtml(route,rows.length,u);
  if(c.layout==="stack")return card(c.title,c.icon,form)+card(c.listTitle||"List","clip",list.replace(/<h2 class="sec">[^<]*<\/h2>/,""));
+ if(!canForm)return card(c.title,c.icon,'<div style="margin-bottom:14px">'+form+'</div><div>'+list+'</div>');
  return card(c.title,c.icon,'<div class="grid2"><div>'+form+'</div><div>'+list+'</div></div>');
 }
 var SIMPLE={};
@@ -11083,5 +11084,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
+<script src="/config.js?v=ca4d523030"></script>
+<script src="/api-client.js?v=ca4d523030"></script>
 </body>
 </html>

@@ -29,7 +29,7 @@ function preset(name){
  return{home:['view'],collection:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','create','print'],
   newproduct:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
-  multishopstock:['view','create'],stockupdate:['view','create'],stockcheck:['view'],
+  stockcheck:['view'],
   cashiershift:['view','create'],openingbalance:['view','create','edit','print'],
   closingbalance:['view','create','edit','print'],advancebooking:['view','create'],draftlist:['view','edit','delete']};}
 // Validate/sanitize a permission map from Admin input. Unknown pages/actions

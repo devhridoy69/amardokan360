@@ -186,6 +186,33 @@
       '<button type="button" class="btn" onclick="AD360.retry(true)">↻ Retry Connection</button></div>');
     return false;
   }
+  var lastSavePopup = { key: "", at: 0 };
+  function saveErrorPopup(label, e) {
+    // Global rule: a create/save/delete that does not reach the
+    // database must never look successful or silently disappear.
+    var names = { shops: "Branch", users: "User", products: "Product",
+      customers: "Customer", suppliers: "Supplier", accounts: "Account",
+      collections: "Customer Due payment", expenses: "Expense",
+      supplierPayments: "Supplier Payment", transfers: "Transfer",
+      prodGroups: "Product Category", units: "Unit", groups: "Customer Category",
+      supplierGroups: "Supplier Group", incomeCats: "Income Head",
+      expenseCats: "Expense Head", expenseSubCats: "Expense Sub Head",
+      damages: "Product Damage" };
+    var name = names[label] || label || "Save";
+    var reason = isOffline(e) ? "API DOWN \u2014 no server connection."
+      : (e && e.message ? e.message : "The server rejected this save.");
+    var key = name + "|" + reason, now = Date.now();
+    if (lastSavePopup.key === key && now - lastSavePopup.at < 5000) return;
+    lastSavePopup = { key: key, at: now };
+    if (window.openModal) {
+      openModal(name + " was not saved",
+        '<p class="helper" id="save-error-reason"></p>' +
+        '<p class="helper">Nothing was saved to the database. Check the details and try again.</p>' +
+        '<div class="modalfoot"><button type="button" class="btn" onclick="App.closeModal()">OK</button></div>');
+      var el = document.getElementById("save-error-reason");
+      if (el) el.textContent = reason;
+    } else if (window.toast) toast(name + " was not saved: " + reason);
+  }
   function guardDown() { // true = blocked
     if (online) return false;
     if (!known) { if (window.toast) toast("Please wait"); return true; }
@@ -828,13 +855,13 @@
         product_name: g.name, code: g.code, qty: g.qty, size: g.size, type: g.type }; }) } })
       .catch(function () {});
   }
-  async function sync(label, fn) {
+  async function sync(label, fn, onFail) {
     if (!online || !token) return false;
     syncing++; badge();
     try { await fn(); refreshSoon(); return true; }
     catch (e) {
-      if (isOffline(e)) { setOnline(false); apiDownError(); }
-      else if (window.toast) toast(label + " sync failed: " + e.message);
+      if (onFail) { try { onFail(e); } catch (e2) {} }
+      else { if (isOffline(e)) setOnline(false); saveErrorPopup(label, e); }
       refreshSoon(); // server truth replaces the optimistic local row
       return false;
     } finally { syncing--; badge(); }
@@ -1055,7 +1082,7 @@
             }
             showStockPopup(stockInfo, removed);
           }
-          else if (window.toast) toast(e.message);
+          else saveErrorPopup("Sale", e);
           refreshSoon(); // pull true stock so the screen matches server
         } finally { saleConfirming = false; syncing--; badge(); }
       })();
@@ -1279,7 +1306,7 @@
     Object.keys(ENDPOINTS).forEach(function (k) {
       var now = {}; (S[k] || []).forEach(function (r) { now[r.id] = r; });
       Object.keys(now).forEach(function (idKey) {
-        var r = now[idKey], isApi = /^\d+$/.test(idKey) || (k === "users" && r.apiId);
+        var r = now[idKey], isApi = k === "users" ? !!r.apiId : /^\d+$/.test(idKey);
         // A row that appears with a server id (numeric, a user apiId, or
         // a bootstrap name-list id) came FROM the server via a bootstrap
         // refresh that landed between the 60ms and 1200ms diff passes —
@@ -1290,6 +1317,7 @@
         var fromServer = isApi || /^(sg|ic|ec|es)\d+$/.test(idKey);
         if (!before[k][idKey]) { if (fromServer) return; // server row, not a create
           diffOnce(k + ":add:" + idKey, function () {
+            var userCopy = k === "users" ? JSON.parse(JSON.stringify(r)) : null;
             return sync(k === "collections" ? "Customer Due payment" : k, async function () {
               var body = PAYLOADS[k](r);
               if (k === "collections" && (!body.customer_id || !body.account_id))
@@ -1314,7 +1342,39 @@
                   { method: "POST", body: body });
               } else await api(ENDPOINTS[k], { method: "POST", body: body });
               if (k === "users") clearPendingPassword(r.userId);
-            }); });
+            }, k === "users" ? function (e) {
+              // Never silently lose a created user: clear English popup
+              // with the server reason, form restored for correction.
+              var reason = isOffline(e) ? "API DOWN \u2014 no server connection."
+                : (e && e.message ? e.message : "The server rejected this user.");
+              if (window.openModal) {
+                openModal("User was not created",
+                  '<p class="helper" id="user-create-error"></p>' +
+                  '<p class="helper">The user was not saved. Check the details and try again.</p>' +
+                  '<div class="modalfoot"><button type="button" class="btn" id="user-create-retry">Edit and Try Again</button></div>');
+                var errEl = document.getElementById("user-create-error");
+                if (errEl) errEl.textContent = reason;
+                var retry = document.getElementById("user-create-retry");
+                if (retry) retry.onclick = function () {
+                  App.userModal();
+                  var set = function (id, v) { var el = document.getElementById(id); if (el) el.value = v == null ? "" : v; };
+                  set("uf-userid", userCopy.userId); set("uf-name", userCopy.name);
+                  set("uf-contact", userCopy.contact); set("uf-status", userCopy.status);
+                  set("uf-can-create", userCopy.canCreateUsers ? "1" : "0");
+                  var pw = pendingUserPassword && pendingUserPassword.password;
+                  if (pw) set("uf-password", pw);
+                  var all = document.getElementById("uf-all-branches");
+                  if (all) { all.checked = (userCopy.shopIds || []).indexOf("all") >= 0;
+                    if (all.checked && App.userAllBranchesToggle) App.userAllBranchesToggle(all); }
+                  document.querySelectorAll(".uf-branch").forEach(function (cb) {
+                    cb.checked = (userCopy.shopIds || []).indexOf(cb.value) >= 0; });
+                  document.querySelectorAll(".perm-act").forEach(function (cb) {
+                    var acts = (userCopy.permissions || {})[cb.getAttribute("data-route")] || [];
+                    cb.checked = acts.indexOf(cb.getAttribute("data-action")) >= 0; });
+                  if (App.permChanged) App.permChanged();
+                };
+              } else if (window.toast) toast("User was not created: " + reason);
+            } : undefined); });
         } else if (before[k][idKey] !== JSON.stringify(r) && isApi &&
             !NO_PUT[k] && !NO_PUT_SIMPLE[k]) {
           diffOnce(k + ":put:" + idKey + ":" + JSON.stringify(r), function () {
@@ -1608,7 +1668,7 @@
       refreshSoon();
     } catch (err) {
       if (pwEl) { pwEl.value = ""; pwEl.focus(); }
-      toast(err.message); // e.g. Incorrect password — branch was not deleted
+      saveErrorPopup("Branch delete", err); // e.g. Incorrect password — branch was not deleted
     } finally { branchDelBusy = false; }
     return false;
   };
@@ -1626,7 +1686,7 @@
         body: { current_password: cur, new_password: nw } });
       toast("Password changed — logged out from all devices. Please log in again.");
       forceLogin();
-    } catch (err) { toast(err.message); }
+    } catch (err) { saveErrorPopup("Password change", err); }
     return false;
   };
   App.resetPassword = async function (e, id) {
@@ -1642,7 +1702,7 @@
         { method: "POST", body: { password: pw } });
       toast("Password reset: " + u.userId + " — the user must log in again");
       if (window.closeModal) closeModal();
-    } catch (err) { toast(err.message); }
+    } catch (err) { saveErrorPopup("Password reset", err); }
     return false;
   };
 
@@ -1670,7 +1730,7 @@
       toast(isNumeric ? "Role updated: " + name : "Custom role added: " + name);
       if (window.closeModal) closeModal();
       await refresh(true, true);
-    } catch (err) { toast(err.message); }
+    } catch (err) { saveErrorPopup("Role", err); }
     return false;
   };
   App.delRole = function (id) {
@@ -1683,7 +1743,7 @@
     confirmModal("Custom role " + r.name + " — delete? This cannot be undone.", async function () {
       try { await api("/api/roles/" + id, { method: "DELETE" });
         toast("Custom role deleted"); await refresh(true, true);
-      } catch (err) { toast(err.message); } });
+      } catch (err) { saveErrorPopup("Role delete", err); } });
   };
 
   /* Draft delete must reach server, else bootstrap brings it back. */
@@ -1695,7 +1755,7 @@
       window.confirmModal = origConfirm;
       origConfirm(msg, async function () {
         try { await api("/api/drafts/" + id, { method: "DELETE" }); fn(); refreshSoon(); }
-        catch (e) { toast(e.message); }
+        catch (e) { saveErrorPopup("Draft delete", e); }
       }, label);
     };
     try { return origDraftDelete(id); }

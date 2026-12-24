@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 <meta name="referrer" content="no-referrer"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: http:; worker-src 'self' blob:; manifest-src 'self'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'"/>
 <meta name="color-scheme" content="light"/>
 <meta name="theme-color" content="#111111"/>
 <meta name="description" content="AmarDokan360 — complete shop management software with multi-shop stock and discount control."/>
@@ -2994,7 +2994,7 @@ function presetPerms(name){
  /* staff preset */
  return{home:["view"],collection:["view","create"],newinvoice:["view","create"],invoicelist:["view","print"],
   newcustomer:["view","create"],customerdue:["view","create","print"],customerlist:["view","create","print"],newproduct:["view"],stock:["view"],
-  barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],multishopstock:["view","create"],stockupdate:["view","create"],stockcheck:["view"],cashiershift:["view","create"],openingbalance:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],draftlist:["view","edit","delete"]}}
+  barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],stockcheck:["view"],cashiershift:["view","create"],openingbalance:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],draftlist:["view","edit","delete"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
 function roleList(){if(!Array.isArray(S.roles)||!S.roles.length)S.roles=[
  {id:"sys-admin",slug:"admin",name:"Admin",baseRole:"Admin",isSystem:true,permissions:null},
@@ -3059,7 +3059,6 @@ function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user|
  if((route==="openingbalance"||route==="closingbalance")&&(action==="view"||action==="print")){
   var lp=(u.permissions||{}).openingclosing;return !!lp&&lp.indexOf(action)>=0}
  if(route==="stockcheck"&&action==="view"){var sp=(u.permissions||{}).stock;return !!sp&&sp.indexOf("view")>=0}
- if(route==="stockupdate"){var mp=(u.permissions||{}).multishopstock;return !!mp&&mp.indexOf(action)>=0}
  return false}
 function requireAdmin(actionLabel){if(SESSION_AUTH&&currentUser()&&currentUser().role==="Admin"&&currentUser().status==="Active")return true;
  toast("Admin only — "+(actionLabel||"this action")+" is restricted to Admin");return false}
@@ -3450,8 +3449,8 @@ function renderCrud(route){
   '<div class="toolbar no-print">'+(c.customerPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.customerPrint()">Print PDF (A4)</button><button type="button" onclick="App.downloadCsv(\'newcustomer\')">Download Excel</button><button type="button" onclick="App.copyTable(\'newcustomer\')">Copy</button></div>':c.supplierPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.supplierPrint(\'pdf\')">Print</button><button type="button" onclick="App.supplierPrint(\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'supplier\')">Download Excel</button><button type="button" onclick="App.copyTable(\'supplier\')">Copy</button></div>':c.export?exportRow(route):"")+'<div class="sp"></div><input class="in" data-q="'+route+'" style="width:min(300px,100%);max-width:300px;flex:1 1 220px;min-width:min(220px,100%)" placeholder="'+esc(c.searchPh||"Search...")+'" value="'+esc(u.q)+'" oninput="App.setQ('+jsArg(route)+',this.value)"><button type="button" class="btn gray sm" onclick="App.clearFilters('+jsArg(route)+')">Clear Filter</button></div>'+
  tableHtml(c.cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:c.cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}),c.footer?c.footer(rows):null)+
   pagerHtml(route,rows.length,u);
- if(c.layout==="stack")return card(c.title,c.icon,form)+card(c.listTitle||"List","clip",list.replace(/<h2 class="sec">[^<]*<\/h2>/,""));
  if(!canForm)return card(c.title,c.icon,'<div style="margin-bottom:14px">'+form+'</div><div>'+list+'</div>');
+ if(c.layout==="stack")return card(c.title,c.icon,form)+card(c.listTitle||"List","clip",list.replace(/<h2 class="sec">[^<]*<\/h2>/,""));
  return card(c.title,c.icon,'<div class="grid2"><div>'+form+'</div><div>'+list+'</div></div>');
 }
 var SIMPLE={};
@@ -9259,6 +9258,7 @@ var App={
   if(role==="Admin")permissions=allPerms();
   else delete permissions.adminpanel;
   if(!userId){toast("Enter a User ID");return false}
+  if(userId.length<3||userId.length>60){toast("User ID must be 3 to 60 characters");return false}
   if(!/^[A-Za-z0-9_.-]+$/.test(userId)){toast("User ID can only contain letters, numbers, _ . -");return false}
   if(!name){toast("Enter the full name");return false}
   if(contact&&contact.indexOf("@")>=0&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)){toast("Enter a valid email or mobile number");return false}
@@ -11084,7 +11084,5 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
-<script src="/config.js?v=ca4d523030"></script>
-<script src="/api-client.js?v=ca4d523030"></script>
 </body>
 </html>

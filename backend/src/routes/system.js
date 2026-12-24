@@ -12,16 +12,25 @@ const {requireAuth,adminOnly}=require('../middleware');
 const MB=1024*1024,KB=1024;
 let cache={at:0,data:null},metricsInFlight=null,diskCache={at:0,data:null},uapiCache={at:0,data:null,debug:null};
 let lastCpu=null,lastLveCpu=null,lastCgCpu=null;
-const pct=(u,t)=>t>0&&u!=null?Math.round(u/t*1000)/10:null;
+const pct=(u,t)=>t>0&&u!=null?Math.round(u/t*10000)/100:null;
 const num=v=>{if(v==null||v===''||v==='max'||v==='unlimited')return null;
  const n=Number(String(v).replace(/[% ,]/g,''));return Number.isFinite(n)?n:null;};
 /* cPanel StatsBar human sizes: "6.73 GB", "350 GB", "512 MB", "unlimited" */
 function parseHumanBytes(v){if(v==null)return null;const t=String(v).trim().toLowerCase();
  if(!t||t==='unlimited'||t==='infinity'||t==='max'||t==='∞')return null;
- const m=t.match(/^([\d.,]+)\s*(b|bytes?|kb|mb|gb|tb|kib|mib|gib|tib)?$/);if(!m)return null;
+ const m=t.match(/^([\d.,]+)\s*(b|bytes?|kb|mb|gb|tb|kib|mib|gib|tib)?(?:\/s|ps)?$/);if(!m)return null;
  const n=Number(m[1].replace(/,/g,''));if(!Number.isFinite(n))return null;
  const mult={b:1,byte:1,bytes:1,kb:KB,kib:KB,mb:MB,mib:MB,gb:MB*1024,gib:MB*1024,
   tb:MB*1024*1024,tib:MB*1024*1024}[m[2]||'b'];return n*mult;}
+/* cPanel rows are inconsistent across versions/hosts: pmem/io/disk/bandwidth
+   may be raw bytes, MB/KB numbers, or human strings ("38.28 MB", "1 MB/s").
+   A numeric value above the threshold can only be bytes (a >1TB RAM limit in
+   MB, a >256MB/s I/O limit in KB/s, etc. do not exist on shared cPanel), so
+   it is NOT scaled again — that double-scale turned 1 GB into 1024 TB. */
+function toBytes(v,scale,byteThreshold){if(v==null||v===''||v==='unlimited'||v==='max')return null;
+ if(typeof v==='string'&&/[a-z]/i.test(v)){const h=parseHumanBytes(v);if(h!=null)return h;}
+ const n=num(v);if(n==null)return null;
+ return n>byteThreshold?n:n*scale;}
 /* Bandwidth::query grouping=year_month -> {<epoch>:{...}|bytes} nested shapes */
 function parseBandwidthQuery(data,now=new Date()){
  if(!data||typeof data!=='object')return null;
@@ -202,41 +211,75 @@ function parseUapi(usage,quota,stats){
   if(used==null)return null;
   return{used:used*scale,limit:limit&&limit>0?limit*scale:null,
    percent:limit&&limit>0?pct(used,limit):null,scope:'account',source:'cPanel UAPI'};};
+ const raw=(row,keys)=>{if(!row)return null;for(const k of keys)if(row[k]!=null&&row[k]!=='')return row[k];return null;};
+ const byteMetric=(row,scale,byteThreshold)=>{if(!row)return null;
+  const used=toBytes(raw(row,['usage','current','used']),scale,byteThreshold);
+  const limit=toBytes(raw(row,['maximum','limit','max']),scale,byteThreshold);
+  if(used==null)return null;
+  return{used,limit:limit&&limit>0?limit:null,
+   percent:limit&&limit>0?pct(used,limit):null,scope:'account',source:'cPanel UAPI'};};
  out.processes=plain(find('nproc','number of processes'),1);
  out.entryProcesses=plain(find('ep','entry processes'),1);
- out.physicalMemory=plain(find('pmem','physical memory'),MB);
+ /* pmem: bytes on current cPanel, MB numbers on older shapes */
+ out.physicalMemory=byteMetric(find('pmem','physical memory'),MB,1000000);
  out.iops=plain(find('iops'),1);
+ const cpuRow=find('cpu','cpu usage','speed');
+ if(cpuRow){const m=plain(cpuRow,1);if(m){m.unit='percent';out.cpu=m;}}
  const ioRow=find('io','i/o usage','io usage');
- if(ioRow){const m=plain(ioRow,KB); /* LVE I/O reported in KB/s */
+ if(ioRow){const m=byteMetric(ioRow,KB,262144); /* bytes/s or KB/s */
   if(m){m.unit='bytesPerSec';out.io=m;}}
  const q=Array.isArray(quota)?quota[0]:quota;
- if(q){const used=val(q,['megabytes_used','used','disk_used','megabyte_used']);
-  const max=val(q,['megabyte_limit','megabytes_limit','limit','quota','disk_limit']);
-  if(used!=null)out.disk={used:used*MB,limit:max&&max>0?max*MB:null,
+ if(q){const used=toBytes(raw(q,['megabytes_used','used','disk_used','megabyte_used']),MB,10000000);
+  const max=toBytes(raw(q,['megabyte_limit','megabytes_limit','limit','quota','disk_limit']),MB,10000000);
+  if(used!=null)out.disk={used,limit:max&&max>0?max:null,
    percent:max&&max>0?pct(used,max):null,scope:'account',source:'cPanel disk quota'};}
  /* Bandwidth: StatsBar get_stats rows {id:'bandwidthusage',count,max} (MB) */
  const srows=Array.isArray(stats)?stats:(stats&&stats.stats)||[];
+ const sfind=id=>srows.find(r=>String(r.id||'').toLowerCase()===id);
+ const unitScale=row=>{const u=String(row&&row.units||'').toLowerCase();
+  if(u.includes('byte'))return 1;if(u==='kb'||u.includes('kilobyte'))return KB;
+  if(u==='gb'||u.includes('gigabyte'))return MB*1024;return MB;};
  const statsMetric=(row,source)=>{if(!row)return null;
-  /* _count/_max are raw MB; count/max are human ("6.73 GB"/"350 GB") */
-  let used=val(row,['_count']);used=used!=null?used*MB:parseHumanBytes(row.count??row.usage??row.used??row.value);
-  let limit=val(row,['_max']);limit=limit!=null&&limit>0?limit*MB:parseHumanBytes(row.max??row.maximum??row.limit);
+  /* _count/_max raw in row.units (MB disk/bandwidth, bytes DB disk);
+     count/max human ("6.73 GB"/"350 GB"). toBytes guards double-scaling. */
+  const scale=unitScale(row);
+  let used=row._count!=null?toBytes(row._count,scale,10000000):parseHumanBytes(row.count??row.usage??row.used??row.value);
+  let limit=row._max!=null?toBytes(row._max,scale,10000000):parseHumanBytes(row.max??row.maximum??row.limit);
   if(used==null)return null;
   return{used,limit:limit&&limit>0?limit:null,
    percent:limit&&limit>0?pct(used,limit):null,scope:'account',source};};
- const bw=srows.find(r=>String(r.id||'').toLowerCase().includes('bandwidth'));
- out.bandwidth=statsMetric(bw,'cPanel bandwidth (this month)');
+ const statsCount=(row,source)=>{if(!row)return null;
+  const used=num(row._count??row.count??row.usage??row.used);
+  let limit=num(row._max??row.max??row.maximum??row.limit);
+  if(used==null)return null;if(!limit||limit<=0)limit=null; /* 0 = unlimited */
+  return{used,limit,percent:limit?pct(used,limit):null,scope:'account',source};};
+ out.bandwidth=statsMetric(sfind('bandwidthusage'),'cPanel bandwidth (this month)');
  out.statsRowIds=srows.map(r=>r.id).filter(Boolean);
- const diskRow=srows.find(r=>String(r.id||'').toLowerCase().includes('diskusage'));
- if(!out.disk)out.disk=statsMetric(diskRow,'cPanel disk usage');
+ if(!out.disk)out.disk=statsMetric(sfind('diskusage'),'cPanel disk usage');
+ /* Every other cPanel Statistics item, when the host exposes it */
+ const countMap={addonDomains:'addondomains',subdomains:'subdomains',
+  aliases:'parkeddomains',mysqlDatabases:'mysqldatabases',
+  postgresDatabases:'postgresqldatabases',sqlDatabases:'sqldatabases',
+  emailAccounts:'emailaccounts',mailingLists:'mailinglists',
+  autoresponders:'autoresponders',forwarders:'emailforwarders',
+  emailFilters:'emailfilters',ftpAccounts:'ftpaccounts',fileUsage:'fileusage'};
+ for(const[k,id]of Object.entries(countMap))
+  out[k]=statsCount(sfind(id),'cPanel Statistics');
+ out.mysqlDisk=statsMetric(sfind('mysqldiskusage')||sfind('cachedmysqldiskusage'),'cPanel Statistics');
+ out.postgresDisk=statsMetric(sfind('postgresdiskusage')||sfind('cachedpostgresdiskusage'),'cPanel Statistics');
+ out.mailingListDisk=statsMetric(sfind('cachedlistdiskusage'),'cPanel Statistics');
+ const dbParts=[out.mysqlDisk,out.postgresDisk].filter(Boolean);
+ out.databaseDisk=dbParts.length?{used:dbParts.reduce((a,m)=>a+m.used,0),
+  limit:null,percent:null,scope:'account',source:'cPanel Statistics'}:null;
  return out;}
 async function cpanelMetrics(debug){
- const ttl=uapiCache.data&&uapiCache.data.bandwidth?8000:60000;
+ const ttl=4000; /* Server Info polls every 5s — values must be fresh */
  if(Date.now()-uapiCache.at<ttl&&(uapiCache.data||uapiCache.at)){
   Object.assign(debug,uapiCache.debug||{});return uapiCache.data;}
  debug.bandwidthAttempts=[];
  const[usage,quota,stats]=await Promise.all([
   uapi('ResourceUsage','get_usages',debug),uapi('Quota','get_quota_info',debug),
-  uapiArgs('StatsBar','get_stats',['display=bandwidthusage%7Cdiskusage'],debug,'StatsBar')]);
+  uapiArgs('StatsBar','get_stats',['display='+['bandwidthusage','diskusage','addondomains','subdomains','parkeddomains','mysqldiskusage','postgresdiskusage','cachedlistdiskusage','mysqldatabases','postgresqldatabases','sqldatabases','emailaccounts','mailinglists','autoresponders','emailforwarders','emailfilters','ftpaccounts','fileusage'].join('%7C')],debug,'StatsBar')]);
  let parsed=(usage||quota||stats)?parseUapi(usage,quota,stats):null;
  debug.bandwidthAttempts.push('StatsBar encoded: '+(parsed&&parsed.bandwidth?'ok':
   'no bandwidth row '+(debug.StatsBar||debug.StatsBarWithUser||'')));
@@ -297,30 +340,32 @@ async function computeMetrics(){
  const data={};
  /* Live overlay: local readings each 10s poll; cPanel UAPI (8s cache)
     supplies limits + disk/bandwidth. Digit truly moves each poll. */
- const live=(cpM,liveUsed,src)=>cpM&&liveUsed!=null?
-  {used:liveUsed,limit:cpM.limit,percent:pct(liveUsed,cpM.limit),
-   scope:'account',source:src+' · cPanel limit'}:null;
- data.processes=live(cp&&cp.processes,processCount(),'live count (/proc)')||
-  (cp&&cp.processes)||(()=>{const n=processCount();
+ /* cPanel account values win exactly as cPanel reports them. Local live
+    readings (Node RSS, /proc count) are a different scope and must not be
+    mixed with the cPanel limit — that showed 104 MB against a 1 GB limit
+    while cPanel itself reported 38.28 MB for the whole account. */
+ data.processes=(cp&&cp.processes)||(()=>{const n=processCount();
   return n!=null?{used:n,limit:null,percent:null,scope:'account',
    source:'own processes (/proc)'}:unavail('cPanel data unavailable');})();
- data.entryProcesses=live(cp&&cp.entryProcesses,lve&&lve.entryProcesses&&lve.entryProcesses.used,'CloudLinux LVE')||
-  (cp&&cp.entryProcesses)||(lve&&lve.entryProcesses)||
+ data.entryProcesses=(cp&&cp.entryProcesses)||(lve&&lve.entryProcesses)||
   unavail('cPanel/LVE data unavailable');
- const liveMem=(lve&&lve.ram&&lve.ram.used)||(cg&&cg.ram&&cg.ram.used)||mem.rss;
- data.physicalMemory=live(cp&&cp.physicalMemory,liveMem,
-   (lve&&lve.ram)?'CloudLinux LVE':(cg&&cg.ram)?'cgroup':'Node process RSS')||
-  (cp&&cp.physicalMemory)||(lve&&lve.ram)||(cg&&cg.ram)||
+ data.physicalMemory=(cp&&cp.physicalMemory)||(lve&&lve.ram)||(cg&&cg.ram)||
   {used:mem.rss,limit:null,percent:null,scope:'app process',source:'Node process RSS'};
  data.disk=(cp&&cp.disk)||(()=>{const d=homeDisk();
   return{used:d.used,limit:d.total,percent:d.percent,scope:d.scope,source:d.source};})();
  data.bandwidth=(cp&&cp.bandwidth)||unavail('cPanel bandwidth data unavailable');
- data.iops=live(cp&&cp.iops,cgIo&&cgIo.iops&&cgIo.iops.used,'cgroup io.stat')||
-  (cp&&cp.iops)||(cgIo&&cgIo.iops)||unavail('cPanel/cgroup data unavailable');
- data.io=live(cp&&cp.io,(lve&&lve.io&&lve.io.used)||(cgIo&&cgIo.io&&cgIo.io.used),
-   (lve&&lve.io)?'CloudLinux LVE':'cgroup io.stat')||
-  (cp&&cp.io)||(lve&&lve.io)||(cgIo&&cgIo.io)||
+ data.iops=(cp&&cp.iops)||(cgIo&&cgIo.iops)||unavail('cPanel/cgroup data unavailable');
+ data.io=(cp&&cp.io)||(lve&&lve.io)||(cgIo&&cgIo.io)||
   unavail('cPanel/LVE/cgroup data unavailable');
+ data.cpu=(cp&&cp.cpu)||(lve&&lve.cpu?{used:lve.cpu.percent,limit:lve.cpu.limit,
+  percent:lve.cpu.limit?pct(lve.cpu.percent,lve.cpu.limit):lve.cpu.percent,
+  unit:'percent',scope:'account',source:'CloudLinux LVE'}:null)||
+  unavail('cPanel CPU data unavailable');
+ for(const k of['addonDomains','subdomains','aliases','databaseDisk','mysqlDisk',
+  'postgresDisk','mailingListDisk','mysqlDatabases','postgresDatabases',
+  'sqlDatabases','emailAccounts','mailingLists','autoresponders','forwarders',
+  'emailFilters','ftpAccounts','fileUsage'])
+  data[k]=(cp&&cp[k])||unavail('Not available from this cPanel');
  data.uptimeSec=Math.round(process.uptime());data.node=process.version;
  data.hoster=hosterInfo();
  data.sampledAt=new Date().toISOString();
@@ -334,4 +379,4 @@ async function computeMetrics(){
 module.exports=async app=>{app.addHook('preHandler',requireAuth);
  app.get('/system/metrics',{preHandler:adminOnly,
   config:{rateLimit:{max:180,timeWindow:'1 minute'}}},async()=>metrics());};
-module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,parseHumanBytes,parseBandwidthQuery,parseStatsBandwidth,processCount,metrics,hosterInfo};
+module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,parseHumanBytes,toBytes,parseBandwidthQuery,parseStatsBandwidth,processCount,metrics,hosterInfo};

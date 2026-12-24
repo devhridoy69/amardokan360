@@ -2832,13 +2832,23 @@
   var metricsTimer=null,metricsBusy=false;
   function fmtBytes(n){if(n==null||!isFinite(n))return "—";
     var u=["B","KB","MB","GB","TB"],i=0;while(n>=1024&&i<4){n/=1024;i++;}
-    return (n>=100?Math.round(n):Math.round(n*10)/10)+" "+u[i];}
+    return (n>=100?Math.round(n):parseFloat(n.toFixed(2)))+" "+u[i];}
+  function fmtPct(p){return (p<10?parseFloat(p.toFixed(2)):Math.round(p*10)/10)+"%";}
   function metricColor(p){return p==null?"#999":p>=90?"#b91c1c":p>=70?"#d97706":"#15803d";}
   function buildMetricCards(el){
-    var defs=[["processes","Number of Processes"],["entryProcesses","Entry Processes"],
-      ["physicalMemory","Physical Memory Usage"],["disk","Disk Usage"],["bandwidth","Bandwidth"],
-      ["iops","IOPS"],["io","I/O Usage"]];
-    el.innerHTML='<div class="srv-grid">'+defs.map(function(d,i){
+    var defs=[["processes","Number of Processes","count"],["entryProcesses","Entry Processes","count"],
+      ["physicalMemory","Physical Memory Usage","bytes"],["cpu","CPU Usage","percent"],
+      ["disk","Disk Usage","bytes"],["databaseDisk","Database Disk Usage","bytes"],
+      ["mysqlDisk","MySQL Disk Usage","bytes"],["postgresDisk","PostgreSQL Disk Usage","bytes"],
+      ["mailingListDisk","Mailing Lists Disk Usage","bytes"],["bandwidth","Bandwidth","bytes"],
+      ["addonDomains","Addon Domains","count"],["subdomains","Subdomains","count"],
+      ["aliases","Aliases / Domains","count"],["mysqlDatabases","MySQL Databases","count"],
+      ["postgresDatabases","PostgreSQL Databases","count"],["sqlDatabases","SQL Databases","count"],
+      ["emailAccounts","Email Accounts","count"],["mailingLists","Mailing Lists","count"],
+      ["autoresponders","Autoresponders","count"],["forwarders","Forwarders","count"],
+      ["emailFilters","Email Filters","count"],["ftpAccounts","FTP Accounts","count"],
+      ["fileUsage","File Usage (Inodes)","count"],["iops","IOPS","count"],["io","I/O Usage","rate"]];
+    el._metricDefs=defs;el.innerHTML='<div class="srv-grid">'+defs.map(function(d,i){
       return '<div class="srv-card" data-metric="'+d[0]+'" >'+
       '<div class="srv-top"><span class="srv-label">'+d[1]+'</span><span class="srv-pct">—</span></div>'+
       '<div class="srv-bar"><div class="srv-fill" style="width:0%"></div></div>'+
@@ -2851,25 +2861,27 @@
       if(!el.querySelector("[data-metric]"))buildMetricCards(el);
       var src=function(x){return x&&x.source?' · '+x.source:'';};
       var count=function(x){return x&&x.used!=null?
-        Math.round(x.used*10)/10+(x.limit?" / "+x.limit:""):"—";};
+        Math.round(x.used*10)/10+(x.limit?" / "+x.limit:" / ∞"):"—";};
       var bytes=function(x){return x&&x.used!=null?
         fmtBytes(x.used)+(x.limit?" / "+fmtBytes(x.limit):" used"):"—";};
       var rate=function(x){return x&&x.used!=null?
         fmtBytes(x.used)+"/s"+(x.limit?" / "+fmtBytes(x.limit)+"/s":""):"—";};
-      var vals={processes:count(m.processes),entryProcesses:count(m.entryProcesses),
-        physicalMemory:bytes(m.physicalMemory),disk:bytes(m.disk),bandwidth:bytes(m.bandwidth),
-        iops:count(m.iops),io:rate(m.io)};
+      var percentVal=function(x){return x&&x.used!=null?
+        fmtPct(x.used)+(x.limit?" / "+fmtPct(x.limit):""):"—";};
+      var vals={};(el._metricDefs||[]).forEach(function(d){
+        vals[d[0]]=d[2]==="bytes"?bytes(m[d[0]]):d[2]==="rate"?rate(m[d[0]]):
+          d[2]==="percent"?percentVal(m[d[0]]):count(m[d[0]]);});
       Object.keys(vals).forEach(function(k){
         var card=el.querySelector('[data-metric="'+k+'"]');if(!card)return;
         var x=m[k],p=x&&x.percent!=null?Math.max(0,Math.min(100,x.percent)):null,color=metricColor(p);
         var pct=card.querySelector(".srv-pct"),fill=card.querySelector(".srv-fill"),detail=card.querySelector(".srv-detail");
         if(p==null){if(pct.textContent!=="—")pct.textContent="—";card._pctVal=null;}
-        else if(card._pctVal==null){card._pctVal=p;pct.textContent=(Math.round(p*10)/10)+"%";}
+        else if(card._pctVal==null){card._pctVal=p;pct.textContent=fmtPct(p);}
         else if(Math.abs(card._pctVal-p)>0.05){var from=card._pctVal,to=p,t0=performance.now();
           if(card._pctRaf)cancelAnimationFrame(card._pctRaf);
           var step=function(now){var t=Math.min(1,(now-t0)/450),e=1-Math.pow(1-t,3);
             var v=from+(to-from)*e;card._pctVal=v;
-            pct.textContent=(Math.round(v*10)/10)+"%";
+            pct.textContent=fmtPct(v);
             if(t<1)card._pctRaf=requestAnimationFrame(step);};
           card._pctRaf=requestAnimationFrame(step);}
         if(pct.style.color!==color)pct.style.color=color;
@@ -2897,7 +2909,7 @@
     return !document.hidden&&location.hash.indexOf("serverinfo")>=0&&
       !!document.querySelector("[data-ad360-metrics]");}
   async function metricsTick(){ // Server Info ONLY: metrics + health,
-    // on entry and every 10s while staying on the page. Leaving the
+    // on entry and every 5s while staying on the page. Leaving the
     // page or hiding the tab stops all of it — zero background load.
     if(serverInfoBusy||!onServerInfo())return;
     serverInfoBusy=true;
@@ -2905,7 +2917,8 @@
       await refreshMetrics();
       if(onServerInfo())await checkHealth(false); // health last = final truth
     }finally{serverInfoBusy=false;}}
-  metricsTimer=setInterval(metricsTick,10000);
+  if(metricsTimer)clearInterval(metricsTimer); /* never duplicate timers */
+  metricsTimer=setInterval(metricsTick,5000);
   document.addEventListener("visibilitychange",metricsTick);
   window.addEventListener("hashchange",function(){setTimeout(metricsTick,50);});
   setTimeout(metricsTick,1000); // direct load on #/serverinfo

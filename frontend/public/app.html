@@ -2757,10 +2757,10 @@ var S={
  S.loansReturn.push({id:uid("ln"),shopId:"shop-b",customer:"Demo Customer 3",date:ms,account:"Cash",amount:1500,desc:"Customer loan",category:"Loan",sub:""});
  S.supplierPayments.push({id:uid("sp"),shopId:"shop-a",supplier:"Demo Supplier 1",date:ms,account:"Bank",amount:5500,desc:"Purchase payment",category:"Purchase",sub:""});
  S.damages.push({id:uid("dm"),shopId:"shop-a",product:"Demo Jeans Pant",date:ms,qty:1,user:"Admin",desc:"Damaged in store"});
- var mn=dhakaMonthName();
- S.staffPayments.push({id:uid("stp"),shopId:"shop-a",staff:"Demo Staff 1",date:ms,month:mn,year:String(d.getFullYear()),category:"Salary",account:"",amount:22000,desc:"Monthly salary",desig:"Sales Executive"});
- S.salaries.push({id:uid("sal"),shopId:"shop-a",staff:"Demo Staff 1",month:mn,year:String(d.getFullYear()),salary:22000});
- S.salaries.push({id:uid("sal"),shopId:"shop-b",staff:"Demo Staff 2",month:mn,year:String(d.getFullYear()),salary:28000});
+ var mn=dhakaMonthName(),yr=today().slice(0,4);
+ S.staffPayments.push({id:uid("stp"),shopId:"shop-a",staff:"Demo Staff 1",date:ms,month:mn,year:yr,category:"Salary",account:"",amount:22000,desc:"Monthly salary",desig:"Sales Executive"});
+ S.salaries.push({id:uid("sal"),shopId:"shop-a",staff:"Demo Staff 1",month:mn,year:yr,salary:22000});
+ S.salaries.push({id:uid("sal"),shopId:"shop-b",staff:"Demo Staff 2",month:mn,year:yr,salary:28000});
  S.attendance.push({id:uid("at"),shopId:"shop-a",staff:"Demo Staff 1",date:t,status:"Present"});
  S.attendance.push({id:uid("at"),shopId:"shop-b",staff:"Demo Staff 2",date:t,status:"Present"});
 })();
@@ -6050,9 +6050,9 @@ function renderStaffList(){
    '<select class="in" style="width:120px" aria-label="Action" onchange="App.staffAction(this,'+jsArg(r.id)+')"><option value="">Action</option><option value="view">View</option>'+(can("staffpayment","create")?'<option value="payment">Payment</option>':"")+(can("stafflist","delete")?'<option value="delete">Delete</option>':"")+'</select>']}}))+
   pagerHtml("stafflist",rows.length,u));
 }
-function monthYearFields(prefix){var mn=dhakaMonthName();
+function monthYearFields(prefix){var mn=dhakaMonthName(),yr=today().slice(0,4);
  return '<div class="grid2r"><div class="field"><label class="fl">Month</label><select class="in" id="'+prefix+'-month">'+opts(["January","February","March","April","May","June","July","August","September","October","November","December"],mn)+'</select></div>'+
- '<div class="field"><label class="fl">Year</label><select class="in" id="'+prefix+'-year">'+opts(["2024","2025","2026","2027"],String(d.getFullYear()))+'</select></div></div>'}
+ '<div class="field"><label class="fl">Year</label><select class="in" id="'+prefix+'-year">'+opts(["2024","2025","2026","2027",yr].filter(function(y,i,a){return a.indexOf(y)===i}),yr)+'</select></div></div>'}
 function renderStaffSalary(){
  return card("Staff Salary","brief",monthYearFields("sal")+
  tableHtml(["Staff","Salary"],scopedRows(S.staff).map(function(s){return{cells:["<b>"+esc(s.name)+"</b><div class=\"meta\">"+esc(s.mobile)+"</div>",

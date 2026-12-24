@@ -1,0 +1,129 @@
+"use strict";
+/* Browser-render regression: the audit batch shipped a ReferenceError in
+   seed() (undefined `d`) that left zenova a blank shell — every static
+   test passed because none executed the page. This test executes the
+   real index.html + api-client.js in jsdom with a mocked API:
+   fresh visit -> login screen; logged-in -> dashboard, every route,
+   POS search, sidebar links, due-collection receipt HTML.
+   Skips when jsdom is not installed (cPanel has no dev deps). */
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+
+let JSDOM = null;
+try { ({ JSDOM } = require("jsdom")); } catch (e) { /* optional */ }
+
+const ROOT = path.join(__dirname, "..", "..");
+const BOOTSTRAP = {
+  user: { id: 1, username: "admin", full_name: "Admin", role: "admin",
+    status: "active", branch_id: 1, branches: [{ id: 1, name: "Main Branch" }],
+    permissions: {} },
+  current_branch_id: 1,
+  branches: [{ id: 1, name: "Main Branch", code: "BR01", status: "active" }],
+  users: [{ id: 1, username: "admin", full_name: "Admin", role: "admin",
+    status: "active", branch_id: 1, permissions: {} }],
+  products: [{ id: 1, name: "Test Rice", barcode: "1001", group_name: "Snacks",
+    unit: "Pcs", buy_price: 50, sell_price: 80,
+    stock: [{ branch_id: 1, qty: 20, reserved_qty: 0, discount: 0 }] }],
+  customers: [{ id: 1, name: "Walk-in Customer", branch_id: null, opening_due: 0, points: 0 }],
+  suppliers: [],
+  accounts: [{ id: 1, name: "Cash", branch_id: 1, balance: 1000, type: "Cash" }],
+  invoices: [], purchases: [], collections: [], expenses: [],
+  supplier_payments: [], transfers: [], drafts: [], dashboard: {},
+  pos_today_sales: [{ branch_id: 1, total: 0 }], section_errors: {}
+};
+
+function jsonRes(obj, status) {
+  status = status || 200;
+  return { ok: status < 300, status: status, headers: { get: () => null },
+    json: async () => obj, text: async () => JSON.stringify(obj) };
+}
+
+async function load(mode) {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const apiClient = fs.readFileSync(
+    path.join(ROOT, "frontend", "public", "api-client.js"), "utf8");
+  const errors = [];
+  const dom = new JSDOM(html, { url: "https://zenovasolution.xyz/",
+    runScripts: "dangerously", pretendToBeVisual: true,
+    beforeParse(window) {
+      window.fetch = async (u) => {
+        const url = String(u);
+        if (url.includes("/api/health")) return jsonRes({ ok: true, db: true, migration: "ok" });
+        if (url.includes("/api/auth/refresh"))
+          return mode === "loggedin" ? jsonRes({ token: "t", csrf: "c" }) : jsonRes({ error: "no" }, 401);
+        if (url.includes("/api/auth/login")) return jsonRes({ token: "t", csrf: "c", user: BOOTSTRAP.user });
+        if (url.includes("/api/bootstrap")) return jsonRes(BOOTSTRAP);
+        return jsonRes({ ok: true });
+      };
+      window.addEventListener("error", (e) =>
+        errors.push("window: " + ((e.error && e.error.stack) || e.message)));
+      window.addEventListener("unhandledrejection", (e) =>
+        errors.push("unhandled: " + ((e.reason && e.reason.stack) || e.reason)));
+      window.console.error = (...a) =>
+        errors.push("console.error: " + a.map((x) => (x && x.stack) || String(x)).join(" "));
+      window.matchMedia = window.matchMedia ||
+        (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+      window.scrollTo = () => {};
+      window.print = () => {};
+      if (!window.BroadcastChannel)
+        window.BroadcastChannel = class { postMessage() {} close() {} };
+      if (!window.ResizeObserver)
+        window.ResizeObserver = class { observe() {} disconnect() {} };
+      if (!window.IntersectionObserver)
+        window.IntersectionObserver = class { observe() {} disconnect() {} };
+    } });
+  const s1 = dom.window.document.createElement("script");
+  s1.textContent = 'window.AD360_CONFIG={apiBase:""};';
+  dom.window.document.body.appendChild(s1);
+  const s2 = dom.window.document.createElement("script");
+  s2.textContent = apiClient;
+  dom.window.document.body.appendChild(s2);
+  await new Promise((r) => setTimeout(r, 2000));
+  return { dom, errors };
+}
+
+test("render smoke: fresh visit shows login, no JS errors",
+  { skip: !JSDOM && "jsdom not installed" }, async () => {
+    const { dom, errors } = await load("fresh");
+    try {
+      assert.ok(dom.window.document.getElementById("loginPassword"),
+        "login password field must render (blank shell regression)");
+      assert.deepStrictEqual(errors, []);
+    } finally { dom.window.close(); }
+  });
+
+test("render smoke: dashboard, every route, POS search, receipt",
+  { skip: !JSDOM && "jsdom not installed" }, async () => {
+    const { dom, errors } = await load("loggedin");
+    const w = dom.window, d = w.document;
+    try {
+      assert.ok(d.querySelectorAll('a[href^="#/"]').length > 20, "sidebar links render");
+      const routes = Object.keys(w.PAGES || {}).filter((r) => r !== "logout");
+      assert.ok(routes.length > 50, "route table present");
+      for (const r of routes) {
+        const before = errors.length;
+        w.location.hash = "#/" + r;
+        await new Promise((res) => setTimeout(res, 80));
+        const main = d.querySelector("main") || d.body;
+        const txt = (main.textContent || "").replace(/\s+/g, " ").trim();
+        assert.ok(txt.length >= 40, "route " + r + " rendered blank");
+        assert.deepStrictEqual(errors.slice(before), [], "route " + r + " JS errors");
+      }
+      w.location.hash = "#/newinvoice";
+      await new Promise((res) => setTimeout(res, 250));
+      const search = d.getElementById("inv-prod");
+      assert.ok(search, "POS product search renders");
+      search.focus(); search.value = "Test";
+      search.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("Test Rice"), "POS search finds product");
+      const receipt = w.App.collectionPosHtml(
+        { id: "col1", shopId: "1", customer: "Walk-in Customer",
+          date: "2026-12-25", amount: 100, remainingDue: 0, prevDue: 100 }, true);
+      assert.ok(receipt.includes("Due Collection Receipt"), "receipt renders");
+      assert.ok(receipt.includes("AmarDokan360- 01780960370"), "receipt brand line");
+      assert.deepStrictEqual(errors, []);
+    } finally { dom.window.close(); }
+  });

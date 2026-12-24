@@ -1,0 +1,74 @@
+'use strict';
+/* Separate stock balances (owner rule):
+   - warehouse_stock is its OWN balance. It decreases ONLY when stock
+     is sent/transferred out of the warehouse to a branch (or another
+     warehouse). POS sale / sale return / exchange never touch it.
+   - branch_stock decreases on sale, increases on warehouse send and
+     on purchase received into the branch.
+   - purchase received into a warehouse increases warehouse_stock only.
+   - rack assignment qty is a location allocation INSIDE one warehouse:
+     sum(assignments in warehouse) <= warehouse_stock for that product.
+   Total stock = branch_stock sum + warehouse_stock sum. */
+const {q,one}=require('./db');
+const {bad,HttpError}=require('./helpers');
+
+async function branchQty(conn,branchId,productId){
+ const r=await one(`SELECT qty FROM branch_stock
+  WHERE branch_id=? AND product_id=? FOR UPDATE`,[branchId,productId],conn);
+ return r?Number(r.qty):0;
+}
+async function warehouseQty(conn,warehouseId,productId){
+ const r=await one(`SELECT qty FROM warehouse_stock
+  WHERE warehouse_id=? AND product_id=? FOR UPDATE`,
+  [warehouseId,productId],conn);
+ return r?Number(r.qty):0;
+}
+async function addBranchStock(conn,branchId,productId,delta,discount){
+ await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+  VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)
+  ${discount!==undefined?',discount=VALUES(discount)':''}`,
+  [branchId,productId,delta,discount||0],conn);
+}
+async function addWarehouseStock(conn,warehouseId,branchId,productId,delta){
+ await q(`INSERT INTO warehouse_stock(warehouse_id,product_id,branch_id,qty)
+  VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),
+  branch_id=VALUES(branch_id)`,
+  [warehouseId,productId,branchId,delta],conn);
+}
+/* Reduce rack assignments inside a warehouse after warehouse stock
+   leaves (send/transfer/damage/delete of a warehouse purchase), so
+   rack qty never exceeds the warehouse balance. Largest first. */
+async function capRackAssignments(conn,warehouseId,productId){
+ const wh=await warehouseQty(conn,warehouseId,productId);
+ const rows=await q(`SELECT id,qty FROM product_rack_assignments
+  WHERE warehouse_id=? AND product_id=? AND qty>0
+  ORDER BY qty DESC,id FOR UPDATE`,[warehouseId,productId],conn);
+ let assigned=rows.reduce((a,r)=>a+Number(r.qty),0);
+ for(const r of rows){
+  if(assigned<=wh+0.0001)break;
+  const cut=Math.min(Number(r.qty),assigned-wh);
+  await q(`UPDATE product_rack_assignments SET qty=qty-? WHERE id=?`,
+   [cut,r.id],conn);
+  assigned-=cut;
+ }
+}
+/* Move stock out of a warehouse into a branch (direct send): warehouse
+   minus, branch plus, total unchanged. Throws clear stock error. */
+async function sendWarehouseToBranch(conn,{warehouse,branchId,items}){
+ for(const it of items){
+  const avail=await warehouseQty(conn,warehouse.id,it.product_id);
+  if(avail<Number(it.qty)-0.0001)
+   throw new HttpError(400,avail<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
+    `Not enough warehouse stock for ${it.product_name} — available ${avail}, requested ${Number(it.qty)}`,
+    {product_id:it.product_id,product_name:it.product_name,
+     available:avail,requested:Number(it.qty)});
+ }
+ for(const it of items){
+  await addWarehouseStock(conn,warehouse.id,warehouse.branch_id,
+   it.product_id,-Number(it.qty));
+  await addBranchStock(conn,branchId,it.product_id,Number(it.qty));
+  await capRackAssignments(conn,warehouse.id,it.product_id);
+ }
+}
+module.exports={branchQty,warehouseQty,addBranchStock,addWarehouseStock,
+ capRackAssignments,sendWarehouseToBranch};

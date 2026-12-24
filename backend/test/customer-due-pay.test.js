@@ -19,7 +19,7 @@ async function waitFor(fn, label, timeout = 9000) {
 
 test('customer due pay: POST syncs, partial due stays, full Paid, new due returns', async () => {
   // Server truth: invoice 1000 due, collections allocate server-side.
-  let inv = { id: 5, branch_id: 1, invoice_no: 'INV-5', customer_name: 'Karim',
+  let inv = { id: 5, branch_id: 1, invoice_no: 'INV-5', customer_id: 7, customer_name: 'Karim',
     sale_date: '2026-12-23', subtotal: 1000, total_bill: 1000, payment: 0,
     due: 1000, status: 'completed', account_name: 'Cash', items: [] };
   let serverCollections = [], posts = [];
@@ -75,8 +75,9 @@ test('customer due pay: POST syncs, partial due stays, full Paid, new due return
   const App = {
     // Mirrors index.html doCustPay local effect: collection row +
     // allocateCollection raises invoice payment / lowers due.
-    doCustPay() {
+    doCustPay(e, name, customerId) {
       const row = { id: 'col-' + Math.random(), shopId: '1', customer: 'Karim',
+        customerId: String(customerId || 7), accountId: '1',
         date: '2026-12-23', category: 'Due Collection', account: 'Cash',
         amount: payAmount, desc: 'Due payment',
         _appliedParts: [{ invoiceId: 'INV-5', amount: payAmount }] };
@@ -93,7 +94,7 @@ test('customer due pay: POST syncs, partial due stays, full Paid, new due return
     setInterval: (fn, ms, ...a) => { const t = setInterval(fn, ms, ...a); t.unref(); return t; },
     clearInterval,
     AbortController, fetch: fetchMock, S, App,
-    FormData: class { get(k) { return k === 'username' ? 'admin' : 'x'; } },
+    FormData: class { get(k) { return k === 'username' ? 'admin' : k === 'amount' ? String(payAmount) : k === 'account' ? 'Cash' : k === 'date' ? '2026-12-23' : 'x'; } },
     localStorage: store(), sessionStorage: store(),
     location: { protocol: 'https:', hostname: 'localhost', hash: '#/customerdue' },
     document: { cookie: '', hidden: false, body: fakeEl(),
@@ -122,7 +123,7 @@ test('customer due pay: POST syncs, partial due stays, full Paid, new due return
   assert.strictEqual(dueOf(), 1000);
 
   await sleep(2000);
-  App.doCustPay(); // partial 600 of 1000
+  App.doCustPay({target:{}}, 'Karim', '7'); // partial 600 of 1000
   await waitFor(() => posts.length === 1 && S.collections.length === 1
     && String(S.collections[0].id) === '21', 'partial pay POST + bootstrap');
   assert.strictEqual(posts[0].customer_id, 7);
@@ -133,7 +134,7 @@ test('customer due pay: POST syncs, partial due stays, full Paid, new due return
   assert.strictEqual(dueOf(), 400, 'remaining due 400 after refresh (Pay stays)');
 
   payAmount = 400;
-  App.doCustPay(); // full remaining
+  App.doCustPay({target:{}}, 'Karim', '7'); // full remaining
   await waitFor(() => posts.length === 2 && dueOf() === 0, 'full pay clears due');
   await sleep(2000);
   assert.strictEqual(posts.length, 2);

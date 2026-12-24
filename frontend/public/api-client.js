@@ -117,11 +117,17 @@
     document.querySelectorAll("[data-ad360-secured]").forEach(function (x) {
       x.lastChild.textContent = " " + st.securedText;
       x.style.color = st.secured ? "" : "#fecaca"; });
-    if (online || !known) { el.style.display = "none"; } // LIVE badge: Settings only
+    var qn = 0;
+    try { qn = queueCache ? queueCount() : 0; } catch (e) {}
+    if (online && !qn) { el.style.display = "none"; }
+    else if (!known && !qn) { el.style.display = "none"; }
     else {
       el.style.display = "flex";
-      txt.textContent = status;
-      el.style.background = "#b91c1c"; btn.style.display = "";
+      txt.textContent = qn ? status + " · Sync pending: " + qn : status;
+      el.style.background = online ? "#b45309" : "#b91c1c";
+      btn.style.display = online ? "none" : "";
+      el.style.cursor = qn ? "pointer" : "";
+      el.onclick = qn ? function () { location.hash = "#/syncfailed"; } : null;
     }
   }
   function setOnline(v) {
@@ -133,7 +139,7 @@
         if (window.toast) toast("API and database are online");
       }
       if (window.closeModal) closeModal();
-      if (token) refresh(true, true); // server truth overwrites any stale local state
+      if (token) syncQueue().then(function () { refresh(true, true); });
     }
     if (wasKnown && was && !v) toastDown(false);
     // No background health poll: status changes only from real API
@@ -178,8 +184,7 @@
     toastDown(true);
     if (window.openModal) openModal("✕ API DOWN",
       '<p style="margin:0 0 8px"><b>No connection to the server (Node.js / MariaDB).</b></p>' +
-      '<p style="margin:0 0 8px">Save, edit, delete and POS sale are unavailable right now, ' +
-      'and local/demo data will not change. Viewing, search and print still work.</p>' +
+      '<p style="margin:0 0 8px">Sale, purchase, return, exchange and due pay save offline on this device and sync automatically. Other save, edit and delete actions are unavailable right now.</p>' +
       '<p style="margin:0">When the connection returns, press Retry, or open the Server Info page for a live check.</p>' +
       '<div class="modalfoot">' +
       '<button type="button" class="btn gray" onclick="AD360.safeExit()">Logout (Safe Exit)</button>' +
@@ -205,7 +210,9 @@
     if (lastSavePopup.key === key && now - lastSavePopup.at < 5000) return;
     lastSavePopup = { key: key, at: now };
     if (window.openModal) {
-      openModal(name + " was not saved",
+      openModal(e && e.code === "PERIOD_LOCKED" ? "Period is locked"
+        : e && e.code === "STOCK_CONFLICT" ? "Stock changed — please refresh"
+        : name + " was not saved",
         '<p class="helper" id="save-error-reason"></p>' +
         '<p class="helper">Nothing was saved to the database. Check the details and try again.</p>' +
         '<div class="modalfoot"><button type="button" class="btn" onclick="App.closeModal()">OK</button></div>');
@@ -220,10 +227,30 @@
     return true;
   }
 
+  /* Multi-tab: refresh serialized across tabs (Web Locks; backend
+     rotation grace covers browsers without it), logout/login in one
+     tab reaches the others so no tab keeps a dead session. */
+  var authChannel = null;
+  try { authChannel = new BroadcastChannel("ad360-auth"); } catch (e) {}
+  function authBroadcast(msg) {
+    try { if (authChannel) authChannel.postMessage(msg); } catch (e) {}
+    try { localStorage.setItem("ad360-auth-event",
+      JSON.stringify(Object.assign({ at: Date.now() }, msg))); } catch (e) {}
+  }
+  function authEvent(msg) {
+    if (!msg) return;
+    if (msg.type === "logout" && token) forceLogin();
+    else if (msg.type === "login" && token && S.currentUserId &&
+        String(msg.username) !== String(S.currentUserId)) forceLogin();
+  }
+  if (authChannel) authChannel.onmessage = function (ev) { authEvent(ev.data); };
+  window.addEventListener("storage", function (ev) {
+    if (ev.key !== "ad360-auth-event" || !ev.newValue) return;
+    try { authEvent(JSON.parse(ev.newValue)); } catch (e) {}
+  });
   var refreshing = null;
-  function tryRefresh() {
-    if (refreshing) return refreshing;
-    refreshing = fetch(BASE + "/api/auth/refresh", {
+  function doRefreshFetch() {
+    return fetch(BASE + "/api/auth/refresh", {
       method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json",
         "X-CSRF-Token": csrfFromCookie() || "" },
@@ -233,11 +260,19 @@
       var d = await res.json();
       token = d.token; csrf = d.csrf || csrfFromCookie();
       return true;
-    }).catch(function () { token = null; return false; })
-      .finally(function () { refreshing = null; });
+    }).then(function () { return true; })
+      .catch(function () { token = null; return false; });
+  }
+  function tryRefresh() {
+    if (refreshing) return refreshing;
+    var run = function () { return doRefreshFetch(); };
+    refreshing = (typeof navigator !== "undefined" && navigator.locks && navigator.locks.request)
+      ? navigator.locks.request("ad360-refresh", run).catch(run)
+      : run();
+    refreshing = refreshing.finally(function () { refreshing = null; });
     return refreshing;
   }
-  async function api(path, opts) {
+  async function apiRaw(path, opts) {
     opts = opts || {};
     var ctrl = new AbortController();
     var t = setTimeout(function () { ctrl.abort(); }, opts.timeout || 8000);
@@ -253,7 +288,7 @@
       if (res.status === 401 && token && !opts._retried &&
           path.indexOf("/api/auth/") !== 0) {
         if (await tryRefresh())
-          return api(path, Object.assign({}, opts, { _retried: true }));
+          return apiRaw(path, Object.assign({}, opts, { _retried: true }));
       }
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) {
@@ -288,6 +323,331 @@
     e.code === "DATABASE" || e.code === "API_DOWN" ||
     (e.status >= 502 && e.status <= 504); };
 
+
+  /* ---------- Asia/Dhaka date (never device/UTC date) ---------- */
+  function dhakaToday(now) {
+    var d = now ? new Date(now) : new Date();
+    try {
+      var parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka",
+        year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+      var o = {}; parts.forEach(function (x) { o[x.type] = x.value; });
+      return o.year + "-" + o.month + "-" + o.day;
+    } catch (e) { return d.toISOString().slice(0, 10); }
+  }
+  function dhakaStamp(now) {
+    var d = now ? new Date(now) : new Date();
+    try {
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka",
+        year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit",
+        minute: "2-digit", hour12: false }).format(d).replace(",", "");
+    } catch (e) { return d.toISOString().slice(0, 16).replace("T", " "); }
+  }
+
+  /* ---------- stable idempotency per save attempt ---------- */
+  var MONEY_PATH = /^\/api\/(sales|invoices|purchases|collections|supplier-payments|expenses|transfers|salary-payments|employee-advances|payrolls|payroll-items|advance-bookings|opening-balances|closing-balances|cashier-shifts|products$|stock-transfers|warehouses\/\d+\/direct-send|products\/\d+\/(damage|stock|discount)|product-damage)(\/|$)/;
+  function isMoneyCall(path, opts) {
+    var m = (opts && opts.method) || "GET";
+    return m !== "GET" && MONEY_PATH.test(String(path).split("?")[0]);
+  }
+  function canonical(v) {
+    if (v == null || typeof v !== "object") return JSON.stringify(v);
+    if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]";
+    return "{" + Object.keys(v).sort().filter(function (k) {
+      return k !== "idempotency_key" && v[k] !== undefined; })
+      .map(function (k) { return JSON.stringify(k) + ":" + canonical(v[k]); })
+      .join(",") + "}";
+  }
+  function newIdemKey() {
+    try {
+      if (window.crypto && crypto.randomUUID) return "ad360-" + crypto.randomUUID();
+    } catch (e) {}
+    return "ad360-" + Date.now().toString(36) + "-" +
+      Math.random().toString(36).slice(2, 12) + "-" +
+      Math.random().toString(36).slice(2, 8);
+  }
+  var attemptKeys = {};   // signature -> key (kept after failure for retry)
+  var attemptFlight = {}; // signature -> promise (double-click = one call)
+  var attemptDone = {};   // signature -> {at,result} short tombstone
+  function attemptSignature(path, opts) {
+    return ((opts && opts.method) || "GET") + " " + path + " " +
+      canonical((opts && opts.body) || {});
+  }
+
+  /* ---------- durable offline queue (IndexedDB, localStorage fallback) ---------- */
+  var QUEUE_LS = "ad360-sync-queue-v1";
+  var queueCache = null, queueLoadPromise = null, queueSyncing = false;
+  function idbOpen() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) return reject(new Error("no indexeddb"));
+      var req = indexedDB.open("amardokan360-sync", 1);
+      req.onupgradeneeded = function () {
+        if (!req.result.objectStoreNames.contains("queue"))
+          req.result.createObjectStore("queue", { keyPath: "id" }); };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function idbAll(db) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction("queue", "readonly");
+      var req = tx.objectStore("queue").getAll();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function idbPutAll(db, rows) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction("queue", "readwrite");
+      var store = tx.objectStore("queue");
+      store.clear();
+      rows.forEach(function (r) { store.put(r); });
+      tx.oncomplete = function () { resolve(true); };
+      tx.onerror = function () { reject(tx.error); };
+    });
+  }
+  function queueLoad() {
+    if (queueCache) return Promise.resolve(queueCache);
+    if (queueLoadPromise) return queueLoadPromise;
+    queueLoadPromise = idbOpen().then(idbAll).then(function (rows) {
+      queueCache = Array.isArray(rows) ? rows : [];
+      return queueCache;
+    }).catch(function () {
+      try { queueCache = JSON.parse(localStorage.getItem(QUEUE_LS) || "[]"); }
+      catch (e) { queueCache = []; }
+      if (!Array.isArray(queueCache)) queueCache = [];
+      return queueCache;
+    }).then(function (rows) { badge(); return rows; });
+    return queueLoadPromise;
+  }
+  function queuePersist() {
+    var rows = queueCache || [];
+    return idbOpen().then(function (db) { return idbPutAll(db, rows); })
+      .catch(function () {
+        localStorage.setItem(QUEUE_LS, JSON.stringify(rows));
+        return true;
+      }).then(function () { badge(); return true; });
+  }
+  function currentUserRow() {
+    var me = (S.users || []).filter(function (u) {
+      return u.id === S.currentUserId || u.userId === S.currentUserId; })[0];
+    return me || null;
+  }
+  function queueScopeOk(entry) {
+    var me = currentUserRow();
+    if (!me) return false;
+    if (me.role === "Admin") return true;
+    if (String(entry.username || "") !== String(me.userId || me.id)) return false;
+    var shops = me.shopIds || [];
+    if (shops.indexOf("all") >= 0) return true;
+    return !entry.branchId || shops.map(String).indexOf(String(entry.branchId)) >= 0;
+  }
+  function scopedQueue() {
+    return (queueCache || []).filter(queueScopeOk)
+      .slice().sort(function (a, b) {
+        return String(a.createdAt).localeCompare(String(b.createdAt)); });
+  }
+  function queueCount() { return scopedQueue().length; }
+  function canSyncFailed(action) {
+    return window.can ? can("syncfailed", action) : false;
+  }
+  async function queueAdd(entry) {
+    await queueLoad();
+    var me = currentUserRow() || {};
+    entry.id = entry.id || (entry.body && entry.body.idempotency_key) || newIdemKey();
+    if (entry.body && !entry.body.idempotency_key)
+      entry.body.idempotency_key = entry.id;
+    entry.username = entry.username || me.userId || me.id || "";
+    entry.userName = entry.userName || me.name || "";
+    entry.createdAt = entry.createdAt || dhakaStamp();
+    entry.status = entry.status || "pending";
+    entry.attempts = entry.attempts || 0;
+    entry.reason = entry.reason || "";
+    var ix = queueCache.findIndex(function (x) { return x.id === entry.id; });
+    if (ix >= 0) queueCache[ix] = entry; else queueCache.push(entry);
+    await queuePersist(); // durable BEFORE print is released
+    try {
+      if (navigator.storage && navigator.storage.persist)
+        navigator.storage.persist();
+    } catch (e) {}
+    return entry;
+  }
+  async function queueRemove(id) {
+    await queueLoad();
+    queueCache = queueCache.filter(function (x) { return x.id !== id; });
+    await queuePersist();
+  }
+  async function queueUpdate(id, patch) {
+    await queueLoad();
+    var e = queueCache.filter(function (x) { return x.id === id; })[0];
+    if (!e) return null;
+    Object.assign(e, patch);
+    await queuePersist();
+    return e;
+  }
+  function reinjectQueue() {
+    // Pending/failed local records stay visible after bootstrap refresh:
+    // no silent loss. Server totals update only after sync.
+    scopedQueue().forEach(function (e) {
+      var local = e.local || {};
+      if (local.store && local.record && Array.isArray(S[local.store])) {
+        var rec = JSON.parse(JSON.stringify(local.record));
+        rec._offlinePending = e.status !== "failed";
+        rec._syncFailed = e.status === "failed";
+        rec._syncReason = e.reason || "";
+        var ix = S[local.store].findIndex(function (r) {
+          return String(r.id) === String(rec.id); });
+        if (ix >= 0) S[local.store][ix] = rec;
+        else S[local.store].unshift(rec);
+      }
+      if (local.replaceStore && local.replaceRecord &&
+          Array.isArray(S[local.replaceStore])) {
+        var rr = JSON.parse(JSON.stringify(local.replaceRecord));
+        rr._offlinePending = e.status !== "failed";
+        rr._syncFailed = e.status === "failed";
+        rr._syncReason = e.reason || "";
+        var jx = S[local.replaceStore].findIndex(function (r) {
+          return String(r.id) === String(rr.id); });
+        if (jx >= 0) S[local.replaceStore][jx] = rr;
+        else S[local.replaceStore].unshift(rr);
+      }
+      if (local.removeStore && local.removeId && Array.isArray(S[local.removeStore]))
+        S[local.removeStore] = S[local.removeStore].filter(function (r) {
+          return String(r.id) !== String(local.removeId); });
+    });
+  }
+  async function syncQueue(opts) {
+    opts = opts || {};
+    await queueLoad();
+    if (!token || queueSyncing) return { synced: 0, failed: 0, pending: queueCount() };
+    if (!online && !opts.force) return { synced: 0, failed: 0, pending: queueCount() };
+    queueSyncing = true; syncing++; badge();
+    var synced = 0, failed = 0;
+    try {
+      var rows = scopedQueue().filter(function (e) {
+        return opts.onlyId ? e.id === opts.onlyId
+          : (e.status === "pending" || opts.includeFailed); });
+      for (var i = 0; i < rows.length; i++) {
+        var e = rows[i];
+        try {
+          var res = await api(e.path, { method: e.method || "POST",
+            body: e.body, timeout: 15000 });
+          var kind2 = e.kind === "purchase" ? "purchase" : "sale";
+          var srv = serverRecord(res, kind2);
+          if (srv && e.local && e.local.store && e.local.record) {
+            var exact = reconcileLocal(e.local.store, e.local.record.id, srv);
+            if (exact && window.toast)
+              toast("Offline " + (e.label || "save") + " synced — server no " +
+                exact.no + (e.local.record.no && e.local.record.no !== exact.no
+                  ? " (printed local no " + e.local.record.no + ")" : ""));
+          }
+          if (res && res.exchange && Array.isArray(S.exchanges)) {
+            var ex = res.exchange;
+            var exIx = S.exchanges.findIndex(function (r) {
+              return String(r.invoiceId || "") === String(ex.invoice_id || ""); });
+            var exRec = { id: sid(ex.id), no: ex.exchange_no || ex.no || "",
+              date: String(ex.exchange_date || ex.date || "").slice(0, 10),
+              invoiceId: sid(ex.invoice_id), invoiceNo: ex.invoice_no || "",
+              diff: num(ex.diff), cashDiff: num(ex.cash_diff),
+              vatDiff: num(ex.vat_diff), transportDiff: num(ex.transport_diff),
+              pointsDiff: num(ex.points_diff),
+              user: ex.created_by_name || "", userId: ex.created_by_username || "" };
+            if (exIx >= 0) Object.assign(S.exchanges[exIx], exRec);
+            else S.exchanges.unshift(exRec);
+          }
+          await queueRemove(e.id);
+          synced++;
+        } catch (err) {
+          if (isOffline(err)) {
+            await queueUpdate(e.id, { status: "pending",
+              attempts: (e.attempts || 0) + 1, reason: DOWN_MSG });
+            break; // still down: keep order, retry on recovery
+          }
+          await queueUpdate(e.id, { status: "failed",
+            attempts: (e.attempts || 0) + 1,
+            reason: (err && err.message) || "Server rejected this save" });
+          failed++;
+        }
+      }
+    } finally { queueSyncing = false; syncing--; badge(); }
+    if (synced && window.toast) toast("Offline saves synced");
+    if (failed && window.toast)
+      toast("Some saves could not sync — open Settings > Sync Failed");
+    if (synced || failed) refreshSoon();
+    else if (window.render && location.hash.indexOf("syncfailed") >= 0)
+      render(false);
+    return { synced: synced, failed: failed, pending: queueCount() };
+  }
+  async function queueDiscard(id) {
+    await queueLoad();
+    var e = queueCache.filter(function (x) { return x.id === id; })[0];
+    if (!e || !queueScopeOk(e)) throw new Error("Sync item not found");
+    if (!canSyncFailed("delete"))
+      throw new Error("Sync Failed delete permission required — ask Admin");
+    if (e.status !== "failed")
+      throw new Error("Pending saves cannot be discarded — they may already have reached the server. Retry first.");
+    // Remove the local pending record; cash/stock already handed over
+    // must be checked manually (warned in the confirm dialog).
+    var local = e.local || {};
+    if (local.store && local.record && Array.isArray(S[local.store]))
+      S[local.store] = S[local.store].filter(function (r) {
+        return String(r.id) !== String(local.record.id); });
+    await queueRemove(id);
+    refreshSoon();
+    return true;
+  }
+  function lockedCheck(branchId, accountId, date, label) {
+    // Frontend pre-check from bootstrap closing balances; backend is
+    // the authority. Returns reason string or null.
+    if (!date) return null;
+    var me = currentUserRow() || {};
+    var rows = S.closingBalances || [];
+    for (var i = 0; i < rows.length; i++) {
+      var c = rows[i];
+      if (String(c.status || "").toLowerCase() !== "locked") continue;
+      if (String(c.shopId) !== String(branchId)) continue;
+      var cDate = String(c.date || c.periodDate || "").slice(0, 10);
+      if (c.salesmanId) {
+        if (String(c.salesmanId) === String(me.apiId || "") && cDate === date)
+          return "Your day closing for " + date + " is locked. Ask Admin to unlock it, or use a later date.";
+        continue;
+      }
+      if (c.accountId && accountId && String(c.accountId) !== String(accountId))
+        continue;
+      if (cDate >= date)
+        return "Period is locked up to " + cDate + " for this branch. Ask Admin to unlock it, or use a later date.";
+    }
+    return null;
+  }
+  function lockedPopup(reason) {
+    if (window.openModal) openModal("Period is locked",
+      '<p style="margin:0 0 8px">' + escHtml(reason || "This period is locked.") + '</p>' +
+      '<p style="margin:0">Admin must unlock the closing first (Closing Balance &gt; Unlock). Nothing was saved.</p>' +
+      '<div class="modalfoot"><button type="button" class="btn" onclick="App.closeModal()">OK</button></div>');
+    else if (window.toast) toast(reason);
+    return false;
+  }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    if (!isMoneyCall(path, opts) || !opts.body) return apiRaw(path, opts);
+    var sig = attemptSignature(path, opts);
+    var done = attemptDone[sig];
+    if (done && Date.now() - done.at < 1500) return done.result;
+    if (attemptFlight[sig]) return attemptFlight[sig];
+    if (!opts.body.idempotency_key)
+      opts.body.idempotency_key = attemptKeys[sig] || newIdemKey();
+    attemptKeys[sig] = opts.body.idempotency_key;
+    var promise = apiRaw(path, opts).then(function (result) {
+      attemptDone[sig] = { at: Date.now(), result: result };
+      setTimeout(function () {
+        delete attemptDone[sig]; delete attemptKeys[sig];
+      }, 1600);
+      return result;
+    }).finally(function () { delete attemptFlight[sig]; });
+    attemptFlight[sig] = promise;
+    return promise;
+  }
+
   /* ---------- mapping API rows -> demo state shapes ---------- */
   var sid = function (v) { return v == null ? "" : String(v); };
   var num = function (v) { return Number(v) || 0; };
@@ -295,7 +655,7 @@
   function mapUser(u) {
     var role = cap(u.role || "staff");
     return { id: u.username, userId: u.username, apiId: u.id, name: u.full_name || u.username,
-      contact: u.mobile || "", role: role, roleId: u.role_id ? sid(u.role_id) : null,
+      contact: u.mobile || u.email || "", mobile: u.mobile || "", email: u.email || "", role: role, roleId: u.role_id ? sid(u.role_id) : null,
       roleName: u.role_name || null, status: cap(u.status || "active"),
       shopId: sid(u.branch_id),
       shopIds: role === "Admin" ? ["all"]
@@ -311,23 +671,34 @@
     return { id: sid(r.id), shopId: sid(r.branch_id), no: r.invoice_no || r.purchase_no,
       date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
       customer: r.customer_name || r.supplier_name || "Walk-in Customer",
+      customerId: r.customer_id != null ? sid(r.customer_id) : "",
       supplier: r.supplier_name || r.customer_name || "",
+      supplierId: r.supplier_id != null ? sid(r.supplier_id) : "",
+      warehouseId: r.warehouse_id != null ? sid(r.warehouse_id) : "",
+      warehouseName: r.warehouse_name || "",
+      accountId: r.account_id != null ? sid(r.account_id) : "",
+      initialPayment: r.initial_payment != null ? num(r.initial_payment) : null,
       contact: r.customer_mobile || r.supplier_mobile || "", address: r.customer_address || r.supplier_address || "",
-      group: r.purchase_group || "General", user: r.created_by_name || "", userId: r.created_by_username || "", createdById: r.created_by != null ? r.created_by : null, createdAt: r.created_at || "",
+      group: r.purchase_group || r.group || "General", user: r.created_by_name || "", userId: r.created_by_username || "", createdById: r.created_by != null ? r.created_by : null, createdAt: r.created_at || "",
       items: (r.items || []).map(function (i) {
-        return { name: i.product_name, code: i.barcode || "", price: num(i.price),
+        return { productId: i.product_id != null ? sid(i.product_id) : "",
+          name: i.product_name, code: i.barcode || "", price: num(i.price),
           rate: num(i.rate), discAmt: num(i.discount), sell: num(i.rate),
-          buy: num(i.buy_price), qty: num(i.qty), note: i.note || "",
+          buy: num(i.buy_price), qty: num(i.qty), group: i.group_name || i.group || "",
+          note: i.note || "",
           desc: i.note || i.description || "", returnedQty: num(i.returned_qty) }; }),
       prevDue: num(r.previous_due), discount: num(r.discount), transport: num(r.transport),
       vat: num(r.vat), lineTotal: num(r.subtotal), totalBill: num(r.total_bill != null ? r.total_bill : r.total_amount),
-      payment: num(r.payment), due: num(r.due), totalDue: num(r.due),
+      payment: num(r.payment), due: num(r.due), totalDue: num(r.total_due != null ? r.total_due : r.due),
       receive: num(r.receive), change: num(r.change_amount),
       account: r.account_name || "Cash", category: r.expense_category || "",
       note: r.customer_note || r.supplier_note || "", dueDate: String(r.due_collection_date || "").slice(0,10), challan: r.challan_no || "",
       payments: num(r.payment) > 0 ? [{ date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
         account: r.account_name || "Cash", amount: num(r.payment) }] : [],
-      pointEarned: num(r.points_earned), pointsUsed: num(r.points_used), status: r.status,
+      pointEarned: num(r.points_earned), pointsUsed: num(r.points_used),
+      totalPoint: r.customer_points != null ? num(r.customer_points) : null,
+      customerPoints: r.customer_points != null ? num(r.customer_points) : null,
+      status: r.status,
       returnedAmount: num(r.returned_amount), returnDate: String(r.return_date || "").slice(0,10),
       returnUser: r.returned_by_name || "", returnedBy: r.returned_by_name || "",
       returnedById: r.returned_by_resolved != null ? r.returned_by_resolved : (r.returned_by != null ? r.returned_by : null),
@@ -339,7 +710,8 @@
     window.AD360_SECTION_ERRORS = b.section_errors || {};
     if (b.branches && b.branches.length)
       S.shops = b.branches.map(function (x) { return { id: sid(x.id), name: x.name,
-        address: x.address || "", mobile: x.mobile || "", status: cap(x.status || "active") }; });
+        code: x.code || "", address: x.address || "", mobile: x.mobile || "",
+        status: cap(x.status || "active") }; });
     if (b.users && b.users.length) {
       var me = mapUser(b.user);
       S.users = b.users.map(mapUser);
@@ -367,7 +739,7 @@
       S.products = b.products.map(function (p) {
         var shops = {}, total = 0;
         (p.stock || []).forEach(function (s) {
-          shops[sid(s.branch_id)] = { qty: num(s.qty), discount: num(s.discount), discountUnit: "৳" };
+          shops[sid(s.branch_id)] = { qty: num(s.qty), reserved: num(s.reserved_qty), discount: num(s.discount), discountUnit: "৳" };
           total += num(s.qty); });
         return { id: sid(p.id), name: p.name, code: p.barcode, group: p.group_name || "General",
           supplier: p.supplier_name || "", unit: p.unit || "Pcs", alert: num(p.alert_qty),
@@ -380,15 +752,15 @@
       S.products.forEach(function (p) { barcodeCache[p.code] = p; });
     }
     if (b.customers) S.customers = b.customers.map(function (c) {
-      return { id: sid(c.id), name: c.name, group: c.group_name || "General", type: "Retail",
+      return { id: sid(c.id), shopId: sid(c.branch_id), name: c.name, group: c.group_name || "General", type: "Retail",
         email: c.email || "", mobile: c.mobile || "", address: c.address || "", idcard: "",
-        opening: num(c.opening_due), previousDue: num(c.previous_due != null ? c.previous_due : c.opening_due),
+        opening: num(c.opening_due), openingAllocated: num(c.opening_allocated), previousDue: num(c.previous_due != null ? c.previous_due : c.opening_due),
         point: num(c.points) }; });
     if (b.suppliers) S.suppliers = b.suppliers.map(function (s) {
-      return { id: sid(s.id), name: s.company_name, company: s.company_name,
+      return { id: sid(s.id), shopId: sid(s.branch_id), name: s.company_name, company: s.company_name,
         proprietor: s.proprietor_name || "", group: s.group_name || "General",
         type: s.group_name || "General", email: s.email || "", mobile: s.mobile || "",
-        address: s.address || "", idcard: "", opening: num(s.opening_due),
+        address: s.address || "", idcard: "", opening: num(s.opening_due), openingAllocated: num(s.opening_allocated),
         previousDue: num(s.total_due != null ? s.total_due : s.opening_due) }; });
     if (b.accounts) S.accounts = b.accounts.map(function (a) {
       return { id: sid(a.id), name: a.name, number: a.number || "",
@@ -398,7 +770,7 @@
     window.AD360_POS_TODAY_SALES = b.pos_today_sales
       ? b.pos_today_sales.map(function (r) {
           return { branchId: sid(r.branch_id), total: num(r.total),
-            date: new Date().toLocaleDateString("en-CA") }; })
+            date: dhakaToday() }; })
       : null;
     if (b.invoices) {
       S.invoices = b.invoices.filter(function (r) { return r.status === "completed"; })
@@ -411,6 +783,8 @@
     if (b.purchases) S.purchases = b.purchases.map(function (r) { return mapInvoice(r, "purchase"); });
     if (b.collections) S.collections = b.collections.map(function (c) {
       return { id: sid(c.id), shopId: sid(c.branch_id), customer: c.customer_name || "",
+        customerId: sid(c.customer_id), accountId: sid(c.account_id),
+        _openingApplied: num(c.opening_applied),
         mobile: c.customer_mobile || "",
         date: String(c.collection_date || "").slice(0, 10),
         time: c.created_at ? new Date(String(c.created_at).replace(" ", "T"))
@@ -427,16 +801,22 @@
         _appliedParts: [{ invoiceId: "", amount: num(c.amount), server: true }] }; });
     if (b.expenses) S.expenses = b.expenses.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), date: String(x.expense_date || "").slice(0, 10),
-        account: x.account_name || "Cash", desc: x.title || x.note || "",
+        account: x.account_name || "Cash", accountId: sid(x.account_id),
+        desc: x.title || x.note || "",
         amount: num(x.amount), category: x.category || "Business Expense" }; });
     if (b.supplier_payments) S.supplierPayments = b.supplier_payments.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), supplier: x.supplier_name || "",
-        invoiceId: x.purchase_no || "", category: "Supplier Payment", group: "",
+        supplierId: sid(x.supplier_id), purchaseId: sid(x.purchase_id),
+        accountId: sid(x.account_id), _openingApplied: num(x.opening_applied),
+        _appliedParts: num(x.opening_applied) > 0 ? [{ opening: num(x.opening_applied) }] : [],
+        invoiceId: x.purchase_no || "", category: x.expense_category || "Supplier Payment",
+        group: x.supplier_group || "",
         desc: x.note || "", account: x.account_name || "Cash", amount: num(x.amount),
         date: String(x.payment_date || "").slice(0, 10) }; });
     if (b.transfers) S.transfers = b.transfers.map(function (x) {
-      return { id: sid(x.id), date: String(x.transfer_date || "").slice(0, 10),
+      return { id: sid(x.id), shopId: sid(x.branch_id), date: String(x.transfer_date || "").slice(0, 10),
         from: x.from_account_name || "", to: x.to_account_name || "",
+        fromAccountId: sid(x.from_account_id), toAccountId: sid(x.to_account_id),
         method: x.method || "Cash", amount: num(x.amount), desc: x.note || "", ref: x.reference || "" }; });
     if (b.drafts) S.drafts = b.drafts.map(function (r) {
       var m = mapInvoice(r, "sale");
@@ -444,7 +824,7 @@
         phone: r.customer_mobile || m.contact || "", shopId: m.shopId,
         items: m.items, total: num(r.total_bill), savedBy: r.created_by_name || "",
         createdById: r.created_by, savedAt: String(r.created_at || m.date || "").replace("T", " ").slice(0, 16),
-        draft: { kind: "sale", shopId: m.shopId, party: m.customer, account: m.account,
+        draft: { kind: "sale", shopId: m.shopId, party: m.customer, partyId: m.customerId, account: m.account, accountId: m.accountId,
           category: r.account || "sale", items: m.items, discount: m.discount, discUnit: "৳",
           transport: m.transport, transUnit: "৳", vat: m.vat, vatUnit: "৳",
           payment: num(r.payment), receive: num(r.receive), paymentManual: num(r.payment) > 0,
@@ -491,8 +871,9 @@
         baseRole: cap(r.base_role || "staff"), isSystem: !!r.is_system,
         permissions: perms || null, userCount: num(r.user_count) }; });
     if (b.transfer_branches) S.transferBranches = b.transfer_branches.map(function (x) {
-      return { id: sid(x.id), name: x.name, address: x.address || "",
-        mobile: x.mobile || "", status: cap(x.status || "active") }; });
+      return { id: sid(x.id), name: x.name, code: x.code || "",
+        address: x.address || "", mobile: x.mobile || "",
+        status: cap(x.status || "active") }; });
     if (b.warehouses) S.warehouses = b.warehouses.map(function (w) {
       return { id: sid(w.id), shopId: sid(w.branch_id), name: w.name,
         code: w.code || "", type: w.warehouse_type || "Main Warehouse",
@@ -531,7 +912,7 @@
           id: sid(i.id), productId: sid(i.product_id), name: i.product_name,
           qty: num(i.qty), barcode: i.barcode || "", batch: i.batch_no || "",
           receivedQty: i.received_qty == null ? null : num(i.received_qty),
-          damageQty: num(i.damage_qty),
+          damageQty: num(i.damage_qty), buyPrice: num(i.buy_price), sellPrice: num(i.sell_price),
           discrepancyNote: i.discrepancy_note || "" }; }) }; });
     if (b.opening_balances) S.openingBalances = b.opening_balances.map(function (o) {
       return { id: sid(o.id), shopId: sid(o.branch_id), accountId: sid(o.account_id),
@@ -544,6 +925,16 @@
         shiftName: o.shift_name || "", receivedFrom: o.received_from || "",
         sourceClosingId: sid(o.source_closing_id),
         createdBy: o.created_by_name || "" }; });
+    if (b.opening_adjustments) S.openingAdjustments = b.opening_adjustments.map(function (a) {
+      return { id: sid(a.id), openingId: sid(a.opening_balance_id),
+        shopId: sid(a.branch_id), branch: a.branch_name || "",
+        salesmanId: sid(a.salesman_user_id), salesman: a.salesman_name || "",
+        username: a.salesman_username || "",
+        date: String(a.entry_date || "").slice(0, 10),
+        shiftName: a.shift_name || "", oldAmount: num(a.old_amount),
+        newAmount: num(a.new_amount), cause: a.cause || "",
+        admin: a.admin_name || "", adminUsername: a.admin_username || "",
+        createdAt: String(a.created_at || "").slice(0, 16).replace("T", " ") }; });
     if (b.closing_balances) S.closingBalances = b.closing_balances.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), accountId: sid(x.account_id),
         account: x.account_name || "", periodType: x.period_type,
@@ -604,6 +995,7 @@
     if (b.salary_payments) S.staffPayments = b.salary_payments.map(function (x) {
       return { id: sid(x.id), shopId: sid(x.branch_id), staff: x.employee_name || "",
         employeeId: sid(x.employee_id),
+        payrollItemId: x.payroll_item_id != null ? sid(x.payroll_item_id) : "",
         date: String(x.payment_date || "").slice(0, 10), month: x.month_label || "",
         category: "Salary", account: "",
         amount: num(x.amount), desc: x.note || "Monthly salary", desig: "",
@@ -659,7 +1051,7 @@
         phone: x.phone || "", total: num(x.total),
         advance: num(x.advance), due: num(x.due),
         deliveryDate: String(x.delivery_date || "").slice(0, 10),
-        status: x.status, date: String(x.created_at || "").slice(0, 10),
+        status: x.status, date: String(x.booking_date || x.created_at || "").slice(0, 10),
         createdBy: x.created_by_name || "", createdByUsername: x.created_by_username || x.created_by_name || "",
         account: x.account_name || "Cash",
         items: (x.items || []).map(function (i) { return {
@@ -691,6 +1083,7 @@
         batch: r.batch_no || "", qty: num(r.qty) }; });
     if (b.damages) S.damages = b.damages.map(function (d) {
       return { id: sid(d.id), shopId: sid(d.branch_id), product: d.product_name || "",
+        productId: sid(d.product_id), warehouseId: sid(d.warehouse_id),
         date: String(d.damage_date || "").slice(0, 10), qty: num(d.qty),
         user: d.created_by_name || "", desc: d.note || "" }; });
     if (b.loyalty_history) S.pointHistory = b.loyalty_history.map(function (h) {
@@ -714,10 +1107,83 @@
       money: num(b.loyalty.money_amount) || 100, points: num(b.loyalty.points) || 1,
       expiryDays: num(b.loyalty.validity_days), expiryDate: b.loyalty.expiry_date || "" };
     window.AD360_DASHBOARD = b.dashboard || null;
+    /* Full server aggregates (SQL SUM/COUNT, no 200 limit): every
+       card/footer total sums these, never the limited detail lists.
+       Cash groups are cash_ledger by entry_date/type, so collection /
+       supplier payment count once on the actual payment date. */
+    window.AD360_TOTALS = b.totals || null;
+    /* Due baseline: local (limited-list) due at bootstrap, so the UI
+       can show full server due + any optimistic local delta since. */
+    var dueBase = { customer: {}, supplier: {}, customerId: {}, supplierId: {} };
+    (S.customers || []).forEach(function (c) {
+      dueBase.customerId[c.id] = (num(c.opening) || 0) +
+        (S.invoices || []).filter(function (r) { return String(r.customerId) === String(c.id); })
+          .reduce(function (a, r) { return a + (num(r.totalBill) - num(r.payment)); }, 0);
+      dueBase.customer[c.name] = (num(c.opening) || 0) +
+        (S.invoices || []).filter(function (r) { return r.customer === c.name; })
+          .reduce(function (a, r) { return a + (num(r.totalBill) - num(r.payment)); }, 0); });
+    (S.suppliers || []).forEach(function (c) {
+      dueBase.supplierId[c.id] = (num(c.opening) || 0) +
+        (S.purchases || []).filter(function (r) { return String(r.supplierId) === String(c.id); })
+          .reduce(function (a, r) { return a + Math.max(0, num(r.totalBill) - num(r.payment)); }, 0);
+      dueBase.supplier[c.name] = (num(c.opening) || 0) +
+        (S.purchases || []).filter(function (r) { return r.supplier === c.name; })
+          .reduce(function (a, r) { return a + Math.max(0, num(r.totalBill) - num(r.payment)); }, 0); });
+    window.AD360_DUE_BASE = dueBase;
     window.AD360_BALANCE = b.balance_rows ? b.balance_rows.map(function (r) {
       return { date: r.date, branchId: sid(r.branch_id),
         accountId: sid(r.account_id), type: r.type, amount: num(r.amount) };
     }) : null;
+    if (b.counter_balances) S.counterBalances = b.counter_balances.map(function (o) {
+      return { id: sid(o.id), closingId: "", shopId: sid(o.branch_id),
+        date: String(o.date || o.entry_date || "").slice(0, 10),
+        shiftName: o.shift_name || "Full-Day",
+        salesmanId: sid(o.salesman_user_id),
+        salesman: o.salesman_name || "", username: o.salesman_username || "",
+        opening: num(o.amount), receivedFrom: o.received_from || "",
+        account: o.account_name || "", expected: null, physical: null,
+        difference: null, sales: null, collection: null, expense: null,
+        status: "Opening Submitted", handoverStatus: "", submittedTo: "" }; });
+    if (b.exchanges) S.exchanges = b.exchanges.map(function (x) {
+      function items(list) { return (list || []).map(function (i) {
+        return { productId: i.product_id != null ? sid(i.product_id) : "",
+          name: i.product_name || i.name || "", code: i.barcode || i.code || "",
+          qty: num(i.qty), price: num(i.price), rate: num(i.rate),
+          discAmt: num(i.discount), buy: num(i.buy_price) }; }); }
+      return { id: sid(x.id), no: x.exchange_no || x.no || "",
+        date: String(x.exchange_date || x.date || "").slice(0, 10),
+        invoiceId: sid(x.invoice_id), invoiceNo: x.invoice_no || "",
+        invoiceDate: String(x.invoice_date || x.sale_date || "").slice(0, 10),
+        shopId: sid(x.branch_id), customer: x.customer_name || "",
+        customerId: x.customer_id != null ? sid(x.customer_id) : "",
+        contact: x.customer_mobile || "",
+        returnedItems: items(x.returned_items), newItems: items(x.new_items),
+        returnedValue: num(x.returned_value), newValue: num(x.new_value),
+        diff: num(x.diff), cashDiff: num(x.cash_diff), dueDiff: num(x.due_diff),
+        vatDiff: num(x.vat_diff), transportDiff: num(x.transport_diff),
+        pointsDiff: num(x.points_diff),
+        user: x.created_by_name || "", userId: x.created_by_username || "",
+        createdById: x.created_by != null ? x.created_by : null,
+        returnedBy: x.created_by_name || "",
+        returnedById: x.exchanged_by != null ? x.exchanged_by : null,
+        returnedByUsername: x.created_by_username || "",
+        legacy: !!x.legacy }; });
+    var anchors = b.balance_anchors ||
+      (b.dashboard && (b.dashboard.balance_anchors || b.dashboard.opening_records)) || [];
+    window.AD360_BALANCE_ANCHORS = anchors.map(function (r) {
+      return { id: r.id != null ? sid(r.id) : "", accountId: sid(r.account_id),
+        branchId: r.branch_id != null ? sid(r.branch_id) : "",
+        entryBranchId: r.entry_branch_id != null ? sid(r.entry_branch_id) : "",
+        date: String(r.date || r.entry_date || "").slice(0, 10),
+        delta: num(r.delta != null ? r.delta : r.amount),
+        applied: r.applied }; });
+    var acctOpening = b.account_opening ||
+      (b.dashboard && b.dashboard.account_opening) || [];
+    window.AD360_ACCOUNT_OPENING = acctOpening.map(function (r) {
+      return { accountId: sid(r.account_id),
+        branchId: r.branch_id != null ? sid(r.branch_id) : "",
+        opening: num(r.opening) }; });
+    reinjectQueue();
   }
   var refreshInFlight = null, refreshPending = false, lastRefreshAt = 0;
   async function refresh(silent, force, opts) {
@@ -744,7 +1210,7 @@
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         var b = await api("/api/bootstrap?today=" +
-          new Date().toLocaleDateString("en-CA"), { timeout: 15000 });
+          dhakaToday(), { timeout: 15000 });
         // Server answered: a screen-apply/render error is NOT API DOWN.
         try { applyBootstrap(b); if (window.render) render(false); }
         catch (renderErr) {
@@ -858,7 +1324,7 @@
   function syncBarcodeHistory(groups) {
     if (!online || !token || !groups || !groups.length) return;
     api("/api/barcode-history", { method: "POST", body: { items: groups.map(function (g) {
-      var prod = byName(S.products, g.name) || barcodeCache[g.code];
+      var prod = productOf(g);
       return { product_id: prod && /^\d+$/.test(prod.id) ? Number(prod.id) : null,
         product_name: g.name, code: g.code, qty: g.qty, size: g.size, type: g.type }; }) } })
       .catch(function () {});
@@ -874,9 +1340,38 @@
       return false;
     } finally { syncing--; badge(); }
   }
-  var byName = function (list, name) {
-    return (list || []).filter(function (x) { return x.name === name; })[0]; };
-  var apiIdOf = function (list, name) { var r = byName(list, name); return r && /^\d+$/.test(r.id) ? Number(r.id) : null; };
+  // Identity is by unique ID/code only — never by name. Same-name
+  // products/customers/suppliers stay distinct for stock and due.
+  function productOf(item) {
+    if (!item) return null;
+    if (item.productId && /^\d+$/.test(String(item.productId))) {
+      var byId = (S.products || []).filter(function (x) {
+        return String(x.id) === String(item.productId); })[0];
+      if (byId) return byId;
+    }
+    if (item.code && barcodeCache[item.code]) return barcodeCache[item.code];
+    if (item.id && /^\d+$/.test(String(item.id)))
+      return (S.products || []).filter(function (x) {
+        return String(x.id) === String(item.id); })[0] || null;
+    return null;
+  }
+  function partyIdOf(list, idValue) {
+    if (!idValue || !/^\d+$/.test(String(idValue))) return null;
+    var r = (list || []).filter(function (x) {
+      return String(x.id) === String(idValue); })[0];
+    return r ? Number(r.id) : null;
+  }
+  function accountIdOf(name, idValue) {
+    var byId = partyIdOf(S.accounts, idValue);
+    if (byId) return byId;
+    var rows = (S.accounts || []).filter(function (x) { return x.name === name; });
+    return rows.length === 1 && /^\d+$/.test(rows[0].id) ? Number(rows[0].id) : null;
+  }
+  function unmatchedError(what, name) {
+    var e = new Error(what + " could not be matched by ID/code" +
+      (name ? ": " + name : "") + " — select it from the list and try again. Nothing was saved.");
+    e.code = "UNMATCHED_ID"; return e;
+  }
 
   /* ---------- login: real API only — API down = login blocked ---------- */
   var loginBusy = false;
@@ -900,6 +1395,7 @@
       setOnline(true);
       await refresh(true, true);
       if (window.startSession) startSession();
+      authBroadcast({ type: "login", username: username });
       if (window.toast) toast("Welcome back, " + (r.user.full_name || r.user.username));
       location.hash = "#/" + (window.firstPermittedRoute ? firstPermittedRoute() : "home");
       if (window.render) render(false);
@@ -926,6 +1422,7 @@
   };
   window.addEventListener("hashchange", function () {
     if (location.hash === "#/logout" && token) {
+      authBroadcast({ type: "logout" });
       var t = token;
       api("/api/auth/logout", { method: "POST", body: {} }).catch(function () {});
       if (token === t) forceLogin();
@@ -984,62 +1481,140 @@
   }
   var origSaveInvoice = App.saveInvoice;
   var saleConfirming = false;
+  function draftItemsPayload(d, kind) {
+    return (d.items || []).map(function (i) {
+      var p = productOf(i);
+      if (!p || !/^\d+$/.test(p.id)) throw unmatchedError("Product", i.name || i.code);
+      return { product_id: Number(p.id), qty: num(i.qty),
+        discount: num(i.discAmt), note: i.note || i.desc || undefined,
+        buy_price: kind === "purchase" ? num(i.price) : num(i.buy),
+        sell_price: num(i.sell) };
+    });
+  }
+  function saleBody(d, items, mode) {
+    var walkIn = !d.partyId && /^(walking|walk[- ]?in)( customer)?$/i
+      .test(String(d.party || "").trim());
+    var customerId = partyIdOf(S.customers, d.partyId);
+    if (!walkIn && !customerId) throw unmatchedError("Customer", d.party);
+    return { branch_id: Number(d.shopId), customer_id: customerId,
+      walking_customer: walkIn ? true : undefined,
+      customer_name: walkIn ? (String(d.walkName || "").trim() || "Walk-in Customer") : undefined,
+      customer_mobile: walkIn ? (String(d.walkMobile || "").trim() || undefined) : undefined,
+      customer_address: walkIn ? (String(d.walkAddress || "").trim() || undefined) : undefined,
+      account_id: accountIdOf(d.account, d.accountId),
+      status: mode === "draft" ? "draft" : "completed",
+      sale_date: dhakaToday(),
+      discount_value: num(d.discount), discount_unit: d.discUnit === "%" ? "%" : "tk",
+      transport_value: num(d.transport), transport_unit: d.transUnit === "%" ? "%" : "tk",
+      vat: d.vatUnit === "%" ? undefined : num(d.vat),
+      vat_percent: d.vatUnit === "%" ? num(d.vat) : undefined,
+      payment: num(d.payment), receive: num(d.receive), items: items,
+      draft_id: mode !== "draft" && /^\d+$/.test(String(d.draftId || ""))
+        ? Number(d.draftId) : undefined,
+      customer_note: d.note || undefined,
+      due_collection_date: d.dueDate || undefined };
+  }
+  function purchaseBody(d, rec, items) {
+    var supplierId = partyIdOf(S.suppliers, d.partyId);
+    if (!supplierId) throw unmatchedError("Supplier", d.party);
+    return { branch_id: Number(d.shopId), supplier_id: supplierId,
+      warehouse_id: /^\d+$/.test(String(d.warehouseId || ""))
+        ? Number(d.warehouseId) : null,
+      account_id: accountIdOf(d.account, d.accountId),
+      challan_no: d.challan || undefined,
+      purchase_date: d.date || rec.date || dhakaToday(),
+      supplier_note: d.note || undefined,
+      due_collection_date: d.dueDate || undefined,
+      expense_category: d.category || undefined,
+      purchase_group: d.group || undefined,
+      payment: num(d.payment !== "" && d.payment != null ? d.payment : rec.payment),
+      discount: num(rec.discount), transport: num(rec.transport),
+      vat: num(rec.vat), items: items };
+  }
+  function serverRecord(res, kind) {
+    var row = res && (res.invoice || res.purchase || res.data || res);
+    if (!row || row.id == null) return null;
+    var m = mapInvoice(row, kind);
+    m._purchase = kind === "purchase";
+    if (row.account && !row.account_name) m.account = row.account;
+    if (row.created_by_name) m.user = row.created_by_name;
+    return m;
+  }
+  function reconcileLocal(store, localId, serverRec) {
+    if (!serverRec || !Array.isArray(S[store])) return null;
+    var ix = S[store].findIndex(function (r) {
+      return String(r.id) === String(localId) ||
+        String(r.id) === String(serverRec.id); });
+    if (ix >= 0) { Object.assign(S[store][ix], serverRec);
+      delete S[store][ix]._offlinePending; delete S[store][ix]._syncFailed;
+      return S[store][ix]; }
+    S[store].unshift(serverRec); return serverRec;
+  }
+  function printServerRecord(rec, kind, mode, origPrintHtml) {
+    if (!rec || !origPrintHtml) return false;
+    try {
+      if (kind === "purchase")
+        origPrintHtml(mode === "printpos" && window.purchasePosHtml
+          ? purchasePosHtml(rec) : invoiceHtml(rec), true);
+      else if (window.posHtml)
+        origPrintHtml(posHtml(rec, null, null, "fluid"), true);
+      else return false;
+      return true;
+    } catch (e) { return false; }
+  }
   App.saveInvoice = function (kind, mode) {
-    if (saleConfirming && kind !== "purchase" && mode !== "draft") {
+    if (saleConfirming && mode !== "draft") {
       if (window.toast) toast("Please wait");
       return false;
     }
     if (window.syncDraft) try { syncDraft(); } catch (e) {}
     var d = window.DRAFT ? JSON.parse(JSON.stringify(DRAFT)) : null;
-    var snapS = JSON.stringify(S); // rollback if API rejects/drops mid-save
-    var confirmSale = kind !== "purchase" && mode !== "draft" && online && token &&
-      d && !d.editId && (d.items || []).length;
+    if (!d || !(d.items || []).length || mode === "draft") {
+      // Draft save stays online-only; completed sale/purchase queue offline.
+      if (mode === "draft" && (!online || !token)) { apiDownError(); return false; }
+      return origSaveInvoice(kind, mode);
+    }
+    var isEdit = !!d.editId;
+    var date = kind === "purchase" ? (d.date || dhakaToday()) : dhakaToday();
+    var lockedReason = lockedCheck(d.shopId,
+      accountIdOf(d.account, d.accountId), date, kind);
+    if (lockedReason) { lockedPopup(lockedReason); return false; }
+    if (isEdit && kind !== "purchase") {
+      if (window.toast) toast("Invoice edit is not available — use return/exchange or delete with cause");
+      return false;
+    }
+    if (isEdit && (!online || !token)) {
+      if (window.toast) toast("Purchase edit needs connection — reconnect and save again");
+      return false;
+    }
+    var items;
+    try { items = draftItemsPayload(d, kind); }
+    catch (e) { saveErrorPopup(kind === "purchase" ? "Purchase" : "Sale", e); return false; }
+    var snapS = JSON.stringify(S);
     var capturedPrint = null, origPrintHtml = window.printHtml;
     var capturedToasts = [], origToast = window.toast;
-    if (confirmSale && typeof origPrintHtml === "function") {
+    var capture = true;
+    if (capture && typeof origPrintHtml === "function")
       window.printHtml = function (html, auto) {
         capturedPrint = { html: html, auto: auto }; };
-    }
-    if (confirmSale && typeof origToast === "function") {
+    if (capture && typeof origToast === "function")
       window.toast = function (msg) { capturedToasts.push(msg); };
-    }
-    var before = (kind === "purchase" ? S.purchases : S.invoices).length;
+    var store = kind === "purchase" ? "purchases" : "invoices";
+    var beforeIds = {};
+    (S[store] || []).forEach(function (r) { beforeIds[r.id] = 1; });
     var out;
     try { out = origSaveInvoice(kind, mode); }
     finally {
-      if (confirmSale) { window.printHtml = origPrintHtml; window.toast = origToast; }
+      window.printHtml = origPrintHtml; window.toast = origToast;
     }
-    var after = (kind === "purchase" ? S.purchases : S.invoices).length;
-    if (confirmSale && after === before && typeof origToast === "function")
-      capturedToasts.forEach(function (m) { origToast(m); }); // validation toast
-    if (!online || !token || !d || after === before && mode !== "draft") return out;
-    if (d.editId && /^\d+$/.test(String(d.editId))) {
-      if (kind === "purchase") {
-        // Row Buy/Sell must reach product master on the server too.
-        var priceItems = d.items.map(function (i) {
-          var p = byName(S.products, i.name) || barcodeCache[i.code];
-          return { product_id: p && /^\d+$/.test(p.id) ? Number(p.id) : null,
-            buy_price: num(i.price), sell_price: num(i.sell),
-            discount: num(i.discAmt) };
-        }).filter(function (i) { return i.product_id; });
-        if (priceItems.length) sync("Purchase price", async function () {
-          await api("/api/purchases/" + d.editId + "/prices",
-            { method: "PUT", body: { items: priceItems } });
-        });
-      } else if (window.toast)
-        toast("Note: invoice edit is local-only (no API update endpoint yet)");
+    var rec = isEdit
+      ? (S[store] || []).filter(function (r) { return String(r.id) === String(d.editId); })[0]
+      : (S[store] || []).filter(function (r) { return !beforeIds[r.id]; })[0];
+    if (!rec) { // validation failed inside original handler
+      capturedToasts.forEach(function (m) { if (origToast) origToast(m); });
       return out;
     }
-    var rec = (kind === "purchase" ? S.purchases : S.invoices)[0] || {};
-    var items = d.items.map(function (i) {
-      var p = byName(S.products, i.name) || barcodeCache[i.code];
-      return { product_id: p && /^\d+$/.test(p.id) ? Number(p.id) : null,
-        qty: num(i.qty), discount: num(i.discAmt), note: i.note || i.desc || undefined,
-        buy_price: kind === "purchase" ? num(i.price) : num(i.buy),
-        sell_price: num(i.sell) };
-    }).filter(function (i) { return i.product_id; });
-    if (!items.length) return out;
-    function rollbackSale() {
+    function rollback() {
       var back = JSON.parse(snapS);
       Object.keys(S).forEach(function (k) { delete S[k]; });
       Object.assign(S, back);
@@ -1049,90 +1624,103 @@
       }
       if (window.render) render(false);
     }
-    if (confirmSale) {
-      saleConfirming = true; syncing++; badge();
-      (async function () {
-        try {
-          await api("/api/sales", { method: "POST", body: {
-            branch_id: Number(d.shopId), customer_id: apiIdOf(S.customers, d.party),
-            account_id: apiIdOf(S.accounts, d.account),
-            status: "completed",
-            discount_value: num(d.discount), discount_unit: d.discUnit === "%" ? "%" : "tk",
-            transport_value: num(d.transport), transport_unit: d.transUnit === "%" ? "%" : "tk",
-            vat: d.vatUnit === "%" ? undefined : num(d.vat),
-            vat_percent: d.vatUnit === "%" ? num(d.vat) : undefined,
-            payment: num(d.payment), receive: num(d.receive), items: items,
-            draft_id: /^\d+$/.test(String(d.draftId || "")) ? Number(d.draftId) : undefined,
-            customer_note: d.note || undefined,
-            due_collection_date: d.dueDate || undefined } });
-          refreshSoon();
-          if (typeof origToast === "function")
-            capturedToasts.forEach(function (m) { origToast(m); });
-          if (capturedPrint && typeof origPrintHtml === "function")
+    function releasePrint() {
+      capturedToasts.forEach(function (m) { if (origToast) origToast(m); });
+      if (capturedPrint && typeof origPrintHtml === "function")
+        origPrintHtml(capturedPrint.html, capturedPrint.auto);
+    }
+    var body, path, method = "POST", label;
+    try {
+      if (kind === "purchase") {
+        body = purchaseBody(d, rec, items);
+        path = isEdit ? "/api/purchases/" + d.editId : "/api/purchases";
+        method = isEdit ? "PUT" : "POST"; label = "Purchase";
+      } else {
+        body = saleBody(d, items, mode);
+        path = "/api/sales"; label = "Sale";
+      }
+    } catch (e) { rollback(); saveErrorPopup(label || "Save", e); return false; }
+    body.idempotency_key = newIdemKey();
+    var localRecord = JSON.parse(JSON.stringify(rec));
+    localRecord.customerId = body.customer_id ? String(body.customer_id) : localRecord.customerId;
+    localRecord.supplierId = body.supplier_id ? String(body.supplier_id) : localRecord.supplierId;
+    localRecord.warehouseId = body.warehouse_id ? String(body.warehouse_id) : "";
+    saleConfirming = true; syncing++; badge();
+    (async function () {
+      try {
+        if (!online || !token) throw Object.assign(new Error(DOWN_MSG),
+          { isDown: true });
+        var res = await api(path, { method: method, body: body, timeout: 15000 });
+        var srv = serverRecord(res, kind);
+        var exact = srv ? reconcileLocal(store, rec.id, srv) : null;
+        if (exact && capturedPrint) {
+          capturedToasts.forEach(function (m) {
+            if (origToast) origToast(String(m).replace(localRecord.no, exact.no)); });
+          if (!printServerRecord(exact, kind, mode, origPrintHtml))
             origPrintHtml(capturedPrint.html, capturedPrint.auto);
-        } catch (e) {
-          rollbackSale(); // no partial invoice, no print
+        } else releasePrint();
+        refreshSoon();
+      } catch (e) {
+        if (isOffline(e) && !isEdit) {
+          // Durable local save first, then print. Same idempotency key
+          // on every retry: timeout-after-commit cannot duplicate.
+          try {
+            await queueAdd({ id: body.idempotency_key, kind: kind,
+              label: label, method: method, path: path, body: body,
+              amount: num(rec.totalBill), party: d.party || "",
+              branchId: String(d.shopId),
+              branchName: (S.shops || []).filter(function (x) {
+                return String(x.id) === String(d.shopId); })
+                .map(function (x) { return x.name; })[0] || "",
+              local: { store: store, record: localRecord } });
+            rec._offlinePending = true;
+            releasePrint();
+            if (window.toast)
+              toast("Saved offline — will sync automatically when connection returns");
+            if (window.render) render(false);
+          } catch (qErr) {
+            rollback();
+            saveErrorPopup(label, new Error(
+              "Offline save could not be stored on this device — nothing was saved. Free browser storage and try again."));
+          }
+        } else {
+          rollback();
           var stockInfo = isOffline(e) ? null : parseStockError(e);
-          if (isOffline(e)) { setOnline(false); apiDownError(); }
+          if (e.code === "PERIOD_LOCKED") lockedPopup(e.message);
           else if (stockInfo) {
             var removed = false;
             if (stockInfo.available <= 0 && window.DRAFT && DRAFT.items) {
-              var beforeItems = DRAFT.items.length;
+              var n0 = DRAFT.items.length;
               DRAFT.items = DRAFT.items.filter(function (i) {
-                var p = byName(S.products, i.name) || barcodeCache[i.code];
-                var pid = p && /^\d+$/.test(p.id) ? Number(p.id) : null;
+                var p = productOf(i);
                 return !(stockInfo.productId != null
-                  ? pid === Number(stockInfo.productId)
+                  ? p && Number(p.id) === Number(stockInfo.productId)
                   : i.name === stockInfo.name);
               });
-              removed = DRAFT.items.length < beforeItems;
+              removed = DRAFT.items.length < n0;
               if (removed && window.render) render(false);
             }
             showStockPopup(stockInfo, removed);
-          }
-          else saveErrorPopup("Sale", e);
-          refreshSoon(); // pull true stock so the screen matches server
-        } finally { saleConfirming = false; syncing--; badge(); }
-      })();
-      return out;
-    }
-    sync(kind === "purchase" ? "Purchase" : "Sale", async function () {
-      if (kind === "purchase") {
-        await api("/api/purchases", { method: "POST", body: {
-          branch_id: Number(d.shopId), supplier_id: apiIdOf(S.suppliers, d.party),
-          supplier_name: d.party,
-          account_id: apiIdOf(S.accounts, d.account), challan_no: d.challan || undefined,
-          purchase_date: d.date || rec.date, supplier_note: d.note || undefined,
-          due_collection_date: d.dueDate || undefined, expense_category: d.category || undefined, purchase_group: d.group || undefined,
-          payment: num(rec.payment), discount: num(rec.discount), transport: num(rec.transport),
-          vat: num(rec.vat), items: items } });
-      } else {
-        var draftNumId = /^\d+$/.test(String(d.draftId || "")) ? Number(d.draftId) : null;
-        await api(mode === "draft" && draftNumId ? "/api/drafts/" + draftNumId : "/api/sales",
-          { method: mode === "draft" && draftNumId ? "PUT" : "POST", body: {
-          branch_id: Number(d.shopId), customer_id: apiIdOf(S.customers, d.party),
-          account_id: apiIdOf(S.accounts, d.account),
-          status: mode === "draft" ? "draft" : "completed",
-          draft_id: mode !== "draft" && draftNumId ? draftNumId : undefined,
-          customer_note: d.note || undefined,
-          due_collection_date: d.dueDate || undefined,
-          discount_value: num(d.discount), discount_unit: d.discUnit === "%" ? "%" : "tk",
-          transport_value: num(d.transport), transport_unit: d.transUnit === "%" ? "%" : "tk",
-          vat: d.vatUnit === "%" ? undefined : num(d.vat),
-          vat_percent: d.vatUnit === "%" ? num(d.vat) : undefined,
-          payment: num(d.payment), receive: num(d.receive), items: items } });
-      }
-    }).then(function (ok) {
-      if (!ok && !online) rollbackSale();
-    });
+          } else if (isOffline(e)) apiDownError();
+          else saveErrorPopup(label, e);
+          refreshSoon();
+        }
+      } finally { saleConfirming = false; syncing--; badge(); }
+    })();
     return out;
   };
 
   /* ---------- generic diff-sync for CRUD/admin collections ---------- */
   var PAYLOADS = {
-    shops: function (r) { return { name: r.name, address: r.address, mobile: r.mobile,
-      status: String(r.status || "Active").toLowerCase() }; },
-    users: function (r) { return { username: r.userId, full_name: r.name, mobile: r.contact,
+    shops: function (r) { var out = { name: r.name, address: r.address,
+        mobile: r.mobile, status: String(r.status || "Active").toLowerCase() };
+      if (r.code !== undefined) out.code = r.code || null;
+      return out; },
+    users: function (r) { return { username: r.userId, full_name: r.name,
+      mobile: r.mobile !== undefined ? (r.mobile || null)
+        : (/@/.test(String(r.contact || "")) ? undefined : (r.contact || null)),
+      email: r.email !== undefined ? (r.email || null)
+        : (/@/.test(String(r.contact || "")) ? r.contact : undefined),
       role: String(r.role || "Staff").toLowerCase() === "custom" ? "staff" : String(r.role).toLowerCase(),
       role_id: /^\d+$/.test(String(r.roleId || "")) ? Number(r.roleId) : null,
       status: String(r.status || "Active").toLowerCase(),
@@ -1151,25 +1739,42 @@
       stocks: Object.keys(r.shops || {}).filter(function (k) { return /^\d+$/.test(k); })
         .map(function (k) { return { branch_id: Number(k), qty: num(r.shops[k].qty),
           discount: num(r.shops[k].discount) }; }) }; },
+    // branch_id travels only when the row already belongs to a
+    // branch (edit keeps its assignment; backend rejects branch
+    // changes by non-admins). Creates get the operating branch
+    // injected in the diff-sync create path below.
     customers: function (r) { return { name: r.name, group_name: r.group, email: r.email || null,
-      mobile: r.mobile || null, address: r.address, opening_due: num(r.opening) }; },
+      mobile: r.mobile || null, address: r.address, opening_due: num(r.opening),
+      adjustment_cause: r._dueAdjustmentCause || undefined,
+      branch_id: /^\d+$/.test(r.shopId || "") ? Number(r.shopId) : undefined }; },
     suppliers: function (r) { return { company_name: r.company || r.name,
       proprietor_name: r.proprietor, group_name: r.group, email: r.email || null,
-      mobile: r.mobile || null, address: r.address, opening_due: num(r.opening) }; },
-    accounts: function (r) { return { name: r.name, opening_balance: num(r.opening) }; },
-    collections: function (r) { return { customer_id: apiIdOf(S.customers, r.customer),
+      mobile: r.mobile || null, address: r.address, opening_due: num(r.opening),
+      adjustment_cause: r._dueAdjustmentCause || undefined,
+      branch_id: /^\d+$/.test(r.shopId || "") ? Number(r.shopId) : undefined }; },
+    accounts: function (r) { return { name: r.name, opening_balance: num(r.opening),
+      branch_id: /^\d+$/.test(r.shopId || "") ? Number(r.shopId) : undefined }; },
+    collections: function (r) { return {
+      customer_id: partyIdOf(S.customers, r.customerId),
+      invoice_id: /^\d+$/.test(String(r.invoiceId || "")) ? Number(r.invoiceId) : undefined,
       branch_id: /^\d+$/.test(r.shopId) ? Number(r.shopId) : undefined,
-      account_id: apiIdOf(S.accounts, r.account), amount: num(r.amount),
+      account_id: accountIdOf(r.account, r.accountId), amount: num(r.amount),
       category: r.category, note: r.desc, date: r.date }; },
     expenses: function (r) { return { branch_id: /^\d+$/.test(r.shopId) ? Number(r.shopId) : undefined,
-      account_id: apiIdOf(S.accounts, r.account), title: r.desc || r.category,
+      account_id: accountIdOf(r.account, r.accountId), title: r.desc || r.category,
       category: r.category, amount: num(r.amount), date: r.date }; },
-    supplierPayments: function (r) { return { supplier_id: apiIdOf(S.suppliers, r.supplier),
+    supplierPayments: function (r) { return {
+      supplier_id: partyIdOf(S.suppliers, r.supplierId),
+      purchase_id: /^\d+$/.test(String(r.purchaseId || "")) ? Number(r.purchaseId) : undefined,
       branch_id: /^\d+$/.test(r.shopId) ? Number(r.shopId) : undefined,
-      account_id: apiIdOf(S.accounts, r.account), amount: num(r.amount),
+      account_id: accountIdOf(r.account, r.accountId), amount: num(r.amount),
+      expense_category: r.category || undefined,
+      supplier_group: r.group || undefined,
       note: r.desc, date: r.date }; },
-    transfers: function (r) { return { from_account_id: apiIdOf(S.accounts, r.from),
-      to_account_id: apiIdOf(S.accounts, r.to), amount: num(r.amount),
+    transfers: function (r) { return {
+      from_account_id: accountIdOf(r.from, r.fromAccountId),
+      to_account_id: accountIdOf(r.to, r.toAccountId), amount: num(r.amount),
+      branch_id: /^\d+$/.test(r.shopId || "") ? Number(r.shopId) : undefined,
       method: r.method, note: r.desc, reference: r.ref, date: r.date }; },
     prodGroups: function (r) { return { name: r.name }; },
     units: function (r) { return { name: r.name }; },
@@ -1180,6 +1785,7 @@
     expenseSubCats: function (r) { return { name: r.name }; },
     damages: function (r) { return {
       branch_id: /^\d+$/.test(r.shopId) ? Number(r.shopId) : undefined,
+      warehouse_id: /^\d+$/.test(String(r.warehouseId || "")) ? Number(r.warehouseId) : undefined,
       qty: num(r.qty), note: r.desc, date: r.date }; },
   };
   var ENDPOINTS = { shops: "/api/branches", users: "/api/users", products: "/api/products",
@@ -1193,7 +1799,7 @@
   // Money documents have no PUT endpoint (edit = delete + re-add), but
   // DELETE exists for all of them and must sync, else bootstrap
   // brings the deleted row back.
-  var NO_PUT = { collections: 1, expenses: 1, supplierPayments: 1, transfers: 1 };
+  var NO_PUT = {}; // money edits now persist via PUT reverse+reapply
   // Name-list stores delete by NAME, not numeric id.
   var DELETE_BY_NAME = { supplierGroups: 1, incomeCats: 1, expenseCats: 1,
     expenseSubCats: 1 };
@@ -1416,13 +2022,27 @@
         // (customer/supplier/account/... created twice, product stock
         // merged twice). Only local-only uid rows are creates.
         var fromServer = isApi || /^(sg|ic|ec|es)\d+$/.test(idKey);
+        if (r._offlinePending || r._syncFailed) return; // queue owns it
         if (!before[k][idKey]) { if (fromServer) return; // server row, not a create
           diffOnce(k + ":add:" + idKey, function () {
             var userCopy = k === "users" ? JSON.parse(JSON.stringify(r)) : null;
             return sync(k === "collections" ? "Customer Due payment" : k, async function () {
               var body = PAYLOADS[k](r);
+              // New customer/supplier/account belongs to the operating
+              // branch — never silently global from a branch user.
+              if (["customers", "suppliers", "accounts"].indexOf(k) >= 0 &&
+                  body.branch_id == null && window.operatingShopId) {
+                var opShop = operatingShopId();
+                if (/^\d+$/.test(opShop || "")) body.branch_id = Number(opShop);
+              }
               if (k === "collections" && (!body.customer_id || !body.account_id))
-                throw new Error("Customer/account not found on server — refresh and try again");
+                throw unmatchedError("Customer/account", r.customer);
+              if (k === "supplierPayments" && (!body.supplier_id || !body.account_id))
+                throw unmatchedError("Supplier/account", r.supplier);
+              if (k === "expenses" && !body.account_id)
+                throw unmatchedError("Account", r.account);
+              if (k === "transfers" && (!body.from_account_id || !body.to_account_id))
+                throw unmatchedError("Account", r.from);
               if (k === "users") {
                 var pw = extra && extra.password &&
                   (!extra.userKey || extra.userKey === r.userId ||
@@ -1436,9 +2056,9 @@
                 body.password = pw;
               }
               if (k === "damages") { // create lives under the product
-                var prod = byName(S.products, r.product);
+                var prod = productOf(r);
                 if (!prod || !/^\d+$/.test(prod.id))
-                  throw new Error("Product not found on server");
+                  throw unmatchedError("Product", r.product);
                 await api("/api/products/" + prod.id + "/damage",
                   { method: "POST", body: body });
               } else await api(ENDPOINTS[k], { method: "POST", body: body });
@@ -1480,8 +2100,32 @@
             !NO_PUT[k] && !NO_PUT_SIMPLE[k]) {
           diffOnce(k + ":put:" + idKey + ":" + JSON.stringify(r), function () {
             return sync(k, async function () {
+              var body = PAYLOADS[k](r);
+              if (k === "products") {
+                var oldRow = {};
+                try { oldRow = JSON.parse(before[k][idKey] || "{}"); } catch (e) {}
+                // Delta against the qty this screen saw: another
+                // terminal's sale/purchase is never overwritten.
+                body.stocks = (body.stocks || []).map(function (st) {
+                  var o = (oldRow.shops || {})[st.branch_id] || {};
+                  st.base_qty = num(o.qty);
+                  return st;
+                }).filter(function (st) {
+                  var o = (oldRow.shops || {})[st.branch_id] || {};
+                  return num(st.qty) !== num(o.qty) ||
+                    num(st.discount) !== num(o.discount); });
+              }
+              if (["collections","expenses","supplierPayments","transfers"].indexOf(k) >= 0) {
+                var oldM = {};
+                try { oldM = JSON.parse(before[k][idKey] || "{}"); } catch (e) {}
+                var lr = lockedCheck(oldM.shopId || r.shopId,
+                  body.account_id || body.from_account_id, oldM.date || r.date, k) ||
+                  lockedCheck(r.shopId, body.account_id || body.from_account_id,
+                    r.date, k);
+                if (lr) { var le = new Error(lr); le.code = "PERIOD_LOCKED"; throw le; }
+              }
               await api(ENDPOINTS[k] + "/" + (k === "users" ? r.apiId : idKey),
-                { method: "PUT", body: PAYLOADS[k](r) }); }); });
+                { method: "PUT", body: body }); }); });
         }
       });
       Object.keys(before[k]).forEach(function (idKey) {
@@ -1511,9 +2155,9 @@
   // delBranch is NOT diff-synced: it only opens the password modal, and
   // delBranchConfirm calls DELETE explicitly with the password. A diff
   // pass here would re-DELETE without the password after local removal.
-  ["submitCrud", "submitModal", "submitSupplierPayment", "saveBranch", "toggleBranch",
+  ["submitCrud", "submitModal", "saveBranch", "toggleBranch",
    "saveUser", "applyUser", "toggleUser", "delUser", "delRow", "simpleAdd", "simpleEdit", "doConfirm",
-   "simpleDel", "deleteCustomerGroup", "saveQuickProduct", "doCustPay"].forEach(function (m) {
+   "simpleDel", "deleteCustomerGroup", "saveQuickProduct"].forEach(function (m) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
     App[m] = function () {
@@ -1527,6 +2171,106 @@
       return out;
     };
   });
+
+  /* Due pay queue: customer collection + supplier payment module. */
+  if (typeof App.doCustPay === "function") {
+    var origCustPay = App.doCustPay;
+    App.doCustPay = function (e, name, customerIdArg) {
+      var fd = null, amt = 0, acc = "Cash", date = dhakaToday();
+      try { fd = new FormData(e.target);
+        amt = num(fd.get("amount")); acc = fd.get("account") || "Cash";
+        date = fd.get("date") || dhakaToday(); } catch (x) {}
+      var cust = (S.customers || []).filter(function (c) {
+        return String(c.id) === String(customerIdArg || ""); })[0];
+      var lr = lockedCheck(window.operatingShopId ? operatingShopId() : "",
+        accountIdOf(acc, null), date, "due pay");
+      if (lr) { lockedPopup(lr); return false; }
+      var beforeIds = {};
+      (S.collections || []).forEach(function (r) { beforeIds[r.id] = 1; });
+      var capPrint = null, origPrint2 = window.printHtml;
+      if (origPrint2) window.printHtml = function (html, auto) {
+        capPrint = { html: html, auto: auto }; };
+      var out = origCustPay.apply(this, arguments);
+      setTimeout(function () { window.printHtml = origPrint2; }, 600);
+      var row = (S.collections || []).filter(function (r) {
+        return !beforeIds[r.id]; })[0];
+      if (!row || !(amt > 0)) return out;
+      try {
+        var customerId = partyIdOf(S.customers,
+          row.customerId || customerIdArg || (cust && cust.id));
+        if (!customerId) throw unmatchedError("Customer", name);
+        var accountId = accountIdOf(acc, row.accountId);
+        if (!accountId) throw unmatchedError("Account", acc);
+        row.customerId = String(customerId); row.accountId = String(accountId);
+        queueOrSync({ kind: "due_pay", label: "Due Pay",
+          path: "/api/collections",
+          body: { customer_id: customerId, branch_id: Number(row.shopId),
+            account_id: accountId, amount: amt, date: date,
+            category: "Due Collection", note: "Due payment" },
+          amount: amt, party: name || row.customer || "",
+          branchId: String(row.shopId || ""),
+          local: { store: "collections",
+            record: JSON.parse(JSON.stringify(row)) } },
+          function () { row._offlinePending = true;
+            setTimeout(function () {
+              if (capPrint && origPrint2) origPrint2(capPrint.html, capPrint.auto);
+            }, 400); });
+      } catch (err) { saveErrorPopup("Due Pay", err); refreshSoon(); }
+      return out;
+    };
+  }
+  if (typeof App.submitSupplierPayment === "function") {
+    var origSubmitSP = App.submitSupplierPayment;
+    App.submitSupplierPayment = function (e) {
+      var sp = window.SP ? JSON.parse(JSON.stringify(SP)) : {};
+      var isEdit = !!sp.editId;
+      if (isEdit && (!online || !token)) {
+        if (window.toast) toast("Supplier payment edit needs connection — reconnect and save again");
+        return false;
+      }
+      var lr = lockedCheck(sp.shopId, accountIdOf(sp.account, sp.accountId),
+        sp.date || dhakaToday(), "supplier payment");
+      if (lr) { lockedPopup(lr); return false; }
+      var beforeIds = {};
+      (S.supplierPayments || []).forEach(function (r) { beforeIds[r.id] = 1; });
+      var out = origSubmitSP.apply(this, arguments);
+      var row = isEdit
+        ? (S.supplierPayments || []).filter(function (r) {
+            return String(r.id) === String(sp.editId); })[0]
+        : (S.supplierPayments || []).filter(function (r) {
+            return !beforeIds[r.id]; })[0];
+      if (!row) return out;
+      try {
+        var supplierId = partyIdOf(S.suppliers, row.supplierId || sp.supplierId);
+        if (!supplierId) throw unmatchedError("Supplier", row.supplier);
+        var accountId = accountIdOf(row.account, row.accountId || sp.accountId);
+        if (!accountId) throw unmatchedError("Account", row.account);
+        var purchaseId = /^\d+$/.test(String(row.purchaseId || sp.purchaseId || ""))
+          ? Number(row.purchaseId || sp.purchaseId) : undefined;
+        row.supplierId = String(supplierId); row.accountId = String(accountId);
+        if (purchaseId) row.purchaseId = String(purchaseId);
+        var body = { supplier_id: supplierId, purchase_id: purchaseId,
+          branch_id: Number(row.shopId), account_id: accountId,
+          amount: num(row.amount), date: row.date,
+          expense_category: row.category || undefined,
+          supplier_group: row.group || undefined, note: row.desc || undefined };
+        if (isEdit) {
+          sync("Supplier Payment", async function () {
+            await api("/api/supplier-payments/" + sp.editId,
+              { method: "PUT", body: body }); });
+        } else {
+          queueOrSync({ kind: "due_pay", label: "Supplier Payment",
+            path: "/api/supplier-payments", body: body,
+            amount: num(row.amount), party: row.supplier || "",
+            branchId: String(row.shopId || ""),
+            local: { store: "supplierPayments",
+              record: JSON.parse(JSON.stringify(row)) } },
+            function () { row._offlinePending = true; });
+        }
+      } catch (err) { saveErrorPopup("Supplier Payment", err); refreshSoon(); }
+      return out;
+    };
+  }
   /* Multi Shop Discount: own endpoint + own permission, qty untouched */
   ["saveMultiDiscount"].forEach(function (m) {
     if (typeof App[m] !== "function") return;
@@ -1565,7 +2309,8 @@
           if (num(o.qty) !== num(n.qty))
             sync("Stock", async function () {
               await api("/api/products/" + p.id + "/stock", { method: "PUT", body: {
-                branch_id: Number(bid), qty: num(n.qty) } }); });
+                branch_id: Number(bid), qty: num(n.qty), base_qty: num(o.qty),
+                mode: "set" } }); });
         });
       });
       return out;
@@ -1582,27 +2327,75 @@
      Immediate actions (invRestore, no confirm) pass opts.before /
      opts.done so sync fires only when the local change actually happened
      (not when validation blocked it). */
+
+  async function queueOrSync(entry, onOk, onFail) {
+    entry.body = entry.body || {};
+    entry.body.idempotency_key = entry.body.idempotency_key || newIdemKey();
+    entry.id = entry.body.idempotency_key;
+    try {
+      if (!online || !token) throw Object.assign(new Error(DOWN_MSG), { isDown: true });
+      var res = await api(entry.path, { method: entry.method || "POST",
+        body: entry.body, timeout: 15000 });
+      if (onOk) onOk(res);
+      refreshSoon();
+      return true;
+    } catch (e) {
+      if (isOffline(e)) {
+        try {
+          await queueAdd(entry);
+          if (window.toast) toast("Saved offline — will sync automatically when connection returns");
+          if (onOk) onOk(null);
+          if (window.render) render(false);
+          return true;
+        } catch (qErr) {
+          saveErrorPopup(entry.label || "Save", new Error(
+            "Offline save could not be stored on this device — nothing was saved. Free browser storage and try again."));
+          if (onFail) onFail(qErr);
+          return false;
+        }
+      }
+      if (e.code === "PERIOD_LOCKED") lockedPopup(e.message);
+      else saveErrorPopup(entry.label || "Save", e);
+      if (onFail) onFail(e);
+      refreshSoon();
+      return false;
+    }
+  }
+  function pendingOriginal(rec) {
+    return !!(rec && (rec._offlinePending || rec._syncFailed ||
+      !/^\d+$/.test(String(rec.id))));
+  }
   function wrapInvoiceAction(m, fn, opts) {
     if (typeof App[m] !== "function") return;
     var orig = App[m];
     App[m] = function () {
       var args = arguments, fired = false, confirmSeen = false;
       var pre = opts && opts.before ? opts.before(args) : null;
+      var capturedPrint = null, origPrint = window.printHtml;
+      function releasePrint() {
+        if (capturedPrint && origPrint)
+          origPrint(capturedPrint.html, capturedPrint.auto);
+        capturedPrint = null;
+      }
       function fire() {
         if (fired) return; // double Confirm click = one API call
         fired = true;
-        if (online && token) fn(args);
+        fn(args, releasePrint);
       }
       var origConfirm = window.confirmModal;
       if (typeof origConfirm === "function") {
-        window.confirmModal = function (msg, cb, label) {
+        window.confirmModal = function (msg, cb, label, confirmOpts) {
           confirmSeen = true;
           window.confirmModal = origConfirm;
           origConfirm(msg, function () {
-            var r = cb ? cb() : undefined;
+            if (origPrint) window.printHtml = function (html, auto) {
+              capturedPrint = { html: html, auto: auto }; };
+            var r;
+            try { r = cb ? cb() : undefined; }
+            finally { window.printHtml = origPrint; }
             fire();
             return r;
-          }, label);
+          }, label, confirmOpts);
         };
       }
       var out;
@@ -1615,9 +2408,30 @@
       return out;
     };
   }
-  wrapInvoiceAction("invReturn", function (a) {
-    if (/^\d+$/.test(String(a[0]))) sync("Return", async function () {
-      await api("/api/invoices/" + a[0] + "/return", { method: "POST", body: {} }); }); });
+  wrapInvoiceAction("invReturn", function (a, releasePrint) {
+    if (!/^\d+$/.test(String(a[0]))) {
+      if (window.toast) toast("This invoice is still waiting to sync — return it after sync completes");
+      return;
+    }
+    var ret = (S.returns || []).filter(function (r) {
+      return String(r.id) === String(a[0]); })[0] || {};
+    queueOrSync({ kind: "return", label: "Return",
+      path: "/api/invoices/" + a[0] + "/return", body: {},
+      amount: num(ret.totalBill), party: ret.customer || "",
+      branchId: String(ret.shopId || ""),
+      local: { store: "returns", record: JSON.parse(JSON.stringify(ret)),
+        removeStore: "invoices", removeId: String(a[0]) } },
+      releasePrint);
+  }, { before: function (a) {
+      var inv = (S.invoices || []).filter(function (r) {
+        return String(r.id) === String(a[0]); })[0];
+      window.__ad360AllowConfirm = true;
+      if (inv) {
+        var lr = lockedCheck(inv.shopId, inv.accountId, inv.date, "return") ||
+          lockedCheck(inv.shopId, inv.accountId, dhakaToday(), "return");
+        if (lr) { lockedPopup(lr); }
+      }
+      return inv; } });
   /* exchange / partial return: capture EXC before local save, sync to API.
      (Previously local-only — server stock/due never moved.) */
   if (typeof App.excSave === "function") {
@@ -1628,25 +2442,47 @@
         if (window.EXC && /^\d+$/.test(String(EXC.id))) {
           var inv = S.invoices.filter(function (r) { return r.id === EXC.id; })[0];
           if (inv) cap = { id: EXC.id, settle: (+inv.due || 0) > 0.004 ? "due" : "cash",
+            shopId: inv.shopId, accountId: inv.accountId, date: inv.date,
+            customer: inv.customer,
             returned_items: (inv.items || []).map(function (it, idx) {
-              var prod = byName(S.products, it.name);
-              return { product_id: prod && /^\d+$/.test(prod.id) ? Number(prod.id) : null,
+              var prod = productOf(it);
+              if (num(EXC.ret[idx]) > 0 && (!prod || !/^\d+$/.test(prod.id)))
+                throw unmatchedError("Product", it.name || it.code);
+              return { product_id: prod ? Number(prod.id) : null,
                 qty: num(EXC.ret[idx]) };
             }).filter(function (x) { return x.product_id && x.qty > 0; }),
             new_items: (EXC.newItems || []).map(function (it) {
-              var prod = byName(S.products, it.name);
-              return { product_id: prod && /^\d+$/.test(prod.id) ? Number(prod.id) : null,
+              var prod = productOf(it);
+              if (!prod || !/^\d+$/.test(prod.id))
+                throw unmatchedError("Product", it.name || it.code);
+              return { product_id: Number(prod.id),
                 qty: num(it.qty), discount: num(it.discAmt) };
-            }).filter(function (x) { return x.product_id && x.qty > 0; }) };
+            }).filter(function (x) { return x.qty > 0; }) };
         }
-      } catch (e) {}
+      } catch (e) { saveErrorPopup("Exchange", e); return false; }
+      if (cap) {
+        var lr = lockedCheck(cap.shopId, cap.accountId, cap.date, "exchange") ||
+          lockedCheck(cap.shopId, cap.accountId, dhakaToday(), "exchange");
+        if (lr) { lockedPopup(lr); return false; }
+      }
       var out = origExcSave.apply(this, arguments);
-      if (cap && cap.returned_items.length && !window.EXC && online && token)
-        sync("Exchange", async function () {
-          await api("/api/invoices/" + cap.id + "/exchange", { method: "POST",
-            body: { returned_items: cap.returned_items, new_items: cap.new_items,
-              settle: cap.settle } }); })
-          .then(function (ok) { if (App.excPrintReady) App.excPrintReady(!!ok); });
+      if (cap && cap.returned_items.length && !window.EXC) {
+        var invAfter = (S.invoices || []).filter(function (r) {
+          return String(r.id) === String(cap.id); })[0];
+        var excRec = (S.exchanges || [])[0];
+        queueOrSync({ kind: "exchange", label: "Exchange",
+          path: "/api/invoices/" + cap.id + "/exchange",
+          body: { returned_items: cap.returned_items,
+            new_items: cap.new_items, settle: cap.settle },
+          amount: excRec ? num(excRec.diff) : 0, party: cap.customer || "",
+          branchId: String(cap.shopId || ""),
+          local: invAfter ? { store: "exchanges",
+            record: excRec ? JSON.parse(JSON.stringify(excRec)) : null,
+            replaceStore: "invoices",
+            replaceRecord: JSON.parse(JSON.stringify(invAfter)) } : null },
+          function () { if (App.excPrintReady) App.excPrintReady(true); },
+          function () { if (App.excPrintReady) App.excPrintReady(false); });
+      }
       else if (!window.EXC && App.excPrintReady) App.excPrintReady(true);
       return out;
     };
@@ -1664,21 +2500,32 @@
             var it = (pur.items || [])[Number(inp.getAttribute("data-idx"))];
             var qty = num(inp.value);
             if (!it || qty <= 0) return;
-            var prod = byName(S.products, it.name);
-            if (prod && /^\d+$/.test(prod.id))
-              items.push({ product_id: Number(prod.id), qty: qty });
+            var prod = productOf(it);
+            if (!prod || !/^\d+$/.test(prod.id))
+              throw unmatchedError("Product", it.name || it.code);
+            items.push({ product_id: Number(prod.id), qty: qty });
           });
           if (items.length) cap = { id: id, items: items,
-            before: num(pur.returnedAmount) };
+            before: num(pur.returnedAmount), shopId: pur.shopId,
+            accountId: pur.accountId, date: pur.date, supplier: pur.supplier };
         }
-      } catch (e) {}
+      } catch (e) { saveErrorPopup("Purchase Return", e); return false; }
+      if (cap) {
+        var lr2 = lockedCheck(cap.shopId, cap.accountId, cap.date, "return") ||
+          lockedCheck(cap.shopId, cap.accountId, dhakaToday(), "return");
+        if (lr2) { lockedPopup(lr2); return false; }
+      }
       var out = origPurRetSave.apply(this, arguments);
-      if (cap && online && token) {
+      if (cap) {
         var after = S.purchases.filter(function (r) { return r.id === cap.id; })[0];
         if (after && num(after.returnedAmount) > cap.before)
-          sync("Purchase Return", async function () {
-            await api("/api/purchases/" + cap.id + "/return", { method: "POST",
-              body: { items: cap.items } }); });
+          queueOrSync({ kind: "purchase_return", label: "Purchase Return",
+            path: "/api/purchases/" + cap.id + "/return",
+            body: { items: cap.items },
+            amount: num(after.returnedAmount) - cap.before,
+            party: cap.supplier || "", branchId: String(cap.shopId || ""),
+            local: { store: "purchases",
+              record: JSON.parse(JSON.stringify(after)) } });
       }
       return out;
     };
@@ -1690,12 +2537,32 @@
       await api("/api/invoices/" + a[1], { method: "DELETE", body: causeBody }); });
     else if (a[0] === "purchases") sync("Delete", async function () {
       await api("/api/purchases/" + a[1], { method: "DELETE", body: causeBody }); });
+    else if (a[0] === "returns") sync("Delete return", async function () {
+      await api("/api/invoices/" + a[1] + "/return",
+        { method: "DELETE", body: causeBody }); });
     else if (a[0] === "recycle") sync("Delete", async function () {
       await api("/api/invoices/" + a[1] + "/permanent",
         { method: "DELETE", body: causeBody }); }); });
   wrapInvoiceAction("delStaffPayment", function (a) {
+    var pay = (S.staffPayments || []).filter(function (r) {
+      return String(r.id) === String(a[0]); })[0];
+    if (pay && pay.payrollItemId) {
+      var item = (S.payrollItems || []).filter(function (r) {
+        return String(r.id) === String(pay.payrollItemId); })[0];
+      if (item) {
+        item.paid = Math.max(0, num(item.paid) - num(pay.amount));
+        item.status = item.paid <= 0 ? "Pending"
+          : item.paid + 0.004 >= num(item.net) ? "Paid" : "Partial";
+        var pr = (S.payrolls || []).filter(function (r) {
+          return String(r.id) === String(item.payrollId); })[0];
+        if (pr) { pr.paid = Math.max(0, num(pr.paid) - num(pay.amount));
+          if (pr.paid <= 0 && String(pr.status).toLowerCase() === "paid")
+            pr.status = "Locked"; }
+      }
+    }
     if (/^\d+$/.test(String(a[0]))) sync("Delete", async function () {
-      await api("/api/salary-payments/" + a[0], { method: "DELETE" }); }); });
+      await api("/api/salary-payments/" + a[0], { method: "DELETE",
+        body: { cause: deleteCauseText() } }); }); });
   wrapInvoiceAction("invRestore", function (a) {
     if (/^\d+$/.test(String(a[0]))) sync("Restore", async function () {
       await api("/api/invoices/" + a[0] + "/restore", { method: "POST", body: {} }); }); },
@@ -1712,14 +2579,56 @@
         amt = parseFloat(_fd.get("amount")) || 0;
         payAcc = _fd.get("account"); payDate = _fd.get("date"); } catch (x) {}
       var inv = (S[store] || []).filter(function (r) { return r.id === id; })[0];
+      if (inv && pendingOriginal(inv)) {
+        if (window.toast) toast("This record is still waiting to sync — pay due after sync completes");
+        return false;
+      }
+      if (inv) {
+        var lr = lockedCheck(inv.shopId, accountIdOf(payAcc || inv.account, inv.accountId),
+          payDate || dhakaToday(), "due pay");
+        if (lr) { lockedPopup(lr); return false; }
+      }
+      var beforeIds = {};
+      (S.collections || []).forEach(function (r) { beforeIds[r.id] = 1; });
+      (S.supplierPayments || []).forEach(function (r) { beforeIds[r.id] = 1; });
+      var capPrint3 = null, origPrint3 = window.printHtml;
+      if (origPrint3) window.printHtml = function (html, auto) {
+        capPrint3 = { html: html, auto: auto }; };
       var out = origDoPay.apply(this, arguments);
-      if (online && token && amt > 0 && inv) sync("Payment", async function () {
-        if (store === "invoices") await api("/api/collections", { method: "POST", body: {
-          customer_id: apiIdOf(S.customers, inv.customer), branch_id: Number(inv.shopId),
-          account_id: apiIdOf(S.accounts, payAcc || inv.account), amount: amt, date: payDate || undefined } });
-        else await api("/api/supplier-payments", { method: "POST", body: {
-          supplier_id: apiIdOf(S.suppliers, inv.supplier), branch_id: Number(inv.shopId),
-          account_id: apiIdOf(S.accounts, payAcc || inv.account), amount: amt, date: payDate || undefined } }); });
+      setTimeout(function () { window.printHtml = origPrint3; }, 600);
+      if (!(amt > 0 && inv)) return out;
+      var after = (S[store] || []).filter(function (r) { return r.id === id; })[0];
+      var accountId = accountIdOf(payAcc || inv.account, null);
+      var entry;
+      try {
+        if (store === "invoices") {
+          var customerId = partyIdOf(S.customers, inv.customerId);
+          if (!customerId) throw unmatchedError("Customer", inv.customer);
+          entry = { kind: "due_pay", label: "Due Pay", path: "/api/collections",
+            body: { customer_id: customerId, invoice_id: Number(id),
+              branch_id: Number(inv.shopId), account_id: accountId,
+              amount: amt, date: payDate || dhakaToday() },
+            party: inv.customer || "" };
+        } else {
+          var supplierId = partyIdOf(S.suppliers, inv.supplierId);
+          if (!supplierId) throw unmatchedError("Supplier", inv.supplier);
+          entry = { kind: "due_pay", label: "Due Pay",
+            path: "/api/supplier-payments",
+            body: { supplier_id: supplierId, purchase_id: Number(id),
+              branch_id: Number(inv.shopId), account_id: accountId,
+              amount: amt, date: payDate || dhakaToday() },
+            party: inv.supplier || "" };
+        }
+        if (!accountId) throw unmatchedError("Account", payAcc || inv.account);
+      } catch (err) { saveErrorPopup("Due Pay", err); refreshSoon(); return out; }
+      entry.amount = amt;
+      entry.branchId = String(inv.shopId || "");
+      entry.local = after ? { store: store,
+        record: JSON.parse(JSON.stringify(after)) } : null;
+      queueOrSync(entry, function () {
+        setTimeout(function () {
+          if (capPrint3 && origPrint3) origPrint3(capPrint3.html, capPrint3.auto);
+        }, 450); });
       return out;
     };
   }
@@ -1871,15 +2780,14 @@
      export, theme, branch switch (view context). */
   var MUTATIONS = [
     // POS / purchase cart + save
-    "saveInvoice", "scanAdd", "scanProductCode", "posPick", "posSellProduct",
-    "addItem", "itemQty", "itemField", "removeItem", "paymentInput",
-    "receiveInput", "paymentAuto", "partyChange", "draftBranchChange",
-    "startScanner", "quickProductModal", "saveQuickProduct", "setPaperSize",
-    // invoice actions
-    "doPay", "payModal", "invEdit", "invExchange", "excSave", "invReturn", "purReturn", "purReturnSave",
+    // Sale/purchase/return/exchange/due-pay cart+save stay usable
+    // offline: they save to the durable queue and print after queueing.
+    "quickProductModal", "saveQuickProduct",
+    // invoice actions that are NOT offline-queued
+    "invEdit",
     "invDelete", "invRestore", "draftOpen", "draftDelete",
     // CRUD / modal submits + add/edit openers
-    "submitCrud", "submitModal", "submitSupplierPayment", "editRow", "delRow",
+    "submitCrud", "submitModal", "editRow", "delRow",
     "simpleAdd", "simpleEdit", "simpleDel", "deleteCustomerGroup",
     "addAccountModal", "addIncomeCatModal", "addExpenseCatModal",
     "addCustomerModal", "addCustomerGroupModal", "addSupplierModal",
@@ -1907,6 +2815,10 @@
     if (typeof App[m] !== "function") return;
     var orig = App[m];
     App[m] = function () {
+      if (m === "doConfirm" && window.__ad360AllowConfirm) {
+        window.__ad360AllowConfirm = false;
+        return orig.apply(this, arguments);
+      }
       if (guardDown()) {
         var ev = arguments[0];
         if (ev && ev.preventDefault) ev.preventDefault();
@@ -2011,7 +2923,24 @@
   document.addEventListener("visibilitychange", focusRefresh);
   window.addEventListener("focus", focusRefresh);
 
-  window.AD360 = { api: api, syncLogo: syncLogo, syncPreferences: syncPreferences,
+  window.AD360 = { api: api, dhakaToday: dhakaToday,
+    syncFailed: {
+      list: function () { return scopedQueue(); },
+      count: function () { return queueCount(); },
+      retry: function (id) {
+        if (!canSyncFailed("edit")) {
+          if (window.toast) toast("Permission required: Sync Failed — Edit access is required");
+          return Promise.resolve(false); }
+        return syncQueue({ onlyId: id, includeFailed: true }); },
+      retryAll: function () {
+        if (!canSyncFailed("edit")) {
+          if (window.toast) toast("Permission required: Sync Failed — Edit access is required");
+          return Promise.resolve(false); }
+        return syncQueue({ includeFailed: true }); },
+      discard: function (id) { return queueDiscard(id); },
+      refresh: function () { return queueLoad().then(function () { badge(); }); }
+    },
+    syncLogo: syncLogo, syncPreferences: syncPreferences,
     syncBarcodeHistory: syncBarcodeHistory, refresh: refresh, refreshStock: refreshStock, retry: retry, safeExit: safeExit,
     closeStockPopup: closeStockPopup,
     checkHealth: checkHealth, refreshMetrics: refreshMetrics, get online() { return online; },
@@ -2023,14 +2952,20 @@
   /* boot: one health check -> LIVE + bootstrap, else API DOWN badge.
      No poll after this — recovery via Retry / Server Info / real request. */
   badge();
-  var loggedOutFlag = false;
-  try { loggedOutFlag = sessionStorage.getItem("ad360-logged-out") === "1"; } catch (e) {}
-  if (!loggedOutFlag) bootLoading("Please wait");
-  else forceLogin();
+  queueLoad().then(function () { badge(); });
+  window.addEventListener("online", function () {
+    checkHealth(false).then(function (up) {
+      if (up && token) syncQueue().then(function () { refresh(true, true); }); });
+  });
+  bootLoading("Please wait");
   checkHealth(false).then(async function (up) {
-    if (loggedOutFlag) { bootHide(); return; }
     if (up && !token) await tryRefresh(); // httpOnly cookie session restore
-    if (up && token) refresh(true, true);
+    if (up && token) {
+      try { sessionStorage.removeItem("ad360-logged-out"); } catch (e) {}
+      if (window.startSession) startSession();
+      queueLoad().then(function () { return syncQueue(); })
+        .then(function () { refresh(true, true); });
+    }
     else if (!up && csrfFromCookie() && !bootLoaded) bootError();
     else { forceLogin(); bootHide(); }
   });

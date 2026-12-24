@@ -1,8 +1,19 @@
 'use strict';
+const {dhakaToday}=require('../dhaka-date');
 const {q,one}=require('../db');
-const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
+const {requireAuth,requirePerm,resolveBranch,branchScope,entityScope}=require('../middleware');
 const {id,like,paging,pageOut,dateRange,audit,clean,bad,forbidden}=require('../helpers');
 const {can}=require('../permissions');
+const {cents,taka}=require('../money');
+// Cost strict: admin/manager, purchase(-list) view, newproduct
+// create/edit, or salesprofit view only.
+const canSeeCost=u=>['admin','manager'].includes(u.role)
+ ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
+ ||can(u,'newproduct','create')||can(u,'newproduct','edit')
+ ||can(u,'salesprofit','view')||can(u,'costprice','view');
+const maskCost=(req,rows,keys)=>{if(!canSeeCost(req.user))
+ for(const r of [].concat(rows||[]))for(const k of keys)if(k in r)r[k]=0;
+ return rows;};
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  const invWhere=(req,alias='i')=>{
@@ -14,6 +25,68 @@ module.exports=async app=>{
   if(id(req.query.user_id)){where.push(`${alias}.created_by=?`);args.push(id(req.query.user_id));}
   if(id(req.query.customer_id)){where.push(`${alias}.customer_id=?`);args.push(id(req.query.customer_id));}
   return{where:where.join(' AND '),args,from,to};};
+ // Return/exchange legs for net totals: return by return_date +
+ // returner, exchange diff by exchange_date + exchanger. User filter
+ // attributes each leg to its actor; customer/branch filters apply.
+ const netLegs=async(req,from,to)=>{
+  const scope=branchScope(req,'i.branch_id');
+  const rw=[`i.status='returned'`,`i.return_date BETWEEN ? AND ?`,scope.sql];
+  const ra=[from,to,...scope.params];
+  if(id(req.query.user_id)){rw.push('i.returned_by=?');
+   ra.push(id(req.query.user_id));}
+  if(id(req.query.customer_id)){rw.push('i.customer_id=?');
+   ra.push(id(req.query.customer_id));}
+  const ret=await one(`SELECT COUNT(*) invoices,
+    COALESCE(SUM(i.total_bill),0) total_bill,
+    COALESCE(SUM(i.payment),0) payment,COALESCE(SUM(i.due),0) due,
+    COALESCE(SUM(i.discount),0) discount,
+    COALESCE(SUM(i.transport),0) transport,COALESCE(SUM(i.vat),0) vat,
+    COALESCE(SUM(i.points_earned),0) points,
+    COALESCE(SUM(i.total_bill-i.cost_total),0) profit
+   FROM invoices i WHERE ${rw.join(' AND ')}`,ra);
+  const es=branchScope(req,'l.branch_id');
+  const ew=[`l.action='Exchange'`,`l.meta IS NOT NULL`,
+   `JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')) BETWEEN ? AND ?`,
+   es.sql];const ea=[from,to,...es.params];
+  if(id(req.query.user_id)){ew.push('l.user_id=?');
+   ea.push(id(req.query.user_id));}
+  if(id(req.query.customer_id)){
+   ew.push(`CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.customer_id'))
+     AS UNSIGNED)=?`);ea.push(id(req.query.customer_id));}
+  const exch=await one(`SELECT COUNT(*) exchanges,
+    COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.diff'))
+     AS DECIMAL(14,2))),0) diff,
+    COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.vat_diff'))
+     AS DECIMAL(14,2))),0) vat,
+    COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.transport_diff'))
+     AS DECIMAL(14,2))),0) transport,
+    COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.points_diff'))
+     AS DECIMAL(14,2))),0) points,
+    COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.profit_diff'))
+     AS DECIMAL(14,2))),0) profit
+   FROM activity_logs l WHERE ${ew.join(' AND ')}`,ea);
+  // Legacy cash-settled exchange diff (no meta event that day).
+  const cs=branchScope(req,'cl.branch_id');
+  const cw=[`cl.ref_type='invoice'`,
+   `cl.type IN ('exchange_payment','exchange_refund')`,
+   `cl.entry_date BETWEEN ? AND ?`,cs.sql,
+   `NOT EXISTS (SELECT 1 FROM activity_logs l2
+     WHERE l2.action='Exchange' AND l2.meta IS NOT NULL
+      AND CAST(JSON_UNQUOTE(JSON_EXTRACT(l2.meta,'$.invoice_id'))
+       AS UNSIGNED)=cl.ref_id
+      AND JSON_UNQUOTE(JSON_EXTRACT(l2.meta,'$.exchange_date'))
+       =DATE_FORMAT(cl.entry_date,'%Y-%m-%d'))`];
+  const ca=[from,to,...cs.params];
+  if(id(req.query.user_id)){cw.push('cl.created_by=?');
+   ca.push(id(req.query.user_id));}
+  if(id(req.query.customer_id)){cw.push('i.customer_id=?');
+   ca.push(id(req.query.customer_id));}
+  const legacy=await one(`SELECT COALESCE(SUM(cl.amount),0) diff
+   FROM cash_ledger cl JOIN invoices i ON i.id=cl.ref_id
+   WHERE ${cw.join(' AND ')}`,ca);
+  exch.diff=taka(cents(exch.diff)+cents(legacy.diff));
+  exch.profit=taka(cents(exch.profit)+cents(legacy.diff));
+  return{ret,exch};};
  app.get('/reports/sales',{preHandler:requirePerm('salesreport','view')},async req=>{
   const{where,args,from,to}=invWhere(req);const p=paging(req.query);
   const rows=await q(`SELECT i.id,i.invoice_no,i.sale_date,i.customer_name,i.customer_mobile,
@@ -27,17 +100,101 @@ module.exports=async app=>{
    JOIN invoice_items ii ON ii.invoice_id=i.id
    JOIN products p ON p.id=ii.product_id
    WHERE ${where} ORDER BY i.sale_date,i.id LIMIT ? OFFSET ?`,[...args,p.limit,p.offset]);
-  const totals=await one(`SELECT COALESCE(SUM(total_bill),0) total_bill,
-    COALESCE(SUM(payment),0) payment,COALESCE(SUM(due),0) due,
-    COALESCE(SUM(total_bill-cost_total),0) profit,COUNT(*) invoices
-   FROM invoices i WHERE ${where}`,args);
+  // Totals net: gross original sale (completed+returned, pre-exchange,
+  // by sale_date/seller) - returns (return_date/returner) + exchange
+  // diff (exchange_date/exchanger). Rows stay completed line detail.
+  const grossWhere=where.replace(`i.status='completed'`,
+   `i.status IN ('completed','returned')`);
+  const gross=await one(`SELECT
+    COALESCE(SUM(i.total_bill-COALESCE(ex.diff,0)),0) total_bill,
+    COALESCE(SUM(i.payment),0) payment,COALESCE(SUM(i.due),0) due,
+    COALESCE(SUM(i.discount-COALESCE(ex.discount_diff,0)),0) discount,
+    COALESCE(SUM(i.transport-COALESCE(ex.transport_diff,0)),0) transport,
+    COALESCE(SUM(i.vat-COALESCE(ex.vat_diff,0)),0) vat,
+    COALESCE(SUM(i.points_earned-COALESCE(ex.points_diff,0)),0) points,
+    COALESCE(SUM((i.total_bill-COALESCE(ex.diff,0))
+      -(i.cost_total-COALESCE(ex.cost_diff,0))),0) profit,
+    COUNT(*) invoices
+   FROM invoices i LEFT JOIN (SELECT
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.discount_diff')) AS DECIMAL(14,2))) discount_diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.vat_diff')) AS DECIMAL(14,2))) vat_diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.transport_diff')) AS DECIMAL(14,2))) transport_diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.cost_diff')) AS DECIMAL(14,2))) cost_diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.points_diff')) AS DECIMAL(14,2))) points_diff
+    FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
+    GROUP BY invoice_id) ex ON ex.invoice_id=i.id
+   WHERE ${grossWhere}`,args);
+  const{ret,exch}=await netLegs(req,from,to);
+  const net=(g,r,e)=>taka(cents(g)-cents(r)+cents(e||0));
+  const totals={total_bill:net(gross.total_bill,ret.total_bill,exch.diff),
+   gross_total_bill:Number(gross.total_bill),
+   return_total_bill:Number(ret.total_bill),
+   exchange_diff:Number(exch.diff),
+   payment:net(gross.payment,ret.payment,exch.diff),
+   due:Number(gross.due),
+   discount:net(gross.discount,ret.discount),
+   transport:net(gross.transport,ret.transport,exch.transport),
+   vat:net(gross.vat,ret.vat,exch.vat),
+   points:Number(gross.points)-Number(ret.points)+Number(exch.points),
+   profit:net(gross.profit,ret.profit,exch.profit),
+   invoices:Number(gross.invoices),
+   returns:Number(ret.invoices),exchanges:Number(exch.exchanges)};
+  maskCost(req,rows,['purchase','total_buy_price','profit']);
+  maskCost(req,totals,['profit']);
   return{from,to,data:rows,totals};});
  app.get('/reports/profit',{preHandler:requirePerm('salesprofit','view')},async req=>{
   const{where,args,from,to}=invWhere(req);
-  const rows=await q(`SELECT i.sale_date date,COUNT(*) invoices,
-    SUM(i.total_bill) sales,SUM(i.cost_total) cost,
-    SUM(i.total_bill-i.cost_total) profit
-   FROM invoices i WHERE ${where} GROUP BY i.sale_date ORDER BY i.sale_date`,args);
+  const grossWhere=where.replace(`i.status='completed'`,
+   `i.status IN ('completed','returned')`);
+  const grossRows=await q(`SELECT DATE_FORMAT(i.sale_date,'%Y-%m-%d') date,
+    COUNT(*) invoices,
+    SUM(i.total_bill-COALESCE(ex.diff,0)) sales,
+    SUM(i.cost_total-COALESCE(ex.cost_diff,0)) cost,
+    SUM((i.total_bill-COALESCE(ex.diff,0))
+      -(i.cost_total-COALESCE(ex.cost_diff,0))) profit
+   FROM invoices i LEFT JOIN (SELECT
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.cost_diff')) AS DECIMAL(14,2))) cost_diff
+    FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
+    GROUP BY invoice_id) ex ON ex.invoice_id=i.id
+   WHERE ${grossWhere} GROUP BY i.sale_date`,args);
+  const scope2=branchScope(req,'i.branch_id');
+  const retRows=await q(`SELECT DATE_FORMAT(i.return_date,'%Y-%m-%d') date,
+    COUNT(*) invoices,-SUM(i.total_bill) sales,-SUM(i.cost_total) cost,
+    -SUM(i.total_bill-i.cost_total) profit
+   FROM invoices i WHERE i.status='returned'
+    AND i.return_date BETWEEN ? AND ? AND ${scope2.sql}
+    ${id(req.query.user_id)?'AND i.returned_by=?':''}
+    ${id(req.query.customer_id)?'AND i.customer_id=?':''}
+   GROUP BY i.return_date`,
+   [from,to,...scope2.params,
+    ...(id(req.query.user_id)?[id(req.query.user_id)]:[]),
+    ...(id(req.query.customer_id)?[id(req.query.customer_id)]:[])]);
+  const es2=branchScope(req,'l.branch_id');
+  const exchRows=await q(`SELECT
+    JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')) date,
+    0 invoices,
+    SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2))) sales,
+    SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.cost_diff')) AS DECIMAL(14,2))) cost,
+    SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.profit_diff')) AS DECIMAL(14,2))) profit
+   FROM activity_logs l WHERE l.action='Exchange' AND l.meta IS NOT NULL
+    AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')) BETWEEN ? AND ?
+    AND ${es2.sql}
+    ${id(req.query.user_id)?'AND l.user_id=?':''}
+   GROUP BY date`,
+   [from,to,...es2.params,
+    ...(id(req.query.user_id)?[id(req.query.user_id)]:[])]);
+  const byDate={};
+  for(const r of[...grossRows,...retRows,...exchRows]){
+   const d=String(r.date).slice(0,10);
+   const cur=byDate[d]||(byDate[d]={date:d,invoices:0,sales:0,cost:0,profit:0});
+   cur.invoices+=Number(r.invoices);cur.sales=taka(cents(cur.sales)+cents(r.sales));
+   cur.cost=taka(cents(cur.cost)+cents(r.cost));
+   cur.profit=taka(cents(cur.profit)+cents(r.profit));}
+  const rows=Object.values(byDate).sort((a,b)=>a.date<b.date?-1:1);
   const scope=branchScope(req,'branch_id');
   const damage=await one(`SELECT COALESCE(SUM(loss_amount),0) total FROM product_damage
    WHERE damage_date BETWEEN ? AND ? AND ${scope.sql}`,[from,to,...scope.params]);
@@ -91,6 +248,8 @@ module.exports=async app=>{
    r.gross_profit=Number(r.profit);r.net_profit=r.gross_profit-r.damage_loss;}
   totals.damage_loss=dmgTotal;totals.gross_profit=Number(totals.profit);
   totals.net_profit=totals.gross_profit-dmgTotal;
+  maskCost(req,rows,['cost','profit','gross_profit','net_profit','damage_loss']);
+  maskCost(req,totals,['cost','profit','gross_profit','net_profit','damage_loss']);
   return{from,to,data:rows,totals,
    ...(pg?pageOut(rows,Number(totals.products),pg):{total:Number(totals.products)})};});
  app.get('/reports/group-wise',{preHandler:requirePerm('groupwisesales','view')},async req=>{
@@ -113,6 +272,8 @@ module.exports=async app=>{
   for(const v of dmg.values())totals.damage_loss+=v;
   totals.gross_profit=totals.profit;
   totals.net_profit=totals.profit-totals.damage_loss;
+  maskCost(req,rows,['cost','profit','gross_profit','net_profit','damage_loss']);
+  maskCost(req,totals,['cost','profit','gross_profit','net_profit','damage_loss']);
   return{from,to,data:rows,totals};});
  app.get('/reports/sales-return',{preHandler:requirePerm('salesreturnreport','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'i.branch_id');
@@ -132,7 +293,15 @@ module.exports=async app=>{
   const wArgs=[from,to,...scope.params];
   if(id(req.query.user_id)){where+=` AND ${returnedByExpr}=?`;
    wArgs.push(id(req.query.user_id));}
-  const rows=await q(`SELECT i.id,i.invoice_no,i.sale_date,i.return_date,i.customer_name,
+  const rows=await q(`SELECT i.id,i.invoice_no,i.sale_date,i.return_date,
+    DATE_FORMAT(i.sale_date,'%Y-%m-%d') sale_date_dhaka,
+    DATE_FORMAT(i.return_date,'%Y-%m-%d') return_date_dhaka,
+    DATE_FORMAT(i.return_date,'%Y-%m-%d') history_date,
+    CASE WHEN i.status='completed'
+      THEN DATE_FORMAT(i.return_date,'%Y-%m-%d') END exchange_date,
+    i.customer_name,i.customer_mobile,i.vat,i.transport,
+    i.points_earned,i.points_used,i.cost_total,
+    i.total_bill-i.cost_total profit,
     b.name branch_name,i.status,i.total_bill,i.payment,i.returned_amount,
     ${returnedByExpr} returned_by,ru.full_name returned_by_name,
     ru.username returned_by_username
@@ -143,8 +312,13 @@ module.exports=async app=>{
   const totals=await one(`SELECT COUNT(*) returns,
     COALESCE(SUM(i.total_bill),0) total_bill,
     COALESCE(SUM(i.payment),0) payment,
-    COALESCE(SUM(i.returned_amount),0) returned_amount
+    COALESCE(SUM(i.returned_amount),0) returned_amount,
+    COALESCE(SUM(i.vat),0) vat,COALESCE(SUM(i.transport),0) transport,
+    COALESCE(SUM(i.points_earned),0) points,
+    COALESCE(SUM(i.total_bill-i.cost_total),0) profit
    FROM invoices i WHERE ${where}`,wArgs);
+  maskCost(req,rows,['cost_total','profit']);
+  maskCost(req,totals,['profit']);
   return{from,to,data:rows,totals,
    ...(pg?pageOut(rows,Number(totals.returns),pg):{total:Number(totals.returns)})};});
  app.get('/reports/stock',{preHandler:requirePerm('stock','view')},async req=>{
@@ -176,6 +350,7 @@ module.exports=async app=>{
    [from,to,from,to,from,to,from,to,...args,p.limit,p.offset]);
   for(const r of rows)r.opening_stock=Number(r.closing_stock)-Number(r.purchase_qty)
    +Number(r.purchase_return_qty)+Number(r.sale_qty)+Number(r.damage_qty);
+  maskCost(req,rows,['buy_price','stock_value']);
   return{from,to,data:rows};});
  app.get('/reports/branch-sales',{preHandler:requirePerm('branchsales','view')},async req=>{
   resolveBranch(req,req.query.branch_id);
@@ -189,23 +364,58 @@ module.exports=async app=>{
   const rows=await q(`SELECT b.id branch_id,b.name branch_name,
     (SELECT COUNT(*) FROM invoices i WHERE i.branch_id=b.id AND i.status='completed'
       AND i.sale_date BETWEEN ? AND ?) invoices,
-    (SELECT COALESCE(SUM(i.total_bill),0) FROM invoices i WHERE i.branch_id=b.id
-      AND i.status='completed' AND i.sale_date BETWEEN ? AND ?) sales,
+    (SELECT COALESCE(SUM(i.total_bill-COALESCE(ex.diff,0)),0)
+      FROM invoices i LEFT JOIN (SELECT
+        CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
+        SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff
+       FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
+       GROUP BY invoice_id) ex ON ex.invoice_id=i.id
+      WHERE i.branch_id=b.id
+       AND i.status IN ('completed','returned')
+       AND i.sale_date BETWEEN ? AND ?)
+     -(SELECT COALESCE(SUM(r.total_bill),0) FROM invoices r
+        WHERE r.branch_id=b.id AND r.status='returned'
+         AND r.return_date BETWEEN ? AND ?)
+     +(SELECT COALESCE(SUM(CAST(JSON_UNQUOTE(
+        JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2))),0)
+        FROM activity_logs l WHERE l.action='Exchange'
+         AND l.meta IS NOT NULL AND l.branch_id=b.id
+         AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
+          BETWEEN ? AND ?) sales,
     (SELECT COALESCE(SUM(i.discount),0) FROM invoices i WHERE i.branch_id=b.id
       AND i.status='completed' AND i.sale_date BETWEEN ? AND ?) discount,
     (SELECT COALESCE(SUM(i.returned_amount),0) FROM invoices i WHERE i.branch_id=b.id
       AND i.return_date BETWEEN ? AND ?) return_amount,
     (SELECT COALESCE(SUM(p.total_amount),0) FROM purchases p WHERE p.branch_id=b.id
       AND p.status='completed' AND p.purchase_date BETWEEN ? AND ?) purchase,
-    (SELECT COALESCE(SUM(i.total_bill-i.cost_total),0) FROM invoices i WHERE i.branch_id=b.id
-      AND i.status='completed' AND i.sale_date BETWEEN ? AND ?) profit,
+    (SELECT COALESCE(SUM((i.total_bill-COALESCE(ex.diff,0))
+        -(i.cost_total-COALESCE(ex.cost_diff,0))),0)
+      FROM invoices i LEFT JOIN (SELECT
+        CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
+        SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff,
+        SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.cost_diff')) AS DECIMAL(14,2))) cost_diff
+       FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
+       GROUP BY invoice_id) ex ON ex.invoice_id=i.id
+      WHERE i.branch_id=b.id
+       AND i.status IN ('completed','returned')
+       AND i.sale_date BETWEEN ? AND ?)
+     -(SELECT COALESCE(SUM(r.total_bill-r.cost_total),0) FROM invoices r
+        WHERE r.branch_id=b.id AND r.status='returned'
+         AND r.return_date BETWEEN ? AND ?)
+     +(SELECT COALESCE(SUM(CAST(JSON_UNQUOTE(
+        JSON_EXTRACT(l.meta,'$.profit_diff')) AS DECIMAL(14,2))),0)
+        FROM activity_logs l WHERE l.action='Exchange'
+         AND l.meta IS NOT NULL AND l.branch_id=b.id
+         AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
+          BETWEEN ? AND ?) profit,
     (SELECT COALESCE(SUM(c.amount),0) FROM collections c WHERE c.branch_id=b.id
       AND c.collection_date BETWEEN ? AND ?) due_receive,
     (SELECT COALESCE(SUM(sp.amount),0) FROM supplier_payments sp WHERE sp.branch_id=b.id
       AND sp.payment_date BETWEEN ? AND ?) due_pay
    FROM branches b ${branchFilter} ORDER BY b.id`,
-   [from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,...bArgs]);
+   [from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,...bArgs]);
   for(const r of rows)r.net_sales=Number(r.sales);
+  maskCost(req,rows,['profit']);
   return{from,to,data:rows};});
  app.get('/reports/supplier-wise',{preHandler:requirePerm('supplierwisesales','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'bs.branch_id');
@@ -223,17 +433,50 @@ module.exports=async app=>{
     COALESCE(SUM(bs.qty*p.sell_price),0) total_sales_price
    FROM branch_stock bs JOIN products p ON p.id=bs.product_id
    WHERE p.status='active' AND ${scope.sql}`,scope.params);
+  maskCost(req,rows,['buy_price','total_buy_price']);
+  maskCost(req,totals,['total_buy_price']);
   return{data:rows,totals,
    ...(pg?pageOut(rows,Number(totals.rows_count),pg)
      :{total:Number(totals.rows_count)})};});
  app.get('/reports/daily-closing',{preHandler:requirePerm('dailyclosing','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
-  const date=req.query.date||new Date().toISOString().slice(0,10);
+  const date=req.query.date||dhakaToday();
   const one1=async(sql,args)=>one(sql,[date,...scope.params,...(args||[])]);
-  const sales=await one1(`SELECT COALESCE(SUM(total_bill),0) sales,
-    COALESCE(SUM(payment),0) received,COALESCE(SUM(due),0) due,COUNT(*) invoices,
-    COALESCE(SUM(total_bill-cost_total),0) profit FROM invoices
-    WHERE status='completed' AND sale_date=? AND ${scope.sql}`);
+  const grossDc=await one1(`SELECT
+    COALESCE(SUM(i.total_bill-COALESCE(ex.diff,0)),0) sales,
+    COALESCE(SUM(i.payment),0) received,COALESCE(SUM(i.due),0) due,
+    COUNT(*) invoices,
+    COALESCE(SUM((i.total_bill-COALESCE(ex.diff,0))
+      -(i.cost_total-COALESCE(ex.cost_diff,0))),0) profit,
+    COALESCE(SUM(i.vat-COALESCE(ex.vat_diff,0)),0) vat,
+    COALESCE(SUM(i.transport-COALESCE(ex.transport_diff,0)),0) transport,
+    COALESCE(SUM(i.points_earned-COALESCE(ex.points_diff,0)),0) points
+   FROM invoices i LEFT JOIN (SELECT
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.vat_diff')) AS DECIMAL(14,2))) vat_diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.transport_diff')) AS DECIMAL(14,2))) transport_diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.cost_diff')) AS DECIMAL(14,2))) cost_diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.points_diff')) AS DECIMAL(14,2))) points_diff
+    FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
+    GROUP BY invoice_id) ex ON ex.invoice_id=i.id
+   WHERE i.status IN ('completed','returned') AND i.sale_date=?
+    AND ${branchScope(req,'i.branch_id').sql}`,
+   [...branchScope(req,'i.branch_id').params.slice(0,0)]);
+  const{ret:retDc,exch:exchDc}=await netLegs(req,date,date);
+  const sales={sales:taka(cents(grossDc.sales)-cents(retDc.total_bill)
+     +cents(exchDc.diff)),
+   gross_sales:Number(grossDc.sales),
+   return_sales:Number(retDc.total_bill),
+   exchange_diff:Number(exchDc.diff),
+   received:grossDc.received,due:grossDc.due,invoices:grossDc.invoices,
+   profit:taka(cents(grossDc.profit)-cents(retDc.profit)
+     +cents(exchDc.profit)),
+   vat:taka(cents(grossDc.vat)-cents(retDc.vat)+cents(exchDc.vat)),
+   transport:taka(cents(grossDc.transport)-cents(retDc.transport)
+     +cents(exchDc.transport)),
+   points:Number(grossDc.points)-Number(retDc.points)
+     +Number(exchDc.points)};
   const purchase=await one1(`SELECT COALESCE(SUM(total_amount),0) total,
     COALESCE(SUM(payment),0) paid FROM purchases
     WHERE status='completed' AND purchase_date=? AND ${scope.sql}`);
@@ -266,13 +509,15 @@ module.exports=async app=>{
      AND o.balance_type IN ('cash','bank_mfs')),0) opening
     FROM accounts a WHERE a.status='active' AND ${gScope('a.branch_id')}`,
     scope.params);
+  // Anchor scope by account, not entry branch (global counted once).
   const anchors=await q(`SELECT o.account_id,
     DATE_FORMAT(o.entry_date,'%Y-%m-%d') date,
     CASE WHEN o.direction='payable' THEN -o.amount ELSE o.amount END delta
-    FROM opening_balances o WHERE o.account_id IS NOT NULL
+    FROM opening_balances o JOIN accounts a ON a.id=o.account_id
+    WHERE o.account_id IS NOT NULL
      AND o.balance_type IN ('cash','bank_mfs')
      AND (o.applied=1 OR o.source_closing_id IS NOT NULL)
-     AND ${gScope('o.branch_id')} ORDER BY o.entry_date,o.id`,scope.params);
+     AND ${gScope('a.branch_id')} ORDER BY o.entry_date,o.id`,scope.params);
   const ledger=await q(`SELECT account_id,
     DATE_FORMAT(entry_date,'%Y-%m-%d') date,COALESCE(SUM(amount),0) net
     FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND ${gScope('branch_id')}
@@ -304,6 +549,21 @@ module.exports=async app=>{
   const physical=Number(closingRec.records)>0
    &&Number(closingRec.counted)===Number(closingRec.records)
    ?r2(Number(closingRec.physical)):null;
+  /* Actual-date cash: collection/supplier payment count once, on the
+     day paid — not via invoice/purchase payment by sale/purchase date. */
+  const cashRecv=await one1(`SELECT COALESCE(SUM(amount),0) total
+   FROM cash_ledger WHERE type IN ('sale','collection','exchange_payment',
+    'sale_return','exchange_refund','invoice_delete','collection_delete','sale_return_delete')
+   AND entry_date=? AND ${scope.sql}`);
+  const cashPaid=await one1(`SELECT COALESCE(-SUM(amount),0) total
+   FROM cash_ledger WHERE type IN ('purchase','supplier_payment',
+    'purchase_delete','purchase_return','supplier_payment_delete')
+   AND entry_date=? AND ${scope.sql}`);
+  maskCost(req,sales,['profit']);
+  sales.invoice_payment=Number(sales.received);
+  sales.received=Number(cashRecv.total);
+  purchase.invoice_payment=Number(purchase.paid);
+  purchase.paid=Number(cashPaid.total);
   return{date,branch_id:req.branchId||null,sales,purchase,
    expense:Number(expense.total),
    due_collection:Number(collection.total),
@@ -319,10 +579,58 @@ module.exports=async app=>{
      ?'locked':'draft'};});
  app.get('/reports/monthly-sales',{preHandler:requirePerm('monthlysales','view')},async req=>{
   const{where,args,from,to}=invWhere(req);
-  const rows=await q(`SELECT DATE_FORMAT(i.sale_date,'%Y-%m') month,COUNT(*) invoices,
-    SUM(i.total_bill) sales,SUM(i.payment) received,SUM(i.due) due,
-    SUM(i.total_bill-i.cost_total) profit
-   FROM invoices i WHERE ${where} GROUP BY month ORDER BY month`,args);
+  const grossWhere=where.replace(`i.status='completed'`,
+   `i.status IN ('completed','returned')`);
+  const grossRows=await q(`SELECT DATE_FORMAT(i.sale_date,'%Y-%m') month,
+    COUNT(*) invoices,
+    SUM(i.total_bill-COALESCE(ex.diff,0)) sales,
+    SUM(i.payment) received,SUM(i.due) due,
+    SUM((i.total_bill-COALESCE(ex.diff,0))
+      -(i.cost_total-COALESCE(ex.cost_diff,0))) profit
+   FROM invoices i LEFT JOIN (SELECT
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff,
+     SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.cost_diff')) AS DECIMAL(14,2))) cost_diff
+    FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
+    GROUP BY invoice_id) ex ON ex.invoice_id=i.id
+   WHERE ${grossWhere} GROUP BY month`,args);
+  const rs=branchScope(req,'i.branch_id');
+  const retRows=await q(`SELECT DATE_FORMAT(i.return_date,'%Y-%m') month,
+    0 invoices,-SUM(i.total_bill) sales,-SUM(i.payment) received,0 due,
+    -SUM(i.total_bill-i.cost_total) profit
+   FROM invoices i WHERE i.status='returned'
+    AND i.return_date BETWEEN ? AND ? AND ${rs.sql}
+    ${id(req.query.user_id)?'AND i.returned_by=?':''}
+    ${id(req.query.customer_id)?'AND i.customer_id=?':''}
+   GROUP BY month`,
+   [from,to,...rs.params,
+    ...(id(req.query.user_id)?[id(req.query.user_id)]:[]),
+    ...(id(req.query.customer_id)?[id(req.query.customer_id)]:[])]);
+  const es=branchScope(req,'l.branch_id');
+  const exchRows=await q(`SELECT
+    LEFT(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')),7) month,
+    0 invoices,
+    SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2))) sales,
+    SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.cash_diff')) AS DECIMAL(14,2))) received,
+    0 due,
+    SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.profit_diff')) AS DECIMAL(14,2))) profit
+   FROM activity_logs l WHERE l.action='Exchange' AND l.meta IS NOT NULL
+    AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')) BETWEEN ? AND ?
+    AND ${es.sql}
+    ${id(req.query.user_id)?'AND l.user_id=?':''}
+   GROUP BY month`,
+   [from,to,...es.params,
+    ...(id(req.query.user_id)?[id(req.query.user_id)]:[])]);
+  const byMonth={};
+  for(const r of[...grossRows,...retRows,...exchRows]){
+   const cur=byMonth[r.month]||(byMonth[r.month]={month:r.month,
+    invoices:0,sales:0,received:0,due:0,profit:0});
+   cur.invoices+=Number(r.invoices);
+   for(const k of['sales','received','due','profit'])
+    cur[k]=taka(cents(cur[k])+cents(r[k]));}
+  const rows=Object.values(byMonth)
+   .sort((a,b)=>a.month<b.month?-1:1);
+  maskCost(req,rows,['profit']);
   return{from,to,data:rows};});
  // Settings / loyalty / logo. Key whitelist: each settings key belongs
  // to exactly one permission — business profile keys to Business Info,
@@ -416,17 +724,25 @@ module.exports=async app=>{
   const term=clean(req.query.q||req.query.search,100);
   if(!term)return{data:[]};const l=like(term);
   const scope=branchScope(req,'i.branch_id');
+  // Customers/suppliers: own branch + global only, and only with
+  // the matching view permission (home view alone reveals nothing).
+  const custScope=entityScope(req,'branch_id');
+  const canCust=can(req.user,'customerdue','view')
+   ||can(req.user,'customerlist','view');
+  const canSup=can(req.user,'supplier','view');
   const [invoices,customers,products,suppliers]=await Promise.all([
    q(`SELECT i.id,i.invoice_no,i.customer_name,i.total_bill,i.due,i.sale_date
      FROM invoices i WHERE i.status='completed' AND ${scope.sql}
        AND (i.invoice_no LIKE ? OR i.customer_name LIKE ? OR i.customer_mobile LIKE ?)
      ORDER BY i.id DESC LIMIT 8`,[...scope.params,l,l,l]),
-   q(`SELECT id,name,mobile FROM customers WHERE status='active'
-     AND (name LIKE ? OR mobile LIKE ?) LIMIT 8`,[l,l]),
+   canCust?q(`SELECT id,name,mobile FROM customers WHERE status='active'
+     AND ${custScope.sql} AND (name LIKE ? OR mobile LIKE ?) LIMIT 8`,
+     [...custScope.params,l,l]):Promise.resolve([]),
    q(`SELECT id,name,barcode,sell_price FROM products WHERE status='active'
      AND (name LIKE ? OR barcode LIKE ?) LIMIT 8`,[l,l]),
-   q(`SELECT id,company_name,mobile FROM suppliers WHERE status='active'
-     AND (company_name LIKE ? OR mobile LIKE ?) LIMIT 8`,[l,l])]);
+   canSup?q(`SELECT id,company_name,mobile FROM suppliers WHERE status='active'
+     AND ${custScope.sql} AND (company_name LIKE ? OR mobile LIKE ?) LIMIT 8`,
+     [...custScope.params,l,l]):Promise.resolve([])]);
   return{invoices,customers,products,suppliers};});
  app.get('/deleted-reports',{preHandler:requirePerm('deletedreports','view')},async req=>{
   resolveBranch(req,req.query.branch_id);
@@ -434,7 +750,7 @@ module.exports=async app=>{
   const where=[scope.sql];const args=[...scope.params];
   if(req.query.from||req.query.to){const{from,to}=dateRange(req.query);
    where.push('DATE(d.deleted_at) BETWEEN ? AND ?');args.push(from,to);}
-  const types=['invoice','due_invoice','invoice_permanent','purchase','expense',
+  const types=['invoice','due_invoice','invoice_permanent','sale_return','purchase','expense',
    'due_collection','supplier_payment','transfer','opening_balance','closing_balance'];
   if(types.includes(req.query.type)){where.push('d.record_type=?');args.push(req.query.type);}
   if(req.query.q){where.push(`(d.record_no LIKE ? OR d.party_name LIKE ?

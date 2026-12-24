@@ -56,7 +56,7 @@ test('dropdown suppress guard blocks refocus reopen, typing clears it',()=>{
 
 test('every polished search dropdown closes on select and guards refocus',()=>{
  // supplier (purchase / payment / product / filters)
- assert.match(html,/supplierPick:function\(context,name\)\{\s*suppressDropdown\("supplier:"\+context\);/);
+ assert.match(html,/supplierPick:function\(context,name,id\)\{\s*suppressDropdown\("supplier:"\+context\);/);
  assert.match(html,/if\(showAll&&dropdownSuppressed\("supplier:"\+context\)\)\{closeDropdownList\(list\)/);
  assert.match(html,/if\(!showAll\)clearDropdownSuppress\("supplier:"\+context\)/);
  // product code

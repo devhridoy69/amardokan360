@@ -7,12 +7,18 @@
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,requireAnyPerm,requireRole,resolveBranch,branchScope}=require('../middleware');
-const {clean,reqStr,reqId,id,notFound,bad,conflict,HttpError,audit,ledger,
+const {clean,reqStr,reqId,id,notFound,bad,conflict,forbidden,HttpError,audit,ledger,
  customerDue,resolveAccountId,ledgerAccountId,deleteCause,logDeleted}=require('../helpers');
+const {openingDueChange,recordDueAdjustment}=require('../due-adjustment');
 const {cents,taka}=require('../money');
 const {can}=require('../permissions');
+const {idemBegin,idemComplete}=require('../idempotency');
+const {assertDatesOpen}=require('../locked');
+const {addBranchStock,addWarehouseStock,capRackAssignments,warehouseQty,sendWarehouseToBranch}=require('../stock-location');
+const {reservedQty}=require('../reserve');
 const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
-const today=()=>new Date().toISOString().slice(0,10);
+const {dhakaToday,dhakaMonth,addDays}=require('../dhaka-date');
+const today=dhakaToday;
 const optDate=v=>v&&DATE_RE.test(v)?v:null;
 const statusOf=(v,allowed,def)=>allowed.includes(v)?v:def;
 // Branch access for a branch that is not the request's primary branch
@@ -36,6 +42,24 @@ function dualScope(req,fromCol,toCol){
 const attach=(rows,items,key)=>{const by={};
  for(const it of items)(by[it[key]]||=[]).push(it);
  for(const r of rows)r.items=by[r.id]||[];return rows;};
+// Cost/buy visibility: Admin/Manager, or purchase / purchase invoice
+// list view, product create/edit, or sales profit view. Everyone else
+// (low-permission staff) gets buy_price/total_buy/stock_value zeroed
+// in warehouse/transfer/rack/direct-send responses — sell price and
+// quantities stay visible so they can still work.
+const canSeeCost=req=>['admin','manager'].includes(req.user.role)
+ ||can(req.user,'purchase','view')
+ ||can(req.user,'purchaseinvoicelist','view')
+ ||can(req.user,'newproduct','create')
+ ||can(req.user,'newproduct','edit')
+ ||can(req.user,'salesprofit','view')||can(req.user,'costprice','view');
+const maskCost=(req,obj)=>{
+ if(canSeeCost(req)||!obj||typeof obj!=='object')return obj;
+ const walk=v=>{if(Array.isArray(v)){v.forEach(walk);return;}
+  if(v&&typeof v==='object')for(const k of Object.keys(v)){
+   if(k==='buy_price'||k==='total_buy'||k==='stock_value')v[k]=0;
+   else walk(v[k]);}};
+ walk(obj);return obj;};
 // Merge duplicate product lines, validate qty, sort by product (lock order).
 function mergeItems(items){
  if(!Array.isArray(items)||!items.length)throw bad('Items required');
@@ -93,7 +117,7 @@ module.exports=async app=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'w.branch_id');
   const rows=await q(`${whSelect} WHERE ${scope.sql}
    ORDER BY w.id DESC LIMIT 200`,scope.params);
-  return{data:rows,warehouses:rows};});
+  return{data:maskCost(req,rows),warehouses:rows};});
  app.post('/warehouses',{preHandler:requirePerm('warehouses','create')},
   async(req,reply)=>{
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
@@ -159,7 +183,7 @@ module.exports=async app=>{
      JOIN products p ON p.id=ws.product_id
      JOIN branches b ON b.id=ws.branch_id
      WHERE ${scope.sql} ORDER BY w.name,p.name LIMIT 2000`,scope.params);
-   return{data:rows,warehouse_stock:rows};});
+   return{data:maskCost(req,rows),warehouse_stock:rows};});
 
  // ---------- Stock transfers ----------
  // Workflow: Draft -> Pending -> In Transit (source stock minus)
@@ -191,10 +215,11 @@ module.exports=async app=>{
     where.push('t.status=?');args.push(req.query.status);}
    const rows=await q(`${trSelect} WHERE ${where.join(' AND ')}
     ORDER BY t.id DESC LIMIT 200`,args);
-   if(rows.length){const items=await q(`SELECT * FROM stock_transfer_items
-     WHERE transfer_id IN (${rows.map(()=>'?').join(',')}) ORDER BY id`,
+   if(rows.length){const items=await q(`SELECT sti.*,p.buy_price,p.sell_price
+     FROM stock_transfer_items sti LEFT JOIN products p ON p.id=sti.product_id
+     WHERE sti.transfer_id IN (${rows.map(()=>'?').join(',')}) ORDER BY sti.id`,
      rows.map(r=>r.id));attach(rows,items,'transfer_id');}
-   return{data:rows,stock_transfers:rows,transfers:rows};});
+   return{data:maskCost(req,rows),stock_transfers:rows,transfers:rows};});
  async function transferWarehouse(conn,warehouseId,branchId,label){
   if(!warehouseId)return null;
   const w=await one(`SELECT * FROM warehouses WHERE id=? AND status='active'`,
@@ -210,6 +235,8 @@ module.exports=async app=>{
    if(fromWhId&&toWhId&&fromWhId===toWhId)
     throw bad('From and To warehouse cannot be same');
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'stock_transfer',id(req.body.from_branch_id));
+    if(idem.replay)return idem.replay;
     const fromWh=await transferWarehouse(conn,fromWhId,
      id(req.body.from_branch_id),'From');
     const toWh=await transferWarehouse(conn,toWhId,
@@ -218,13 +245,15 @@ module.exports=async app=>{
      :reqId(req.body.from_branch_id,'From branch');
     const toId=toWh?Number(toWh.branch_id)
      :reqId(req.body.to_branch_id,'To branch');
-    if(fromId===toId&&!(fromWh&&toWh&&fromWh.id!==toWh.id))
-     throw bad('From and To branch cannot be same');
+    if(fromId===toId&&!fromWh&&!toWh)
+     throw bad('From and To cannot be same');
     assertBranchAccess(req,fromId);
     if(!isAssigned(req,toId)&&!canCrossBranch(req))
      throw new HttpError(403,'FORBIDDEN',
       'Cross-Branch Transfer permission is required to transfer to another branch');
     req.branchId=fromId;
+    await assertDatesOpen(conn,{branchId:fromId,accountId:id(req.body.account_id),userId:req.user.id,label:'Stock transfer'},[optDate(req.body.transfer_date)||today()]);
+    await assertDatesOpen(conn,{branchId:toId,userId:req.user.id,label:'Stock transfer'},[optDate(req.body.transfer_date)||today()]);
     for(const bid of[fromId,toId]){
      const b=await one(`SELECT id FROM branches WHERE id=? AND status='active'`,
       [bid],conn);if(!b)throw bad('Branch not found');}
@@ -253,11 +282,12 @@ module.exports=async app=>{
       (transfer_id,product_id,product_name,qty,barcode,batch_no)
       VALUES(?,?,?,?,?,?)`,
      [r.insertId,l.product_id,l.product_name,l.qty,l.barcode,l.batch_no],conn);
-    return{id:r.insertId,transfer_no:transferNo,from_branch_id:fromId,
+    const result={ok:true,id:r.insertId,transfer_no:transferNo,from_branch_id:fromId,
      to_branch_id:toId,warehouse_id:fromWhId,from_warehouse_id:fromWhId,
-     to_warehouse_id:toWhId,status,items:named};});
-   await audit(req,'Stock Transfer Create',out.transfer_no,out.from_branch_id);
-   reply.code(201);return{ok:true,...out};});
+     to_warehouse_id:toWhId,status,items:named};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Stock Transfer Create',out.transfer_no,out.from_branch_id);
+   reply.code(201);return maskCost(req,out);});
  // Lock branch+warehouse stock rows for items in global order.
  async function lockTransferStock(conn,t,items){
   for(const it of items){
@@ -297,53 +327,44 @@ module.exports=async app=>{
  // Source minus: branch stock always; warehouse stock too. Stock not yet
  // allocated to any warehouse in the branch may be allocated to the source
  // warehouse first (branch total unchanged by the allocation itself).
+ // Separate balances: source location is the From warehouse when one
+ // is selected, otherwise the From branch. Warehouse stock decreases
+ // ONLY here (send/transfer out) — never on POS sale/return/exchange.
  async function dispatchStock(conn,t,items){
-  const{branchQty,whQty}=await lockTransferStock(conn,t,items);
+  await lockTransferStock(conn,t,items);
   for(const it of items){
-   const avail=branchQty[`${t.from_branch_id}:${it.product_id}`]||0;
+   const avail=t.from_warehouse_id
+    ?await warehouseQty(conn,t.from_warehouse_id,it.product_id)
+    :Number((await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
+      [t.from_branch_id,it.product_id],conn)||{}).qty||0)
+     -await reservedQty(conn,t.from_branch_id,it.product_id);
    if(avail<Number(it.qty)-0.0001)
     throw new HttpError(400,avail<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
-     `Not enough stock for ${it.product_name} — available ${avail}, requested ${Number(it.qty)}`,
+     `Not enough ${t.from_warehouse_id?'warehouse':'branch'} stock for ${it.product_name} — available ${Math.max(0,avail)}, requested ${Number(it.qty)}${t.from_warehouse_id?'':' (advance-booking reserve excluded)'}`,
      {product_id:it.product_id,product_name:it.product_name,
-      available:avail,requested:Number(it.qty)});
-   if(t.from_warehouse_id){
-    const inWh=whQty[`${t.from_warehouse_id}:${it.product_id}`]||0;
-    if(inWh<Number(it.qty)-0.0001){
-     const alloc=await one(`SELECT COALESCE(SUM(qty),0) s FROM warehouse_stock
-      WHERE branch_id=? AND product_id=?`,[t.from_branch_id,it.product_id],conn);
-     const unallocated=avail-Number(alloc.s);
-     if(inWh+Math.max(0,unallocated)<Number(it.qty)-0.0001)
-      throw bad(`Not enough stock in source warehouse for ${it.product_name} — available ${inWh}, requested ${Number(it.qty)}`);}}}
+      available:Math.max(0,avail),requested:Number(it.qty)});}
   for(const it of items){
-   await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
-    [it.qty,t.from_branch_id,it.product_id],conn);
-   if(t.from_warehouse_id)
-    await q(`UPDATE warehouse_stock SET qty=GREATEST(qty-?,0)
-     WHERE warehouse_id=? AND product_id=?`,
-     [it.qty,t.from_warehouse_id,it.product_id],conn);}}
+   if(t.from_warehouse_id){
+    await addWarehouseStock(conn,t.from_warehouse_id,t.from_branch_id,it.product_id,-Number(it.qty));
+    await capRackAssignments(conn,t.from_warehouse_id,it.product_id);
+   }else await addBranchStock(conn,t.from_branch_id,it.product_id,-Number(it.qty));}}
  async function receiveStock(conn,t,items,received){
   await lockTransferStock(conn,t,items);
   for(const it of items){
    const got=received.get(Number(it.id));
    const qty=got?got.received_qty:Number(it.qty);
-   await q(`UPDATE branch_stock SET qty=qty+? WHERE branch_id=? AND product_id=?`,
-    [qty,t.to_branch_id,it.product_id],conn);
    if(t.to_warehouse_id)
-    await q(`UPDATE warehouse_stock SET qty=qty+?,branch_id=?
-     WHERE warehouse_id=? AND product_id=?`,
-     [qty,t.to_branch_id,t.to_warehouse_id,it.product_id],conn);
+    await addWarehouseStock(conn,t.to_warehouse_id,t.to_branch_id,it.product_id,qty);
+   else await addBranchStock(conn,t.to_branch_id,it.product_id,qty);
    await q(`UPDATE stock_transfer_items SET received_qty=?,damage_qty=?,
      discrepancy_note=? WHERE id=?`,
     [qty,got?got.damage_qty:0,got?got.discrepancy_note:null,it.id],conn);}}
  async function restockSource(conn,t,items){
   await lockTransferStock(conn,t,items);
   for(const it of items){
-   await q(`UPDATE branch_stock SET qty=qty+? WHERE branch_id=? AND product_id=?`,
-    [it.qty,t.from_branch_id,it.product_id],conn);
    if(t.from_warehouse_id)
-    await q(`UPDATE warehouse_stock SET qty=qty+?
-     WHERE warehouse_id=? AND product_id=?`,
-     [it.qty,t.from_warehouse_id,it.product_id],conn);}}
+    await addWarehouseStock(conn,t.from_warehouse_id,t.from_branch_id,it.product_id,Number(it.qty));
+   else await addBranchStock(conn,t.from_branch_id,it.product_id,Number(it.qty));}}
  // Transport cost = expense + cash ledger on dispatch; reversed on cancel.
  async function transferCost(conn,req,t,sign){
   const cost=cents(t.transport_cost||0);if(!cost)return;
@@ -367,6 +388,8 @@ module.exports=async app=>{
  async function transferAction(req,action){
   const tid=reqId(req.params.id,'Stock transfer');
   const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'stock_transfer_'+action,null);
+   if(idem.replay)return idem.replay;
    const t=await one(`SELECT * FROM stock_transfers WHERE id=? FOR UPDATE`,
     [tid],conn);
    if(!t)throw notFound('Stock transfer not found');
@@ -386,6 +409,9 @@ module.exports=async app=>{
     throw new HttpError(403,'FORBIDDEN',
      'You cannot approve your own stock transfer — another user or Admin must approve it');
    req.branchId=t.from_branch_id;
+   if(['dispatch','receive','approve','cancel'].includes(action)){
+    await assertDatesOpen(conn,{branchId:t.from_branch_id,accountId:t.account_id,userId:req.user.id,label:'Stock transfer'},[t.transfer_date,today()]);
+    await assertDatesOpen(conn,{branchId:t.to_branch_id,userId:req.user.id,label:'Stock transfer'},[t.transfer_date,today()]);}
    const items=await q(`SELECT * FROM stock_transfer_items WHERE transfer_id=?
     ORDER BY product_id`,[tid],conn);
    if(!items.length)throw bad('Transfer has no items');
@@ -394,19 +420,19 @@ module.exports=async app=>{
    if(action==='submit'){
     if(t.status!=='draft')throw bad('Only draft transfer can be submitted');
     await q(`UPDATE stock_transfers SET status='pending' WHERE id=?`,[tid],conn);
-    return{...base,status:'pending'};}
+    return idemComplete(conn,idem,{ok:true,...base,status:'pending'},tid);}
    if(action==='reject'){
     if(!['draft','pending'].includes(t.status))
      throw bad('Only draft or pending transfer can be rejected');
     await q(`UPDATE stock_transfers SET status='rejected' WHERE id=?`,[tid],conn);
-    return{...base,status:'rejected'};}
+    return idemComplete(conn,idem,{ok:true,...base,status:'rejected'},tid);}
    if(action==='cancel'){
     if(!['draft','pending','in_transit'].includes(t.status))
      throw bad('Only draft, pending or in-transit transfer can be cancelled');
     if(t.status==='in_transit'){await restockSource(conn,t,items);
      await transferCost(conn,req,t,-1);}
     await q(`UPDATE stock_transfers SET status='cancelled' WHERE id=?`,[tid],conn);
-    return{...base,status:'cancelled'};}
+    return idemComplete(conn,idem,{ok:true,...base,status:'cancelled'},tid);}
    if(action==='dispatch'){
     if(t.status!=='pending')
      throw bad('Only pending transfer can be dispatched');
@@ -414,13 +440,13 @@ module.exports=async app=>{
     await transferCost(conn,req,t,1);
     await q(`UPDATE stock_transfers SET status='in_transit',dispatched_by=?,
      dispatched_at=NOW() WHERE id=?`,[req.user.id,tid],conn);
-    return{...base,status:'in_transit'};}
+    return idemComplete(conn,idem,{ok:true,...base,status:'in_transit'},tid);}
    // receive / approve
    const received=new Map();
    for(const line of(req.body&&req.body.items)||[]){
     const it=items.find(x=>Number(x.id)===Number(line.id)
      ||Number(x.product_id)===Number(line.product_id));
-    if(!it)continue;
+    if(!it)throw bad('A received item does not match this transfer — refresh and try again');
     const got=line.received_qty===undefined?Number(it.qty):Number(line.received_qty);
     const dmg=Number(line.damage_qty||0);
     if(!(got>=0)||got>Number(it.qty)+0.0001||!(dmg>=0)
@@ -438,7 +464,7 @@ module.exports=async app=>{
      dispatched_by=?,dispatched_at=NOW(),received_by=?,received_at=NOW(),
      completed_at=NOW(),discrepancy_note=COALESCE(?,discrepancy_note)
      WHERE id=?`,[req.user.id,req.user.id,req.user.id,note,tid],conn);
-    return{...base,status:'completed'};}
+    return idemComplete(conn,idem,{ok:true,...base,status:'completed'},tid);}
    if(t.status!=='in_transit')
     throw bad('Only in-transit transfer can be received');
    await receiveStock(conn,t,items,received);
@@ -446,14 +472,89 @@ module.exports=async app=>{
     received_by=?,received_at=NOW(),completed_at=NOW(),
     discrepancy_note=COALESCE(?,discrepancy_note) WHERE id=?`,
     [req.user.id,req.user.id,note,tid],conn);
-   return{...base,status:'received'};});
-  await audit(req,`Stock Transfer ${action}`,out.transfer_no,out.from_branch_id);
-  return{ok:true,...out};}
+   return idemComplete(conn,idem,{ok:true,...base,status:'received'},tid);});
+  if(!out.idempotent_replay)await audit(req,`Stock Transfer ${action}`,out.transfer_no,out.from_branch_id);
+  return maskCost(req,out);}
  for(const action of['submit','dispatch','receive','approve','reject','cancel'])
   app.post(`/stock-transfers/:id/${action}`,
    {preHandler:requirePerm('stocktransfer','edit')},
    async req=>transferAction(req,action));
 
+ // Admin direct send: warehouse -> selected branch in one step.
+ // Warehouse minus, branch plus, total unchanged. Returns full print
+ // details (product/qty/purchase price/sell price/total/branch/date/user).
+ app.post('/warehouses/:id/direct-send',
+  {preHandler:requireAnyPerm([['stocktransfer','create'],['warehouses','edit']])},
+  async(req,reply)=>{
+   const wid=reqId(req.params.id,'Warehouse');
+   const toBranchId=reqId(req.body.to_branch_id||req.body.branch_id,'Branch');
+   const date=optDate(req.body.transfer_date||req.body.date)||today();
+   const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'warehouse_direct_send',toBranchId);
+    if(idem.replay)return idem.replay;
+    const wh=await one(`SELECT w.*,b.name branch_name FROM warehouses w
+     JOIN branches b ON b.id=w.branch_id WHERE w.id=? AND w.status='active' FOR UPDATE`,
+     [wid],conn);
+    if(!wh)throw notFound('Warehouse not found');
+    // Permission strict: Admin any branch; others need cross-branch
+    // transfer permission plus assigned source warehouse branch.
+    if(req.user.role!=='admin'){
+     assertBranchAccess(req,wh.branch_id);
+     if(!canCrossBranch(req)&&!isAssigned(req,toBranchId))
+      throw new HttpError(403,'FORBIDDEN',
+       'Cross-Branch Transfer permission is required to send stock to another branch');
+     if(!can(req.user,'stocktransfer','create')||!can(req.user,'stocktransfer','edit'))
+      throw new HttpError(403,'FORBIDDEN',
+       'Stock Transfer create and edit permission is required for direct send');
+    }
+    const toBranch=await one(`SELECT * FROM branches WHERE id=? AND status='active'`,
+     [toBranchId],conn);
+    if(!toBranch)throw bad('Branch not found');
+    await assertDatesOpen(conn,{branchId:wh.branch_id,userId:req.user.id,
+     label:'Warehouse send'},[date]);
+    await assertDatesOpen(conn,{branchId:toBranchId,userId:req.user.id,
+     label:'Warehouse send'},[date]);
+    const lines=mergeItems(req.body.items);
+    const named=[];
+    for(const l of lines){const prod=await productRow(conn,l.product_id);
+     named.push({...l,product_name:prod.name,barcode:prod.barcode,
+      buy_price:Number(prod.buy_price),sell_price:Number(prod.sell_price),
+      total_buy:taka(Math.round(cents(prod.buy_price)*l.qty)),
+      total_sell:taka(Math.round(cents(prod.sell_price)*l.qty))});}
+    const cost=Math.max(0,cents(req.body.transport_cost||0));
+    const r=await q(`INSERT INTO stock_transfers(transfer_no,from_branch_id,
+      to_branch_id,warehouse_id,from_warehouse_id,to_warehouse_id,
+      transfer_date,reference_no,driver_name,vehicle_no,transport_cost,
+      account_id,status,note,created_by,approved_by,dispatched_by,
+      dispatched_at,received_by,received_at,completed_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'received',?,?,?,NOW(),?,NOW(),NOW())`,
+     [`TMP-${crypto.randomBytes(10).toString('hex')}`,wh.branch_id,toBranchId,
+      wid,wid,null,date,clean(req.body.reference_no,80),
+      clean(req.body.driver_name,120),clean(req.body.vehicle_no,60),
+      taka(cost),id(req.body.account_id),clean(req.body.note,500),
+      req.user.id,req.user.id,req.user.id,req.user.id],conn);
+    const transferNo=`TRF-${1000+r.insertId}`;
+    await q(`UPDATE stock_transfers SET transfer_no=? WHERE id=?`,
+     [transferNo,r.insertId],conn);
+    for(const l of named)await q(`INSERT INTO stock_transfer_items
+      (transfer_id,product_id,product_name,qty,received_qty,barcode)
+      VALUES(?,?,?,?,?,?)`,
+     [r.insertId,l.product_id,l.product_name,l.qty,l.qty,l.barcode],conn);
+    await sendWarehouseToBranch(conn,{warehouse:wh,branchId:toBranchId,items:named});
+    if(cost>0)await transferCost(conn,req,{id:r.insertId,transfer_no:transferNo,
+     from_branch_id:wh.branch_id,transport_cost:taka(cost),
+     account_id:id(req.body.account_id),transfer_date:date},1);
+    const result={ok:true,id:r.insertId,transfer_no:transferNo,status:'received',
+     warehouse_id:wid,warehouse_name:wh.name,from_branch_id:wh.branch_id,
+     from_branch_name:wh.branch_name,to_branch_id:toBranchId,
+     to_branch_name:toBranch.name,transfer_date:date,
+     user:req.user.full_name||req.user.username,items:named,
+     total_qty:named.reduce((a,l)=>a+Number(l.qty),0),
+     total_buy:taka(named.reduce((a,l)=>a+cents(l.total_buy),0)),
+     total_sell:taka(named.reduce((a,l)=>a+cents(l.total_sell),0))};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Warehouse Direct Send',out.transfer_no,out.to_branch_id);
+   reply.code(201);return maskCost(req,out);});
  // ---------- Racks + product rack assignment ----------
  const rackSelect=`SELECT r.*,b.name branch_name,w.name warehouse_name,
    w.code warehouse_code,COALESCE(pa.assigned_qty,0) assigned_qty,
@@ -472,7 +573,7 @@ module.exports=async app=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'r.branch_id');
   const rows=await q(`${rackSelect} WHERE ${scope.sql}
    ORDER BY r.id DESC LIMIT 200`,scope.params);
-  return{data:rows,racks:rows};});
+  return{data:maskCost(req,rows),racks:rows};});
  async function rackWarehouse(conn,warehouseId,branchId){
   if(!warehouseId)return null;
   const w=await one(`SELECT * FROM warehouses WHERE id=? AND status='active'`,
@@ -553,7 +654,7 @@ module.exports=async app=>{
    for(const r of rows)r.full_location_code=rackLocation(r.warehouse_code,
     {zone:r.zone,aisle:r.aisle,code:r.rack_code,name:r.rack_name,shelf:r.shelf},
     r.bin);
-   return{data:rows,product_racks:rows};});
+   return{data:maskCost(req,rows),product_racks:rows};});
  // Put-away: qty assignment allocates branch stock into the rack's
  // warehouse (branch total unchanged). Legacy call without qty replaces
  // the product's location in the branch (single-location behaviour).
@@ -582,23 +683,20 @@ module.exports=async app=>{
       [rackId,productId,bin,batch],conn);
      if(Number(used.s)+qty>Number(rack.capacity_qty)+0.0001)
       throw bad(`Rack capacity exceeded — capacity ${Number(rack.capacity_qty)}, already assigned ${Number(used.s)}`);}
-    if(qty>0&&rack.warehouse_id){
-     // Allocate unallocated branch stock into this warehouse.
-     const bs=await one(`SELECT COALESCE((SELECT qty FROM branch_stock
-       WHERE branch_id=? AND product_id=?),0) q`,[branchId,productId],conn);
-     const alloc=await one(`SELECT COALESCE(SUM(qty),0) s FROM warehouse_stock
-      WHERE branch_id=? AND product_id=?`,[branchId,productId],conn);
-     const cur=await one(`SELECT COALESCE((SELECT qty FROM warehouse_stock
-       WHERE warehouse_id=? AND product_id=?),0) q`,
-      [rack.warehouse_id,productId],conn);
-     const need=Math.max(0,qty-Number(cur.q));
-     const free=Math.max(0,Number(bs.q)-Number(alloc.s));
-     if(need>free+0.0001)
-      throw bad(`Not enough unallocated stock for put-away — branch stock ${Number(bs.q)}, already in warehouses ${Number(alloc.s)}`);
-     if(need>0)await q(`INSERT INTO warehouse_stock
-       (warehouse_id,product_id,branch_id,qty) VALUES(?,?,?,?)
-       ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),branch_id=VALUES(branch_id)`,
-      [rack.warehouse_id,productId,branchId,need],conn);}
+    // Rack allocation is INSIDE the warehouse: assignment qty is a
+    // location share of warehouse_stock. Put-away never allocates
+    // branch stock and never changes either balance.
+    if(qty>0){
+     if(!rack.warehouse_id)
+      throw bad('Select a warehouse rack for put-away quantity');
+     const whQty=await warehouseQty(conn,rack.warehouse_id,productId);
+     const assigned=await one(`SELECT COALESCE(SUM(qty),0) s
+      FROM product_rack_assignments WHERE warehouse_id=? AND product_id=?
+       AND NOT(rack_id=? AND bin=? AND batch_no=?)`,
+      [rack.warehouse_id,productId,rackId,bin,batch],conn);
+     if(Number(assigned.s)+qty>whQty+0.0001)
+      throw bad(`Rack quantity exceeds warehouse stock — warehouse stock ${whQty}, already in racks ${Number(assigned.s)}`);
+    }
     if(qty===0&&!id(req.body.assignment_id))
      await q(`DELETE FROM product_rack_assignments
       WHERE product_id=? AND branch_id=?`,[productId,branchId],conn);
@@ -653,13 +751,15 @@ module.exports=async app=>{
     if(clash)throw conflict('Product already assigned to that rack bin');
     if(Number(cur.warehouse_id||0)!==Number(rack.warehouse_id||0)
       &&Number(cur.qty)>0){
-     if(cur.warehouse_id)await q(`UPDATE warehouse_stock
-       SET qty=GREATEST(qty-?,0) WHERE warehouse_id=? AND product_id=?`,
-      [cur.qty,cur.warehouse_id,cur.product_id],conn);
-     if(rack.warehouse_id)await q(`INSERT INTO warehouse_stock
-       (warehouse_id,product_id,branch_id,qty) VALUES(?,?,?,?)
-       ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,
-      [rack.warehouse_id,cur.product_id,cur.branch_id,cur.qty],conn);}
+     // Moving the rack location to another warehouse moves that qty
+     // between warehouse balances; branch stock never changes.
+     if(!cur.warehouse_id||!rack.warehouse_id)
+      throw bad('Rack quantity can only move between warehouse racks');
+     const avail=await warehouseQty(conn,cur.warehouse_id,cur.product_id);
+     if(avail<Number(cur.qty)-0.0001)
+      throw bad('Warehouse stock is less than rack quantity — refresh and try again');
+     await addWarehouseStock(conn,cur.warehouse_id,cur.branch_id,cur.product_id,-Number(cur.qty));
+     await addWarehouseStock(conn,rack.warehouse_id,cur.branch_id,cur.product_id,Number(cur.qty));}
     await q(`UPDATE product_rack_assignments SET rack_id=?,warehouse_id=?,
      bin=?,batch_no=? WHERE id=?`,
      [toRackId,rack.warehouse_id,bin,batch,assignmentId],conn);
@@ -694,27 +794,157 @@ module.exports=async app=>{
 
  app.delete('/salary-payments/:id',{preHandler:requirePerm('salary','delete')},
   async req=>{
-   const spid=reqId(req.params.id,'Salary payment');
-   await tx(async conn=>{
+   const spid=reqId(req.params.id,'Salary payment');const cause=deleteCause(req);
+   const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'salary_payment_delete',null);
+    if(idem.replay)return idem.replay;
     const sp=await one(`SELECT sp.*,e.name employee_name FROM salary_payments sp
       JOIN employees e ON e.id=sp.employee_id WHERE sp.id=? FOR UPDATE`,[spid],conn);
     if(!sp)throw notFound('Salary payment not found');
     resolveBranch(req,sp.branch_id);
+    await assertDatesOpen(conn,{branchId:sp.branch_id,userId:req.user.id,label:'Salary payment delete'},[String(sp.payment_date).slice(0,10),today()]);
     // HRM isolation: payroll money never touches supershop expenses,
-    // cash ledger, accounts, dashboard or profit. Delete HRM record only.
-    await q(`DELETE FROM salary_payments WHERE id=?`,[spid],conn);});
-   await audit(req,'Salary Payment Delete',String(spid));return{ok:true};});
+    // cash ledger, accounts, dashboard or profit. Only the HRM rows
+    // below move, all in this one transaction, so the payroll item,
+    // payroll totals/status and employee advance recovery stay in
+    // sync with the payments that remain.
+    const amountC=cents(sp.amount);
+    if(amountC<=0)throw bad(
+     'Salary payment amount is invalid — cannot delete safely');
+    let itemOut=null;
+    if(sp.payroll_item_id){
+     // Lock payroll item + payroll together (join FOR UPDATE).
+     const it=await one(`SELECT i.*,p.status payroll_status
+      FROM payroll_items i JOIN payrolls p ON p.id=i.payroll_id
+      WHERE i.id=? FOR UPDATE`,[sp.payroll_item_id],conn);
+     if(it){
+      if(Number(it.employee_id)!==Number(sp.employee_id)
+        ||Number(it.branch_id)!==Number(sp.branch_id))
+       throw bad('Salary payment does not match its payroll item — cannot delete safely');
+      const paidC=cents(it.paid_amount);
+      if(amountC>paidC)throw bad(
+       'Salary payment amount is more than the payroll paid amount — cannot delete safely, check the payroll first');
+      const newPaidC=paidC-amountC;
+      const bd=typeof it.breakdown==='string'
+       ?JSON.parse(it.breakdown||'{}'):(it.breakdown||{});
+      // Reverse employee advance recovery exactly from the recorded
+      // allocations for this payment; legacy payments (paid before
+      // allocations existed) fall back to breakdown math, capped.
+      const allocs=await q(`SELECT * FROM payroll_advance_allocations
+       WHERE salary_payment_id=? ORDER BY id FOR UPDATE`,[spid],conn);
+      let reverseC=0;
+      const reverseAdvance=async(advanceId,wantC)=>{
+       if(wantC<=0)return 0;
+       const adv=await one(`SELECT * FROM employee_advances
+        WHERE id=? FOR UPDATE`,[advanceId],conn);
+       if(!adv)return 0;
+       const takeC=Math.min(wantC,cents(adv.paid_amount));
+       if(takeC<=0)return 0;
+       const advPaidC=cents(adv.paid_amount)-takeC;
+       await q(`UPDATE employee_advances SET paid_amount=?,
+        status=? WHERE id=?`,
+        [taka(advPaidC),
+         advPaidC>=cents(adv.amount)?'closed':'active',advanceId],conn);
+       return takeC;};
+      if(allocs.length){
+       for(const a of allocs){
+        reverseC+=cents(a.amount);
+        await reverseAdvance(a.employee_advance_id,cents(a.amount));}
+       await q(`DELETE FROM payroll_advance_allocations
+        WHERE salary_payment_id=?`,[spid],conn);
+      }else{
+       const installmentC=cents(bd.advance_installment||0);
+       const recoveredC=bd.advance_recovered!==undefined
+        ?cents(bd.advance_recovered||0)
+        :Math.min(paidC,installmentC);
+       // Recovery that should remain for the payments left behind:
+       // min(remaining paid, installment). Reverse only the excess,
+       // never more than was recovered or than this payment itself.
+       let wantC=Math.max(0,Math.min(recoveredC,amountC,
+        recoveredC-Math.min(newPaidC,installmentC)));
+       if(wantC>0){
+        const advs=await q(`SELECT id FROM employee_advances
+         WHERE employee_id=? AND paid_amount>0
+          AND advance_date<=? ORDER BY id DESC FOR UPDATE`,
+         [it.employee_id,String(sp.payment_date).slice(0,10)],conn);
+        for(const a of advs){if(wantC<=0)break;
+         const doneC=await reverseAdvance(a.id,wantC);
+         reverseC+=doneC;wantC-=doneC;}}
+      }
+      if(reverseC>0||allocs.length){
+       bd.advance_recovered=taka(Math.max(0,
+        cents(bd.advance_recovered||0)-reverseC));
+       await q(`UPDATE payroll_items SET breakdown=? WHERE id=?`,
+        [JSON.stringify(bd),it.id],conn);}
+      await q(`DELETE FROM salary_payments WHERE id=?`,[spid],conn);
+      // Payment method/ref/date follow the latest remaining payment,
+      // or clear when none is left.
+      const latest=await one(`SELECT * FROM salary_payments
+       WHERE payroll_item_id=? ORDER BY payment_date DESC,id DESC LIMIT 1`,
+       [it.id],conn);
+      const itemStatus=newPaidC<=0?'pending'
+       :newPaidC>=cents(it.net)?'paid':'partial';
+      await q(`UPDATE payroll_items SET paid_amount=?,status=?,
+       payment_method=?,transaction_ref=?,payment_date=?,account_id=NULL
+       WHERE id=?`,
+       [taka(newPaidC),itemStatus,
+        latest?latest.payment_method:null,
+        latest?latest.transaction_ref:null,
+        latest?String(latest.payment_date).slice(0,10):null,it.id],conn);
+      await payrollTotals(conn,it.payroll_id);
+      // A paid payroll with an unpaid item again goes back to locked
+      // so the balance can be paid again.
+      let payrollStatus=it.payroll_status;
+      if(payrollStatus==='paid'){
+       const left=await one(`SELECT COUNT(*) c FROM payroll_items
+        WHERE payroll_id=? AND status<>'paid'`,[it.payroll_id],conn);
+       if(Number(left.c)){
+        await q(`UPDATE payrolls SET status='locked' WHERE id=?`,
+         [it.payroll_id],conn);payrollStatus='locked';}}
+      itemOut={payroll_item_id:it.id,payroll_id:it.payroll_id,
+       paid_amount:taka(newPaidC),status:itemStatus,
+       payroll_status:payrollStatus,
+       advance_recovery_reversed:taka(reverseC)};
+     }else{
+      // Orphan payment whose payroll item is already gone: nothing
+      // left to desync, delete the HRM payment record only.
+      await q(`DELETE FROM salary_payments WHERE id=?`,[spid],conn);}
+    }else{
+     await q(`DELETE FROM salary_payments WHERE id=?`,[spid],conn);}
+    await logDeleted(conn,req,{branchId:sp.branch_id,type:'salary_payment',
+     recordId:spid,recordNo:'SAL-'+spid,party:sp.employee_name,amount:sp.amount,cause,
+     detail:`Salary payment ${sp.amount} to ${sp.employee_name} on ${String(sp.payment_date).slice(0,10)}`});
+    const result={ok:true,id:spid,...(itemOut||{})};
+    await idemComplete(conn,idem,result,spid);return result;});
+   if(!out.idempotent_replay)await audit(req,'Salary Payment Delete',String(spid));return out;});
 
  // ---------- Cashier shifts ----------
- const shiftSums=`COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
-    WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-    AND l.created_by=s.user_id AND l.type NOT IN ('advance_booking','advance_refund') AND l.created_at>=s.opened_at
-    AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) ledger_total,
-   COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
-    WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
-    AND l.created_by=s.user_id AND l.type IN ('sale','exchange_payment','exchange_refund','sale_return')
-    AND l.created_at>=s.opened_at
-    AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)),0) sales_total,
+ // Advance convert posts the FULL payment (advance + extra) to the
+ // sale ledger so the account stays correct, but the advance part is
+ // not cash this cashier received in this shift when the booking was
+ // made on an earlier day or by another user — exclude that portion
+ // from shift expected/sales (same-day, same-user advance counts).
+ // The exclusion is capped at the shift sales sum so sales never go
+ // below zero and expected cash is never reduced past the sale.
+ const shiftWindow=`l.account_id=s.account_id AND l.branch_id=s.branch_id
+    AND l.created_by=s.user_id AND l.created_at>=s.opened_at
+    AND (s.closed_at IS NULL OR l.created_at<=s.closed_at)`;
+ const shiftLedgerSum=`COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
+    WHERE ${shiftWindow}
+    AND l.type NOT IN ('advance_booking','advance_refund')),0)`;
+ const shiftSalesSum=`COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
+    WHERE ${shiftWindow}
+    AND l.type IN ('sale','exchange_payment','exchange_refund','sale_return')),0)`;
+ const shiftAdvanceExcluded=`LEAST(COALESCE((SELECT
+    SUM(LEAST(ab.advance,l.amount)) FROM cash_ledger l
+    JOIN advance_bookings ab ON ab.invoice_id=l.ref_id
+    WHERE ${shiftWindow} AND l.type='sale' AND l.ref_type='invoice'
+    AND (COALESCE(ab.booking_date,DATE(ab.created_at))<l.entry_date
+     OR ab.created_by IS NULL OR ab.created_by<>s.user_id)),0),
+   GREATEST(0,${shiftSalesSum}))`;
+ const shiftSums=`(${shiftLedgerSum}-${shiftAdvanceExcluded}) ledger_total,
+   GREATEST(0,${shiftSalesSum}-${shiftAdvanceExcluded}) sales_total,
+   ${shiftAdvanceExcluded} prior_advance_excluded,
    COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
     WHERE l.account_id=s.account_id AND l.branch_id=s.branch_id
     AND l.created_by=s.user_id AND l.type='collection'
@@ -746,6 +976,10 @@ module.exports=async app=>{
    const openingC=cents(req.body.opening_cash??0);
    if(openingC<0)throw bad('Opening cash cannot be negative');
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'cashier_shift_open',branchId);
+    if(idem.replay)return idem.replay;
+    await assertDatesOpen(conn,{branchId,accountId:req.body.account_id||null,
+     userId:req.user.id,dates:[today()]});
     // Lock own user row: two terminals cannot open two shifts at once.
     await one(`SELECT id FROM users WHERE id=? FOR UPDATE`,[req.user.id],conn);
     const open=await one(`SELECT id FROM cashier_shifts
@@ -757,10 +991,12 @@ module.exports=async app=>{
       opening_cash,status,note) VALUES(?,?,?,?,?,?)`,
      [branchId,req.user.id,accountId,taka(openingC),'open',
       clean(req.body.note,500)],conn);
-    return{id:r.insertId,branch_id:branchId,user_id:req.user.id,
-     account_id:accountId,opening_cash:taka(openingC),status:'open'};});
-   await audit(req,'Cashier Shift Open',String(out.id),branchId);
-   reply.code(201);return{ok:true,...out};});
+    const res={ok:true,id:r.insertId,branch_id:branchId,user_id:req.user.id,
+     account_id:accountId,opening_cash:taka(openingC),status:'open'};
+    await idemComplete(conn,idem,res,r.insertId);return res;});
+   if(!out.idempotent_replay)
+    await audit(req,'Cashier Shift Open',String(out.id),branchId);
+   reply.code(201);return out;});
  app.post('/cashier-shifts/:id/close',
   {preHandler:requirePerm('cashiershift','edit')},async req=>{
    const sid=reqId(req.params.id,'Cashier shift');
@@ -768,28 +1004,51 @@ module.exports=async app=>{
    const countedC=cents(req.body.counted_cash);
    if(countedC<0)throw bad('Counted cash cannot be negative');
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'cashier_shift_close',null);
+    if(idem.replay)return idem.replay;
     const s=await one(`SELECT * FROM cashier_shifts WHERE id=? FOR UPDATE`,
      [sid],conn);
     if(!s)throw notFound('Cashier shift not found');
     resolveBranch(req,s.branch_id);
     if(s.status!=='open')throw bad('Shift is already closed');
-    const sum=await one(`SELECT COALESCE(SUM(amount),0) total FROM cash_ledger
+    await assertDatesOpen(conn,{branchId:s.branch_id,accountId:s.account_id,
+     userId:req.user.id,dates:[today()]});
+    const sum=await one(`SELECT COALESCE(SUM(amount),0) total,
+     COALESCE(SUM(CASE WHEN type IN
+      ('sale','exchange_payment','exchange_refund','sale_return')
+      THEN amount END),0) sales_total,
+     COALESCE((SELECT SUM(LEAST(ab.advance,l.amount)) FROM cash_ledger l
+      JOIN advance_bookings ab ON ab.invoice_id=l.ref_id
+      WHERE l.account_id=? AND l.branch_id=? AND l.created_by=?
+       AND l.type='sale' AND l.ref_type='invoice' AND l.created_at>=?
+       AND (COALESCE(ab.booking_date,DATE(ab.created_at))<l.entry_date
+        OR ab.created_by IS NULL OR ab.created_by<>?)),0)
+      prior_advance_excluded
+     FROM cash_ledger
      WHERE account_id=? AND branch_id=? AND created_by=? AND type NOT IN ('advance_booking','advance_refund') AND created_at>=?`,
-     [s.account_id,s.branch_id,s.user_id,s.opened_at],conn);
-    const expectedC=cents(s.opening_cash)+cents(sum.total);
+     [s.account_id,s.branch_id,s.user_id,s.opened_at,s.user_id,
+      s.account_id,s.branch_id,s.user_id,s.opened_at],conn);
+    // Advance cash booked earlier / by someone else is not cash this
+    // cashier received in this shift (capped at shift sales, >= 0).
+    const excludedC=Math.min(cents(sum.prior_advance_excluded),
+     Math.max(0,cents(sum.sales_total)));
+    const ledgerC=cents(sum.total)-excludedC;
+    const expectedC=cents(s.opening_cash)+ledgerC;
     const diffC=countedC-expectedC;
     await q(`UPDATE cashier_shifts SET expected_cash=?,counted_cash=?,
       difference=?,status='closed',closed_at=NOW(),
       note=COALESCE(?,note) WHERE id=?`,
      [taka(expectedC),taka(countedC),taka(diffC),
       clean(req.body.note,500),sid],conn);
-    return{id:sid,branch_id:s.branch_id,status:'closed',
-     opening_cash:Number(s.opening_cash),ledger_total:taka(cents(sum.total)),
+    const res={ok:true,id:sid,branch_id:s.branch_id,status:'closed',
+     opening_cash:Number(s.opening_cash),ledger_total:taka(ledgerC),
+     prior_advance_excluded:taka(excludedC),
      expected_cash:taka(expectedC),counted_cash:taka(countedC),
-     difference:taka(diffC)};});
-   await audit(req,'Cashier Shift Close',
+     difference:taka(diffC)};
+    await idemComplete(conn,idem,res,sid);return res;});
+   if(!out.idempotent_replay)await audit(req,'Cashier Shift Close',
     `#${sid} difference ${out.difference}`,out.branch_id);
-   return{ok:true,...out};});
+   return out;});
 
  // ---------- HRM: employees / attendance / salary / payroll ----------
  const EMP_STATUSES=['active','inactive','resigned','terminated','archived'];
@@ -877,7 +1136,7 @@ module.exports=async app=>{
    if(!e)throw notFound('Employee not found');resolveBranch(req,e.branch_id);
    const st=statusOf(String(req.body&&req.body.status||'archived').toLowerCase(),
     ['archived','resigned','terminated','inactive'],'archived');
-   await q(`UPDATE employees SET status=?,exit_date=COALESCE(exit_date,CURDATE()) WHERE id=?`,[st,eid]);
+   await q(`UPDATE employees SET status=?,exit_date=COALESCE(exit_date,?) WHERE id=?`,[st,today(),eid]);
    await audit(req,'Employee '+st,e.name,e.branch_id);
    return{ok:true,id:eid,status:st};});
  app.patch('/employees/:id/status',
@@ -1113,8 +1372,7 @@ module.exports=async app=>{
      await q(`UPDATE employees SET leave_balance=leave_balance-? WHERE id=?`,
       [l.days,l.employee_id],conn);
      // Mark each leave date in attendance so payroll never counts absence.
-     for(let d=new Date(l.from_date);d<=new Date(l.to_date);d.setDate(d.getDate()+1)){
-      const ds=d.toISOString().slice(0,10);
+     for(let ds=String(l.from_date).slice(0,10);ds<=String(l.to_date).slice(0,10);ds=addDays(ds,1)){
       await q(`INSERT INTO employee_attendance(employee_id,branch_id,att_date,status,note)
        VALUES(?,?,?,'leave','Approved leave')
        ON DUPLICATE KEY UPDATE status='leave'`,[l.employee_id,l.branch_id,ds],conn);}}
@@ -1214,9 +1472,12 @@ module.exports=async app=>{
   async(req,reply)=>{const employeeId=reqId(req.body.employee_id,'Employee');
    const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Advance amount required');
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'employee_advance',null);
+    if(idem.replay)return idem.replay;
     const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,[employeeId],conn);
     if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
     const date=optDate(req.body.advance_date)||today();
+    await assertDatesOpen(conn,{branchId:emp.branch_id,userId:req.user.id,label:'Employee advance'},[date]);
     const cause=statusOf(req.body.cause,
      ['Advance','Loan','Cash Shortage','Staff Credit','Damage','Other'],'Advance');
     const r=await q(`INSERT INTO employee_advances(employee_id,branch_id,amount,
@@ -1225,9 +1486,10 @@ module.exports=async app=>{
       taka(Math.max(0,cents(req.body.installment))),date,cause,
       clean(req.body.note,500),req.user.id],conn);
     // HRM-internal only: recovery happens through payroll deduction.
-    return{id:r.insertId,employee_id:employeeId,amount:taka(amountC)};});
-   await audit(req,'Employee Advance',String(out.id));
-   reply.code(201);return{ok:true,...out};});
+    const result={ok:true,id:r.insertId,employee_id:employeeId,amount:taka(amountC)};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Employee Advance',String(out.id));
+   reply.code(201);return out;});
  // Salary payments (manual, legacy) + payroll
  app.get('/salary-payments',{preHandler:requirePerm('salary','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'sp.branch_id');
@@ -1246,9 +1508,12 @@ module.exports=async app=>{
    const monthLabel=reqStr(req.body.month_label||req.body.month,'Month',40);
    const payDate=optDate(req.body.payment_date||req.body.date)||today();
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'salary_payment',null);
+    if(idem.replay)return idem.replay;
     const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,[employeeId],conn);
     if(!emp)throw bad('Employee not found');
     assertBranchAccess(req,emp.branch_id);
+    await assertDatesOpen(conn,{branchId:emp.branch_id,userId:req.user.id,label:'Salary payment'},[payDate]);
     const branchId=emp.branch_id;
     const r=await q(`INSERT INTO salary_payments(employee_id,branch_id,account_id,
       month_label,amount,payment_date,payment_method,transaction_ref,status,note,created_by)
@@ -1256,11 +1521,12 @@ module.exports=async app=>{
      [employeeId,branchId,null,monthLabel,taka(amountC),payDate,
       clean(req.body.payment_method,30)||emp.payment_method||'Cash',
       clean(req.body.transaction_ref,80),'paid',clean(req.body.note,500),req.user.id],conn);
-    return{id:r.insertId,employee_id:employeeId,employee_name:emp.name,
+    const result={ok:true,id:r.insertId,employee_id:employeeId,employee_name:emp.name,
      branch_id:branchId,account_id:null,month_label:monthLabel,
-     amount:taka(amountC),payment_date:payDate};});
-   await audit(req,'Salary Payment',`${out.employee_name} ${monthLabel} ${out.amount}`,out.branch_id);
-   reply.code(201);return{ok:true,...out};});
+     amount:taka(amountC),payment_date:payDate};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Salary Payment',`${out.employee_name} ${monthLabel} ${out.amount}`,out.branch_id);
+   reply.code(201);return out;});
  const payrollTotals=async(conn,payrollId)=>{
   const t=await one(`SELECT COALESCE(SUM(gross),0) g,COALESCE(SUM(additions),0) a,
    COALESCE(SUM(deductions),0) d,COALESCE(SUM(net),0) n,COALESCE(SUM(paid_amount),0) p
@@ -1303,6 +1569,9 @@ module.exports=async app=>{
     if(cycle==='Weekly')d.setUTCDate(d.getUTCDate()+6);
     periodEnd=d.toISOString().slice(0,10);label=periodStart;}
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'payroll_generate',branchId);
+    if(idem.replay)return idem.replay;
+    await assertDatesOpen(conn,{branchId,userId:req.user.id,label:'Payroll'},[periodEnd]);
     let p=await one(`SELECT * FROM payrolls WHERE branch_id=? AND cycle=? AND month_label=? FOR UPDATE`,
      [branchId,cycle,label],conn);
     if(p&&p.status!=='draft')throw bad('Payroll for '+label+' is already '+p.status);
@@ -1377,21 +1646,25 @@ module.exports=async app=>{
        presentEq,Number(att.late_days||0),absentDays,Number(att.leave_days||0),
        otHours,JSON.stringify(breakdown)],conn);}
     const t=await payrollTotals(conn,p.id);
-    return{id:p.id,branch_id:branchId,month_label:label,cycle,
+    const result={ok:true,id:p.id,branch_id:branchId,month_label:label,cycle,
      period_start:periodStart,period_end:periodEnd,status:'draft',
-     employees:emps.length,total_net:Number(t.n)};});
-   await audit(req,'Payroll Generate',cycle+' '+label,branchId);
-   reply.code(201);return{ok:true,...out};});
+     employees:emps.length,total_net:Number(t.n)};
+    await idemComplete(conn,idem,result,p.id);return result;});
+   if(!out.idempotent_replay)await audit(req,'Payroll Generate',cycle+' '+label,branchId);
+   reply.code(201);return out;});
  app.post('/payroll-items/:id/adjustments',{preHandler:requirePerm('salary','edit')},
   async(req,reply)=>{const iid=reqId(req.params.id,'Payroll item');
    const kind=statusOf(req.body.kind,['addition','deduction'],null);
    if(!kind)throw bad('Kind must be addition or deduction');
    const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Amount required');
    const out=await tx(async conn=>{
-    const it=await one(`SELECT i.*,p.status payroll_status FROM payroll_items i
+    const idem=await idemBegin(conn,req,'payroll_adjustment',null);
+    if(idem.replay)return idem.replay;
+    const it=await one(`SELECT i.*,p.status payroll_status,p.period_end FROM payroll_items i
      JOIN payrolls p ON p.id=i.payroll_id WHERE i.id=? FOR UPDATE`,[iid],conn);
     if(!it)throw notFound('Payroll item not found');
     resolveBranch(req,it.branch_id);
+    await assertDatesOpen(conn,{branchId:it.branch_id,userId:req.user.id,label:'Payroll adjustment'},[it.period_end]);
     if(it.payroll_status!=='draft')throw bad('Payroll is '+it.payroll_status+' — adjustments are locked');
     const r=await q(`INSERT INTO payroll_adjustments(payroll_item_id,kind,label,amount,created_by)
      VALUES(?,?,?,?,?)`,[iid,kind,reqStr(req.body.label,'Label',80),taka(amountC),req.user.id],conn);
@@ -1401,8 +1674,9 @@ module.exports=async app=>{
     await q(`UPDATE payroll_items SET additions=?,deductions=?,net=? WHERE id=?`,
      [taka(addC),taka(dedC),taka(netC),iid],conn);
     await payrollTotals(conn,it.payroll_id);
-    return{id:r.insertId,item_id:iid,net:taka(netC)};});
-   reply.code(201);return{ok:true,...out};});
+    const result={ok:true,id:r.insertId,item_id:iid,net:taka(netC)};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   reply.code(201);return out;});
  app.post('/payrolls/:id/:action',{preHandler:requirePerm('salary','edit')},
   async req=>{const pid=reqId(req.params.id,'Payroll');
    const flow={approve:['draft','approved'],lock:['approved','locked']};
@@ -1418,6 +1692,8 @@ module.exports=async app=>{
  app.post('/payroll-items/:id/pay',{preHandler:requirePerm('salary','create')},
   async req=>{const iid=reqId(req.params.id,'Payroll item');
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'payroll_pay',null);
+    if(idem.replay)return idem.replay;
     const it=await one(`SELECT i.*,p.status payroll_status,p.month_label,
      e.name employee_name,e.payment_method emp_payment_method
      FROM payroll_items i JOIN payrolls p ON p.id=i.payroll_id
@@ -1431,6 +1707,7 @@ module.exports=async app=>{
     const amountC=req.body.amount!==undefined?cents(req.body.amount):dueC;
     if(amountC<=0||amountC>dueC)throw bad('Amount must be between 0 and '+taka(dueC));
     const payDate=optDate(req.body.payment_date)||today();
+    await assertDatesOpen(conn,{branchId:it.branch_id,userId:req.user.id,label:'Payroll payment'},[payDate]);
     const method=clean(req.body.payment_method,30)||it.emp_payment_method||'Cash';
     const ref=clean(req.body.transaction_ref,80);
     const r=await q(`INSERT INTO salary_payments(employee_id,branch_id,account_id,
@@ -1444,21 +1721,29 @@ module.exports=async app=>{
      transaction_ref=?,payment_date=?,account_id=? WHERE id=?`,
      [taka(paidC),st,method,ref,payDate,null,iid],conn);
     // Advance installment recovery on full/partial pay (proportional cap).
+    // Every taka recovered is recorded per advance in
+    // payroll_advance_allocations so deleting this payment later
+    // reverses exactly what this payment recovered.
     const bd=typeof it.breakdown==='string'?JSON.parse(it.breakdown||'{}'):(it.breakdown||{});
     let recoverC=Math.min(amountC,Math.max(0,
      cents(bd.advance_installment||0)-cents(bd.advance_recovered||0)));
-    const recoverTotalC=recoverC;
+    let recoveredC=0;
     if(recoverC>0){
      const advs=await q(`SELECT * FROM employee_advances WHERE employee_id=?
       AND status='active' ORDER BY id FOR UPDATE`,[it.employee_id],conn);
      for(const a of advs){if(recoverC<=0)break;
       const balC=cents(a.amount)-cents(a.paid_amount);
       const takeC=Math.min(recoverC,balC,Math.max(cents(a.installment),balC));
+      if(takeC<=0)continue;
       await q(`UPDATE employee_advances SET paid_amount=paid_amount+?,
        status=IF(paid_amount+?>=amount,'closed','active') WHERE id=?`,
-       [taka(takeC),taka(takeC),a.id],conn);recoverC-=takeC;}}
-    if(recoverTotalC>0){
-     bd.advance_recovered=taka(cents(bd.advance_recovered||0)+recoverTotalC);
+       [taka(takeC),taka(takeC),a.id],conn);
+      await q(`INSERT INTO payroll_advance_allocations
+       (salary_payment_id,payroll_item_id,employee_advance_id,amount)
+       VALUES(?,?,?,?)`,[r.insertId,iid,a.id,taka(takeC)],conn);
+      recoverC-=takeC;recoveredC+=takeC;}}
+    if(recoveredC>0){
+     bd.advance_recovered=taka(cents(bd.advance_recovered||0)+recoveredC);
      await q(`UPDATE payroll_items SET breakdown=? WHERE id=?`,
       [JSON.stringify(bd),iid],conn);}
     await payrollTotals(conn,it.payroll_id);
@@ -1466,9 +1751,10 @@ module.exports=async app=>{
      WHERE payroll_id=? AND status<>'paid'`,[it.payroll_id],conn);
     if(!Number(left.c))await q(`UPDATE payrolls SET status='paid' WHERE id=?`,
      [it.payroll_id],conn);
-    return{id:iid,paid_amount:taka(paidC),status:st,amount:taka(amountC)};});
-   await audit(req,'Payroll Pay',String(iid));
-   return{ok:true,...out};});
+    const result={ok:true,id:iid,paid_amount:taka(paidC),status:st,amount:taka(amountC)};
+    await idemComplete(conn,idem,result,iid);return result;});
+   if(!out.idempotent_replay)await audit(req,'Payroll Pay',String(iid));
+   return out;});
  app.get('/hrm/summary',{preHandler:requireAnyPerm(
   [['employees','view'],['attendance','view'],['salary','view']])},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
@@ -1476,10 +1762,10 @@ module.exports=async app=>{
    FROM employees WHERE ${scope.sql}`,scope.params);
   const att=await one(`SELECT SUM(status IN ('present','late','half_day')) present,
    SUM(status='late') late,SUM(status='absent') absent,SUM(status='leave') on_leave
-   FROM employee_attendance WHERE att_date=CURDATE() AND ${scope.sql}`,scope.params);
+   FROM employee_attendance WHERE att_date=? AND ${scope.sql}`,[today(),...scope.params]);
   const pay=await one(`SELECT status,total_net,total_paid FROM payrolls
-   WHERE month_label=DATE_FORMAT(CURDATE(),'%Y-%m') AND ${scope.sql}
-   ORDER BY id DESC LIMIT 1`,scope.params);
+   WHERE month_label=? AND ${scope.sql}
+   ORDER BY id DESC LIMIT 1`,[dhakaMonth(),...scope.params]);
   return{total_employees:Number(emp.total||0),active_employees:Number(emp.active||0),
    today:{present:Number(att.present||0),late:Number(att.late||0),
     absent:Number(att.absent||0),on_leave:Number(att.on_leave||0)},
@@ -1494,17 +1780,16 @@ module.exports=async app=>{
  async function resolveBookingCustomer(conn,{customerId,customerName,phone,branchId}){
   if(customerId){const c=await one(
     `SELECT * FROM customers WHERE id=? AND status='active'`,[customerId],conn);
-   if(!c)throw bad('Selected customer not found');return c;}
+   if(!c)throw bad('Selected customer not found');
+   if(c.branch_id&&Number(c.branch_id)!==Number(branchId))
+    throw bad('Selected customer belongs to another branch');
+   return c;}
   const name=String(customerName||'').trim();
   if(!name||isWalkingName(name))return null;
   const mobile=clean(phone,30);
-  let c=mobile?await one(`SELECT * FROM customers WHERE status='active'
-    AND LOWER(name)=LOWER(?) AND mobile=? ORDER BY id LIMIT 1`,
-    [name,mobile],conn):null;
-  if(!c)c=await one(`SELECT * FROM customers WHERE status='active'
-    AND LOWER(name)=LOWER(?) AND (branch_id IS NULL OR branch_id=?)
-    ORDER BY branch_id IS NULL,id LIMIT 1`,[name,branchId],conn);
-  if(c)return c;
+  // Never match an existing customer by name/mobile: same-name
+  // customers are distinct people with distinct due. A typed name
+  // with no selected customer ID creates a new customer record.
   const r=await q(`INSERT INTO customers(name,mobile,branch_id)
    VALUES(?,?,?)`,[name,mobile,branchId],conn);
   return{id:r.insertId,name,mobile};}
@@ -1530,6 +1815,9 @@ module.exports=async app=>{
    const advanceC=cents(req.body.advance??0);
    if(advanceC<0)throw bad('Advance cannot be negative');
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'advance_booking',branchId);
+    if(idem.replay)return idem.replay;
+    await assertDatesOpen(conn,{branchId,accountId:id(req.body.account_id),userId:req.user.id,label:'Advance booking'},[today()]);
     const typedName=clean(req.body.customer_name,120);
     if(!req.body.customer_id&&!typedName)
      throw bad('Customer name is required');
@@ -1559,16 +1847,22 @@ module.exports=async app=>{
       rate:taka(rateC),discount:taka(discC),qty:l.qty,
       line_total:taka(lineC)});}
     if(totalC<=0)throw bad('Booking total required');
-    if(advanceC>totalC)throw bad('Advance cannot exceed booking total');
+    if(advanceC>totalC)throw bad(
+     `Advance payment is too much: entered ৳${taka(advanceC).toFixed(2)}, but booking total is ৳${taka(totalC).toFixed(2)} (extra ৳${taka(advanceC-totalC).toFixed(2)}). Advance cannot exceed booking total — correct the amount and save again.`);
     const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
+    // Dhaka business date the advance cash was received: counter /
+    // shift closing uses it to tell same-day advance cash (counts for
+    // the salesman who took it) from prior-day advance (excluded).
+    const bookingDate=today();
     const r=await q(`INSERT INTO advance_bookings(booking_no,branch_id,customer_id,
-      customer_name,phone,total,advance,due,delivery_date,status,account_id,note,
-      reserve_stock,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      customer_name,phone,total,advance,due,delivery_date,booking_date,status,account_id,note,
+      reserve_stock,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
      [`TMP-${crypto.randomBytes(10).toString('hex')}`,branchId,customer?.id||null,
       customerName,customer?.mobile||clean(req.body.phone,30),taka(totalC),
       taka(advanceC),taka(totalC-advanceC),optDate(req.body.delivery_date),
+      bookingDate,
       'booked',accountId,clean(req.body.note,500),
-      req.body.reserve_stock?1:0,req.user.id],conn);
+      1,req.user.id],conn); // always reserve booked qty (incl. future arrivals)
     const bookingNo=`BKG-${1000+r.insertId}`;
     await q(`UPDATE advance_bookings SET booking_no=? WHERE id=?`,
      [bookingNo,r.insertId],conn);
@@ -1580,12 +1874,14 @@ module.exports=async app=>{
     // Advance isolation: held pre-order cash writes NO cash-ledger row,
     // so sales/income/account/cash-flow never reflect it. It shows only
     // in Advance Booking / Pre Order Payment + dashboard Advance Payment.
-    return{id:r.insertId,booking_no:bookingNo,branch_id:branchId,
+    const result={ok:true,id:r.insertId,booking_no:bookingNo,branch_id:branchId,
      customer_id:customer?.id||null,customer_name:customerName,
      total:taka(totalC),advance:taka(advanceC),due:taka(totalC-advanceC),
-     status:'booked',account_id:accountId,items:named};});
-   await audit(req,'Advance Booking',out.booking_no,branchId);
-   reply.code(201);return{ok:true,...out};});
+     booking_date:bookingDate,reserve_stock:1,
+     status:'booked',account_id:accountId,items:named};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Advance Booking',out.booking_no,branchId);
+   reply.code(201);return out;});
  app.post('/advance-bookings/:id/convert',
   {preHandler:requirePerm('advancebooking','edit')},async req=>{
    const bid=reqId(req.params.id,'Advance booking');
@@ -1593,17 +1889,22 @@ module.exports=async app=>{
     req.body.extra??0);
    if(extraInC<0)throw bad('Payment cannot be negative');
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'advance_booking_convert',null);
+    if(idem.replay)return idem.replay;
     const bk=await one(`SELECT * FROM advance_bookings WHERE id=? FOR UPDATE`,
      [bid],conn);
     if(!bk)throw notFound('Advance booking not found');
     resolveBranch(req,bk.branch_id);
+    await assertDatesOpen(conn,{branchId:bk.branch_id,accountId:bk.account_id,userId:req.user.id,label:'Advance booking convert'},[today()]);
     if(bk.status!=='booked')throw bad('Only booked booking can be converted');
     const items=await q(`SELECT * FROM advance_booking_items WHERE booking_id=?
      ORDER BY product_id`,[bid],conn);
     if(!items.length)throw bad('Booking has no items');
     const totalC=cents(bk.total),advanceC=cents(bk.advance);
-    const paymentC=Math.min(totalC,advanceC+extraInC);
-    const extraC=paymentC-advanceC; // advance was isolated; full payment hits ledger at convert
+    if(advanceC+extraInC>totalC)throw bad(
+     `Payment is too much: advance ৳${taka(advanceC).toFixed(2)} + extra payment ৳${taka(extraInC).toFixed(2)} = ৳${taka(advanceC+extraInC).toFixed(2)}, but booking total is ৳${taka(totalC).toFixed(2)} (extra ৳${taka(advanceC+extraInC-totalC).toFixed(2)}). Correct the extra payment and convert again.`);
+    const paymentC=advanceC+extraInC;
+    const extraC=extraInC; // advance was isolated; full payment hits ledger at convert
     const dueC=totalC-paymentC;
     // Named customer (typed name, legacy booking without customer_id)
     // is not walking: link/create the customer so due stays on them.
@@ -1618,15 +1919,19 @@ module.exports=async app=>{
      throw bad('Walking customer cannot keep due — take full payment');
     let costC=0;const lines=[];
     for(const it of items){
-     const row=await one(`SELECT p.buy_price,p.sell_price,bs.qty FROM products p
+     const row=await one(`SELECT p.name,p.status,p.buy_price,p.sell_price,bs.qty FROM products p
        LEFT JOIN branch_stock bs ON bs.product_id=p.id AND bs.branch_id=?
        WHERE p.id=? FOR UPDATE`,[bk.branch_id,it.product_id],conn);
-     const avail=Number(row?.qty||0);
+     if(!row||row.status!=='active')throw bad(
+      `Product ${it.product_name} was deleted, so this booking cannot be converted. The booking is still open — cancel it and refund the advance, or restore/re-add the product first.`);
+     // Own reserve is usable here; other bookings' reserve is not.
+     const avail=Number(row.qty||0)
+      -await reservedQty(conn,bk.branch_id,it.product_id,bid);
      if(avail<Number(it.qty)-0.0001)
       throw new HttpError(400,avail<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
-       `Not enough stock for ${it.product_name} — available ${avail}, requested ${Number(it.qty)}`,
+       `Not enough stock for ${it.product_name} — available ${Math.max(0,avail)}, requested ${Number(it.qty)}`,
        {product_id:it.product_id,product_name:it.product_name,
-        available:avail,requested:Number(it.qty)});
+        available:Math.max(0,avail),requested:Number(it.qty)});
      costC+=Math.round(cents(row.buy_price)*Number(it.qty));
      lines.push({...it,buy_price:Number(row.buy_price)});}
     for(const l of lines)await q(
@@ -1666,22 +1971,26 @@ module.exports=async app=>{
      userId:req.user.id});
     await q(`UPDATE advance_bookings SET status='converted',invoice_id=?,due=?
      WHERE id=?`,[r.insertId,taka(dueC),bid],conn);
-    return{id:bid,booking_no:bk.booking_no,status:'converted',
+    const result={ok:true,id:bid,booking_no:bk.booking_no,status:'converted',
      invoice_id:r.insertId,invoice_no:invoiceNo,branch_id:bk.branch_id,
      customer_id:bk.customer_id||null,customer_name:bk.customer_name,
      total:taka(totalC),advance:taka(advanceC),extra_paid:taka(extraC),
-     payment:taka(paymentC),due:taka(dueC)};});
-   await audit(req,'Advance Booking Convert',
+     payment:taka(paymentC),due:taka(dueC)};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Advance Booking Convert',
     `${out.booking_no} -> ${out.invoice_no}`,out.branch_id);
-   return{ok:true,...out};});
+   return out;});
  app.post('/advance-bookings/:id/cancel',
   {preHandler:requirePerm('advancebooking','edit')},async req=>{
    const bid=reqId(req.params.id,'Advance booking');
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'advance_booking_cancel',null);
+    if(idem.replay)return idem.replay;
     const bk=await one(`SELECT * FROM advance_bookings WHERE id=? FOR UPDATE`,
      [bid],conn);
     if(!bk)throw notFound('Advance booking not found');
     resolveBranch(req,bk.branch_id);
+    await assertDatesOpen(conn,{branchId:bk.branch_id,accountId:bk.account_id,userId:req.user.id,label:'Advance booking cancel'},[today()]);
     if(bk.status!=='booked')throw bad('Only booked booking can be cancelled');
     const accountId=id(req.body.account_id)
      ?await resolveAccountId(conn,req.body.account_id,bk.branch_id)
@@ -1689,10 +1998,11 @@ module.exports=async app=>{
     // Advance isolation: refunding held advance is not expense/ledger.
     await q(`UPDATE advance_bookings SET status='cancelled',due=0 WHERE id=?`,
      [bid],conn);
-    return{id:bid,booking_no:bk.booking_no,status:'cancelled',
-     refund:Number(bk.advance),branch_id:bk.branch_id};});
-   await audit(req,'Advance Booking Cancel',out.booking_no,out.branch_id);
-   return{ok:true,...out};});
+    const result={ok:true,id:bid,booking_no:bk.booking_no,status:'cancelled',
+     refund:Number(bk.advance),branch_id:bk.branch_id};
+    await idemComplete(conn,idem,result,bid);return result;});
+   if(!out.idempotent_replay)await audit(req,'Advance Booking Cancel',out.booking_no,out.branch_id);
+   return out;});
 
  // ---------- Custom Barcode (label-only, no stock effect) ----------
  const cbValidate=b=>{
@@ -1745,7 +2055,8 @@ module.exports=async app=>{
  const OB_TYPES=['cash','bank_mfs','supplier_due','customer_due','stock_value'];
  const obSelect=`SELECT o.*,b.name branch_name,a.name account_name,
    c.name customer_name,s.company_name supplier_name,
-   u.full_name created_by_name,su.full_name salesman_name
+   COALESCE(u.full_name,u.username) created_by_name,
+   COALESCE(su.full_name,su.username) salesman_name
   FROM opening_balances o
   JOIN branches b ON b.id=o.branch_id
   LEFT JOIN accounts a ON a.id=o.account_id
@@ -1754,8 +2065,9 @@ module.exports=async app=>{
   LEFT JOIN users u ON u.id=o.created_by
   LEFT JOIN users su ON su.id=o.salesman_user_id`;
  const closeSelect=`SELECT x.*,b.name branch_name,a.name account_name,
-   u.full_name created_by_name,lu.full_name locked_by_name,
-   su.full_name salesman_name
+   COALESCE(u.full_name,u.username) created_by_name,
+   COALESCE(lu.full_name,lu.username) locked_by_name,
+   COALESCE(su.full_name,su.username) salesman_name
   FROM closing_balances x JOIN branches b ON b.id=x.branch_id
   LEFT JOIN accounts a ON a.id=x.account_id
   LEFT JOIN users u ON u.id=x.created_by
@@ -1766,12 +2078,33 @@ module.exports=async app=>{
  // Manager/Admin see every salesman's opening/closing in their branch;
  // a salesman only ever sees/touches his own rows.
  const isBoss=req=>['admin','manager'].includes(req.user.role);
+ // A counter opening is ONLY a salesman cash-in-hand row: salesman +
+ // shift set, not applied to the account, not carried from a closing.
+ // Legacy account-opening anchor rows (applied=1 and/or
+ // source_closing_id set, salesman/shift usually NULL) are a different
+ // thing: they must never count as a salesman's counter opening, never
+ // block his submit, and never show as a phantom salesman entry.
+ const isCounterOpening=row=>!!row&&row.salesman_user_id!=null
+  &&!!row.shift_name&&!row.source_closing_id&&!Number(row.applied)
+  &&row.balance_type==='cash';
+ const counterOpeningSql=alias=>`${alias}.salesman_user_id IS NOT NULL
+   AND ${alias}.shift_name IS NOT NULL
+   AND ${alias}.source_closing_id IS NULL AND ${alias}.applied=0
+   AND ${alias}.balance_type='cash'`;
  const ownScope=(req,col,creatorCol)=>isBoss(req)?{sql:'1=1',params:[]}
   :{sql:`(${col}=? OR (${col} IS NULL AND ${creatorCol}=?))`,
     params:[req.user.id,req.user.id]};
+ // Opening list scope: staff see only their own counter rows; legacy
+ // anchor rows they happened to create stay boss-only account data.
+ const ownOpeningScope=req=>isBoss(req)?{sql:'1=1',params:[]}
+  :{sql:`(o.salesman_user_id=? AND ${counterOpeningSql('o')})`,
+    params:[req.user.id]};
  function assertOwnRow(req,row){
-  if(!isBoss(req)&&Number(row.salesman_user_id||row.created_by)
-   !==Number(req.user.id))
+  if(isBoss(req))return;
+  const mine=row&&('balance_type'in row?isCounterOpening(row)
+   :row.salesman_user_id!=null)
+   &&Number(row.salesman_user_id)===Number(req.user.id);
+  if(!mine)
    throw new HttpError(403,'FORBIDDEN',
     'You can only access your own counter opening / closing');}
  async function resolveSalesman(req,rawId,branchId,curId){
@@ -1821,14 +2154,72 @@ module.exports=async app=>{
   if(d.supplier&&v.supplier_id)await q(
    `UPDATE suppliers SET opening_due=opening_due+? WHERE id=?`,
    [taka(sign*d.supplier),v.supplier_id],conn);}
+ // Previous Due gate for Opening Balance: a customer_due/supplier_due
+ // entry that moves customers/suppliers.opening_due (create, edit,
+ // delete, or the reverse half of an edit) is a direct due adjustment,
+ // not a collection/payment. Only Admin may do it, only with a written
+ // adjustment_cause, and every party change lands in due_adjustments
+ // in the same transaction. Entries that do not move a party's
+ // opening_due (cash/bank/stock, counter opening, due entry with no
+ // party, note-only edit) are untouched. `changes` is the list of
+ // {v,sign} applications about to happen; net delta per party is what
+ // is gated and audited. Call inside the transaction, before obApply.
+ async function obDueAdjustments(conn,req,changes,fallbackCause){
+  const byParty=new Map();
+  for(const {v,sign} of changes){
+   if(!v||!v.applied)continue;
+   const d=obDelta(v);let partyType=null,partyId=null,deltaC=0;
+   if(d.customer&&v.customer_id){
+    partyType='customer';partyId=Number(v.customer_id);deltaC=sign*d.customer;}
+   else if(d.supplier&&v.supplier_id){
+    partyType='supplier';partyId=Number(v.supplier_id);deltaC=sign*d.supplier;}
+   else continue;
+   if(!deltaC)continue;
+   const key=`${partyType}:${partyId}`;
+   const agg=byParty.get(key)||{partyType,partyId,deltaC:0,
+    branchId:v.branch_id};
+   agg.deltaC+=deltaC;byParty.set(key,agg);}
+  const moving=[...byParty.values()].filter(a=>a.deltaC)
+   .sort((a,b)=>a.partyType.localeCompare(b.partyType)
+    ||a.partyId-b.partyId);
+  if(!moving.length)return[];
+  if(!req.user||req.user.role!=='admin')
+   throw forbidden('Only Admin can change Previous Due through '+
+    'Opening Balance — collect the customer due / pay the supplier '+
+    'due first, or ask Admin for an adjustment with cause');
+  const cause=(req.body&&req.body.adjustment_cause)||fallbackCause||null;
+  const recorded=[];
+  for(const agg of moving){
+   const table=agg.partyType==='customer'?'customers':'suppliers';
+   const nameCol=agg.partyType==='customer'?'name':'company_name';
+   const party=await one(`SELECT id,${nameCol} party_name,opening_due
+    FROM ${table} WHERE id=? FOR UPDATE`,[agg.partyId],conn);
+   if(!party)throw bad(
+    `${agg.partyType==='customer'?'Customer':'Supplier'} not found`);
+   // Admin + written cause enforced by the shared helper.
+   const change=openingDueChange(
+    {user:req.user,body:{adjustment_cause:cause}},
+    party.opening_due,taka(cents(party.opening_due)+agg.deltaC),
+    agg.partyType==='customer'?'Customer':'Supplier');
+   await recordDueAdjustment(conn,req,{partyType:agg.partyType,
+    partyId:agg.partyId,partyName:party.party_name,
+    branchId:agg.branchId,change});
+   recorded.push({party_type:agg.partyType,party_id:agg.partyId,
+    party_name:party.party_name,old_due:change.oldDue,
+    new_due:change.newDue,cause:change.cause});}
+  return recorded;}
+ const obBody={type:['object','null'],additionalProperties:true,
+  properties:{adjustment_cause:{type:['string','null'],maxLength:500},
+   cause:{type:['string','null'],maxLength:500}}};
  async function obValidate(req,cur={}){
   const b=req.body||{};
   const branchId=b.branch_id!==undefined
    ?resolveBranch(req,b.branch_id,{required:true}):cur.branch_id;
   if(cur.branch_id&&Number(branchId)!==Number(cur.branch_id))
    resolveBranch(req,cur.branch_id);
-  const counter=!!(b.counter||b.salesman_user_id||cur.salesman_user_id)
-   ||!isBoss(req);
+  // Editing never converts legacy anchor <-> counter opening.
+  const counter=cur.id?isCounterOpening(cur)
+   :!!(b.counter||b.salesman_user_id)||!isBoss(req);
   const type=counter?'cash'
    :(b.balance_type!==undefined?b.balance_type:cur.balance_type);
   if(!OB_TYPES.includes(type))throw bad('Select a balance type');
@@ -1853,11 +2244,17 @@ module.exports=async app=>{
    customerId=null;supplierId=null;
    accountId=await resolveAccountId(null,accountId,branchId);}
   else if(type==='customer_due'){accountId=null;supplierId=null;
-   if(customerId&&!await one(`SELECT id FROM customers WHERE id=?`,[customerId]))
-    throw bad('Customer not found');}
+   if(customerId){const c=await one(
+     `SELECT branch_id FROM customers WHERE id=?`,[customerId]);
+    if(!c)throw bad('Customer not found');
+    if(c.branch_id&&Number(c.branch_id)!==Number(branchId))
+     throw bad('Selected customer belongs to another branch');}}
   else if(type==='supplier_due'){accountId=null;customerId=null;
-   if(supplierId&&!await one(`SELECT id FROM suppliers WHERE id=?`,[supplierId]))
-    throw bad('Supplier not found');}
+   if(supplierId){const sp=await one(
+     `SELECT branch_id FROM suppliers WHERE id=?`,[supplierId]);
+    if(!sp)throw bad('Supplier not found');
+    if(sp.branch_id&&Number(sp.branch_id)!==Number(branchId))
+     throw bad('Selected supplier belongs to another branch');}}
   else{accountId=null;customerId=null;supplierId=null;}
   // Counter opening is accountability only (applied=0): the cash is
   // already in the drawer/account, applying it would double-count the
@@ -1874,23 +2271,120 @@ module.exports=async app=>{
  app.get('/opening-balances',{preHandler:requirePerm('openingbalance','view')},
   async req=>{resolveBranch(req,req.query.branch_id);
    const scope=branchScope(req,'o.branch_id');
-   const own=ownScope(req,'o.salesman_user_id','o.created_by');
+   const own=ownOpeningScope(req);
    const rows=await q(`${obSelect} WHERE ${scope.sql} AND ${own.sql}
     ORDER BY o.entry_date DESC,o.id DESC LIMIT 500`,
     [...scope.params,...own.params]);
    return{data:rows,opening_balances:rows};});
- app.post('/opening-balances',{preHandler:requirePerm('openingbalance','create')},
-  async(req,reply)=>{const v=await obValidate(req);
+ // Joined salesman counter list: one row per counter opening with its
+ // closing (same salesman + branch + date + shift) attached, so the
+ // Opening list can show opening -> expected/physical/difference and
+ // handover without joining on the client. Boss (manager/admin) sees
+ // every salesman in branch scope; a salesman only ever sees his own
+ // rows, enforced here server-side regardless of query params.
+ app.get('/opening-balances/counter-list',
+  {preHandler:requirePerm('openingbalance','view')},async req=>{
+   resolveBranch(req,req.query.branch_id);
+   const scope=branchScope(req,'o.branch_id');
+   const where=[scope.sql,counterOpeningSql('o')];
+   const args=[...scope.params];
+   if(!isBoss(req)){where.push('o.salesman_user_id=?');args.push(req.user.id);}
+   else if(id(req.query.salesman_user_id||req.query.salesman_id)){
+    where.push('o.salesman_user_id=?');
+    args.push(id(req.query.salesman_user_id||req.query.salesman_id));}
+   const date=optDate(req.query.entry_date||req.query.date);
+   if(date){where.push('o.entry_date=?');args.push(date);}
+   const dateFrom=optDate(req.query.date_from);
+   if(dateFrom){where.push('o.entry_date>=?');args.push(dateFrom);}
+   const dateTo=optDate(req.query.date_to);
+   if(dateTo){where.push('o.entry_date<=?');args.push(dateTo);}
+   if(clean(req.query.shift_name,60)){
+    where.push('o.shift_name=?');args.push(clean(req.query.shift_name,60));}
+   const rows=await q(`SELECT o.id opening_id,o.id,
+     o.entry_date,o.entry_date date,o.branch_id,b.name branch_name,
+     o.shift_name,o.salesman_user_id,o.salesman_user_id salesman_id,
+     COALESCE(su.full_name,su.username) salesman_name,
+     su.username salesman_username,
+     o.amount opening_amount,o.amount,o.received_from,o.note,
+     COALESCE(x.account_id,o.account_id) account_id,
+     a.name account_name,
+     x.id closing_id,x.closing_amount expected_closing,
+     x.closing_amount,x.physical_cash,x.difference,
+     x.sales_amount,x.collection_amount,x.expense_amount,
+     x.total_in,x.total_out,x.other_in,x.other_out,
+     x.status closing_status,x.status,
+     x.handover_status,x.submitted_to,x.difference_reason,
+     COALESCE(u.full_name,u.username) created_by_name,
+     o.created_by,o.created_at
+    FROM opening_balances o
+    JOIN branches b ON b.id=o.branch_id
+    LEFT JOIN users su ON su.id=o.salesman_user_id
+    LEFT JOIN users u ON u.id=o.created_by
+    LEFT JOIN closing_balances x ON x.id=(
+     SELECT x2.id FROM closing_balances x2
+     WHERE x2.salesman_user_id=o.salesman_user_id
+      AND x2.branch_id=o.branch_id
+      AND x2.period_date=o.entry_date
+      AND x2.shift_name<=>o.shift_name
+      AND x2.period_type='shift'
+     ORDER BY x2.id DESC LIMIT 1)
+    LEFT JOIN accounts a ON a.id=COALESCE(x.account_id,o.account_id)
+    WHERE ${where.join(' AND ')}
+    ORDER BY o.entry_date DESC,o.id DESC LIMIT 500`,args);
+   const num=v=>v===null||v===undefined?null:Number(v);
+   for(const r of rows){
+    r.entry_date=String(r.entry_date).slice(0,10);r.date=r.entry_date;
+    for(const k of['opening_amount','amount','expected_closing',
+     'closing_amount','physical_cash','difference','sales_amount',
+     'collection_amount','expense_amount','total_in','total_out',
+     'other_in','other_out'])r[k]=num(r[k]);
+    // No closing yet = counter still open for that date/shift.
+    if(!r.closing_id){r.status='open';r.closing_status=null;
+     r.handover_status=null;}}
+   return{data:rows,counter_list:rows,counter_balances:rows};});
+ // Admin Opening Edit Report: every Admin amount correction with
+ // old/new amount, user, Admin, date/time and written cause.
+ app.get('/opening-balances/adjustments',
+  {preHandler:requirePerm('openingbalance','view')},async req=>{
+   if(req.user.role!=='admin')throw forbidden(
+    'Opening Balance edit report is Admin only');
+   resolveBranch(req,req.query.branch_id);
+   const scope=branchScope(req,'a.branch_id');
+   const rows=await q(`SELECT a.*,b.name branch_name,
+     COALESCE(su.full_name,su.username,a.salesman_name) salesman_name,
+     su.username salesman_username,
+     COALESCE(au.full_name,au.username,a.admin_name) admin_name,
+     au.username admin_username
+    FROM opening_balance_adjustments a
+    LEFT JOIN branches b ON b.id=a.branch_id
+    LEFT JOIN users su ON su.id=a.salesman_user_id
+    LEFT JOIN users au ON au.id=a.created_by
+    WHERE ${scope.sql}
+    ORDER BY a.created_at DESC,a.id DESC LIMIT 500`,scope.params);
+   return{data:rows,opening_adjustments:rows};});
+ app.post('/opening-balances',{preHandler:requirePerm('openingbalance','create'),
+  schema:{body:obBody}},
+  async(req,reply)=>{const v=await obValidate(req);let dueAdj=[];
    if(v.salesman_user_id){
-    const dup=await one(`SELECT id FROM opening_balances
-     WHERE salesman_user_id=? AND branch_id=? AND entry_date=?
-     AND shift_name<=>?`,
+    const dup=await one(`SELECT id FROM opening_balances o
+     WHERE o.salesman_user_id=? AND o.branch_id=? AND o.entry_date=?
+     AND o.shift_name<=>? AND ${counterOpeningSql('o')}`,
      [v.salesman_user_id,v.branch_id,v.entry_date,v.shift_name]);
     if(dup)throw conflict(
-     'Counter opening already submitted for this date / shift — edit it instead');}
+     'Counter opening already submitted for this date / shift — ask Admin to correct it');}
    const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'opening_balance',v.branch_id);
+    if(idem.replay)return idem.replay;
     await assertNotLocked(conn,v.branch_id,v.entry_date,v.account_id,
      v.salesman_user_id,v.shift_name);
+    if(v.salesman_user_id)await q(`UPDATE opening_balances
+     SET salesman_user_id=NULL,shift_name=NULL
+     WHERE salesman_user_id=? AND branch_id=? AND entry_date=?
+      AND shift_name<=>?
+      AND (applied=1 OR source_closing_id IS NOT NULL
+       OR balance_type<>'cash')`,
+     [v.salesman_user_id,v.branch_id,v.entry_date,v.shift_name],conn);
+    dueAdj=await obDueAdjustments(conn,req,[{v,sign:1}]);
     const r=await q(`INSERT INTO opening_balances(branch_id,account_id,
       customer_id,supplier_id,balance_type,entry_date,amount,direction,
       note,applied,salesman_user_id,shift_name,received_from,created_by)
@@ -1898,12 +2392,17 @@ module.exports=async app=>{
      [v.branch_id,v.account_id,v.customer_id,v.supplier_id,v.balance_type,
       v.entry_date,v.amount,v.direction,v.note,v.applied,
       v.salesman_user_id,v.shift_name,v.received_from,req.user.id],conn);
-    await obApply(conn,v,1);return{id:r.insertId,...v};});
-   await audit(req,v.salesman_user_id?'Counter Opening Submit'
+    await obApply(conn,v,1);
+    const result={ok:true,id:r.insertId,...v};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,v.salesman_user_id?'Counter Opening Submit'
     :'Opening Balance Create',
-    `${v.balance_type} ${v.amount} ${v.direction}`,v.branch_id);
-   reply.code(201);return{ok:true,...out};});
- app.put('/opening-balances/:id',{preHandler:requirePerm('openingbalance','edit')},
+    `${v.balance_type} ${v.amount} ${v.direction}`+
+    (dueAdj.length?` — Previous Due adjustment: ${dueAdj.map(a=>
+     `${a.party_name} ${a.old_due.toFixed(2)} -> ${a.new_due.toFixed(2)} — Cause: ${a.cause}`).join('; ')}`:''),v.branch_id);
+   reply.code(201);return out;});
+ app.put('/opening-balances/:id',{preHandler:requirePerm('openingbalance','edit'),
+  schema:{body:obBody}},
   async req=>{const oid=reqId(req.params.id,'Opening balance');
    const cur=await one(`SELECT * FROM opening_balances WHERE id=?`,[oid]);
    if(!cur)throw notFound('Opening balance not found');
@@ -1911,12 +2410,59 @@ module.exports=async app=>{
    if(cur.source_closing_id)throw bad(
     'Carried opening from a locked closing cannot be edited');
    const v=await obValidate(req,cur);
-   await tx(async conn=>{
+   // Counter opening locks at submit: POS user (and Manager) can
+   // neither increase nor decrease it afterwards. Only Admin, from
+   // the Admin panel, may correct any user's opening — amount change
+   // needs a written cause and lands in the edit report/audit list.
+   const counterEdit=isCounterOpening(cur);
+   let obAdjCause=null;
+   if(counterEdit){
+    if(req.user.role!=='admin')throw forbidden(
+     'Opening balance is locked after submit — it cannot be '+
+     'increased or decreased. Ask Admin to correct it');
+    if(Number(v.branch_id)!==Number(cur.branch_id)
+      ||Number(v.salesman_user_id)!==Number(cur.salesman_user_id)
+      ||v.entry_date!==String(cur.entry_date).slice(0,10)
+      ||(v.shift_name||'Full-Day')!==(cur.shift_name||'Full-Day'))
+     throw bad('User, branch, date and shift of a submitted '+
+      'opening cannot be changed — only the amount can be corrected');
+    if(cents(v.amount)!==cents(cur.amount)){
+     obAdjCause=clean(req.body&&
+      (req.body.adjustment_cause||req.body.cause),500);
+     if(!obAdjCause)throw bad(
+      'Adjustment Cause is required — write why this opening '+
+      'balance is being changed');}}
+   if(v.salesman_user_id){
+    const dup=await one(`SELECT id FROM opening_balances o
+     WHERE o.salesman_user_id=? AND o.branch_id=? AND o.entry_date=?
+     AND o.shift_name<=>? AND o.id<>? AND ${counterOpeningSql('o')}`,
+     [v.salesman_user_id,v.branch_id,v.entry_date,v.shift_name,oid]);
+    if(dup)throw conflict(
+     'Counter opening already submitted for this date / shift — ask Admin to correct it');}
+   let dueAdj=[];let obAdjustment=null;
+   const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'opening_balance_delete',cur.branch_id);
+    if(idem.replay)return idem.replay;
+    const locked=await one(`SELECT * FROM opening_balances
+     WHERE id=? FOR UPDATE`,[oid],conn);
+    if(!locked)throw notFound('Opening balance not found');
+    if(Number(locked.branch_id)!==Number(cur.branch_id)
+      ||locked.balance_type!==cur.balance_type
+      ||cents(locked.amount)!==cents(cur.amount)
+      ||locked.direction!==cur.direction
+      ||Number(locked.applied)!==Number(cur.applied)
+      ||Number(locked.customer_id||0)!==Number(cur.customer_id||0)
+      ||Number(locked.supplier_id||0)!==Number(cur.supplier_id||0))
+     throw conflict('Opening balance changed — refresh and try again');
     await assertNotLocked(conn,cur.branch_id,
      String(cur.entry_date).slice(0,10),cur.account_id,
      cur.salesman_user_id,cur.shift_name);
     await assertNotLocked(conn,v.branch_id,v.entry_date,v.account_id,
      v.salesman_user_id,v.shift_name);
+    // Net Previous Due movement of reverse-old + apply-new, gated
+    // and audited before either half moves opening_due.
+    dueAdj=await obDueAdjustments(conn,req,
+     [{v:cur,sign:-1},{v,sign:1}]);
     await obApply(conn,cur,-1);
     await q(`UPDATE opening_balances SET branch_id=?,account_id=?,
       customer_id=?,supplier_id=?,balance_type=?,entry_date=?,amount=?,
@@ -1925,28 +2471,78 @@ module.exports=async app=>{
      [v.branch_id,v.account_id,v.customer_id,v.supplier_id,v.balance_type,
       v.entry_date,v.amount,v.direction,v.note,v.applied,
       v.salesman_user_id,v.shift_name,v.received_from,oid],conn);
-    await obApply(conn,v,1);});
-   await audit(req,'Opening Balance Edit',String(oid),v.branch_id);
-   return{ok:true,id:oid,...v};});
+    await obApply(conn,v,1);
+    if(counterEdit&&obAdjCause){
+     const su=await one(`SELECT COALESCE(full_name,username) name
+      FROM users WHERE id=?`,[cur.salesman_user_id],conn);
+     const au=await one(`SELECT COALESCE(full_name,username) name
+      FROM users WHERE id=?`,[req.user.id],conn);
+     const ar=await q(`INSERT INTO opening_balance_adjustments
+      (opening_balance_id,branch_id,salesman_user_id,salesman_name,
+       entry_date,shift_name,old_amount,new_amount,cause,created_by,
+       admin_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+      [oid,cur.branch_id,cur.salesman_user_id,su?su.name:null,
+       String(cur.entry_date).slice(0,10),cur.shift_name,
+       taka(cents(cur.amount)),taka(cents(v.amount)),obAdjCause,
+       req.user.id,au?au.name:null],conn);
+     obAdjustment={id:ar.insertId,opening_balance_id:oid,
+      salesman_user_id:cur.salesman_user_id,
+      salesman_name:su?su.name:null,
+      old_amount:taka(cents(cur.amount)),
+      new_amount:taka(cents(v.amount)),cause:obAdjCause,
+      admin_name:au?au.name:null};}});
+   await audit(req,counterEdit?'Counter Opening Admin Edit'
+    :'Opening Balance Edit',
+    String(oid)+(obAdjustment?` — ${obAdjustment.salesman_name||''} `+
+     `${obAdjustment.old_amount.toFixed(2)} -> `+
+     `${obAdjustment.new_amount.toFixed(2)} — Cause: ${obAdjustment.cause}`:'')
+    +(dueAdj.length?` — Previous Due adjustment: ${dueAdj.map(a=>
+     `${a.party_name} ${a.old_due.toFixed(2)} -> ${a.new_due.toFixed(2)} — Cause: ${a.cause}`).join('; ')}`:''),v.branch_id);
+   return{ok:true,id:oid,...v,
+    ...(obAdjustment?{adjustment:obAdjustment}:{})};});
  app.delete('/opening-balances/:id',
-  {preHandler:requirePerm('openingbalance','delete')},async req=>{
+  {preHandler:requirePerm('openingbalance','delete'),
+   schema:{body:obBody}},async req=>{
    const oid=reqId(req.params.id,'Opening balance');const cause=deleteCause(req);
    const cur=await one(`SELECT * FROM opening_balances WHERE id=?`,[oid]);
    if(!cur)throw notFound('Opening balance not found');
    resolveBranch(req,cur.branch_id);assertOwnRow(req,cur);
+   if(isCounterOpening(cur)&&req.user.role!=='admin')
+    throw forbidden('Submitted opening balance can only be '+
+     'corrected or deleted by Admin');
    if(cur.source_closing_id)throw bad(
     'Carried opening from a locked closing cannot be deleted');
-   await tx(async conn=>{
+   let dueAdj=[];
+   const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'opening_balance_delete',cur.branch_id);
+    if(idem.replay)return idem.replay;
+    const locked=await one(`SELECT * FROM opening_balances
+     WHERE id=? FOR UPDATE`,[oid],conn);
+    if(!locked)throw notFound('Opening balance not found');
+    if(Number(locked.branch_id)!==Number(cur.branch_id)
+      ||locked.balance_type!==cur.balance_type
+      ||cents(locked.amount)!==cents(cur.amount)
+      ||locked.direction!==cur.direction
+      ||Number(locked.applied)!==Number(cur.applied)
+      ||Number(locked.customer_id||0)!==Number(cur.customer_id||0)
+      ||Number(locked.supplier_id||0)!==Number(cur.supplier_id||0))
+     throw conflict('Opening balance changed — refresh and try again');
     await assertNotLocked(conn,cur.branch_id,
      String(cur.entry_date).slice(0,10),cur.account_id,
      cur.salesman_user_id,cur.shift_name);
+    // Reversing a due entry moves Previous Due: Admin +
+    // adjustment_cause (delete sends both causes) + audit row.
+    dueAdj=await obDueAdjustments(conn,req,[{v:cur,sign:-1}],cause);
     await obApply(conn,cur,-1);
     await q(`DELETE FROM opening_balances WHERE id=?`,[oid],conn);
     await logDeleted(conn,req,{branchId:cur.branch_id,type:'opening_balance',
      recordId:oid,recordNo:'OB-'+oid,party:cur.balance_type,amount:cur.amount,
-     cause,detail:`Opening balance ${cur.balance_type} ${cur.amount} (${cur.direction}) on ${String(cur.entry_date).slice(0,10)}${cur.note?' — '+cur.note:''}`});});
-   await audit(req,'Opening Balance Delete',String(oid),cur.branch_id);
-   return{ok:true,id:oid};});
+     cause,detail:`Opening balance ${cur.balance_type} ${cur.amount} (${cur.direction}) on ${String(cur.entry_date).slice(0,10)}${cur.note?' — '+cur.note:''}`});
+    const result={ok:true,id:oid};await idemComplete(conn,idem,result,oid);return result;});
+   if(!out.idempotent_replay)await audit(req,'Opening Balance Delete',
+    String(oid)+(dueAdj.length?` — Previous Due adjustment: ${dueAdj.map(a=>
+     `${a.party_name} ${a.old_due.toFixed(2)} -> ${a.new_due.toFixed(2)} — Cause: ${a.cause}`).join('; ')}`:''),cur.branch_id);
+   return out;});
 
  function closePeriod(b,cur={}){
   const type=b.period_type!==undefined?b.period_type:(cur.period_type||'day');
@@ -2024,9 +2620,10 @@ module.exports=async app=>{
  // already in the account/dashboard, so closing posts nothing new
  // (no double count); short/excess stays a recorded difference.
  async function counterCompute(conn,branchId,accountId,salesmanId,date,shiftName){
-  const open=await one(`SELECT amount FROM opening_balances
-   WHERE salesman_user_id=? AND branch_id=? AND entry_date=?
-   AND shift_name<=>? ORDER BY id DESC LIMIT 1`,
+  const open=await one(`SELECT amount FROM opening_balances o
+   WHERE o.salesman_user_id=? AND o.branch_id=? AND o.entry_date=?
+   AND o.shift_name<=>? AND ${counterOpeningSql('o')}
+   ORDER BY o.id DESC LIMIT 1`,
    [salesmanId,branchId,date,shiftName],conn);
   if(!open)throw bad(
    'Submit counter opening first — no opening cash found for this date / shift');
@@ -2043,13 +2640,33 @@ module.exports=async app=>{
    else if(['collection','due_collection'].includes(r.type))collC+=a;
    else if(r.type==='expense')expC+=-a;
    else if(a>0)otherInC+=a;else otherOutC+=-a;}
+  // Advance convert keeps the FULL payment in the sale ledger for the
+  // account, but advance cash booked on an earlier day or taken by
+  // another user is not cash this salesman received today — exclude
+  // that portion from his sales/expected closing (same-day advance
+  // taken by this salesman counts). Capped at his sales, never < 0.
+  const advRow=await one(`SELECT
+   COALESCE(SUM(LEAST(ab.advance,l.amount)),0) amt
+   FROM cash_ledger l
+   JOIN advance_bookings ab ON ab.invoice_id=l.ref_id
+   WHERE l.branch_id=? AND l.created_by=? AND l.entry_date=?
+    AND l.type='sale' AND l.ref_type='invoice'
+    ${accountId?'AND l.account_id=?':''}
+    AND (COALESCE(ab.booking_date,DATE(ab.created_at))<l.entry_date
+     OR ab.created_by IS NULL OR ab.created_by<>?)`,
+   accountId?[branchId,salesmanId,date,accountId,salesmanId]
+    :[branchId,salesmanId,date,salesmanId],conn);
+  const priorAdvanceExcludedC=Math.min(cents(advRow&&advRow.amt),
+   Math.max(0,salesC));
+  salesC-=priorAdvanceExcludedC;
   const openingC=cents(open.amount);
   const inC=salesC+collC+otherInC,outC=expC+otherOutC;
   return{opening_amount:taka(openingC),total_in:taka(inC),
    total_out:taka(outC),closing_amount:taka(openingC+inC-outC),
    sales_amount:taka(salesC),collection_amount:taka(collC),
    expense_amount:taka(expC),other_in:taka(otherInC),
-   other_out:taka(otherOutC)};}
+   other_out:taka(otherOutC),
+   prior_advance_excluded:taka(priorAdvanceExcludedC)};}
  async function closeValidate(req,cur={}){
   const b=req.body||{};
   const branchId=b.branch_id!==undefined
@@ -2110,27 +2727,32 @@ module.exports=async app=>{
    return{data:rows,closing_balances:rows};});
  app.post('/closing-balances',{preHandler:requirePerm('closingbalance','create')},
   async(req,reply)=>{const v=await closeValidate(req);
-   const dup=await one(`SELECT id,status FROM closing_balances
-    WHERE branch_id=? AND account_id<=>? AND period_type=?
-    AND period_date=? AND shift_name<=>? AND salesman_user_id<=>?`,
-    [v.branch_id,v.account_id,v.period_type,v.period_date,v.shift_name,
-     v.salesman_user_id]);
-   if(dup)throw conflict(dup.status==='locked'
-    ?'This period is already locked':'Closing already exists for this period — edit it instead');
-   const r=await q(`INSERT INTO closing_balances(branch_id,account_id,
-     salesman_user_id,period_type,period_date,period_start,shift_name,
-     opening_amount,total_in,total_out,sales_amount,collection_amount,
-     expense_amount,other_in,other_out,submitted_to,closing_amount,
-     physical_cash,difference,difference_reason,status,created_by)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?)`,
-    [v.branch_id,v.account_id,v.salesman_user_id,v.period_type,
-     v.period_date,v.period_start,v.shift_name,v.opening_amount,v.total_in,
-     v.total_out,v.sales_amount,v.collection_amount,v.expense_amount,
-     v.other_in,v.other_out,v.submitted_to,v.closing_amount,v.physical_cash,
-     v.difference,v.difference_reason,req.user.id]);
-   await audit(req,'Closing Balance Create',
+   const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'closing_balance',v.branch_id);
+    if(idem.replay)return idem.replay;
+    const dup=await one(`SELECT id,status FROM closing_balances
+     WHERE branch_id=? AND account_id<=>? AND period_type=?
+     AND period_date=? AND shift_name<=>? AND salesman_user_id<=>? FOR UPDATE`,
+     [v.branch_id,v.account_id,v.period_type,v.period_date,v.shift_name,
+      v.salesman_user_id],conn);
+    if(dup)throw conflict(dup.status==='locked'
+     ?'This period is already locked':'Closing already exists for this period — edit it instead');
+    const r=await q(`INSERT INTO closing_balances(branch_id,account_id,
+      salesman_user_id,period_type,period_date,period_start,shift_name,
+      opening_amount,total_in,total_out,sales_amount,collection_amount,
+      expense_amount,other_in,other_out,submitted_to,closing_amount,
+      physical_cash,difference,difference_reason,status,created_by)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?)`,
+     [v.branch_id,v.account_id,v.salesman_user_id,v.period_type,
+      v.period_date,v.period_start,v.shift_name,v.opening_amount,v.total_in,
+      v.total_out,v.sales_amount,v.collection_amount,v.expense_amount,
+      v.other_in,v.other_out,v.submitted_to,v.closing_amount,v.physical_cash,
+      v.difference,v.difference_reason,req.user.id],conn);
+    const result={ok:true,id:r.insertId,status:'draft',...v};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Closing Balance Create',
     `${v.period_date} closing ${v.closing_amount}`,v.branch_id);
-   reply.code(201);return{ok:true,id:r.insertId,status:'draft',...v};});
+   reply.code(201);return out;});
  app.put('/closing-balances/:id',{preHandler:requirePerm('closingbalance','edit')},
   async req=>{const cid=reqId(req.params.id,'Closing balance');
    const cur=await one(`SELECT * FROM closing_balances WHERE id=?`,[cid]);
@@ -2139,6 +2761,16 @@ module.exports=async app=>{
    if(cur.status==='locked')throw conflict(
     'Closing is locked — previous period cannot be edited');
    const v=await closeValidate(req,cur);
+   if(Number(v.branch_id)!==Number(cur.branch_id))
+    throw bad('Closing branch cannot be changed — delete and create in the correct branch');
+   const dup=await one(`SELECT id FROM closing_balances
+    WHERE branch_id=? AND account_id<=>? AND period_type=?
+    AND period_date=? AND shift_name<=>? AND salesman_user_id<=>?
+    AND id<>?`,
+    [v.branch_id,v.account_id,v.period_type,v.period_date,v.shift_name,
+     v.salesman_user_id,cid]);
+   if(dup)throw conflict(
+    'Closing already exists for this period — edit it instead');
    await q(`UPDATE closing_balances SET branch_id=?,account_id=?,
      salesman_user_id=?,period_type=?,period_date=?,period_start=?,
      shift_name=?,opening_amount=?,total_in=?,total_out=?,sales_amount=?,
@@ -2162,7 +2794,9 @@ module.exports=async app=>{
     'Closing is locked — unlock it first (Admin)');
    // A deleted closing must leave nothing on the dashboard: clear any
    // difference ledger / carried opening tied to it, then the record.
-   await tx(async conn=>{
+   const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'closing_balance_delete',cur.branch_id);
+    if(idem.replay)return idem.replay;
     await q(`DELETE FROM cash_ledger WHERE ref_type='closing_balance'
      AND ref_id=?`,[cid],conn);
     await q(`DELETE FROM opening_balances WHERE source_closing_id=?`,
@@ -2171,9 +2805,10 @@ module.exports=async app=>{
     await logDeleted(conn,req,{branchId:cur.branch_id,type:'closing_balance',
      recordId:cid,recordNo:'CB-'+cid,party:cur.period_type,
      amount:cur.closing_amount,cause,
-     detail:`Closing balance ${cur.period_type} ${String(cur.period_date).slice(0,10)} — opening ${cur.opening_amount}, in ${cur.total_in}, out ${cur.total_out}, closing ${cur.closing_amount}, physical ${cur.physical_cash??''}, difference ${cur.difference??''}`});});
-   await audit(req,'Closing Balance Delete',String(cid),cur.branch_id);
-   return{ok:true,id:cid};});
+     detail:`Closing balance ${cur.period_type} ${String(cur.period_date).slice(0,10)} — opening ${cur.opening_amount}, in ${cur.total_in}, out ${cur.total_out}, closing ${cur.closing_amount}, physical ${cur.physical_cash??''}, difference ${cur.difference??''}`});
+    const result={ok:true,id:cid};await idemComplete(conn,idem,result,cid);return result;});
+   if(!out.idempotent_replay)await audit(req,'Closing Balance Delete',String(cid),cur.branch_id);
+   return out;});
  app.post('/closing-balances/:id/lock',
   {preHandler:requirePerm('closingbalance','edit')},async req=>{
    const cid=reqId(req.params.id,'Closing balance');
@@ -2267,6 +2902,10 @@ module.exports=async app=>{
    if(!cur)throw notFound('Closing balance not found');
    resolveBranch(req,cur.branch_id);
    if(!cur.salesman_user_id)throw bad('Not a salesman day closing');
+   if(Number(cur.salesman_user_id)===Number(req.user.id)
+     ||Number(cur.created_by||0)===Number(req.user.id))
+    throw new HttpError(403,'FORBIDDEN',
+     'You cannot accept your own day closing — manager / admin must accept it');
    if(cur.status!=='locked'||cur.handover_status!=='submitted')
     throw conflict('Day closing is not submitted yet');
    await q(`UPDATE closing_balances SET handover_status='accepted',

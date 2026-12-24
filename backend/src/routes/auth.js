@@ -17,7 +17,8 @@ async function publicUser(u){
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    raw[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;
   permissions=sanitizePerms(raw,u.role);}
- return{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
+ return{id:u.id,username:u.username,full_name:u.full_name,
+  email:u.email||null,mobile:u.mobile||null,role:u.role,
   role_id:u.role_id||null,role_name:roleName,
   branch_id:u.branch_id,branches,permissions,can_create_users:u.role==='admin'||!!u.can_create_users};}
 module.exports=async app=>{
@@ -55,7 +56,10 @@ module.exports=async app=>{
   req.user={id:u.id};await audit(req,'Login',u.username,u.branch_id);
   const csrf=await issueSession(req,reply,u);
   return{token:signToken(u),csrf,user:await publicUser(u)};});
- app.post('/auth/refresh',{config:{rateLimit:{max:60,timeWindow:'5 minutes'}}},async(req,reply)=>{
+ // 1000/5min per IP: every POS terminal/tab behind the one shop IP
+ // refreshes on its own timer, so a tight limit logs counters out.
+ // Refresh still needs a valid httpOnly token + family CSRF pair.
+ app.post('/auth/refresh',{config:{rateLimit:{max:1000,timeWindow:'5 minutes'}}},async(req,reply)=>{
   const r=await rotateSession(req,reply);
   if(!r){await clearSession(req,reply);
    return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'Session expired, please login again'}});}

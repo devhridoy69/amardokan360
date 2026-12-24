@@ -1,6 +1,7 @@
 'use strict';
 const {verifyToken}=require('./auth');const {one}=require('./db');
-const {can,preset,sanitizePerms,canExchangeReturn}=require('./permissions');const {HttpError,forbidden,id}=require('./helpers');
+const {can,preset,sanitizePerms,canExchangeReturn}=require('./permissions');
+const {entityScope,assertEntityBranch,newEntityBranch,entityBranchUpdate}=require('./branch-scope');const {HttpError,forbidden,id}=require('./helpers');
 function fail(reply,status,code,message){return reply.code(status).send({error:{code,message}});}
 // Auth: verify JWT, then load live user + branch access + granular
 // permissions from MariaDB (one indexed query). Deactivation, permission
@@ -12,7 +13,7 @@ async function requireAuth(request,reply){
  let payload;try{payload=verifyToken(token);}
  catch{return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');}
  let user;
- try{user=await one(`SELECT u.id,u.username,u.full_name,u.role,u.role_id,u.branch_id,u.status,
+ try{user=await one(`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,u.role_id,u.branch_id,u.status,
    u.token_version,u.can_create_users,u.created_by,
    r.name role_name,r.slug role_slug,r.is_system role_is_system,r.permissions role_permissions,
    (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
@@ -64,4 +65,4 @@ function branchScope(request,column='branch_id'){
  return{sql:`${column} IN (${u.branch_ids.map(()=>'?').join(',')})`,params:[...u.branch_ids]};}
 function requireExcRet(kind){return async(request,reply)=>{
  if(!canExchangeReturn(request.user,kind))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
-module.exports={fail,requireAuth,requirePerm,requireAnyPerm,requireExcRet,requireRole,adminOnly,resolveBranch,branchScope};
+module.exports={fail,requireAuth,requirePerm,requireAnyPerm,requireExcRet,requireRole,adminOnly,resolveBranch,branchScope,entityScope,assertEntityBranch,newEntityBranch,entityBranchUpdate};

@@ -19,7 +19,7 @@ test('product purchase form spec + discount floor + history/print',()=>{
   assert.ok(html.includes(label),label);
  assert.ok(html.includes('Discount cannot take Sell Price below Purchase Price'));
  assert.ok(accounts.includes('Discount cannot take Sell Price below Purchase Price'));
- assert.ok(accounts.includes('discount=VALUES(discount)'));
+ assert.ok(accounts.includes('LEAST(discount'));
  assert.ok(api.includes('note: i.note || i.desc || undefined'));
  assert.ok(fs.existsSync(path.join(root,
   'database/migrations/2026-12-23-product-purchase.sql')));

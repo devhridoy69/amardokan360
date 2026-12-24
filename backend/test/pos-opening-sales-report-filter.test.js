@@ -28,10 +28,10 @@ test('POS header: own opening balance chip beside title, entry modal',()=>{
  assert.match(html,/Received From \(Owner \/ Manager\)/);
  assert.match(html,/App\.posOpeningSave=async function\(\)/);
  assert.match(html,/body=\{counter:1,branch_id:\+shopId/);
- assert.match(html,/existing\?"\/api\/opening-balances\/"\+existing\.id/);
- // permission strict: create for new, edit for update
- assert.match(html,/can\("openingbalance","create"\)\|\|can\("openingbalance","edit"\)/);
- assert.match(html,/Opening Balance Edit permission required/);
+ // submitted opening locks at POS: create only, never PUT/update
+ assert.doesNotMatch(html,/existing\?"\/api\/opening-balances\/"\+existing\.id/);
+ assert.match(html,/Submitted opening is locked/);
+ assert.match(html,/can\("openingbalance","create"\)/);
  assert.match(html,/Opening Balance Create permission required/);
  // boss at POS enters only his own opening
  assert.match(html,/if\(isBossUser\(\)&&u&&u\.apiId!=null\)body\.salesman_user_id=\+u\.apiId/);
@@ -45,7 +45,7 @@ test('bootstrap: POS user gets only own counter opening, boss all needs view',()
  assert.match(bootstrap,/o\.salesman_user_id=\?/);
 });
 
-test('sales report: user + branch select filters combine, totals from rows',()=>{
+test('sales report: user + branch select filters combine, totals full aggregates',()=>{
  assert.match(html,/\{k:"user",label:"User",type:"select",ph:"All Users",options:salesUserOpts\}/);
  assert.match(html,/\{k:"branch",label:"Branch",type:"select",ph:"All Branches",options:salesBranchOpts\}/);
  // branch options are allowed branches only
@@ -58,9 +58,10 @@ test('sales report: user + branch select filters combine, totals from rows',()=>
  assert.match(html,/var base=f\.branch\?S\.invoices\.filter/);
  assert.match(html,/\(!f\.user\|\|r\.user===f\.user\)/);
  assert.match(html,/\(!f\.branch\|\|String\(r\.shopId\)===String\(f\.branch\)\)/);
- // footer totals are sums of the filtered rs (sync by construction)
- assert.match(html,/footer:\["","","","Total","","",num\(tQty\)/);
- assert.match(html,/money\(sum\(rs,"totalBill"\)\)/);
+ // footer totals are server full aggregates for the same filters
+ // (detail rows are LIMIT 200; local sum only as demo fallback)
+ assert.match(html,/footer:\["","","","Total","","",num\(_agg\?_agg\.qty:tQty\)/);
+ assert.match(html,/money\(_agg\?_agg\.total:sum\(rs,"totalBill"\)\)/);
  // statement/profit share the same user+branch filters
  assert.match(html,/var stmtFilters=.*salesUserOpts.*salesBranchOpts/);
  // collection totals respect the same user/branch selection

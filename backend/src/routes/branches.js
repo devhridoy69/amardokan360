@@ -7,6 +7,9 @@ const body={type:'object',required:['name'],additionalProperties:false,propertie
  name:{type:'string',minLength:1,maxLength:120},code:{type:['string','null'],maxLength:30},
  address:{type:['string','null'],maxLength:255},mobile:{type:['string','null'],maxLength:30},
  status:{type:'string',enum:['active','inactive']}}};
+// PUT is partial: every field is optional, omitted fields keep their
+// current value. Name, when supplied, must still be non-empty.
+const putBody={type:'object',additionalProperties:false,properties:body.properties};
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  app.get('/branches',async req=>{
@@ -22,15 +25,26 @@ module.exports=async app=>{
     await audit(req,'Branch Create',b.name,r.insertId);reply.code(201);
     return{id:r.insertId,branch:await one(`SELECT * FROM branches WHERE id=?`,[r.insertId])};}
    catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Branch code already exists');throw e;}});
- app.put('/branches/:id',{preHandler:[requirePerm('branches','edit')],schema:{body}},
+ app.put('/branches/:id',{preHandler:[requirePerm('branches','edit')],schema:{body:putBody}},
   async req=>{const bid=reqId(req.params.id,'Branch');const b=req.body;
    if(req.user.role!=='admin'&&!req.user.branch_ids.includes(bid))
     throw forbidden('You can only edit your assigned branch');
-   try{const r=await q(`UPDATE branches SET code=?,name=?,address=?,mobile=?,status=? WHERE id=?`,
-     [clean(b.code,30),reqStr(b.name,'Branch name',120),clean(b.address),clean(b.mobile,30),b.status||'active',bid]);
-    if(!r.affectedRows)throw notFound('Branch not found');}
+   const cur=await one(`SELECT * FROM branches WHERE id=?`,[bid]);
+   if(!cur)throw notFound('Branch not found');
+   // Partial update: omitted fields preserve the current value (a
+   // name-only edit must not wipe code/address/mobile or reactivate an
+   // inactive branch); explicit null/empty clears code/address/mobile.
+   const has=k=>Object.prototype.hasOwnProperty.call(b,k);
+   const merged={
+    code:has('code')?clean(b.code,30):cur.code,
+    name:has('name')?reqStr(b.name,'Branch name',120):cur.name,
+    address:has('address')?clean(b.address):cur.address,
+    mobile:has('mobile')?clean(b.mobile,30):cur.mobile,
+    status:has('status')?b.status:cur.status};
+   try{await q(`UPDATE branches SET code=?,name=?,address=?,mobile=?,status=? WHERE id=?`,
+     [merged.code,merged.name,merged.address,merged.mobile,merged.status,bid]);}
    catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Branch code already exists');throw e;}
-   await audit(req,'Branch Update',b.name,bid);
+   await audit(req,'Branch Update',merged.name,bid);
    return{ok:true,branch:await one(`SELECT * FROM branches WHERE id=?`,[bid])};});
  // Branch delete is destructive: the current user must re-enter their
  // login password (verified server-side with bcrypt) before anything is

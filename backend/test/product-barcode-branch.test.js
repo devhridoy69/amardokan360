@@ -7,10 +7,11 @@ const root=path.join(__dirname,'../..');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const appHtml=fs.readFileSync(path.join(root,'frontend/public/app.html'),'utf8');
 
-test('1 product barcode label shows discount and MRP',()=>{
- assert.match(html,/function labelDiscountHtml\(l\)/);
- assert.match(html,/Discount: ৳ '\+money\(d\)\+' off/);
- assert.ok((html.match(/labelDiscountHtml\(l\)/g)||[]).length>=4);
+test('1 product barcode label shows MRP and discount price only',()=>{
+ assert.match(html,/function labelPriceHtml\(l,showPrice\)/);
+ assert.match(html,/MRP: ৳ '\+money\(orig\)/);
+ assert.match(html,/Discount Price: ৳ '\+money\(final\)/);
+ assert.doesNotMatch(html,/Discount: ৳ '\+money\(d\)\+' off/);
  assert.match(html,/discount:discountAmount\(p,shopEntry\(p,operatingShopId\(\)\)\),originalPrice:\+p\.sell/);
 });
 

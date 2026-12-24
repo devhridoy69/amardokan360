@@ -1,4 +1,5 @@
 'use strict';
+const {dhakaToday}=require('./dhaka-date');
 const {q,one}=require('./db');const {cents,taka}=require('./money');
 class HttpError extends Error{constructor(status,code,message,details){super(message);this.status=status;this.code=code;this.details=details||null;}}
 const bad=(m='Invalid input')=>new HttpError(400,'VALIDATION',m);
@@ -16,7 +17,7 @@ function paging(query){const page=Math.max(1,Number(query.page)||1);
  return{page,limit,offset:(page-1)*limit};}
 const pageOut=(rows,total,p)=>({data:rows,page:p.page,limit:p.limit,total,total_pages:Math.max(1,Math.ceil(total/p.limit))});
 const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
-function dateRange(query){const today=new Date().toISOString().slice(0,10);
+function dateRange(query){const today=dhakaToday();
  let from=query.from||query.start||null,to=query.to||query.end||null;
  if(from&&!DATE_RE.test(from))throw bad('Invalid from date');
  if(to&&!DATE_RE.test(to))throw bad('Invalid to date');
@@ -37,7 +38,7 @@ async function ledger(conn,{accountId,branchId,type,amount,refType,refId,date,us
  if(!accountId)throw bad('No active cash account found — create or activate an account first, then try again');
  await q(`INSERT INTO cash_ledger(account_id,branch_id,type,amount,ref_type,ref_id,entry_date,created_by)
   VALUES(?,?,?,?,?,?,?,?)`,[accountId,branchId,type,taka(cents(amount)),refType,refId||null,
-  date||new Date().toISOString().slice(0,10),userId||null],conn);}
+  date||dhakaToday(),userId||null],conn);}
 // Customer due = opening + completed invoice due - unallocated collections.
 // Invoice.due is maintained transactionally; collections allocate oldest first.
 async function customerDue(customerId,conn){

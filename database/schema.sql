@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS discount_updates(
 CREATE TABLE IF NOT EXISTS product_damage(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  branch_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ warehouse_id BIGINT UNSIGNED NULL,
  qty DECIMAL(12,3) NOT NULL, loss_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
  note VARCHAR(255) NULL, created_by BIGINT UNSIGNED NULL,
  damage_date DATE NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -138,11 +139,13 @@ CREATE TABLE IF NOT EXISTS suppliers(
  company_name VARCHAR(160) NOT NULL, proprietor_name VARCHAR(120) NULL,
  mobile VARCHAR(30) NULL, email VARCHAR(160) NULL, address VARCHAR(255) NULL,
  group_name VARCHAR(80) NOT NULL DEFAULT 'General',
+ branch_id BIGINT UNSIGNED NULL,
  opening_due DECIMAL(12,2) NOT NULL DEFAULT 0,
  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
- INDEX idx_suppliers_mobile(mobile), INDEX idx_suppliers_name(company_name)) ENGINE=InnoDB;
+ INDEX idx_suppliers_mobile(mobile), INDEX idx_suppliers_name(company_name),
+ INDEX idx_suppliers_branch(branch_id)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS accounts(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -158,7 +161,7 @@ CREATE TABLE IF NOT EXISTS invoices(
  branch_id BIGINT UNSIGNED NOT NULL, customer_id BIGINT UNSIGNED NULL,
  customer_name VARCHAR(120) NOT NULL DEFAULT 'Walking Customer',
  customer_mobile VARCHAR(30) NULL, customer_address VARCHAR(255) NULL,
- created_by BIGINT UNSIGNED NULL, account_id BIGINT UNSIGNED NULL,
+ created_by BIGINT UNSIGNED NULL, account_id BIGINT UNSIGNED NULL, warehouse_id BIGINT UNSIGNED NULL,
  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0, discount DECIMAL(12,2) NOT NULL DEFAULT 0,
  vat DECIMAL(12,2) NOT NULL DEFAULT 0, transport DECIMAL(12,2) NOT NULL DEFAULT 0,
  total_bill DECIMAL(12,2) NOT NULL DEFAULT 0, cost_total DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -249,6 +252,7 @@ CREATE TABLE IF NOT EXISTS supplier_payments(
  supplier_id BIGINT UNSIGNED NOT NULL, branch_id BIGINT UNSIGNED NULL,
  account_id BIGINT UNSIGNED NULL, purchase_id BIGINT UNSIGNED NULL,
  amount DECIMAL(12,2) NOT NULL, payment_date DATE NOT NULL, note VARCHAR(255) NULL,
+ expense_category VARCHAR(80) NULL, supplier_group VARCHAR(80) NULL,
  created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  INDEX idx_sp_supplier_date(supplier_id,payment_date),
  INDEX idx_sp_branch_date(branch_id,payment_date)) ENGINE=InnoDB;
@@ -460,7 +464,7 @@ CREATE TABLE IF NOT EXISTS advance_bookings(
  due DECIMAL(12,2) NOT NULL DEFAULT 0, delivery_date DATE NULL,
  status ENUM('booked','converted','cancelled') NOT NULL DEFAULT 'booked',
  invoice_id BIGINT UNSIGNED NULL, account_id BIGINT UNSIGNED NULL,
- note VARCHAR(500) NULL, reserve_stock TINYINT(1) NOT NULL DEFAULT 0,
+ note VARCHAR(500) NULL, reserve_stock TINYINT(1) NOT NULL DEFAULT 1,
  created_by BIGINT UNSIGNED NULL,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -840,3 +844,89 @@ WHERE e.status='active' AND e.category='Salary' AND (
 
 UPDATE salary_payments SET account_id=NULL WHERE account_id IS NOT NULL;
 UPDATE payroll_items SET account_id=NULL WHERE account_id IS NOT NULL;
+
+-- Idempotency keys (2026-12-24): see migrations/2026-12-24-idempotency-syncfailed.sql
+CREATE TABLE IF NOT EXISTS idempotency_keys(
+ idem_key VARCHAR(128) NOT NULL PRIMARY KEY,
+ operation VARCHAR(80) NOT NULL,
+ user_id BIGINT UNSIGNED NULL,
+ branch_id BIGINT UNSIGNED NULL,
+ request_hash CHAR(64) NOT NULL,
+ status ENUM('in_progress','completed') NOT NULL DEFAULT 'in_progress',
+ response_json JSON NULL,
+ resource_id BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ completed_at TIMESTAMP NULL,
+ INDEX idx_idem_user_op(user_id,operation),
+ INDEX idx_idem_branch_created(branch_id,created_at)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS money_allocations(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ source_type VARCHAR(40) NOT NULL,
+ source_id BIGINT UNSIGNED NOT NULL,
+ party_type ENUM('supplier','customer') NOT NULL,
+ party_id BIGINT UNSIGNED NOT NULL,
+ target_type ENUM('opening','purchase','invoice') NOT NULL,
+ target_id BIGINT UNSIGNED NULL,
+ amount DECIMAL(12,2) NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_alloc_source(source_type,source_id),
+ INDEX idx_alloc_target(target_type,target_id),
+ INDEX idx_alloc_party(party_type,party_id)) ENGINE=InnoDB;
+-- Audit fixes 14-20 (2026-12-25): Previous Due adjustment audit,
+-- payroll advance allocation reversal, multi-tab session rotation,
+-- advance booking Dhaka date. Idempotent: safe to re-run.
+
+CREATE TABLE IF NOT EXISTS opening_balance_adjustments(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ opening_balance_id BIGINT UNSIGNED NOT NULL,
+ branch_id BIGINT UNSIGNED NULL,
+ salesman_user_id BIGINT UNSIGNED NULL,
+ salesman_name VARCHAR(160) NULL,
+ entry_date DATE NULL,
+ shift_name VARCHAR(60) NULL,
+ old_amount DECIMAL(12,2) NOT NULL,
+ new_amount DECIMAL(12,2) NOT NULL,
+ cause VARCHAR(500) NOT NULL,
+ created_by BIGINT UNSIGNED NULL,
+ admin_name VARCHAR(160) NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_ob_adj_opening(opening_balance_id,created_at),
+ INDEX idx_ob_adj_branch(branch_id,created_at),
+ INDEX idx_ob_adj_salesman(salesman_user_id,created_at)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS due_adjustments(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ party_type ENUM('customer','supplier') NOT NULL,
+ party_id BIGINT UNSIGNED NOT NULL,
+ party_name VARCHAR(160) NULL,
+ branch_id BIGINT UNSIGNED NULL,
+ old_due DECIMAL(12,2) NOT NULL,
+ new_due DECIMAL(12,2) NOT NULL,
+ cause VARCHAR(500) NOT NULL,
+ created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_due_adj_party(party_type,party_id,created_at),
+ INDEX idx_due_adj_branch(branch_id,created_at)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS payroll_advance_allocations(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ salary_payment_id BIGINT UNSIGNED NOT NULL,
+ payroll_item_id BIGINT UNSIGNED NOT NULL,
+ employee_advance_id BIGINT UNSIGNED NOT NULL,
+ amount DECIMAL(12,2) NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_pay_adv_alloc(salary_payment_id,employee_advance_id),
+ INDEX idx_pay_adv_item(payroll_item_id),
+ INDEX idx_pay_adv_advance(employee_advance_id)) ENGINE=InnoDB;
+
+ALTER TABLE refresh_tokens
+ ADD COLUMN IF NOT EXISTS revoke_reason VARCHAR(30) NULL AFTER revoked_at,
+ ADD COLUMN IF NOT EXISTS replaced_by_id BIGINT UNSIGNED NULL AFTER revoke_reason,
+ ADD COLUMN IF NOT EXISTS rotated_at TIMESTAMP NULL AFTER replaced_by_id,
+ ADD INDEX IF NOT EXISTS idx_rt_family_active(family,revoked_at);
+
+ALTER TABLE advance_bookings
+ ADD COLUMN IF NOT EXISTS booking_date DATE NULL AFTER delivery_date;
+UPDATE advance_bookings SET booking_date=DATE(created_at)
+ WHERE booking_date IS NULL;

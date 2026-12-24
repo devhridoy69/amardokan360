@@ -230,8 +230,16 @@ module.exports=async app=>{
   const target=await one(`SELECT * FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
   manageGuard(req,target,'edit');
-  const resolved=(b.role_id!==undefined||b.role)
-   ?await resolveRole(b,req):{role:target.role,roleId:target.role_id,roleRow:null};
+  // Partial role update: role_id supplied -> that role wins; explicit
+  // role_id null clears the custom role (base role = supplied role, or
+  // the target's current one — never a forced 'staff'); role supplied
+  // alone keeps the custom role when it matches the target's current
+  // base role and clears it when the base role actually changes;
+  // neither supplied preserves both.
+  const resolved=id(b.role_id)?await resolveRole(b,req)
+   :b.role_id!==undefined?{role:b.role||target.role,roleId:null,roleRow:null}
+   :b.role?{role:b.role,roleId:b.role===target.role?target.role_id:null,roleRow:null}
+   :{role:target.role,roleId:target.role_id,roleRow:null};
   const role=resolved.role;
   if(uid===req.user.id&&(role!=='admin'||b.status==='inactive'))
    throw bad('You cannot demote or deactivate your own Admin account');
@@ -256,7 +264,10 @@ module.exports=async app=>{
   // creator cannot land a manager preset (explicit or implicit) or keep
   // re-assigning a promoted user beyond their own subset.
   let roleRow=resolved.roleRow;
-  const roleChanging=b.role_id!==undefined||!!b.role;
+  // Only an actual role/role_id change counts: re-sending the same base
+  // role (custom role preserved above) must not rewrite access or hide
+  // the custom role's full permission set from the grant check.
+  const roleChanging=role!==target.role||resolved.roleId!==target.role_id;
   if(!roleRow&&!roleChanging&&target.role_id)
    roleRow=await one(`SELECT * FROM roles WHERE id=?`,[target.role_id]).catch(()=>null);
   const rolePerms=roleRow&&!roleRow.is_system
@@ -266,17 +277,22 @@ module.exports=async app=>{
   const resultingPerms=rolePerms||explicitPerms
    ||await storedPerms(uid,role);
   const accessChanging=roleChanging||!!b.permissions||!!b.preset
-   ||branchSupplied||role!==target.role||resolved.roleId!==target.role_id;
+   ||branchSupplied;
   enforceGrant(req,role,branchIds,accessChanging?resultingPerms:{},
    !!b.can_create_users);
   await tx(async conn=>{
+   // Partial update: omitted email/mobile/full_name preserve the
+   // current value; explicit null/empty clears email/mobile.
    await q(`UPDATE users SET full_name=?,email=?,mobile=?,role=?,role_id=?,branch_id=?,status=?,
      can_create_users=?,token_version=token_version+1 WHERE id=?`,
-    [clean(b.full_name,120)||target.full_name,clean(b.email,160),clean(b.mobile,30),role,resolved.roleId,
+    [clean(b.full_name,120)||target.full_name,
+     b.email!==undefined?clean(b.email,160):target.email,
+     b.mobile!==undefined?clean(b.mobile,30):target.mobile,role,resolved.roleId,
      role==='admin'?null:branchIds[0],b.status||target.status,
      role==='admin'?0:(b.can_create_users!==undefined?(b.can_create_users?1:0):target.can_create_users),uid],conn);
    if(b.password){await q(`UPDATE users SET password_hash=? WHERE id=?`,
-    [await hashPassword(b.password),uid],conn);await revokeAllSessions(uid);}
+    [await hashPassword(b.password),uid],conn);
+    await revokeAllSessions(uid,'password',conn);}
    if(accessChanging)
     await saveAccess(conn,uid,role,branchIds,resultingPerms);});
   await audit(req,'User Update',target.username);return{ok:true};});

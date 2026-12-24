@@ -1,22 +1,49 @@
 'use strict';
+const {dhakaToday}=require('../dhaka-date');
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
-const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
+const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope,newEntityBranch}=require('../middleware');
 const {clean,reqStr,reqId,id,notFound,bad,forbidden,audit,like,paging,pageOut,dateRange,
  ledger,supplierDue,resolveAccountId,ledgerAccountId,
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
 const {cents,taka}=require('../money');
+const {can}=require('../permissions');
+const canSeeCost=u=>['admin','manager'].includes(u.role)
+ ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
+ ||can(u,'newproduct','create')||can(u,'newproduct','edit')
+ ||can(u,'salesprofit','view')||can(u,'costprice','view');
+const {idemBegin,idemComplete}=require('../idempotency');
+const {assertDatesOpen}=require('../locked');
+const {allocateSupplier,reverseAllocations,allocRows}=require('../allocations');
+const {addBranchStock,addWarehouseStock,capRackAssignments,warehouseQty}=require('../stock-location');
+async function purchaseWarehouse(conn,warehouseId,branchId){
+ if(!warehouseId)return null;
+ const w=await one(`SELECT * FROM warehouses WHERE id=? AND status='active' FOR UPDATE`,[warehouseId],conn);
+ if(!w)throw bad('Warehouse not found');
+ if(Number(w.branch_id)!==Number(branchId))throw bad('Warehouse does not belong to the selected branch');
+ return w;}
+async function ledgerNet(conn,refType,refId,types){
+ const r=await one(`SELECT COALESCE(SUM(amount),0) net FROM cash_ledger
+  WHERE ref_type=? AND ref_id=? AND type IN (${types.map(()=>'?').join(',')})`,
+  [refType,refId,...types],conn);return cents(r.net);}
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  // Purchase: stock in, supplier due, ledger out — one transaction.
  app.post('/purchases',{preHandler:requirePerm('purchase','create')},async(req,reply)=>{
   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
   const b=req.body;if(!Array.isArray(b.items)||!b.items.length)throw bad('Purchase items required');
-  const date=/^\d{4}-\d{2}-\d{2}$/.test(b.purchase_date||'')?b.purchase_date:new Date().toISOString().slice(0,10);
+  const date=/^\d{4}-\d{2}-\d{2}$/.test(b.purchase_date||'')?b.purchase_date:dhakaToday();
   const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'purchase',branchId);
+   if(idem.replay)return idem.replay;
+   await assertDatesOpen(conn,{branchId,accountId:id(b.account_id),userId:req.user.id,label:'Purchase'},[date]);
+   if(!b.supplier_id&&b.supplier_name)
+    throw bad('Select the supplier from the supplier list — a typed name alone cannot be matched safely');
    let supplier=null;
    if(b.supplier_id){supplier=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,[b.supplier_id],conn);
-    if(!supplier)throw bad('Supplier not found');}
+    if(!supplier)throw bad('Supplier not found');
+    if(supplier.branch_id&&Number(supplier.branch_id)!==Number(branchId))
+     throw bad('Selected supplier belongs to another branch');}
    let subtotalC=0;const lines=[];
    for(const it of b.items){const pid=reqId(it.product_id,'Product');
     const qty=Number(it.qty);if(!(qty>0))throw bad('Invalid quantity');
@@ -30,7 +57,10 @@ module.exports=async app=>{
     if(!(itemDiscount>=0)||cents(itemDiscount)>cents(sell)-cents(buy))
      throw bad(`Discount cannot take Sell Price below Purchase Price for ${p.name} — maximum discount is ${taka(cents(sell)-cents(buy))}`);
     subtotalC+=Math.round(cents(buy)*qty);
-    lines.push({product_id:pid,name:p.name,buy_price:buy,sell_price:sell,qty,
+    lines.push({product_id:pid,name:p.name,product_name:p.name,
+     code:p.barcode||'',barcode:p.barcode||'',
+     group_name:p.group_name||'General',group:p.group_name||'General',
+     unit:p.unit||'Pcs',buy_price:buy,sell_price:sell,qty,
      discount:itemDiscount,note:clean(it.note,255)||null,
      total_buy_price:taka(Math.round(cents(buy)*qty)),
      total_sell_price:taka(Math.round(cents(sell)*qty)),
@@ -43,17 +73,18 @@ module.exports=async app=>{
    const appliedC=Math.min(paymentC,totalC);const dueC=totalC-appliedC;
    if(dueC>0&&!supplier)throw bad('Select supplier for due purchase');
    const accountId=await resolveAccountId(conn,b.account_id,branchId);
+   const warehouse=await purchaseWarehouse(conn,id(b.warehouse_id),branchId);
    const prevDue=supplier?await supplierDue(supplier.id,conn):0;
    const dueDate=/^\d{4}-\d{2}-\d{2}$/.test(b.due_collection_date||'')?b.due_collection_date:null;
    const r=await q(`INSERT INTO purchases(purchase_no,challan_no,supplier_note,
      due_collection_date,expense_category,purchase_group,previous_due,branch_id,supplier_id,supplier_name,
-     account_id,subtotal,discount,vat,transport,total_amount,payment,due,purchase_date,status,created_by)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     account_id,warehouse_id,subtotal,discount,vat,transport,total_amount,payment,due,purchase_date,status,created_by)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [`TMP-${crypto.randomBytes(8).toString('hex')}`,clean(b.challan_no,40)||null,
      clean(b.supplier_note,255)||null,dueDate,clean(b.expense_category,80)||null,clean(b.purchase_group,80)||null,prevDue,
      branchId,supplier?.id||null,
-     supplier?.company_name||clean(b.supplier_name,160),accountId,taka(subtotalC),
-     taka(discountC),b.vat||0,b.transport||0,taka(totalC),taka(appliedC),taka(dueC),
+     supplier?.company_name||clean(b.supplier_name,160),accountId,warehouse?warehouse.id:null,taka(subtotalC),
+     taka(discountC),taka(cents(b.vat||0)),taka(cents(b.transport||0)),taka(totalC),taka(appliedC),taka(dueC),
      date,'completed',req.user.id],conn);
    const purchaseNo=`PUR-${1000+r.insertId}`;
    const challanNo=clean(b.challan_no,40)||`CH-${1000+r.insertId}`;
@@ -62,29 +93,228 @@ module.exports=async app=>{
    for(const l of lines){
     await q(`INSERT INTO purchase_items(purchase_id,product_id,product_name,buy_price,sell_price,qty,discount,note,line_total)
       VALUES(?,?,?,?,?,?,?,?,?)`,[r.insertId,l.product_id,l.name,l.buy_price,l.sell_price,l.qty,l.discount,l.note,l.line_total],conn);
-    await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount) VALUES(?,?,?,?)
-      ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),discount=VALUES(discount)`,[branchId,l.product_id,l.qty,l.discount],conn);
+    // Destination is separate: warehouse purchase adds warehouse stock
+    // only; branch purchase adds branch stock only.
+    if(warehouse)await addWarehouseStock(conn,warehouse.id,branchId,l.product_id,l.qty);
+    else await addBranchStock(conn,branchId,l.product_id,l.qty,l.discount);
     await q(`UPDATE products SET buy_price=?,sell_price=? WHERE id=?`,
      [l.buy_price,l.sell_price,l.product_id],conn);
     // Master price changed: no branch discount may take final below buy.
     await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
      [taka(Math.max(0,cents(l.sell_price)-cents(l.buy_price))),l.product_id],conn);}
-   if(supplier&&paymentC>totalC){ // extra pays old supplier due, oldest first
-    let left=paymentC-totalC;
-    const openPay=Math.min(left,cents(supplier.opening_due));
-    if(openPay>0){await q(`UPDATE suppliers SET opening_due=opening_due-? WHERE id=?`,
-      [taka(openPay),supplier.id],conn);left-=openPay;}
-    if(left>0){const olds=await q(`SELECT id,due FROM purchases WHERE supplier_id=?
-      AND status='completed' AND due>0 AND id!=? ORDER BY purchase_date,id FOR UPDATE`,
-      [supplier.id,r.insertId],conn);
-     for(const o of olds){if(left<=0)break;const pay=Math.min(left,cents(o.due));
-      await q(`UPDATE purchases SET payment=payment+?,due=due-? WHERE id=?`,
-       [taka(pay),taka(pay),o.id],conn);left-=pay;}}}
+   let allocations=[];
+   if(supplier&&paymentC>totalC) // extra pays old supplier due, recorded exactly
+    allocations=await allocateSupplier(conn,{supplierId:supplier.id,
+     amountC:paymentC-totalC,sourceType:'purchase_extra',sourceId:r.insertId,
+     excludePurchaseId:r.insertId});
    await ledger(conn,{accountId,branchId,type:'purchase',amount:-taka(paymentC),
     refType:'purchase',refId:r.insertId,date,userId:req.user.id});
-   return{id:r.insertId,purchase_no:purchaseNo,challan_no:challanNo,previous_due:prevDue,total_amount:taka(totalC),
-    payment:taka(paymentC),due:taka(dueC),items:lines};});
-  await audit(req,'Purchase',out.purchase_no,branchId);reply.code(201);return{ok:true,...out};});
+   const branchRow=await one(`SELECT name FROM branches WHERE id=?`,[branchId],conn);
+   const accRow=await one(`SELECT name FROM accounts WHERE id=?`,[accountId],conn);
+   const totalDue=supplier?await supplierDue(supplier.id,conn):taka(dueC);
+   // Exact saved purchase for the receipt — every figure/party field
+   // as stored, so print never re-derives from form state.
+   const result={ok:true,id:r.insertId,purchase_no:purchaseNo,challan_no:challanNo,
+    branch_id:branchId,branch_name:branchRow?branchRow.name:'',
+    supplier_id:supplier?.id||null,
+    supplier_name:supplier?.company_name||clean(b.supplier_name,160)||'',
+    supplier_contact:supplier?.proprietor_name||'',
+    supplier_mobile:supplier?.mobile||'',supplier_address:supplier?.address||'',
+    supplier_group:supplier?.group_name||'',
+    previous_due:prevDue,subtotal:taka(subtotalC),discount:taka(discountC),
+    vat:taka(cents(b.vat||0)),transport:taka(cents(b.transport||0)),
+    total_amount:taka(totalC),payment:taka(paymentC),
+    applied_payment:taka(appliedC),due:taka(dueC),total_due:totalDue,
+    account_id:accountId,account_name:accRow?accRow.name:'',
+    account:accRow?accRow.name:'',
+    expense_category:clean(b.expense_category,80)||'',
+    category:clean(b.expense_category,80)||'',
+    purchase_group:clean(b.purchase_group,80)||'',
+    group:clean(b.purchase_group,80)||'',
+    supplier_note:clean(b.supplier_note,255)||'',
+    note:clean(b.supplier_note,255)||'',
+    due_collection_date:dueDate,due_date:dueDate,
+    purchase_date:date,date,warehouse_id:warehouse?warehouse.id:null,
+    warehouse_name:warehouse?warehouse.name:'',allocations,
+    items:canSeeCost(req.user)?lines
+     :lines.map(l=>({...l,buy_price:0,total_buy_price:0}))};
+   await idemComplete(conn,idem,result,r.insertId);return result;});
+  if(!out.idempotent_replay)await audit(req,'Purchase',out.purchase_no,branchId);reply.code(201);return out;});
+ // Full purchase edit: qty/items/supplier/date/payment/account/category/
+ // group/destination warehouse-or-branch. Reverse old stock + extra
+ // allocation, reapply new, update the single purchase ledger row so
+ // dashboard/statement/supplier report move exactly once. Supplier
+ // payments already allocated to this purchase stay allocated: the
+ // edited payment field is the INITIAL cash payment, and total applied
+ // payment = initial-applied + supplier-payment allocations.
+ app.put('/purchases/:id',{preHandler:requireAnyPerm(
+  [['purchase','edit'],['purchaseinvoicelist','edit']])},async req=>{
+  const pid=reqId(req.params.id,'Purchase');const b=req.body||{};
+  if(!Array.isArray(b.items)||!b.items.length)throw bad('Purchase items required');
+  const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'purchase_edit',null);
+   if(idem.replay)return idem.replay;
+   const pur=await one(`SELECT * FROM purchases WHERE id=? FOR UPDATE`,[pid],conn);
+   if(!pur)throw notFound('Purchase not found');
+   resolveBranch(req,pur.branch_id);
+   if(pur.status!=='completed')throw bad('Only completed purchase can be edited');
+   const branchId=b.branch_id!==undefined
+    ?resolveBranch(req,b.branch_id,{required:true}):Number(pur.branch_id);
+   const date=/^\d{4}-\d{2}-\d{2}$/.test(b.purchase_date||'')
+    ?b.purchase_date:String(pur.purchase_date).slice(0,10);
+   const accountId=await resolveAccountId(conn,
+    b.account_id!==undefined?b.account_id:pur.account_id,branchId);
+   await assertDatesOpen(conn,{branchId:pur.branch_id,accountId:pur.account_id,
+    userId:req.user.id,label:'Purchase edit'},[String(pur.purchase_date).slice(0,10),dhakaToday()]);
+   await assertDatesOpen(conn,{branchId,accountId,userId:req.user.id,
+    label:'Purchase edit'},[date,dhakaToday()]);
+   const warehouse=await purchaseWarehouse(conn,
+    b.warehouse_id!==undefined?id(b.warehouse_id):pur.warehouse_id,branchId);
+   if(b.supplier_id===undefined&&b.supplier_name&&!pur.supplier_id)
+    throw bad('Select the supplier from the supplier list — a typed name alone cannot be matched safely');
+   const supplierId=b.supplier_id!==undefined?id(b.supplier_id):pur.supplier_id;
+   let supplier=null;
+   if(supplierId){supplier=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,
+     [supplierId],conn);if(!supplier)throw bad('Supplier not found');}
+   const oldItems=await q(`SELECT * FROM purchase_items WHERE purchase_id=? FOR UPDATE`,
+    [pid],conn);
+   const returnedBy={};for(const it of oldItems)
+    returnedBy[it.product_id]=Number(it.returned_qty||0);
+   // New lines merged by product ID (never name).
+   const merged=new Map();
+   for(const it of b.items){const prodId=reqId(it.product_id,'Product');
+    const qty=Number(it.qty);if(!(qty>0))throw bad('Invalid quantity');
+    const cur=merged.get(prodId)||{product_id:prodId,qty:0,it};
+    cur.qty+=qty;merged.set(prodId,cur);}
+   let subtotalC=0;const lines=[];
+   for(const m of[...merged.values()].sort((a,b2)=>a.product_id-b2.product_id)){
+    const prod=await one(`SELECT * FROM products WHERE id=? FOR UPDATE`,
+     [m.product_id],conn);
+    if(!prod)throw bad('Product not found — refresh the product list and try again');
+    if(m.qty<(returnedBy[m.product_id]||0)-0.0001)
+     throw bad(`Quantity cannot be less than returned quantity for ${prod.name}`);
+    const buy=m.it.buy_price!==undefined?Number(m.it.buy_price):Number(prod.buy_price);
+    const sell=m.it.sell_price!==undefined?Number(m.it.sell_price):Number(prod.sell_price);
+    if(!(buy>=0)||!(sell>=0))throw bad(`Invalid price for ${prod.name}`);
+    if(cents(sell)<cents(buy))
+     throw bad(`Sales Price cannot be less than Purchase Price for ${prod.name}`);
+    const disc=m.it.discount!==undefined?Number(m.it.discount):0;
+    if(!(disc>=0)||cents(disc)>cents(sell)-cents(buy))
+     throw bad(`Discount cannot take Sell Price below Purchase Price for ${prod.name} — maximum discount is ${taka(cents(sell)-cents(buy))}`);
+    subtotalC+=Math.round(cents(buy)*m.qty);
+    lines.push({product_id:m.product_id,name:prod.name,buy_price:buy,
+     sell_price:sell,qty:m.qty,returned_qty:returnedBy[m.product_id]||0,
+     discount:disc,note:clean(m.it.note,255)||null,
+     line_total:taka(Math.round(cents(buy)*m.qty))});}
+   for(const it of oldItems)
+    if(Number(it.returned_qty||0)>0&&!merged.has(Number(it.product_id)))
+     throw bad(`Returned product ${it.product_name} cannot be removed from this purchase`);
+   const discountC=Math.min(cents(b.discount!==undefined?b.discount:pur.discount),subtotalC);
+   const vatC=cents(b.vat!==undefined?b.vat:pur.vat);
+   const transportC=cents(b.transport!==undefined?b.transport:pur.transport);
+   const totalC=Math.max(0,subtotalC-discountC+vatC+transportC);
+   // Supplier payments allocated to this purchase (exact rows) stay.
+   const spAlloc=await q(`SELECT COALESCE(SUM(amount),0) s FROM money_allocations
+    WHERE target_type='purchase' AND target_id=? AND source_type='supplier_payment'`,
+    [pid],conn);
+   const spAllocC=cents(spAlloc[0].s);
+   if(spAllocC>0&&supplierId!==pur.supplier_id)
+    throw bad('Supplier payments are applied to this purchase — edit or delete those payments before changing the supplier');
+   if(spAllocC>totalC)
+    throw bad('Supplier payments applied to this purchase exceed the new total — edit those payments first');
+   const initialCashC=cents(b.payment!==undefined?b.payment:pur.payment);
+   if(initialCashC<0)throw bad('Payment cannot be negative');
+   const appliedInitialC=Math.min(initialCashC,Math.max(0,totalC-spAllocC));
+   const extraC=initialCashC-appliedInitialC;
+   // Reverse old extra allocation + old destination stock (remain qty).
+   await reverseAllocations(conn,'purchase_extra',pid);
+   for(const it of oldItems){
+    const remain=Number(it.qty)-Number(it.returned_qty||0);
+    if(remain<=0)continue;
+    if(pur.warehouse_id){
+     const avail=await warehouseQty(conn,pur.warehouse_id,it.product_id);
+     if(avail<remain-0.0001)
+      throw bad(`Warehouse stock already sent, cannot edit purchase of ${it.product_name} — available ${avail}`);
+     await addWarehouseStock(conn,pur.warehouse_id,pur.branch_id,it.product_id,-remain);
+     await capRackAssignments(conn,pur.warehouse_id,it.product_id);
+    }else{
+     const st=await one(`SELECT qty FROM branch_stock
+      WHERE branch_id=? AND product_id=? FOR UPDATE`,
+      [pur.branch_id,it.product_id],conn);
+     if(!st||Number(st.qty)<remain-0.0001)
+      throw bad(`Stock already sold, cannot edit purchase of ${it.product_name}`);
+     await addBranchStock(conn,pur.branch_id,it.product_id,-remain);
+    }}
+   // Extra allocation is judged against supplier due AFTER reversal.
+   let allocations=[];
+   if(extraC>0){
+    if(!supplier)throw bad('Select supplier for payment above purchase total');
+    const dueAfter=await supplierDue(supplier.id,conn);
+    // This purchase due is not yet updated; exclude its old due share.
+    const otherDueC=cents(dueAfter)-cents(pur.due);
+    if(extraC>Math.max(0,otherDueC))
+     throw bad('Payment cannot exceed purchase total + supplier due');
+   }
+   const paymentC=appliedInitialC+spAllocC;
+   const dueC=Math.max(0,totalC-paymentC);
+   if(dueC>0&&!supplier)throw bad('Select supplier for due purchase');
+   const prevDue=supplier?await supplierDue(supplier.id,conn):0;
+   await q(`UPDATE purchases SET branch_id=?,supplier_id=?,supplier_name=?,
+     account_id=?,warehouse_id=?,purchase_date=?,challan_no=?,
+     supplier_note=?,due_collection_date=?,expense_category=?,
+     purchase_group=?,previous_due=?,subtotal=?,discount=?,vat=?,
+     transport=?,total_amount=?,payment=?,due=? WHERE id=?`,
+    [branchId,supplier?supplier.id:null,
+     supplier?supplier.company_name:clean(b.supplier_name,160)||pur.supplier_name,
+     accountId,warehouse?warehouse.id:null,date,
+     b.challan_no!==undefined?clean(b.challan_no,40)||pur.challan_no:pur.challan_no,
+     b.supplier_note!==undefined?clean(b.supplier_note,255):pur.supplier_note,
+     /^\d{4}-\d{2}-\d{2}$/.test(b.due_collection_date||'')
+      ?b.due_collection_date:pur.due_collection_date,
+     b.expense_category!==undefined?clean(b.expense_category,80):pur.expense_category,
+     b.purchase_group!==undefined?clean(b.purchase_group,80):pur.purchase_group,
+     taka(Math.max(0,cents(prevDue)-dueC)),taka(subtotalC),taka(discountC),
+     taka(vatC),taka(transportC),taka(totalC),taka(paymentC),taka(dueC),pid],conn);
+   await q(`DELETE FROM purchase_items WHERE purchase_id=?`,[pid],conn);
+   for(const l of lines){
+    await q(`INSERT INTO purchase_items(purchase_id,product_id,product_name,
+      buy_price,sell_price,qty,returned_qty,discount,note,line_total)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`,
+     [pid,l.product_id,l.name,l.buy_price,l.sell_price,l.qty,l.returned_qty,
+      l.discount,l.note,l.line_total],conn);
+    const remain=l.qty-l.returned_qty;
+    if(remain>0){
+     if(warehouse)await addWarehouseStock(conn,warehouse.id,branchId,l.product_id,remain);
+     else await addBranchStock(conn,branchId,l.product_id,remain,l.discount);}
+    await q(`UPDATE products SET buy_price=?,sell_price=? WHERE id=?`,
+     [l.buy_price,l.sell_price,l.product_id],conn);
+    await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
+     [taka(Math.max(0,cents(l.sell_price)-cents(l.buy_price))),l.product_id],conn);}
+   if(extraC>0&&supplier)
+    allocations=await allocateSupplier(conn,{supplierId:supplier.id,
+     amountC:extraC,sourceType:'purchase_extra',sourceId:pid,
+     excludePurchaseId:pid});
+   // Single purchase ledger row carries initial cash; update it in
+   // place (amount/date/account/branch) so reports count it once.
+   const led=await q(`SELECT id FROM cash_ledger WHERE ref_type='purchase'
+    AND ref_id=? AND type='purchase' ORDER BY id FOR UPDATE`,[pid],conn);
+   if(led.length){
+    await q(`UPDATE cash_ledger SET account_id=?,branch_id=?,amount=?,
+     entry_date=? WHERE id=?`,
+     [accountId,branchId,-taka(initialCashC),date,led[0].id],conn);
+    for(const extra of led.slice(1))
+     await q(`DELETE FROM cash_ledger WHERE id=?`,[extra.id],conn);
+   }else if(initialCashC>0)
+    await ledger(conn,{accountId,branchId,type:'purchase',
+     amount:-taka(initialCashC),refType:'purchase',refId:pid,date,
+     userId:req.user.id});
+   const result={ok:true,id:pid,purchase_no:pur.purchase_no,branch_id:branchId,
+    warehouse_id:warehouse?warehouse.id:null,supplier_id:supplierId,
+    total_amount:taka(totalC),payment:taka(paymentC),
+    initial_payment:taka(initialCashC),due:taka(dueC),allocations,items:lines};
+   await idemComplete(conn,idem,result,pid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Purchase Edit',out.purchase_no,out.branch_id);
+  return out;});
  // Purchase edit price sync: row Buy/Sell updates product master everywhere
  // (list/POS/barcode/reports/stock value/profit read master), branch
  // discounts clamp to the new margin, purchase totals/due recompute.
@@ -94,9 +324,12 @@ module.exports=async app=>{
   const items=Array.isArray(req.body.items)?req.body.items:[];
   if(!items.length)throw bad('Purchase items required');
   const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'purchase_prices',null);
+   if(idem.replay)return idem.replay;
    const pur=await one(`SELECT * FROM purchases WHERE id=? FOR UPDATE`,[pid],conn);
    if(!pur)throw notFound('Purchase not found');
    resolveBranch(req,pur.branch_id);
+   await assertDatesOpen(conn,{branchId:pur.branch_id,accountId:pur.account_id,userId:req.user.id,label:'Purchase edit'},[pur.purchase_date,dhakaToday()]);
    if(pur.status==='deleted')throw bad('Purchase already deleted');
    for(const it of items){
     const prodId=reqId(it.product_id,'Product');
@@ -124,9 +357,11 @@ module.exports=async app=>{
    const totalC=Math.max(0,cents(sub.s)-cents(pur.discount)
     +cents(pur.vat)+cents(pur.transport));
    const dueC=Math.max(0,totalC-cents(pur.payment));
-   await q(`UPDATE purchases SET subtotal=?,total_amount=?,due=? WHERE id=?`,
-    [taka(cents(sub.s)),taka(totalC),taka(dueC),pid],conn);
-   return{id:pid,total_amount:taka(totalC),due:taka(dueC)};});
+   const paymentC=Math.min(cents(pur.payment),totalC);
+   await q(`UPDATE purchases SET subtotal=?,total_amount=?,payment=?,due=? WHERE id=?`,
+    [taka(cents(sub.s)),taka(totalC),taka(paymentC),taka(Math.max(0,totalC-paymentC)),pid],conn);
+   const result={ok:true,id:pid,total_amount:taka(totalC),due:taka(Math.max(0,totalC-paymentC))};
+   await idemComplete(conn,idem,result,pid);return result;});
   await audit(req,'Purchase Price Sync',String(pid));return{ok:true,...out};});
  app.get('/purchases',{preHandler:requirePerm('purchaseinvoicelist','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'p.branch_id');
@@ -151,39 +386,61 @@ module.exports=async app=>{
   return{purchase};});
  app.delete('/purchases/:id',{preHandler:requirePerm('purchaseinvoicelist','delete')},async req=>{
   const pid=reqId(req.params.id,'Purchase');const cause=deleteCause(req);
-  await tx(async conn=>{
+  const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'purchase_delete',null);
+   if(idem.replay)return idem.replay;
    const p=await one(`SELECT * FROM purchases WHERE id=? FOR UPDATE`,[pid],conn);
    if(!p)throw notFound('Purchase not found');resolveBranch(req,p.branch_id);
+   await assertDatesOpen(conn,{branchId:p.branch_id,accountId:p.account_id,userId:req.user.id,label:'Purchase delete'},[p.purchase_date,dhakaToday()]);
    if(p.status==='deleted')throw bad('Purchase already deleted');
    if(p.status==='returned')throw bad('Fully returned purchase cannot be deleted');
+   const spAlloc=await q(`SELECT COUNT(*) c FROM money_allocations
+    WHERE target_type='purchase' AND target_id=? AND source_type='supplier_payment'`,
+    [pid],conn);
+   if(Number(spAlloc[0].c)>0)
+    throw bad('Supplier payments are applied to this purchase — delete or edit those payments first, then delete the purchase');
    const items=await q(`SELECT * FROM purchase_items WHERE purchase_id=?`,[pid],conn);
    for(const it of items){
     // Only the not-yet-returned remainder is still in stock; returned qty
     // was already deducted by the return, deducting it again loses stock.
     const remain=Number(it.qty)-Number(it.returned_qty||0);
     if(remain<=0)continue;
-    const st=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
-     [p.branch_id,it.product_id],conn);
-    if(!st||Number(st.qty)<remain)
-     throw bad(`Stock already sold, cannot delete purchase of ${it.product_name}`);
-    await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
-     [remain,p.branch_id,it.product_id],conn);}
+    if(p.warehouse_id){
+     const avail=await warehouseQty(conn,p.warehouse_id,it.product_id);
+     if(avail<remain-0.0001)
+      throw bad(`Warehouse stock already sent, cannot delete purchase of ${it.product_name}`);
+     await addWarehouseStock(conn,p.warehouse_id,p.branch_id,it.product_id,-remain);
+     await capRackAssignments(conn,p.warehouse_id,it.product_id);
+    }else{
+     const st=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
+      [p.branch_id,it.product_id],conn);
+     if(!st||Number(st.qty)<remain)
+      throw bad(`Stock already sold, cannot delete purchase of ${it.product_name}`);
+     await addBranchStock(conn,p.branch_id,it.product_id,-remain);}}
+   // Reverse extra allocation to old due, then refund net cash exactly
+   // (initial cash minus return refunds) from the single ledger.
+   await reverseAllocations(conn,'purchase_extra',pid);
+   const netC=await ledgerNet(conn,'purchase',pid,['purchase','purchase_return']);
    await q(`UPDATE purchases SET status='deleted' WHERE id=?`,[pid],conn);
    await ledger(conn,{accountId:await ledgerAccountId(conn,p.account_id,p.branch_id),
     branchId:p.branch_id,type:'purchase_delete',
-    amount:Number(p.payment),refType:'purchase',refId:pid,userId:req.user.id});
+    amount:taka(-netC),refType:'purchase',refId:pid,userId:req.user.id});
    await logDeleted(conn,req,{branchId:p.branch_id,type:'purchase',recordId:pid,
     recordNo:p.purchase_no,party:p.supplier_name,amount:p.total_amount,due:p.due,cause,
-    detail:`Purchase ${p.purchase_no} — total ${p.total_amount}, paid ${p.payment}, due ${p.due}, date ${p.purchase_date||''}`});});
-  await audit(req,'Purchase Delete',String(pid));return{ok:true};});
+    detail:`Purchase ${p.purchase_no} — total ${p.total_amount}, paid ${p.payment}, due ${p.due}, date ${p.purchase_date||''}`});
+   const result={ok:true,id:pid};await idemComplete(conn,idem,result,pid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Purchase Delete',String(pid));return out;});
  app.post('/purchases/:id/return',{preHandler:requirePerm('purchaseinvoicelist','edit')},async req=>{
   const pid=reqId(req.params.id,'Purchase');
   const reqItems=Array.isArray(req.body.items)?req.body.items:[];
   if(!reqItems.length)throw bad('Return items required');
   const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'purchase_return',null);
+   if(idem.replay)return idem.replay;
    const pur=await one(`SELECT * FROM purchases WHERE id=? FOR UPDATE`,[pid],conn);
    if(!pur)throw notFound('Purchase not found');
    resolveBranch(req,pur.branch_id);
+   await assertDatesOpen(conn,{branchId:pur.branch_id,accountId:pur.account_id,userId:req.user.id,label:'Purchase return'},[String(pur.purchase_date).slice(0,10),dhakaToday()]);
    if(pur.status!=='completed')throw bad('Only completed purchase can be returned');
    const items=await q(`SELECT * FROM purchase_items WHERE purchase_id=? FOR UPDATE`,[pid],conn);
    const byProduct={};items.forEach(it=>{byProduct[it.product_id]=it});
@@ -200,16 +457,23 @@ module.exports=async app=>{
     const left=Number(it.qty)-Number(it.returned_qty||0);
     if(qty>left+0.0001)
      throw bad(`Return quantity exceeds purchased quantity for ${it.product_name}`);
-    const st=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
-     [pur.branch_id,prodId],conn);
-    if(!st||Number(st.qty)<qty-0.0001)
-     throw bad(`Stock already sold: ${it.product_name} — branch stock ${st?Number(st.qty):0}`);
+    if(pur.warehouse_id){
+     const avail=await warehouseQty(conn,pur.warehouse_id,prodId);
+     if(avail<qty-0.0001)
+      throw bad(`Warehouse stock already sent: ${it.product_name} — warehouse stock ${avail}`);
+    }else{
+     const st=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
+      [pur.branch_id,prodId],conn);
+     if(!st||Number(st.qty)<qty-0.0001)
+      throw bad(`Stock already sold: ${it.product_name} — branch stock ${st?Number(st.qty):0}`);}
     retSubtotalC+=Math.round(cents(it.buy_price)*qty);
     lines.push({it,qty});}
    const subtotalC=cents(pur.subtotal),totalC=cents(pur.total_amount);
    for(const l of lines){
-    await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
-     [l.qty,pur.branch_id,l.it.product_id],conn);
+    if(pur.warehouse_id){await addWarehouseStock(conn,pur.warehouse_id,
+      pur.branch_id,l.it.product_id,-l.qty);
+     await capRackAssignments(conn,pur.warehouse_id,l.it.product_id);}
+    else await addBranchStock(conn,pur.branch_id,l.it.product_id,-l.qty);
     await q(`UPDATE purchase_items SET returned_qty=returned_qty+? WHERE id=?`,
      [l.qty,l.it.id],conn);l.it.returned_qty=Number(l.it.returned_qty||0)+l.qty;}
    const fullyReturned=items.every(it=>Number(it.returned_qty||0)>=Number(it.qty)-0.0001);
@@ -230,47 +494,50 @@ module.exports=async app=>{
    const dueC=Math.max(0,newTotalC-paymentC);
    await q(`UPDATE purchases SET subtotal=?,discount=?,vat=?,transport=?,
      total_amount=?,payment=?,due=?,
-     returned_amount=returned_amount+?,return_date=CURDATE(),status=? WHERE id=?`,
+     returned_amount=returned_amount+?,return_date=?,status=? WHERE id=?`,
     [taka(fullyReturned?0:newSubtotalC),taka(newDiscountC),taka(newVatC),
      taka(newTransportC),taka(newTotalC),taka(paymentC),taka(dueC),
-     taka(retValueC),fullyReturned?'returned':'completed',pid],conn);
+     taka(retValueC),dhakaToday(),fullyReturned?'returned':'completed',pid],conn);
    if(refundC>0)await ledger(conn,{accountId:await ledgerAccountId(conn,pur.account_id,pur.branch_id),
     branchId:pur.branch_id,
     type:'purchase_return',amount:taka(refundC),refType:'purchase',refId:pid,
     userId:req.user.id});
-   return{purchase_no:pur.purchase_no,returned:taka(retValueC),refund:taka(refundC),
+   const result={ok:true,purchase_no:pur.purchase_no,returned:taka(retValueC),refund:taka(refundC),
     total_amount:taka(newTotalC),payment:taka(paymentC),due:taka(dueC),
     status:fullyReturned?'returned':'completed',
-    supplier_due:pur.supplier_id?await supplierDue(pur.supplier_id,conn):dueC};});
-  await audit(req,'Purchase Return',out.purchase_no);return{ok:true,...out};});
+    supplier_due:pur.supplier_id?await supplierDue(pur.supplier_id,conn):dueC};
+   await idemComplete(conn,idem,result,pid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Purchase Return',out.purchase_no);return out;});
  app.post('/supplier-payments',{preHandler:requirePerm('supplierpayment','create')},async(req,reply)=>{
   const supplierId=reqId(req.body.supplier_id,'Supplier');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Payment amount required');
   const branchId=await moneyBranch(req,req.body.branch_id,[req.body.account_id]);
-  const date=req.body.date||new Date().toISOString().slice(0,10);
+  const date=req.body.date||dhakaToday();
   const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'supplier_payment',branchId);
+   if(idem.replay)return idem.replay;
+   await assertDatesOpen(conn,{branchId,accountId:id(req.body.account_id),userId:req.user.id,label:'Supplier payment'},[date]);
    const s=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,[supplierId],conn);
    if(!s)throw notFound('Supplier not found');
    const due=await supplierDue(supplierId,conn);
    if(amountC>cents(due))throw bad(`Payment cannot exceed supplier due ${due}`);
    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO supplier_payments(supplier_id,branch_id,account_id,purchase_id,
-     amount,payment_date,note,created_by) VALUES(?,?,?,?,?,?,?,?)`,
+     amount,payment_date,note,expense_category,supplier_group,created_by)
+     VALUES(?,?,?,?,?,?,?,?,?,?)`,
     [supplierId,branchId,accountId,id(req.body.purchase_id),taka(amountC),date,
-     clean(req.body.note),req.user.id],conn);
-   let left=amountC;
-   const openPay=Math.min(left,cents(s.opening_due));
-   if(openPay>0){await q(`UPDATE suppliers SET opening_due=opening_due-? WHERE id=?`,
-     [taka(openPay),supplierId],conn);left-=openPay;}
-   if(left>0){const olds=await q(`SELECT id,due FROM purchases WHERE supplier_id=?
-     AND status='completed' AND due>0 ORDER BY purchase_date,id FOR UPDATE`,[supplierId],conn);
-    for(const o of olds){if(left<=0)break;const pay=Math.min(left,cents(o.due));
-     await q(`UPDATE purchases SET payment=payment+?,due=due-? WHERE id=?`,
-      [taka(pay),taka(pay),o.id],conn);left-=pay;}}
+     clean(req.body.note),clean(req.body.expense_category,80),
+     clean(req.body.supplier_group,80),req.user.id],conn);
+   // Selected invoice allocation is respected exactly; no selection =
+   // opening due then oldest. Allocation rows make edit/delete exact.
+   const allocations=await allocateSupplier(conn,{supplierId,amountC,
+    selectedPurchaseId:id(req.body.purchase_id),
+    sourceType:'supplier_payment',sourceId:r.insertId});
    await ledger(conn,{accountId,branchId,type:'supplier_payment',amount:-taka(amountC),
     refType:'supplier_payment',refId:r.insertId,date,userId:req.user.id});
-   return{id:r.insertId,amount:taka(amountC),current_due:await supplierDue(supplierId,conn)};});
-  await audit(req,'Supplier Payment',String(supplierId),branchId);reply.code(201);return out;});
+   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:await supplierDue(supplierId,conn)};
+   await idemComplete(conn,idem,result,r.insertId);return result;});
+  if(!out.idempotent_replay)await audit(req,'Supplier Payment',String(supplierId),branchId);reply.code(201);return out;});
  app.get('/supplier-payments',{preHandler:requirePerm('supplierpayment','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'sp.branch_id');
   const rows=await q(`SELECT sp.*,s.company_name supplier_name,u.full_name created_by_name
@@ -278,6 +545,79 @@ module.exports=async app=>{
    LEFT JOIN users u ON u.id=sp.created_by WHERE ${scope.sql}
    ORDER BY sp.id DESC LIMIT 200`,scope.params);
   return{data:rows};});
+ // Full supplier payment edit: reverse exact allocation, reallocate to
+ // the newly selected invoice (or opening/oldest when none selected),
+ // update the single ledger row. Refresh persists every field.
+ app.put('/supplier-payments/:id',{preHandler:requirePerm('supplierpayment','edit')},
+  async req=>{
+  const spid=reqId(req.params.id,'Supplier payment');const b=req.body||{};
+  const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'supplier_payment_edit',null);
+   if(idem.replay)return idem.replay;
+   const sp=await one(`SELECT * FROM supplier_payments WHERE id=? FOR UPDATE`,
+    [spid],conn);
+   if(!sp)throw notFound('Supplier payment not found');
+   assertMoneyDeleteBranch(req,sp.branch_id);
+   const supplierId=b.supplier_id!==undefined?reqId(b.supplier_id,'Supplier')
+    :Number(sp.supplier_id);
+   const amountC=cents(b.amount!==undefined?b.amount:sp.amount);
+   if(amountC<=0)throw bad('Payment amount required');
+   const branchId=b.branch_id!==undefined
+    ?await moneyBranch(req,b.branch_id,[b.account_id]):Number(sp.branch_id);
+   const date=/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')
+    ?b.date:String(sp.payment_date).slice(0,10);
+   const accountId=await resolveAccountId(conn,
+    b.account_id!==undefined?b.account_id:sp.account_id,branchId);
+   await assertDatesOpen(conn,{branchId:sp.branch_id,accountId:sp.account_id,
+    userId:req.user.id,label:'Supplier payment edit'},
+    [String(sp.payment_date).slice(0,10),dhakaToday()]);
+   await assertDatesOpen(conn,{branchId,accountId,userId:req.user.id,
+    label:'Supplier payment edit'},[date,dhakaToday()]);
+   const selectedPurchaseId=b.purchase_id!==undefined?id(b.purchase_id)
+    :(sp.purchase_id?Number(sp.purchase_id):null);
+   const reversed=await reverseAllocations(conn,'supplier_payment',spid);
+   if(reversed===null){
+    // Legacy payment without allocation rows: total-exact reversal
+    // (newest purchase payment first, remainder opening due).
+    let left=cents(sp.amount);
+    const olds=await q(`SELECT id,payment FROM purchases WHERE supplier_id=?
+     AND status='completed' AND payment>0 ORDER BY purchase_date DESC,id DESC
+     FOR UPDATE`,[sp.supplier_id],conn);
+    for(const o of olds){if(left<=0)break;
+     const back=Math.min(left,cents(o.payment));
+     await q(`UPDATE purchases SET payment=payment-?,due=due+? WHERE id=?`,
+      [taka(back),taka(back),o.id],conn);left-=back;}
+    if(left>0)await q(`UPDATE suppliers SET opening_due=opening_due+? WHERE id=?`,
+     [taka(left),sp.supplier_id],conn);
+   }
+   const due=await supplierDue(supplierId,conn);
+   if(amountC>cents(due))throw bad(`Payment cannot exceed supplier due ${due}`);
+   await q(`UPDATE supplier_payments SET supplier_id=?,branch_id=?,
+     account_id=?,purchase_id=?,amount=?,payment_date=?,note=?,
+     expense_category=?,supplier_group=? WHERE id=?`,
+    [supplierId,branchId,accountId,selectedPurchaseId,taka(amountC),date,
+     b.note!==undefined?clean(b.note):sp.note,
+     b.expense_category!==undefined?clean(b.expense_category,80):sp.expense_category,
+     b.supplier_group!==undefined?clean(b.supplier_group,80):sp.supplier_group,
+     spid],conn);
+   const allocations=await allocateSupplier(conn,{supplierId,amountC,
+    selectedPurchaseId,sourceType:'supplier_payment',sourceId:spid});
+   const led=await q(`SELECT id FROM cash_ledger WHERE ref_type='supplier_payment'
+    AND ref_id=? AND type='supplier_payment' ORDER BY id FOR UPDATE`,[spid],conn);
+   if(led.length){
+    await q(`UPDATE cash_ledger SET account_id=?,branch_id=?,amount=?,
+     entry_date=? WHERE id=?`,[accountId,branchId,-taka(amountC),date,led[0].id],conn);
+    for(const extra of led.slice(1))
+     await q(`DELETE FROM cash_ledger WHERE id=?`,[extra.id],conn);
+   }else await ledger(conn,{accountId,branchId,type:'supplier_payment',
+    amount:-taka(amountC),refType:'supplier_payment',refId:spid,date,
+    userId:req.user.id});
+   const result={ok:true,id:spid,supplier_id:supplierId,branch_id:branchId,
+    purchase_id:selectedPurchaseId,amount:taka(amountC),date,allocations,
+    current_due:await supplierDue(supplierId,conn)};
+   await idemComplete(conn,idem,result,spid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Supplier Payment Edit',String(spid),out.branch_id);
+  return out;});
  // Account visibility scope: own assigned branch accounts + global
  // (branch_id NULL) accounts; Admin without a branch filter sees all.
  // Ledger/balance sums follow the same branch scope so a global
@@ -310,10 +650,10 @@ module.exports=async app=>{
    [...scope.led.params,...scope.acc.params]);
   return{data:rows,accounts:rows};});
  app.post('/accounts',{preHandler:requirePerm('newaccount','create')},async(req,reply)=>{
-  // A branch account can only be created for an assigned branch;
-  // no branch_id keeps the existing global-account design.
-  const branchId=req.body.branch_id!=null&&req.body.branch_id!==''
-   ?resolveBranch(req,req.body.branch_id,{required:true}):null;
+  // Branch user's new account belongs to their branch (never
+  // silently global — a global account is Admin-managed); Admin
+  // without a branch_id creates a global account.
+  const branchId=newEntityBranch(req,req.body.branch_id,'Account');
   try{const r=await q(`INSERT INTO accounts(name,type,opening_balance,branch_id) VALUES(?,?,?,?)`,
     [reqStr(req.body.name,'Account name',100),clean(req.body.type,40)||'cash',
      Number(req.body.opening_balance)||0,branchId]);
@@ -342,8 +682,11 @@ module.exports=async app=>{
  app.post('/expenses',{preHandler:requirePerm('expense','create')},async(req,reply)=>{
   const branchId=await moneyBranch(req,req.body.branch_id,[req.body.account_id]);
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Expense amount required');
-  const date=req.body.date||new Date().toISOString().slice(0,10);
+  const date=req.body.date||dhakaToday();
   const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'expense',branchId);
+   if(idem.replay)return idem.replay;
+   await assertDatesOpen(conn,{branchId,accountId:id(req.body.account_id),userId:req.user.id,label:'Expense'},[date]);
    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO expenses(branch_id,account_id,title,category,subcategory,
      amount,expense_date,created_by) VALUES(?,?,?,?,?,?,?,?)`,
@@ -351,8 +694,9 @@ module.exports=async app=>{
      clean(req.body.category,80),clean(req.body.subcategory,80),taka(amountC),date,req.user.id],conn);
    await ledger(conn,{accountId,branchId,type:'expense',amount:-taka(amountC),
     refType:'expense',refId:r.insertId,date,userId:req.user.id});
-   return{id:r.insertId};});
-  await audit(req,'Expense',req.body.title,branchId);reply.code(201);return out;});
+   const result={id:r.insertId};
+   await idemComplete(conn,idem,result,r.insertId);return result;});
+  if(!out.idempotent_replay)await audit(req,'Expense',req.body.title,branchId);reply.code(201);return out;});
  app.get('/expenses',{preHandler:requirePerm('expense','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'e.branch_id');
   const p=paging(req.query);const where=[scope.sql,`e.status='active'`];const args=[...scope.params];
@@ -366,26 +710,34 @@ module.exports=async app=>{
   return{...pageOut(rows,total,p),expenses:rows};});
  app.delete('/expenses/:id',{preHandler:requirePerm('expense','delete')},async req=>{
   const eid=reqId(req.params.id,'Expense');const cause=deleteCause(req);
-  await tx(async conn=>{
+  const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'expense_delete',null);
+   if(idem.replay)return idem.replay;
    const e=await one(`SELECT * FROM expenses WHERE id=? FOR UPDATE`,[eid],conn);
    if(!e||e.status==='deleted')throw notFound('Expense not found');
    assertMoneyDeleteBranch(req,e.branch_id);
+   await assertDatesOpen(conn,{branchId:e.branch_id,accountId:e.account_id,userId:req.user.id,label:'Expense delete'},[e.expense_date,dhakaToday()]);
    await q(`UPDATE expenses SET status='deleted' WHERE id=?`,[eid],conn);
    await ledger(conn,{accountId:await ledgerAccountId(conn,e.account_id,e.branch_id),
     branchId:e.branch_id,type:'expense_delete',
     amount:Number(e.amount),refType:'expense',refId:eid,userId:req.user.id});
    await logDeleted(conn,req,{branchId:e.branch_id,type:'expense',recordId:eid,
     recordNo:'EXP-'+eid,party:e.category||e.title,amount:e.amount,cause,
-    detail:`Expense ${e.title}${e.category?' ('+e.category+')':''} — ${e.amount}, date ${e.expense_date||''}`});});
-  await audit(req,'Expense Delete',String(eid));return{ok:true};});
+    detail:`Expense ${e.title}${e.category?' ('+e.category+')':''} — ${e.amount}, date ${e.expense_date||''}`});
+   const result={ok:true,id:eid};await idemComplete(conn,idem,result,eid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Expense Delete',String(eid));return out;});
  app.post('/transfers',{preHandler:requirePerm('transfer','create')},async(req,reply)=>{
   const fromId=reqId(req.body.from_account_id,'From account');
   const toId=reqId(req.body.to_account_id,'To account');
   if(fromId===toId)throw bad('From and To account cannot be same');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Transfer amount required');
   const branchId=await moneyBranch(req,req.body.branch_id,[fromId,toId]);
-  const date=req.body.date||new Date().toISOString().slice(0,10);
+  const date=req.body.date||dhakaToday();
   const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'transfer',branchId);
+   if(idem.replay)return idem.replay;
+   await assertDatesOpen(conn,{branchId,accountId:fromId,userId:req.user.id,label:'Transfer'},[date]);
+   await assertDatesOpen(conn,{branchId,accountId:toId,userId:req.user.id,label:'Transfer'},[date]);
    // Both sides must be active accounts, otherwise one ledger leg would
    // land on a dead account and balances would silently desync.
    await resolveAccountId(conn,fromId,branchId);
@@ -397,20 +749,24 @@ module.exports=async app=>{
     refType:'transfer',refId:r.insertId,date,userId:req.user.id});
    await ledger(conn,{accountId:toId,branchId,type:'transfer_in',amount:taka(amountC),
     refType:'transfer',refId:r.insertId,date,userId:req.user.id});
-   return{id:r.insertId};});
-  await audit(req,'Transfer',String(amountC/100),branchId);reply.code(201);return out;});
+   const result={id:r.insertId};
+   await idemComplete(conn,idem,result,r.insertId);return result;});
+  if(!out.idempotent_replay)await audit(req,'Transfer',String(amountC/100),branchId);reply.code(201);return out;});
  app.delete('/supplier-payments/:id',{preHandler:requirePerm('supplierpayment','delete')},
   async req=>{
   const spid=reqId(req.params.id,'Supplier payment');const cause=deleteCause(req);
-  await tx(async conn=>{
+  const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'supplier_payment_delete',null);
+   if(idem.replay)return idem.replay;
    const sp=await one(`SELECT sp.*,s.company_name supplier_name FROM supplier_payments sp
     LEFT JOIN suppliers s ON s.id=sp.supplier_id WHERE sp.id=? FOR UPDATE`,[spid],conn);
    if(!sp)throw notFound('Supplier payment not found');
    assertMoneyDeleteBranch(req,sp.branch_id);
-   // Reverse the allocation: due goes back to completed purchases
-   // (newest first), remainder back to supplier opening due. Total
-   // supplier due + cash ledger net exactly to before the payment.
-   let left=cents(sp.amount);
+   await assertDatesOpen(conn,{branchId:sp.branch_id,accountId:sp.account_id,userId:req.user.id,label:'Supplier payment delete'},[sp.payment_date,dhakaToday()]);
+   // Exact allocation reversal; legacy rows (no allocation records)
+   // fall back to total-exact newest-first reversal.
+   const reversed=await reverseAllocations(conn,'supplier_payment',spid);
+   let left=reversed===null?cents(sp.amount):0;
    const olds=await q(`SELECT id,payment FROM purchases WHERE supplier_id=?
      AND status='completed' AND payment>0 ORDER BY purchase_date DESC,id DESC
      FOR UPDATE`,[sp.supplier_id],conn);
@@ -426,16 +782,20 @@ module.exports=async app=>{
    await q(`DELETE FROM supplier_payments WHERE id=?`,[spid],conn);
    await logDeleted(conn,req,{branchId:sp.branch_id,type:'supplier_payment',
     recordId:spid,recordNo:'SP-'+spid,party:sp.supplier_name,amount:sp.amount,cause,
-    detail:`Supplier payment ${sp.amount} to ${sp.supplier_name||'supplier'} on ${sp.payment_date||''}`});});
-  await audit(req,'Supplier Payment Delete',String(spid));return{ok:true};});
+    detail:`Supplier payment ${sp.amount} to ${sp.supplier_name||'supplier'} on ${sp.payment_date||''}`});
+   const result={ok:true,id:spid};await idemComplete(conn,idem,result,spid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Supplier Payment Delete',String(spid));return out;});
  app.delete('/transfers/:id',{preHandler:requirePerm('transfer','delete')},async req=>{
   const tid=reqId(req.params.id,'Transfer');const cause=deleteCause(req);
-  await tx(async conn=>{
+  const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'transfer_delete',null);
+   if(idem.replay)return idem.replay;
    const t=await one(`SELECT t.*,fa.name from_name,ta.name to_name FROM transfers t
     LEFT JOIN accounts fa ON fa.id=t.from_account_id
     LEFT JOIN accounts ta ON ta.id=t.to_account_id WHERE t.id=? FOR UPDATE`,[tid],conn);
    if(!t)throw notFound('Transfer not found');
    assertMoneyDeleteBranch(req,t.branch_id);
+   await assertDatesOpen(conn,{branchId:t.branch_id,accountId:t.from_account_id,userId:req.user.id,label:'Transfer delete'},[t.transfer_date,dhakaToday()]);
    await ledger(conn,{accountId:t.from_account_id,branchId:t.branch_id,
     type:'transfer_delete',amount:Number(t.amount),refType:'transfer',
     refId:tid,userId:req.user.id});
@@ -446,46 +806,204 @@ module.exports=async app=>{
    await logDeleted(conn,req,{branchId:t.branch_id,type:'transfer',recordId:tid,
     recordNo:'TR-'+tid,party:`${t.from_name||''} to ${t.to_name||''}`,
     amount:t.amount,cause,
-    detail:`Transfer ${t.amount} from ${t.from_name||'account'} to ${t.to_name||'account'} on ${t.transfer_date||''}`});});
-  await audit(req,'Transfer Delete',String(tid));return{ok:true};});
+    detail:`Transfer ${t.amount} from ${t.from_name||'account'} to ${t.to_name||'account'} on ${t.transfer_date||''}`});
+   const result={ok:true,id:tid};await idemComplete(conn,idem,result,tid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Transfer Delete',String(tid));return out;});
+
+ app.put('/expenses/:id',{preHandler:requirePerm('expense','edit')},async req=>{
+  const eid=reqId(req.params.id,'Expense');const b=req.body||{};
+  const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'expense_edit',null);
+   if(idem.replay)return idem.replay;
+   const e=await one(`SELECT * FROM expenses WHERE id=? FOR UPDATE`,[eid],conn);
+   if(!e||e.status==='deleted')throw notFound('Expense not found');
+   assertMoneyDeleteBranch(req,e.branch_id);
+   const branchId=b.branch_id!==undefined?await moneyBranch(req,b.branch_id,[b.account_id]):Number(e.branch_id);
+   const amountC=cents(b.amount!==undefined?b.amount:e.amount);
+   if(amountC<=0)throw bad('Expense amount required');
+   const date=/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')?b.date:String(e.expense_date).slice(0,10);
+   const accountId=await resolveAccountId(conn,b.account_id!==undefined?b.account_id:e.account_id,branchId);
+   await assertDatesOpen(conn,{branchId:e.branch_id,accountId:e.account_id,userId:req.user.id,label:'Expense edit'},[String(e.expense_date).slice(0,10),dhakaToday()]);
+   await assertDatesOpen(conn,{branchId,accountId,userId:req.user.id,label:'Expense edit'},[date,dhakaToday()]);
+   await q(`UPDATE expenses SET branch_id=?,account_id=?,title=?,category=?,subcategory=?,amount=?,expense_date=? WHERE id=?`,
+    [branchId,accountId,b.title!==undefined?reqStr(b.title,'Expense title',160):e.title,
+     b.category!==undefined?clean(b.category,80):e.category,
+     b.subcategory!==undefined?clean(b.subcategory,80):e.subcategory,
+     taka(amountC),date,eid],conn);
+   const led=await q(`SELECT id FROM cash_ledger WHERE ref_type='expense' AND ref_id=? AND type='expense' ORDER BY id FOR UPDATE`,[eid],conn);
+   if(led.length){await q(`UPDATE cash_ledger SET account_id=?,branch_id=?,amount=?,entry_date=? WHERE id=?`,
+     [accountId,branchId,-taka(amountC),date,led[0].id],conn);
+    for(const x of led.slice(1))await q(`DELETE FROM cash_ledger WHERE id=?`,[x.id],conn);}
+   else await ledger(conn,{accountId,branchId,type:'expense',amount:-taka(amountC),refType:'expense',refId:eid,date,userId:req.user.id});
+   const result={ok:true,id:eid,amount:taka(amountC),date};
+   await idemComplete(conn,idem,result,eid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Expense Edit',String(eid));return out;});
+ app.put('/transfers/:id',{preHandler:requirePerm('transfer','edit')},async req=>{
+  const tid=reqId(req.params.id,'Transfer');const b=req.body||{};
+  const out=await tx(async conn=>{
+   const idem=await idemBegin(conn,req,'transfer_edit',null);
+   if(idem.replay)return idem.replay;
+   const t=await one(`SELECT * FROM transfers WHERE id=? FOR UPDATE`,[tid],conn);
+   if(!t)throw notFound('Transfer not found');
+   assertMoneyDeleteBranch(req,t.branch_id);
+   const fromId=b.from_account_id!==undefined?reqId(b.from_account_id,'From account'):Number(t.from_account_id);
+   const toId=b.to_account_id!==undefined?reqId(b.to_account_id,'To account'):Number(t.to_account_id);
+   if(fromId===toId)throw bad('From and To account cannot be same');
+   const amountC=cents(b.amount!==undefined?b.amount:t.amount);
+   if(amountC<=0)throw bad('Transfer amount required');
+   const branchId=b.branch_id!==undefined?await moneyBranch(req,b.branch_id,[fromId,toId]):Number(t.branch_id);
+   const date=/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')?b.date:String(t.transfer_date).slice(0,10);
+   await resolveAccountId(conn,fromId,branchId);await resolveAccountId(conn,toId,branchId);
+   await assertDatesOpen(conn,{branchId:t.branch_id,accountId:t.from_account_id,userId:req.user.id,label:'Transfer edit'},[String(t.transfer_date).slice(0,10),dhakaToday()]);
+   await assertDatesOpen(conn,{branchId,accountId:fromId,userId:req.user.id,label:'Transfer edit'},[date,dhakaToday()]);
+   await assertDatesOpen(conn,{branchId,accountId:toId,userId:req.user.id,label:'Transfer edit'},[date,dhakaToday()]);
+   await q(`UPDATE transfers SET from_account_id=?,to_account_id=?,branch_id=?,amount=?,transfer_date=?,note=? WHERE id=?`,
+    [fromId,toId,branchId,taka(amountC),date,b.note!==undefined?clean(b.note):t.note,tid],conn);
+   await q(`DELETE FROM cash_ledger WHERE ref_type='transfer' AND ref_id=? AND type IN ('transfer_out','transfer_in')`,[tid],conn);
+   await ledger(conn,{accountId:fromId,branchId,type:'transfer_out',amount:-taka(amountC),refType:'transfer',refId:tid,date,userId:req.user.id});
+   await ledger(conn,{accountId:toId,branchId,type:'transfer_in',amount:taka(amountC),refType:'transfer',refId:tid,date,userId:req.user.id});
+   const result={ok:true,id:tid,amount:taka(amountC),date};
+   await idemComplete(conn,idem,result,tid);return result;});
+  if(!out.idempotent_replay)await audit(req,'Transfer Edit',String(tid));return out;});
  app.get('/statement',{preHandler:requirePerm('statement','view')},async req=>{
-  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'l.branch_id');
+  resolveBranch(req,req.query.branch_id);
   const{from,to}=dateRange(req.query);const p=paging(req.query);
-  const where=[`l.entry_date BETWEEN ? AND ?`,scope.sql,`l.type NOT IN ('advance_booking','advance_refund')`]; // advance isolationconst args=[from,to,...scope.params];
   const accountId=id(req.query.account_id);
   if(accountId){
-   // Filtering by another branch's account is not allowed; global ok.
    const acc=await one(`SELECT branch_id FROM accounts WHERE id=?`,[accountId]);
    if(!acc)throw notFound('Account not found');
    if(acc.branch_id&&((req.branchId&&Number(acc.branch_id)!==Number(req.branchId))
      ||(req.user.role!=='admin'
        &&!req.user.branch_ids.includes(Number(acc.branch_id)))))
-    throw forbidden('You can only access your assigned branch');
-   where.push('l.account_id=?');args.push(accountId);}
-  // Opening balance follows the exact same branch scope as the rows:
-  // opening_balance of in-scope accounts (own branch + global; the
-  // filtered account even if inactive) plus in-scope ledger before
-  // `from`. Other branches' cash never enters the opening figure.
+    throw forbidden('You can only access your assigned branch');}
+  /* Anchored-balance math, identical to dashboard/day-closing/balance
+     report: per account, base = opening_balance minus applied Opening
+     Balance entries; the latest anchor (entry_date,id) on/before a day
+     replaces base+prior ledger, ledger from the anchor date adds on
+     (same-date anchors: latest wins). Account scope decides inclusion
+     (global account counted once in every branch view and once in
+     all-account), never the opening entry's branch. Ledger scope:
+     selected branch = selected + global (NULL) rows; all-account =
+     all allowed branches + global rows, global counted once. */
   const accScope=accountScope(req);
-  const ledScope=branchScope(req,'l2.branch_id');
-  const opening=await one(`SELECT COALESCE(SUM(a.opening_balance),0)+
-    COALESCE((SELECT SUM(l2.amount) FROM cash_ledger l2
-      WHERE l2.type NOT IN ('advance_booking','advance_refund') AND l2.entry_date<? AND ${ledScope.sql}
-      ${accountId?'AND l2.account_id=?':''}),0) bal
-   FROM accounts a WHERE ${accountId?'a.id=?':`a.status='active' AND ${accScope.acc.sql}`}`,
-   accountId?[from,...ledScope.params,accountId,accountId]
-    :[from,...ledScope.params,...accScope.acc.params]);
-  const rows=await q(`SELECT l.*,a.name account_name,b.name branch_name,u.full_name created_by_name
+  const accounts=await q(`SELECT a.id,a.name,a.branch_id,
+    a.opening_balance-COALESCE((SELECT SUM(CASE
+      WHEN o.direction='payable' THEN -o.amount ELSE o.amount END)
+     FROM opening_balances o WHERE o.account_id=a.id AND o.applied=1
+     AND o.balance_type IN ('cash','bank_mfs')),0) base
+   FROM accounts a WHERE ${accountId?'a.id=?'
+     :`a.status='active' AND ${accScope.acc.sql}`}`,
+   accountId?[accountId]:accScope.acc.params);
+  const accIds=accounts.map(a=>a.id);
+  const ledScope=req.branchId
+   ?{sql:`(l.branch_id=? OR l.branch_id IS NULL)`,params:[req.branchId]}
+   :req.user.role==='admin'?{sql:'1=1',params:[]}
+   :req.user.branch_ids.length
+    ?{sql:`(l.branch_id IN (${req.user.branch_ids.map(()=>'?').join(',')})
+       OR l.branch_id IS NULL)`,params:[...req.user.branch_ids]}
+    :{sql:`l.branch_id IS NULL`,params:[]};
+  const inAcc=accIds.length
+   ?`l.account_id IN (${accIds.map(()=>'?').join(',')})`:'1=0';
+  const where=[`l.entry_date BETWEEN ? AND ?`,ledScope.sql,inAcc,
+   `l.type NOT IN ('advance_booking','advance_refund')`];
+  const args=[from,to,...ledScope.params,...accIds];
+  const anchors=accIds.length?await q(`SELECT o.account_id,
+    DATE_FORMAT(o.entry_date,'%Y-%m-%d') date,
+    CASE WHEN o.direction='payable' THEN -o.amount ELSE o.amount END delta
+   FROM opening_balances o JOIN accounts a ON a.id=o.account_id
+   WHERE o.account_id IN (${accIds.map(()=>'?').join(',')})
+    AND o.balance_type IN ('cash','bank_mfs')
+    AND (o.applied=1 OR o.source_closing_id IS NOT NULL)
+   ORDER BY o.entry_date,o.id`,accIds):[];
+  const daily=accIds.length?await q(`SELECT l.account_id,
+    DATE_FORMAT(l.entry_date,'%Y-%m-%d') date,
+    COALESCE(SUM(l.amount),0) net FROM cash_ledger l
+   WHERE ${ledScope.sql} AND ${inAcc}
+    AND l.type NOT IN ('advance_booking','advance_refund')
+    AND l.entry_date<=?
+   GROUP BY l.account_id,l.entry_date`,
+   [...ledScope.params,...accIds,to]):[];
+  const anchBy={},ledBy={};
+  for(const o of anchors)(anchBy[o.account_id]||=[]).push(
+   {date:o.date,deltaC:cents(o.delta)});
+  for(const r of daily)(ledBy[r.account_id]||=[]).push(
+   {date:r.date,netC:cents(r.net)});
+  // anchoredBalance mirror (frontend + closeCompute): latest anchor
+  // on/before day wins; prior ledger never double-counted.
+  const anchoredC=(acc,day)=>{
+   const anch=anchBy[acc.id]||[],led=ledBy[acc.id]||[];
+   const past=anch.filter(o=>o.date<=day);
+   if(past.length){const a=past[past.length-1];
+    return a.deltaC+past.filter(o=>o.date>a.date)
+      .reduce((x,o)=>x+o.deltaC,0)
+     +led.filter(r=>r.date>=a.date&&r.date<=day)
+      .reduce((x,r)=>x+r.netC,0);}
+   return cents(acc.base)+led.filter(r=>r.date<=day)
+    .reduce((x,r)=>x+r.netC,0);};
+  const ledOnC=(acc,day)=>(ledBy[acc.id]||[])
+   .filter(r=>r.date===day).reduce((x,r)=>x+r.netC,0);
+  let openingC=0,closingC=0;
+  const balBy={};
+  for(const acc of accounts){
+   balBy[acc.id]=anchoredC(acc,from)-ledOnC(acc,from);
+   openingC+=balBy[acc.id];closingC+=anchoredC(acc,to);}
+  const rows=await q(`SELECT l.*,a.name account_name,b.name branch_name,
+    u.full_name created_by_name
    FROM cash_ledger l JOIN accounts a ON a.id=l.account_id
-   LEFT JOIN branches b ON b.id=l.branch_id LEFT JOIN users u ON u.id=l.created_by
+   LEFT JOIN branches b ON b.id=l.branch_id
+   LEFT JOIN users u ON u.id=l.created_by
    WHERE ${where.join(' AND ')} ORDER BY l.entry_date,l.id LIMIT ? OFFSET ?`,
    [...args,p.limit,p.offset]);
-  let bal=cents(opening.bal);
-  for(const r of rows){bal+=cents(r.amount);r.running_balance=taka(bal);}
-  const totals=await one(`SELECT COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
+  const totalRows=(await one(`SELECT COUNT(*) c FROM cash_ledger l
+   WHERE ${where.join(' AND ')}`,args)).c;
+  // Running balance across pages + anchor resets inside the range:
+  // replay grouped pre-page nets and anchor dates in date order.
+  if(rows.length){
+   const firstDate=String(rows[0].entry_date instanceof Date
+    ?rows[0].entry_date.toISOString():rows[0].entry_date).slice(0,10);
+   const pre=p.offset?await q(`SELECT account_id,
+     DATE_FORMAT(entry_date,'%Y-%m-%d') date,
+     COALESCE(SUM(amount),0) net FROM (
+      SELECT l.account_id,l.entry_date,l.amount FROM cash_ledger l
+      WHERE ${where.join(' AND ')}
+      ORDER BY l.entry_date,l.id LIMIT ?) pre
+     GROUP BY account_id,entry_date`,[...args,p.offset]):[];
+   const events=[];
+   for(const acc of accounts)for(const o of anchBy[acc.id]||[])
+    if(o.date>from&&o.date<=firstDate)
+     events.push({date:o.date,kind:0,account_id:acc.id,deltaC:o.deltaC});
+   for(const r of pre)events.push({date:r.date,kind:1,
+    account_id:r.account_id,netC:cents(r.net)});
+   events.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:x.kind-y.kind);
+   for(const e of events){
+    if(e.kind===0)balBy[e.account_id]=e.deltaC;
+    else balBy[e.account_id]=(balBy[e.account_id]||0)+e.netC;}
+   let curDate=firstDate;
+   for(const r of rows){
+    const d=String(r.entry_date instanceof Date
+     ?r.entry_date.toISOString():r.entry_date).slice(0,10);
+    if(d>curDate){ // anchor reset at start of each new date in page
+     for(const acc of accounts){
+      const todays=(anchBy[acc.id]||[]).filter(o=>o.date>curDate&&o.date<=d);
+      if(todays.length)balBy[acc.id]=todays[todays.length-1].deltaC;}
+     curDate=d;}
+    balBy[r.account_id]=(balBy[r.account_id]||0)+cents(r.amount);
+    r.running_balance=taka(Object.values(balBy)
+     .reduce((x,v)=>x+v,0));}}
+  const totals=await one(`SELECT
+    COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
     COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
    FROM cash_ledger l WHERE ${where.join(' AND ')}`,args);
-  return{from,to,opening_balance:taka(cents(opening.bal)),...totals,
-   closing_balance:taka(cents(opening.bal)+cents(totals.total_in)-cents(totals.total_out)),
-   data:rows};});
+  const inC=cents(totals.total_in),outC=cents(totals.total_out);
+  return{from,to,opening_balance:taka(openingC),
+   total_in:taka(inC),total_out:taka(outC),
+   closing_balance:taka(closingC),
+   anchor_adjustment:taka(closingC-openingC-inC+outC),
+   account_opening:accounts.map(a=>({account_id:a.id,
+    branch_id:a.branch_id,opening:taka(cents(a.base))})),
+   balance_anchors:anchors.map(o=>({account_id:o.account_id,
+    date:o.date,delta:Number(o.delta)})),
+   opening_records:anchors.map(o=>({account_id:o.account_id,
+    date:o.date,delta:Number(o.delta)})),
+   ...pageOut(rows,Number(totalRows),p),data:rows};});
 };

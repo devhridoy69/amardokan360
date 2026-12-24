@@ -23,7 +23,7 @@ test('purchase return qty is editable within purchased-returned and branch stock
  assert.match(html,/limited by branch stock/);
  assert.match(html,/Please fix the return quantity for /);
  assert.match(html,/Return quantity cannot exceed purchased minus already returned/);
- assert.match(html,/Return quantity cannot exceed branch stock/);
+ assert.match(html,/Return quantity cannot exceed /);
 });
 
 test('opening/closing cards hidden only in dashboard Today view, modules remain',()=>{

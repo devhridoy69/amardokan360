@@ -20,8 +20,8 @@ test('returned_by stored on return + exchange, migration backfills old rows',()=
  assert.match(migration,/ADD COLUMN IF NOT EXISTS returned_by/);
  assert.match(migration,/activity_logs l/);
  assert.match(migration,/cash_ledger l/);
- assert.match(sales,/status='returned',return_date=CURDATE\(\),returned_by=\?/);
- assert.match(sales,/returned_amount=returned_amount\+\?,return_date=CURDATE\(\),returned_by=\?/);
+ assert.match(sales,/status='returned',return_date=\?,returned_by=\?/);
+ assert.match(sales,/returned_amount=returned_amount\+\?,return_date=\?,returned_by=\?/);
 });
 
 test('bootstrap + api-client carry returned-by name/id, real return date',()=>{
@@ -46,7 +46,7 @@ test('report UI: Returned By column, user filter, search, raw/footer',()=>{
  assert.match(html,/\{k:"returnUser",label:"Returned By",type:"select",ph:"All Users",options:returnUserOpts\}/);
  assert.match(html,/"Customer","Returned By","Product"/);
  assert.equal((html.match(/f\.returnUser&&returnedByName\(r\)!==f\.returnUser/g)||[]).length,2);
- assert.equal((html.match(/esc\(returnedByName\(r\)\|\|"—"\)/g)||[]).length,2);
+ assert.equal((html.match(/esc\(returnedByName\(r\)\|\|"—"\)/g)||[]).length,3);
  assert.match(html,/footer:\["","","","","","","Total","","",num\(tQty\)/);
  // local actions record the actor immediately
  assert.match(html,/r\.returnUser=currentUser\(\)\.name/);

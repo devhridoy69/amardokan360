@@ -19,7 +19,7 @@ test('overpayment shows accurate popup with amounts before save',()=>{
 });
 
 test('popup is Esc-dismissible and returns focus to payment for correction',()=>{
- assert.match(html,/function posValidationPopup\(title,lines,focusId\)/);
+ assert.match(html,/function posValidationPopup\(title,lines,focusId,msg\)/);
  assert.match(html,/false,\{dismissible:true\}\)/);
  assert.match(html,/Press <b>Esc<\/b> to close this message/);
  assert.match(html,/MODAL_FOCUS_ID=focusId\|\|"inv-payment"/);

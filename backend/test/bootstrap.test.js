@@ -52,14 +52,14 @@ function handler(sql,params=[]){
   group_name:'General',opening_due:0,total_due:215,status:'active'}];
  if(s.includes('FROM accounts'))return[{id:1,name:'Cash',type:'cash',
   opening_balance:0,balance:1234,status:'active'}];
+ if(s.includes('gross_sales'))return[{sales:40,gross_sales:40,return_sales:0,received:40,due:0,
+  invoices:1,profit:15,vat:0,transport:0,points:0}];
  if(s.includes('FROM invoice_items'))return[{id:11,invoice_id:7,product_id:1,
   product_name:'Pran Chips',rate:10,discount:2,price:8,qty:5,line_total:40}];
  if(s.includes("status='draft'")&&s.includes('FROM invoices i'))return[];
  if(s.includes('FROM invoices i'))return[{id:7,invoice_no:'INV-1007',branch_id:2,
   branch_name:'Branch 2',customer_name:'Karim',total_bill:40,payment:40,due:0,
   status:'completed',created_by_name:'Staff One'}];
- if(s.includes('total_bill),0) sales'))return[{sales:40,received:40,due:0,
-  invoices:1,profit:15}];
  if(s.includes('SUM(ii.qty'))return[{qty:5}];
  if(s.includes('FROM purchase_items'))return[{id:21,purchase_id:9,product_id:1,qty:100}];
  if(s.includes('FROM purchases p'))return[{id:9,purchase_no:'PUR-1009',branch_id:1,

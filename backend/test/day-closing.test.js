@@ -26,6 +26,10 @@ const payHist=r=>r.payments||[];
 const customerDue=()=>300;
 const supplierDue=()=>400;
 const dashBalances=()=>({opening:0,closing:0});
+// No server totals in this extracted harness: aggregate helpers
+// return null so day closing falls back to local rows.
+const aggRows=()=>null;const aggSum=()=>null;const cashAgg=()=>null;
+const CASH_PURCHASE_TYPES=[];
 const S={
  invoices:[{shopId:'1',date:'2026-12-10',totalBill:1000,payment:700,due:300,
    payments:[{date:'2026-12-10',amount:700}]},

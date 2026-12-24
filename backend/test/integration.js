@@ -533,6 +533,55 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   await ledgerSum(`ref_type='advance_booking' AND ref_id=?`,[bk2])===0);
  r=await call('POST',`/api/advance-bookings/${bk2}/cancel`,admin,{});
  ok('booking re-cancel blocked',r.status===400);
+ // Reserve: booking all branch stock blocks POS sale; cancel releases.
+ const bkResStock=await stockQty(1,6);
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,customer_id:2,
+  advance:0,items:[{product_id:6,qty:bkResStock}]});
+ ok('reserve booking created',r.status===201&&r.body.reserve_stock===1);
+ const bkRes=r.body.id,bkResTotal=r.body.total;
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,
+  payment:120,items:[{product_id:6,qty:1}]});
+ ok('reserved stock cannot be sold on POS',r.status===400
+  &&/Out of stock|Not enough stock/.test(r.body.error.message));
+ r=await call('POST',`/api/advance-bookings/${bkRes}/convert`,admin,
+  {payment:bkResTotal+1});
+ ok('convert overpayment blocked, no silent cap',r.status===400
+  &&/Payment is too much/.test(r.body.error.message));
+ r=await call('POST',`/api/advance-bookings/${bkRes}/cancel`,admin,{});
+ ok('reserve booking cancel releases stock',r.status===200);
+ r=await call('POST','/api/sales',admin,{branch_id:1,customer_id:2,
+  payment:120,items:[{product_id:6,qty:1}]});
+ ok('released stock sells again',r.status===201);
+ const bkResInv=r.body.invoice.id;
+ r=await call('DELETE',`/api/invoices/${bkResInv}`,admin,
+  {cause:'Integration test cleanup'});
+ ok('reserve release sale cleanup',r.status===200
+  &&await stockQty(1,6)===bkResStock);
+ // Deleted product: delete blocked while booked; legacy inactive
+ // product convert is a graceful 400, booking stays open.
+ r=await call('POST','/api/products',admin,{name:'Booking Delete Product',
+  barcode:'BKDEL1',group_name:'General',unit:'Pcs',buy_price:5,
+  sell_price:10,stocks:[{branch_id:1,qty:0}]});
+ const bkDelPid=r.body.id||r.body.product?.id;
+ r=await call('POST','/api/advance-bookings',admin,{branch_id:1,customer_id:2,
+  advance:5,items:[{product_id:bkDelPid,qty:1}]});
+ const bkDel=r.body.id;
+ ok('stock-out booking for delete test',r.status===201);
+ r=await callDel('/api/products/'+bkDelPid,admin);
+ ok('product with open booking delete blocked',r.status===400
+  &&/open advance booking/.test(r.body.error.message));
+ await pool.query(`UPDATE products SET status='inactive' WHERE id=?`,
+  [bkDelPid]);
+ r=await call('POST',`/api/advance-bookings/${bkDel}/convert`,admin,
+  {payment:5});
+ ok('deleted product convert graceful, no crash',r.status===400
+  &&/was deleted/.test(r.body.error.message));
+ const bkDelRow=(await pool.query(
+  `SELECT status FROM advance_bookings WHERE id=?`,[bkDel]))[0][0];
+ ok('deleted product booking still open',bkDelRow.status==='booked');
+ r=await call('POST',`/api/advance-bookings/${bkDel}/cancel`,admin,{});
+ ok('deleted product booking cancel refunds advance',
+  r.status===200&&r.body.refund===5);
  // Booking rate locked to final price, discount floor = purchase price
  // (Tea Leaf sell 120 branch1 final 120; buy may be mutated by earlier
  // product-update tests, so read it live)
@@ -1771,7 +1820,7 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   &&Number(obRow.n)===Number(ledgerBefore.n));
  r=await call('PUT',`/api/opening-balances/${counterOb}`,salesman,
   {counter:1,amount:6000});
- ok('locked counter opening edit blocked',r.status===409);
+ ok('locked counter opening edit blocked admin-only 403',r.status===403);
  r=await call('GET','/api/closing-balances?branch_id=1',admin);
  ok('admin sees salesman day closing',r.status===200
   &&r.body.data.some(x=>x.id===counterCb&&x.salesman_name==='counterman'
@@ -1780,6 +1829,67 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  ok('bootstrap other salesman counter rows hidden',r.status===200
   &&!(r.body.opening_balances||[]).some(x=>x.id===counterOb)
   &&!(r.body.closing_balances||[]).some(x=>x.id===counterCb));
+ // Phantom legacy anchor regression: an applied account-opening row
+ // (amount 0, even carrying salesman/shift) must not show as the
+ // salesman's entry nor block his counter submit with "already
+ // submitted"; he can submit his own (then it locks), manager sees it.
+ const legacyAnchor=await pool.query(`INSERT INTO opening_balances
+  (branch_id,account_id,balance_type,entry_date,amount,direction,note,
+   applied,salesman_user_id,shift_name,created_by)
+  VALUES(1,?,'cash','2026-12-06',0,'receivable','Legacy anchor',1,?,
+   'Full-Day',?)`,[counterAcc,smId,smId]);
+ const legacyAnchorId=legacyAnchor[0].insertId;
+ r=await call('GET','/api/opening-balances?branch_id=1',salesman);
+ ok('legacy anchor hidden from salesman entries',r.status===200
+  &&!r.body.data.some(x=>x.id===legacyAnchorId));
+ r=await call('POST','/api/opening-balances',salesman,{counter:1,branch_id:1,
+  account_id:counterAcc,entry_date:'2026-12-06',shift_name:'Full-Day',
+  amount:123,received_from:'Owner'});
+ ok('salesman submit not blocked by legacy anchor',r.status===201
+  &&Number(r.body.amount)===123);
+ const counterOb2=r.body.id;
+ r=await call('PUT',`/api/opening-balances/${counterOb2}`,salesman,
+  {counter:1,amount:200,received_from:'Manager'});
+ ok('POS user cannot increase submitted opening 403',r.status===403);
+ r=await call('PUT',`/api/opening-balances/${counterOb2}`,salesman,
+  {counter:1,amount:100});
+ ok('POS user cannot decrease submitted opening 403',r.status===403);
+ r=await call('PUT',`/api/opening-balances/${counterOb2}`,admin,
+  {counter:1,amount:200});
+ ok('admin opening edit without cause blocked',r.status===400);
+ r=await call('PUT',`/api/opening-balances/${counterOb2}`,admin,
+  {counter:1,amount:200,received_from:'Manager',
+   adjustment_cause:'Cash recount correction'});
+ ok('admin edits user opening with cause',r.status===200
+  &&Number(r.body.amount)===200&&r.body.adjustment
+  &&Number(r.body.adjustment.old_amount)===123
+  &&Number(r.body.adjustment.new_amount)===200);
+ r=await call('GET','/api/opening-balances/adjustments?branch_id=1',admin);
+ ok('admin opening edit report old/new/user/admin/cause',r.status===200
+  &&r.body.data.some(x=>Number(x.opening_balance_id)===Number(counterOb2)
+   &&Number(x.old_amount)===123&&Number(x.new_amount)===200
+   &&x.salesman_name==='counterman'&&x.admin_name
+   &&x.cause==='Cash recount correction'&&x.created_at));
+ r=await call('GET','/api/opening-balances/adjustments?branch_id=1',salesman);
+ ok('opening edit report admin only 403',r.status===403);
+ r=await call('GET','/api/opening-balances?branch_id=1',admin);
+ ok('manager sees salesman/shift/amount',r.status===200
+  &&r.body.data.some(x=>x.id===counterOb2&&Number(x.amount)===200
+   &&x.salesman_name==='counterman'&&x.shift_name==='Full-Day'));
+ obRow=(await pool.query(`SELECT salesman_user_id,shift_name,applied
+  FROM opening_balances WHERE id=?`,[legacyAnchorId]))[0][0];
+ ok('legacy anchor normalized, not counter',obRow.salesman_user_id===null
+  &&obRow.shift_name===null&&Number(obRow.applied)===1);
+ r=await call('GET','/api/bootstrap?branch_id=1',salesman);
+ ok('bootstrap salesman: own counter only, no phantom',r.status===200
+  &&(r.body.opening_balances||[]).some(x=>x.id===counterOb2)
+  &&!(r.body.opening_balances||[]).some(x=>x.id===legacyAnchorId)
+  &&!(r.body.opening_adjustments||[]).length);
+ r=await call('GET','/api/bootstrap?branch_id=1',admin);
+ ok('bootstrap admin opening edit report rows',r.status===200
+  &&(r.body.opening_adjustments||[]).some(x=>
+   Number(x.opening_balance_id)===Number(counterOb2)
+   &&Number(x.old_amount)===123&&Number(x.new_amount)===200));
  r=await call('POST','/api/closing-balances',salesman,{counter:1,branch_id:1,
   period_date:'2026-12-05',shift_name:'Morning',physical_cash:0});
  ok('closing without counter opening blocked',r.status===400);

@@ -64,8 +64,8 @@ test('purchase row price updates product master everywhere',()=>{
  // backend purchase-edit price sync endpoint + frontend call
  assert.match(accounts,/app\.put\('\/purchases\/:id\/prices'/);
  assert.match(accounts,/UPDATE purchase_items SET buy_price=\?,sell_price=\?,discount=\?/);
- assert.match(accounts,/UPDATE purchases SET subtotal=\?,total_amount=\?,due=\? WHERE id=\?/);
- assert.match(apiClient,/api\("\/api\/purchases\/" \+ d\.editId \+ "\/prices"/);
+ assert.match(accounts,/UPDATE purchases SET subtotal=\?,total_amount=\?,payment=\?,due=\? WHERE id=\?/);
+ assert.match(apiClient,/path = isEdit \? "\/api\/purchases\/" \+ d\.editId/);
  // final price never below buy in bootstrap/barcode endpoints
  assert.match(bootstrap,/Math\.min\(cents\(p\.branch_discount\),maxDiscC\)/);
  assert.match(products,/LEAST\(COALESCE\(bs\.discount,0\)/);

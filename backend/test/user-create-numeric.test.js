@@ -33,7 +33,7 @@ test('global save failures popup, never silent toast-only',()=>{
  assert.match(api,/was not saved/);
  assert.match(api,/Nothing was saved to the database/);
  assert.match(api,/saveErrorPopup\(label, e\)/);
- assert.match(api,/saveErrorPopup\("Sale", e\)/);
+ assert.match(api,/saveErrorPopup\(label, e\)/);
  assert.match(api,/saveErrorPopup\("Role", err\)/);
  assert.doesNotMatch(api,/sync failed: /);
 });

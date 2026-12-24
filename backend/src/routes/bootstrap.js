@@ -285,7 +285,10 @@ module.exports=async app=>{
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) net,
      COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
-     COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
+     COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out,
+      -- Purchase isolation: cash_flow excludes purchase/supplier-payment
+      -- ledger rows; balance (net) keeps the full account ledger.
+      COALESCE(SUM(CASE WHEN type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete') THEN amount END),0) flow_net
      FROM cash_ledger WHERE entry_date BETWEEN ? AND ? AND ${dScope.sql}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(bs.qty),0) qty,
@@ -625,7 +628,7 @@ module.exports=async app=>{
     purchase:Number(dPurchase.total),sold_qty:Number(dSold.qty),
     due_collection:Number(dCollection.total),
     supplier_payment:Number(dSupplierPay.total),
-    cash_flow:Number(dCash.net),balance:Number(dCash.net)},
+    cash_flow:Number(dCash.flow_net),balance:Number(dCash.net)},
    stock:dStock,branches:dBranches,
    ledger_daily:(dLedgerDaily||[]).map(r=>({
     date:String(r.entry_date instanceof Date

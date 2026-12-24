@@ -58,7 +58,7 @@ test('preserve only same-route background render; explicit reset clears',()=>{
  assert.match(html,/restorePreservedForm\(_preservedForm\)/);
  assert.match(html,/FORM_RESET_PENDING=true;render\(false\);return false/);
  assert.match(html,/FORM_RESET_PENDING=true;render\(false\);window\.scrollTo\(0,0\)/);
- assert.match(html,/cancelEdit:function\(route\)\{ui\(route\)\.editId=null;FORM_RESET_PENDING=true;render\(false\)\}/);
+ assert.match(html,/cancelEdit:function\(route\)\{if\(route==="newproduct"\)clearProductFormMessage\(\);ui\(route\)\.editId=null;FORM_RESET_PENDING=true;render\(false\)\}/);
  assert.match(api,/window\.addEventListener\("focus", focusRefresh\)/);
  assert.equal(html,appHtml,'index.html = frontend/public/app.html');
 });

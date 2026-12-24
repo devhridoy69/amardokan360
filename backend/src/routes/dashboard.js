@@ -33,7 +33,10 @@ module.exports=async app=>{
    WHERE payment_date BETWEEN ? AND ? AND ${invScope.sql}`,[from,to,...invScope.params]);
   const cash=await one(`SELECT COALESCE(SUM(amount),0) net,
     COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
-    COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out
+    COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out,
+    -- Purchase isolation: cash_flow excludes purchase/supplier-payment
+    -- ledger rows; balance (net) keeps the full account ledger.
+    COALESCE(SUM(CASE WHEN type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete') THEN amount END),0) flow_net
    FROM cash_ledger WHERE entry_date BETWEEN ? AND ? AND ${invScope.sql}`,
    [from,to,...invScope.params]);
   const stockScope=branchScope(req,'bs.branch_id');
@@ -58,6 +61,6 @@ module.exports=async app=>{
     invoices:Number(sales.invoices),expenses:Number(expense.total),profit,
     purchase:Number(purchase.total),sold_qty:Number(sold.qty),
     due_collection:Number(collection.total),supplier_payment:Number(supplierPay.total),
-    cash_flow:Number(cash.net),balance:Number(cash.net)},
+    cash_flow:Number(cash.flow_net),balance:Number(cash.net)},
    stock,branches};});
 };

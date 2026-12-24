@@ -14,7 +14,7 @@ test('product purchase form spec + discount floor + history/print',()=>{
   'pur-barcode-cell','pur-totalrow','aria-label="Remove item"',
   '>Discount</label>','>Select Account</label>','>Category</label>','>Group</label>','id="inv-group"','>Payment</label>',
   '>Subtotal</span>','Product Purchase Report','def:kind==="purchase"?monthStart()',
-  'Product Purchase + A4 Print','Product Purchase + POS Print',
+  '(sale?"Save Sale":"Purchase")','(sale?"Save + POS Print":"A4 Print")','>POS Print</button>','>Save as Draft</button>',
   '"Challan No"','Total Buy: ','Total Sell: '])
   assert.ok(html.includes(label),label);
  assert.ok(html.includes('Discount cannot take Sell Price below Purchase Price'));

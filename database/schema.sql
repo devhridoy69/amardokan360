@@ -216,7 +216,7 @@ CREATE TABLE IF NOT EXISTS purchases(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  purchase_no VARCHAR(30) NULL UNIQUE, challan_no VARCHAR(40) NULL,
  supplier_note VARCHAR(255) NULL, due_collection_date DATE NULL,
- expense_category VARCHAR(80) NULL, previous_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+ expense_category VARCHAR(80) NULL, purchase_group VARCHAR(80) NULL, previous_due DECIMAL(12,2) NOT NULL DEFAULT 0,
  branch_id BIGINT UNSIGNED NOT NULL,
  supplier_id BIGINT UNSIGNED NULL, supplier_name VARCHAR(160) NULL,
  account_id BIGINT UNSIGNED NULL,

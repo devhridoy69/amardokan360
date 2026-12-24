@@ -9,9 +9,11 @@ const accounts=fs.readFileSync(path.join(root,'backend/src/routes/accounts.js'),
 test('product purchase form spec + discount floor + history/print',()=>{
  assert.strictEqual(html,appHtml);
  for(const label of ['Challan Number','Invoice Number','Search supplier',
-  'App.addSupplierModal()','>Barcode</label>','>Product Search</label>',
-  '"Qty","Buy Price","Sell Price","Total Buy Price","Total Sell Price","Discount","Note"',
-  'aria-label="Remove item"','Payment Method','Expense Category','Payment Amount',
+  'App.addSupplierModal()','>Barcode Machine</label>','>Product</label>','Search product',
+  '"Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Note","Barcode"',
+  'pur-barcode-cell','pur-totalrow','aria-label="Remove item"',
+  '>Discount</label>','>Select Account</label>','>Category</label>','>Group</label>','id="inv-group"','>Payment</label>',
+  '>Subtotal</span>','Product Purchase Report','def:kind==="purchase"?monthStart()',
   'Product Purchase + A4 Print','Product Purchase + POS Print',
   '"Challan No"','Total Buy: ','Total Sell: '])
   assert.ok(html.includes(label),label);
@@ -21,4 +23,56 @@ test('product purchase form spec + discount floor + history/print',()=>{
  assert.ok(api.includes('note: i.note || i.desc || undefined'));
  assert.ok(fs.existsSync(path.join(root,
   'database/migrations/2026-12-23-product-purchase.sql')));
+ assert.ok(fs.existsSync(path.join(root,
+  'database/migrations/2026-12-24-purchase-group.sql')));
+ assert.ok(accounts.includes('purchase_group'));
+ assert.ok(api.includes('purchase_group: d.group'));
+ // screenshot order: challan, invoice, date, supplier, barcode, product
+ assert.ok(html.indexOf('challanCol+invoiceCol+dateCol+partyCol+barcodeCol+productCol')>0);
+ // invoice number system-generated readonly, date selectable default today
+ assert.ok(html.includes('readonly value="'));
+ assert.ok(html.includes('id="inv-date" type="date"'));
+ assert.ok(html.includes('deletedreports'),'Deleted Reports preserved');
+});
+
+test('purchase invoice view: screenshot style, supplier totals, words, edit/print/POS',()=>{
+ const vm=require('node:vm');
+ for(const label of ['Purchase Invoice View','PURCHASE INVOICE','Supplier ID:','Supplier Name',
+  'ID No.','Invoice No.','Purchase Date','SL No.','Return Quantity','Rate','Amount',
+  'Supplier Total Bill','Supplier Total Payment','Supplier Total Due',
+  'Subtotal','Vat','Transport','Discount','Total (In words) :',
+  'function purchaseInvoiceHtml','if(pur)return purchaseInvoiceHtml(r)',
+  ' POS Print</button>','App.invPrintPos(',
+  'App.closeModal();App.invEdit(',
+  'This Software Developed By AmarDokan360  01780-960370'])
+  assert.ok(html.includes(label),label);
+ const start=html.indexOf('function fmtDateLong');
+ const end=html.indexOf('function invoiceHtml',start);
+ assert.ok(start>0&&end>start);
+ const sandbox={
+  S:{business:{name:'Test Shop',address:'Dhaka',mobile:'01700000000',email:'a@b.com',invNote:''},
+   suppliers:[{id:'1427',name:'MD Mim',address:'0',mobile:'01706689514',opening:0}],
+   purchases:[{id:'45263',no:'116',supplier:'MD Mim',totalBill:1050,payment:0,due:1050},
+              {id:'1',no:'1',supplier:'MD Mim',totalBill:1000,payment:400,due:600}],
+   supplierPayments:[]},
+  esc:s=>String(s==null?'':s),money:n=>(+n||0).toFixed(2),num:n=>String(+n||0),
+  r2:n=>Math.round((+n||0)*100)/100,sum:(rows,k)=>rows.reduce((a,r)=>a+(+r[k]||0),0),
+  supplierDue:()=>1650,shopById:()=>({name:'Test Shop',address:'Dhaka',mobile:'01700000000'}),
+  logoHtml:()=>'LOGO'};
+ vm.createContext(sandbox);
+ vm.runInContext(html.slice(start,end),sandbox);
+ assert.strictEqual(sandbox.amountInWords(1050),'One Thousand Fifty Taka Only');
+ assert.strictEqual(sandbox.amountInWords(1320567),
+  'Thirteen Lakh Twenty Thousand Five Hundred Sixty Seven Taka Only');
+ const tot=sandbox.supplierTotals('MD Mim');
+ assert.strictEqual(tot.bill,2050);assert.strictEqual(tot.payment,400);
+ assert.strictEqual(tot.due,1650);assert.strictEqual(tot.bill-tot.payment,tot.due);
+ const out=sandbox.purchaseInvoiceHtml({id:'45263',no:'116',challan:'02546',date:'2026-12-24',
+  supplier:'MD Mim',shopId:'s1',items:[{name:'Demo P',qty:30,returnedQty:0,price:35}],
+  lineTotal:1050,vat:0,transport:0,discount:0,totalBill:1050,payment:0,due:1050,note:''});
+ for(const label of ['PURCHASE INVOICE','1427','MD Mim','45263','116','24 December 2026',
+  'Demo P','Return Quantity','1,050.00'.replace(',',''),'One Thousand Fifty Taka Only',
+  'Supplier Total Bill','2,050.00'.replace(',','')])
+  assert.ok(out.includes(label),label);
+ assert.ok(!out.includes('@page{size:auto'),'fluid print + A4 footer not blocked');
 });

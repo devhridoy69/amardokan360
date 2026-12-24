@@ -46,11 +46,11 @@ module.exports=async app=>{
    const prevDue=supplier?await supplierDue(supplier.id,conn):0;
    const dueDate=/^\d{4}-\d{2}-\d{2}$/.test(b.due_collection_date||'')?b.due_collection_date:null;
    const r=await q(`INSERT INTO purchases(purchase_no,challan_no,supplier_note,
-     due_collection_date,expense_category,previous_due,branch_id,supplier_id,supplier_name,
+     due_collection_date,expense_category,purchase_group,previous_due,branch_id,supplier_id,supplier_name,
      account_id,subtotal,discount,vat,transport,total_amount,payment,due,purchase_date,status,created_by)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [`TMP-${crypto.randomBytes(8).toString('hex')}`,clean(b.challan_no,40)||null,
-     clean(b.supplier_note,255)||null,dueDate,clean(b.expense_category,80)||null,prevDue,
+     clean(b.supplier_note,255)||null,dueDate,clean(b.expense_category,80)||null,clean(b.purchase_group,80)||null,prevDue,
      branchId,supplier?.id||null,
      supplier?.company_name||clean(b.supplier_name,160),accountId,taka(subtotalC),
      taka(discountC),b.vat||0,b.transport||0,taka(totalC),taka(appliedC),taka(dueC),

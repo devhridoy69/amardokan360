@@ -286,7 +286,7 @@
       customer: r.customer_name || r.supplier_name || "Walk-in Customer",
       supplier: r.supplier_name || r.customer_name || "",
       contact: r.customer_mobile || r.supplier_mobile || "", address: r.customer_address || r.supplier_address || "",
-      group: "General", user: r.created_by_name || "", userId: r.created_by_username || "", createdById: r.created_by != null ? r.created_by : null, createdAt: r.created_at || "",
+      group: r.purchase_group || "General", user: r.created_by_name || "", userId: r.created_by_username || "", createdById: r.created_by != null ? r.created_by : null, createdAt: r.created_at || "",
       items: (r.items || []).map(function (i) {
         return { name: i.product_name, code: i.barcode || "", price: num(i.price),
           rate: num(i.rate), discAmt: num(i.discount), sell: num(i.rate),
@@ -1052,7 +1052,7 @@
           supplier_name: d.party,
           account_id: apiIdOf(S.accounts, d.account), challan_no: d.challan || undefined,
           purchase_date: d.date || rec.date, supplier_note: d.note || undefined,
-          due_collection_date: d.dueDate || undefined, expense_category: d.category || undefined,
+          due_collection_date: d.dueDate || undefined, expense_category: d.category || undefined, purchase_group: d.group || undefined,
           payment: num(rec.payment), discount: num(rec.discount), transport: num(rec.transport),
           vat: num(rec.vat), items: items } });
       } else {

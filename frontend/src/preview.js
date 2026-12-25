@@ -6,7 +6,6 @@ const DATA_KEY = 'amardokan360-preview-data-v1';
 export const PREVIEW_USER = {
   id: 1, username: 'admin', full_name: 'Owner Admin', role: 'admin', branch_id: null,
 };
-export const PREVIEW_CREDENTIALS = { username: 'admin', password: 'admin123' };
 
 function seed() {
   const now = new Date();

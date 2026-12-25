@@ -1,5 +1,6 @@
 'use strict';
-/* Server Information metrics (admin only).
+/* Server Information metrics (admin only) + Settings > Backup
+   (permission-gated database backup download / restore upload).
    Per-metric source priority on cPanel/CloudLinux shared hosting:
    1) cPanel UAPI as account user (ResourceUsage + Quota, no password/token)
    2) CloudLinux LVE (/proc/lve/list, own UID row)
@@ -7,8 +8,13 @@
    4) App process / home-folder measurement, labelled honestly.
    Whole-server totals are never presented as account usage. */
 const os=require('os');const fs=require('fs');const path=require('path');
-const {execFile}=require('child_process');
-const {requireAuth,adminOnly}=require('../middleware');
+const {execFile,spawn}=require('child_process');
+const {PassThrough}=require('stream');
+const cfg=require('../config');
+const {one}=require('../db');
+const {audit,bad,HttpError,forbidden}=require('../helpers');
+const {checkPassword}=require('../auth');
+const {requireAuth,adminOnly,fail}=require('../middleware');
 const MB=1024*1024,KB=1024;
 let cache={at:0,data:null},metricsInFlight=null,diskCache={at:0,data:null},uapiCache={at:0,data:null,debug:null};
 let lastCpu=null,lastLveCpu=null,lastCgCpu=null;
@@ -376,7 +382,217 @@ async function computeMetrics(){
   'Account-level where available; each card shows its source';
  data.debug=debug;
  cache={at:Date.now(),data};return data;}
+
+/* ---- Settings > Backup: database backup download / restore ----
+   Permission: Admin/Super Admin always; any other user needs the
+   Settings "backup" permission — view/create to download, edit/delete
+   to restore (restore overwrites the whole database, so it needs the
+   stronger grant). The stored grant is also read directly so the
+   endpoint works as soon as the permission option exists in the UI,
+   even before it is added to the central permission catalogue.
+   Secrets: DB host/user/name come from server env config only; the DB
+   password reaches mysqldump/mysql via the MYSQL_PWD child env, never
+   on the command line, never in a response, filename or audit row. */
+const BACKUP_DOWNLOAD_ACTIONS=['view','create'];
+const BACKUP_RESTORE_ACTIONS=['edit','delete'];
+let backupBusy=false;
+function backupActionsAllowed(actions,kind){
+ const list=Array.isArray(actions)?actions:[];
+ const need=kind==='restore'?BACKUP_RESTORE_ACTIONS:BACKUP_DOWNLOAD_ACTIONS;
+ return need.some(a=>list.includes(a));}
+async function backupPerms(req){
+ const u=req.user||{};
+ if(['admin','superadmin'].includes(u.role))
+  return{canBackup:true,canRestore:true};
+ let actions=[];
+ const fromToken=u.permissions&&u.permissions.backup;
+ if(Array.isArray(fromToken))actions=actions.concat(fromToken);
+ try{const row=await one(
+   `SELECT actions FROM user_permissions WHERE user_id=? AND page='backup'`,
+   [u.id]);
+  if(row){const parsed=typeof row.actions==='string'
+    ?JSON.parse(row.actions):row.actions;
+   if(Array.isArray(parsed))actions=actions.concat(parsed);}}catch{}
+ actions=[...new Set(actions.filter(a=>typeof a==='string'))];
+ return{canBackup:backupActionsAllowed(actions,'download'),
+  canRestore:backupActionsAllowed(actions,'restore')};}
+function requireBackup(kind){return async(req,reply)=>{
+ const perms=await backupPerms(req);
+ req.backupPerms=perms;
+ const ok=kind==='restore'?perms.canRestore:perms.canBackup;
+ if(!ok)return fail(reply,403,'FORBIDDEN',
+  kind==='restore'
+   ?'Backup restore permission required — ask Admin'
+   :'Backup permission required — ask Admin');};}
+function safeDbName(){
+ const name=String(cfg.db.database||'');
+ if(!/^[A-Za-z0-9_$-]+$/.test(name))
+  throw new HttpError(500,'BACKUP_CONFIG',
+   'Database backup is not configured correctly on the server');
+ return name;}
+function backupFilename(now=new Date()){
+ const pad=n=>String(n).padStart(2,'0');
+ return `amardokan360-backup-${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.sql`;}
+const childEnv=()=>({...process.env,MYSQL_PWD:cfg.db.password||''});
+const connArgs=()=>['--host='+cfg.db.host,'--port='+cfg.db.port,
+ '--user='+cfg.db.user,'--default-character-set=utf8mb4'];
+/* Single-database dump (no CREATE DATABASE/USE in the file, so restore
+   can only write into this app's own database). --single-transaction
+   keeps POS sales running during backup; --no-tablespaces avoids
+   needing PROCESS privilege on shared cPanel hosting. */
+const dumpArgs=()=>[ ...connArgs(),'--single-transaction','--quick',
+ '--no-tablespaces','--hex-blob','--skip-comments',safeDbName()];
+const mysqlArgs=()=>[ ...connArgs(),safeDbName()];
+function binaryAvailable(bin){
+ return new Promise(resolve=>{
+  execFile(bin,['--version'],{timeout:3000,env:childEnv()},
+   err=>resolve(!err));});}
+/* Restore file gate. A backup made by the download above passes; a
+   file that tries to create/drop databases or users, grant rights,
+   read/write server files, or switch database is rejected whole —
+   nothing is executed. DEFINER clauses (host-specific account names
+   from another server) are stripped so views/triggers restore here. */
+function validateRestoreSql(sql){
+ if(typeof sql!=='string'||!sql.trim())
+  throw bad('Backup file is empty — choose a valid .sql backup file');
+ if(Buffer.byteLength(sql,'utf8')>cfg.backup.maxRestoreBytes)
+  throw new HttpError(413,'BACKUP_TOO_LARGE',
+   'Backup file is too large for restore on this server');
+ if(!/CREATE TABLE|INSERT INTO/i.test(sql))
+  throw bad('This does not look like an AmarDokan360 database backup (.sql) file');
+ const banned=[
+  [/\bDROP\s+DATABASE\b/i,'drop a database'],
+  [/\bCREATE\s+DATABASE\b/i,'create a database'],
+  [/^\s*USE\s+`?[A-Za-z0-9_$-]+`?\s*;/im,'switch to another database'],
+  [/\bGRANT\b[^;]*\bON\b/i,'grant database rights'],
+  [/\b(CREATE|ALTER|DROP)\s+USER\b/i,'change database users'],
+  [/\bLOAD_FILE\s*\(/i,'read server files'],
+  [/\bINTO\s+(OUTFILE|DUMPFILE)\b/i,'write server files'],
+  [/\b(sys_exec|sys_eval)\s*\(/i,'run server commands']];
+ for(const[re,what]of banned)
+  if(re.test(sql))throw bad(
+   `Restore blocked: this file tries to ${what}. Only a backup downloaded from AmarDokan360 can be restored.`);
+ return sql.replace(/DEFINER=`[^`]*`@`[^`]*`/gi,'')
+           .replace(/DEFINER=[A-Za-z0-9_$-]+@[A-Za-z0-9_%.-]+/gi,'');}
+function runRestore(sql){
+ return new Promise((resolve,reject)=>{
+  const child=spawn(cfg.backup.mysqlBin,mysqlArgs(),
+   {env:childEnv(),stdio:['pipe','ignore','pipe']});
+  let stderr='',settled=false;
+  const timer=setTimeout(()=>{child.kill('SIGKILL');
+   if(!settled){settled=true;reject(new HttpError(504,'RESTORE_TIMEOUT',
+    'Restore took too long and was stopped. Check the database before trying again.'));}},
+   cfg.backup.timeoutMs);
+  child.stderr.on('data',d=>{if(stderr.length<4096)stderr+=d;});
+  child.on('error',e=>{clearTimeout(timer);
+   if(!settled){settled=true;reject(new HttpError(500,'RESTORE_UNAVAILABLE',
+    e&&e.code==='ENOENT'
+     ?'Restore is not available on this server (mysql client not found). Ask the hosting provider or Admin.'
+     :'Restore could not start on this server. Nothing was changed.'));}});
+  child.on('close',code=>{clearTimeout(timer);if(settled)return;settled=true;
+   if(code===0)return resolve(true);
+   reject(new HttpError(400,'RESTORE_FAILED',
+    'Restore failed — the backup file could not be applied. '+
+    'The database may be partly restored; download a fresh backup check and ask Admin before retrying.'));});
+  child.stdin.on('error',()=>{});
+  child.stdin.end(sql);});}
+async function backupStatus(req){
+ const perms=req.backupPerms||await backupPerms(req);
+ const[downloadOk,restoreOk]=perms.canBackup||perms.canRestore
+  ?await Promise.all([binaryAvailable(cfg.backup.mysqldumpBin),
+     binaryAvailable(cfg.backup.mysqlBin)])
+  :[false,false];
+ return{can_backup:perms.canBackup,can_restore:perms.canRestore,
+  download_available:!!(perms.canBackup&&downloadOk),
+  restore_available:!!(perms.canRestore&&restoreOk),
+  max_restore_bytes:cfg.backup.maxRestoreBytes,
+  restore_confirm_word:'RESTORE'};}
+async function backupDownload(req,reply){
+ if(backupBusy)throw new HttpError(409,'BACKUP_BUSY',
+  'Another backup or restore is running — wait for it to finish');
+ backupBusy=true;
+ const filename=backupFilename();
+ let child;
+ try{child=spawn(cfg.backup.mysqldumpBin,dumpArgs(),
+   {env:childEnv(),stdio:['ignore','pipe','pipe']});}
+ catch{backupBusy=false;
+  throw new HttpError(500,'BACKUP_UNAVAILABLE',
+   'Backup is not available on this server. Nothing was changed.');}
+ let stderr='';
+ child.stderr.on('data',d=>{if(stderr.length<4096)stderr+=d;});
+ /* Wait for the first bytes (or an early failure) before sending
+    download headers, so a missing mysqldump / bad DB login returns a
+    clear English JSON error instead of a broken empty .sql file. */
+ const first=await new Promise(resolve=>{
+  let done=false;const finish=v=>{if(!done){done=true;resolve(v);}};
+  const timer=setTimeout(()=>finish({error:'timeout'}),30000);
+  child.once('error',e=>{clearTimeout(timer);finish({error:e});});
+  child.stdout.once('data',chunk=>{clearTimeout(timer);finish({chunk});});
+  child.once('close',code=>{clearTimeout(timer);
+   finish({error:new Error('mysqldump exited '+code)});});});
+ if(first.error){backupBusy=false;
+  try{child.kill('SIGKILL');}catch{}
+  req.log.error({backupError:String(first.error&&first.error.message||first.error),
+   stderr:stderr.slice(0,500)},'database backup failed to start');
+  throw new HttpError(500,'BACKUP_FAILED',
+   first.error&&first.error.code==='ENOENT'
+    ?'Backup is not available on this server (mysqldump not found). Ask the hosting provider or Admin.'
+    :'Backup could not be created. Check the database connection and try again.');}
+ const out=new PassThrough();
+ out.write(first.chunk);child.stdout.pipe(out);
+ const killer=setTimeout(()=>{try{child.kill('SIGKILL');}catch{}},
+  cfg.backup.timeoutMs);
+ child.once('close',code=>{clearTimeout(killer);backupBusy=false;
+  if(code!==0)req.log.error({code,stderr:stderr.slice(0,500)},
+   'database backup stream ended with error');});
+ child.once('error',()=>{clearTimeout(killer);backupBusy=false;});
+ await audit(req,'Database Backup',filename);
+ reply.header('Content-Type','application/sql; charset=utf-8');
+ reply.header('Content-Disposition',`attachment; filename="${filename}"`);
+ reply.header('Cache-Control','no-store');
+ return reply.send(out);}
+async function backupRestore(req){
+ if(backupBusy)throw new HttpError(409,'BACKUP_BUSY',
+  'Another backup or restore is running — wait for it to finish');
+ const body=req.body;
+ const sql=typeof body==='string'?body:(body&&body.sql);
+ const confirm=typeof body==='object'&&body?body.confirm
+  :req.headers['x-restore-confirm'];
+ const password=typeof body==='object'&&body?body.password
+  :req.headers['x-restore-password'];
+ if(String(confirm||'')!=='RESTORE')
+  throw bad('Restore confirmation required — type RESTORE to confirm. Nothing was changed.');
+ if(!password)
+  throw bad('Enter your password to restore the database. Nothing was changed.');
+ const me=await one('SELECT password_hash FROM users WHERE id=?',[req.user.id]);
+ if(!me||!await checkPassword(String(password),me.password_hash))
+  throw forbidden('Wrong password — restore cancelled. Nothing was changed.');
+ const cleanSql=validateRestoreSql(sql);
+ backupBusy=true;
+ try{
+  await audit(req,'Database Restore Started',
+   `${Buffer.byteLength(cleanSql,'utf8')} bytes`);
+  await runRestore(cleanSql);
+  /* Audit again after restore: the pre-restore row was overwritten by
+     the restored data, this row lands in the restored database. */
+  await audit(req,'Database Restore','Completed');
+  return{ok:true,message:'Database restored successfully. Please login again.'};
+ }finally{backupBusy=false;}}
+
 module.exports=async app=>{app.addHook('preHandler',requireAuth);
  app.get('/system/metrics',{preHandler:adminOnly,
-  config:{rateLimit:{max:180,timeWindow:'1 minute'}}},async()=>metrics());};
-module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,parseHumanBytes,toBytes,parseBandwidthQuery,parseStatsBandwidth,processCount,metrics,hosterInfo};
+  config:{rateLimit:{max:180,timeWindow:'1 minute'}}},async()=>metrics());
+ app.get('/system/backup/status',async req=>backupStatus(req));
+ app.get('/system/backup/download',
+  {preHandler:requireBackup('download'),
+   config:{rateLimit:{max:10,timeWindow:'1 hour'}}},backupDownload);
+ app.get('/system/backup',
+  {preHandler:requireBackup('download'),
+   config:{rateLimit:{max:10,timeWindow:'1 hour'}}},backupDownload);
+ app.post('/system/backup/restore',
+  {preHandler:requireBackup('restore'),
+   config:{rateLimit:{max:5,timeWindow:'1 hour'}}},backupRestore);
+ app.post('/system/restore',
+  {preHandler:requireBackup('restore'),
+   config:{rateLimit:{max:5,timeWindow:'1 hour'}}},backupRestore);};
+module.exports._test={cpuSample,homeDisk,parseLveList,parseCpuMax,parseUapi,parseHumanBytes,toBytes,parseBandwidthQuery,parseStatsBandwidth,processCount,metrics,hosterInfo,backupFilename,validateRestoreSql,dumpArgs,mysqlArgs,backupActionsAllowed};

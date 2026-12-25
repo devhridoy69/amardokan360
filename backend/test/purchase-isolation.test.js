@@ -29,7 +29,7 @@ test('purchase isolation: income/profit/expense/cash-flow exclude purchase',()=>
  assert.ok(!html.includes('[pre+" CASH FLOW","৳ "+money(_cash.net)'));
  // backend cash_flow excludes purchase ledger types; balance keeps full ledger
  for(const src of [dash,boot]){
-  assert.ok(src.includes("type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete')"));
+  assert.ok(src.includes("type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete','supplier_refund')"));
   assert.ok(src.includes('flow_net'));
  }
  assert.ok(dash.includes('cash_flow:Number(cash.flow_net),balance:Number(cash.net)'));

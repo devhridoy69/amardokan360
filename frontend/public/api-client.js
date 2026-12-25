@@ -388,9 +388,70 @@
       canonical((opts && opts.body) || {});
   }
 
-  /* ---------- durable offline queue (IndexedDB, localStorage fallback) ---------- */
+  /* ---------- durable offline queue (IndexedDB, localStorage fallback) ----------
+     Two-tab safety: a tab NEVER rewrites the whole queue from its own
+     memory (the old clear()+put-all persist let a stale second tab
+     erase a sale queued in the first tab). Every add/remove/update is
+     a single-record write by unique id (= idempotency_key), writes are
+     serialized across tabs with the Web Locks API when available, the
+     stored queue is re-read and merged by id before every mutation,
+     and other tabs are notified (BroadcastChannel + storage event) to
+     merge the change. No duplicates: an id already queued is kept
+     as-is, so its idempotency key and body never change. */
   var QUEUE_LS = "ad360-sync-queue-v1";
+  var QUEUE_TOMB_LS = "ad360-sync-queue-tomb-v1";
+  var QUEUE_SIGNAL_LS = "ad360-sync-queue-signal-v1";
   var queueCache = null, queueLoadPromise = null, queueSyncing = false;
+  var queueChannel = null;
+  function mergeQueueById(stored, local) {
+    var byId = {}, out = [];
+    (Array.isArray(stored) ? stored : []).forEach(function (e) {
+      if (!e || e.id == null || byId[String(e.id)]) return;
+      byId[String(e.id)] = e; out.push(e); });
+    /* Local rows survive a merge only while their own write is still
+       in flight; a row another tab already synced/discarded (gone
+       from storage) must not be resurrected from this tab's memory. */
+    (Array.isArray(local) ? local : []).forEach(function (e) {
+      if (!e || e.id == null || byId[String(e.id)] || !e._pendingPersist)
+        return;
+      byId[String(e.id)] = e; out.push(e); });
+    return out;
+  }
+  function withQueueLock(fn, ifAvailable) {
+    try {
+      if (navigator.locks && navigator.locks.request)
+        return navigator.locks.request("ad360-offline-queue",
+          { mode: "exclusive", ifAvailable: !!ifAvailable },
+          function (lock) {
+            if (ifAvailable && !lock) return null; // another tab syncing
+            return fn(); });
+    } catch (e) {}
+    return Promise.resolve().then(fn);
+  }
+  function queueSignal() {
+    try { if (queueChannel) queueChannel.postMessage("queue"); } catch (e) {}
+    try { localStorage.setItem(QUEUE_SIGNAL_LS,
+      String(Date.now()) + "-" + Math.random()); } catch (e) {}
+  }
+  function onQueueSignal() {
+    queueRefresh().then(function () {
+      try { reinjectQueue(); } catch (e) {}
+      badge();
+      try {
+        if (window.render && location.hash.indexOf("syncfailed") >= 0)
+          render(false);
+      } catch (e) {}
+    }).catch(function () {});
+  }
+  try {
+    if (window.BroadcastChannel) {
+      queueChannel = new BroadcastChannel("ad360-offline-queue");
+      queueChannel.onmessage = onQueueSignal;
+    }
+  } catch (e) { queueChannel = null; }
+  window.addEventListener("storage", function (e) {
+    if (e.key === QUEUE_SIGNAL_LS || e.key === QUEUE_LS) onQueueSignal();
+  });
   function idbOpen() {
     return new Promise(function (resolve, reject) {
       if (!window.indexedDB) return reject(new Error("no indexeddb"));
@@ -410,37 +471,85 @@
       req.onerror = function () { reject(req.error); };
     });
   }
-  function idbPutAll(db, rows) {
+  function idbPutOne(db, row) {
     return new Promise(function (resolve, reject) {
       var tx = db.transaction("queue", "readwrite");
-      var store = tx.objectStore("queue");
-      store.clear();
-      rows.forEach(function (r) { store.put(r); });
+      tx.objectStore("queue").put(row);
       tx.oncomplete = function () { resolve(true); };
       tx.onerror = function () { reject(tx.error); };
     });
   }
+  function idbDeleteOne(db, id) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction("queue", "readwrite");
+      tx.objectStore("queue").delete(id);
+      tx.oncomplete = function () { resolve(true); };
+      tx.onerror = function () { reject(tx.error); };
+    });
+  }
+  function lsQueueRows() {
+    var rows = [], tomb = {};
+    try { rows = JSON.parse(localStorage.getItem(QUEUE_LS) || "[]"); }
+    catch (e) { rows = []; }
+    try { tomb = JSON.parse(localStorage.getItem(QUEUE_TOMB_LS) || "{}"); }
+    catch (e) { tomb = {}; }
+    if (!Array.isArray(rows)) rows = [];
+    return rows.filter(function (e) {
+      return e && e.id != null && !tomb[String(e.id)]; });
+  }
+  function queueReadStored() {
+    return idbOpen().then(idbAll).then(function (rows) {
+      return Array.isArray(rows) ? rows : []; })
+    .catch(function () { return lsQueueRows(); });
+  }
+  function queueRefresh() {
+    return queueReadStored().then(function (rows) {
+      queueCache = mergeQueueById(rows, queueCache || []);
+      badge(); return queueCache; });
+  }
   function queueLoad() {
     if (queueCache) return Promise.resolve(queueCache);
     if (queueLoadPromise) return queueLoadPromise;
-    queueLoadPromise = idbOpen().then(idbAll).then(function (rows) {
-      queueCache = Array.isArray(rows) ? rows : [];
-      return queueCache;
-    }).catch(function () {
-      try { queueCache = JSON.parse(localStorage.getItem(QUEUE_LS) || "[]"); }
-      catch (e) { queueCache = []; }
-      if (!Array.isArray(queueCache)) queueCache = [];
-      return queueCache;
-    }).then(function (rows) { badge(); return rows; });
+    queueLoadPromise = queueRefresh().then(function (rows) {
+      queueLoadPromise = null; return rows; },
+    function () { queueLoadPromise = null; queueCache = queueCache || [];
+      return queueCache; });
     return queueLoadPromise;
   }
-  function queuePersist() {
-    var rows = queueCache || [];
-    return idbOpen().then(function (db) { return idbPutAll(db, rows); })
+  function queueStorePut(entry) {
+    var row = Object.assign({}, entry); delete row._pendingPersist;
+    return idbOpen().then(function (db) { return idbPutOne(db, row); })
       .catch(function () {
+        /* localStorage fallback: merge by id, never replace the whole
+           list with this tab's memory. */
+        var rows = mergeQueueById(lsQueueRows(), []);
+        var ix = rows.findIndex(function (x) {
+          return String(x.id) === String(row.id); });
+        if (ix >= 0) rows[ix] = row; else rows.push(row);
+        var tomb = {};
+        try { tomb = JSON.parse(localStorage.getItem(QUEUE_TOMB_LS) || "{}"); }
+        catch (e) {}
+        delete tomb[String(row.id)];
+        localStorage.setItem(QUEUE_TOMB_LS, JSON.stringify(tomb));
         localStorage.setItem(QUEUE_LS, JSON.stringify(rows));
         return true;
-      }).then(function () { badge(); return true; });
+      });
+  }
+  function queueStoreDelete(id) {
+    return idbOpen().then(function (db) { return idbDeleteOne(db, id); })
+      .catch(function () {
+        var tomb = {};
+        try { tomb = JSON.parse(localStorage.getItem(QUEUE_TOMB_LS) || "{}"); }
+        catch (e) {}
+        tomb[String(id)] = Date.now();
+        Object.keys(tomb).forEach(function (k) {
+          if (Date.now() - tomb[k] > 7 * 24 * 3600 * 1000) delete tomb[k]; });
+        localStorage.setItem(QUEUE_TOMB_LS, JSON.stringify(tomb));
+        localStorage.setItem(QUEUE_LS, JSON.stringify(
+          lsQueueRows().filter(function (x) {
+            return String(x.id) !== String(id); })));
+        return true;
+      });
   }
   function currentUserRow() {
     var me = (S.users || []).filter(function (u) {
@@ -466,7 +575,6 @@
     return window.can ? can("syncfailed", action) : false;
   }
   async function queueAdd(entry) {
-    await queueLoad();
     var me = currentUserRow() || {};
     entry.id = entry.id || (entry.body && entry.body.idempotency_key) || newIdemKey();
     if (entry.body && !entry.body.idempotency_key)
@@ -477,27 +585,45 @@
     entry.status = entry.status || "pending";
     entry.attempts = entry.attempts || 0;
     entry.reason = entry.reason || "";
-    var ix = queueCache.findIndex(function (x) { return x.id === entry.id; });
-    if (ix >= 0) queueCache[ix] = entry; else queueCache.push(entry);
-    await queuePersist(); // durable BEFORE print is released
-    try {
-      if (navigator.storage && navigator.storage.persist)
-        navigator.storage.persist();
-    } catch (e) {}
-    return entry;
+    return withQueueLock(async function () {
+      await queueRefresh(); // merge other tabs' sales first
+      var existing = (queueCache || []).filter(function (x) {
+        return String(x.id) === String(entry.id); })[0];
+      if (existing) return existing; // duplicate id: keep original
+      entry._pendingPersist = true;
+      queueCache.push(entry);
+      try { await queueStorePut(entry); } // durable BEFORE print released
+      finally { delete entry._pendingPersist; }
+      queueSignal();
+      try {
+        if (navigator.storage && navigator.storage.persist)
+          navigator.storage.persist();
+      } catch (e) {}
+      badge();
+      return entry;
+    });
   }
-  async function queueRemove(id) {
-    await queueLoad();
-    queueCache = queueCache.filter(function (x) { return x.id !== id; });
-    await queuePersist();
+  async function queueRemoveInner(id) {
+    await queueStoreDelete(id);
+    queueCache = (queueCache || []).filter(function (x) {
+      return String(x.id) !== String(id); });
+    queueSignal(); badge();
   }
-  async function queueUpdate(id, patch) {
-    await queueLoad();
-    var e = queueCache.filter(function (x) { return x.id === id; })[0];
-    if (!e) return null;
+  function queueRemove(id) {
+    return withQueueLock(function () { return queueRemoveInner(id); });
+  }
+  async function queueUpdateInner(id, patch) {
+    await queueRefresh();
+    var e = (queueCache || []).filter(function (x) {
+      return String(x.id) === String(id); })[0];
+    if (!e) return null; // synced/discarded in another tab: no resurrect
     Object.assign(e, patch);
-    await queuePersist();
+    await queueStorePut(e);
+    queueSignal(); badge();
     return e;
+  }
+  function queueUpdate(id, patch) {
+    return withQueueLock(function () { return queueUpdateInner(id, patch); });
   }
   function reinjectQueue() {
     // Pending/failed local records stay visible after bootstrap refresh:
@@ -535,6 +661,19 @@
     await queueLoad();
     if (!token || queueSyncing) return { synced: 0, failed: 0, pending: queueCount() };
     if (!online && !opts.force) return { synced: 0, failed: 0, pending: queueCount() };
+    /* One tab syncs at a time; the other tab keeps its queue merged
+       and retries later. Same idempotency keys make any overlap safe. */
+    var locked = await withQueueLock(function () {
+      return syncQueueLocked(opts); }, true);
+    if (locked == null)
+      return { synced: 0, failed: 0, pending: queueCount() };
+    return locked;
+  }
+  async function syncQueueLocked(opts) {
+    opts = opts || {};
+    await queueRefresh(); // include sales queued in other tabs
+    if (!token || queueSyncing) return { synced: 0, failed: 0, pending: queueCount() };
+    if (!online && !opts.force) return { synced: 0, failed: 0, pending: queueCount() };
     queueSyncing = true; syncing++; badge();
     var synced = 0, failed = 0;
     try {
@@ -564,20 +703,20 @@
               invoiceId: sid(ex.invoice_id), invoiceNo: ex.invoice_no || "",
               diff: num(ex.diff), cashDiff: num(ex.cash_diff),
               vatDiff: num(ex.vat_diff), transportDiff: num(ex.transport_diff),
-              pointsDiff: num(ex.points_diff),
+              pointsDiff: 0,
               user: ex.created_by_name || "", userId: ex.created_by_username || "" };
             if (exIx >= 0) Object.assign(S.exchanges[exIx], exRec);
             else S.exchanges.unshift(exRec);
           }
-          await queueRemove(e.id);
+          await queueRemoveInner(e.id);
           synced++;
         } catch (err) {
           if (isOffline(err)) {
-            await queueUpdate(e.id, { status: "pending",
+            await queueUpdateInner(e.id, { status: "pending",
               attempts: (e.attempts || 0) + 1, reason: DOWN_MSG });
             break; // still down: keep order, retry on recovery
           }
-          await queueUpdate(e.id, { status: "failed",
+          await queueUpdateInner(e.id, { status: "failed",
             attempts: (e.attempts || 0) + 1,
             reason: (err && err.message) || "Server rejected this save" });
           failed++;
@@ -593,7 +732,7 @@
     return { synced: synced, failed: failed, pending: queueCount() };
   }
   async function queueDiscard(id) {
-    await queueLoad();
+    await queueRefresh();
     var e = queueCache.filter(function (x) { return x.id === id; })[0];
     if (!e || !queueScopeOk(e)) throw new Error("Sync item not found");
     if (!canSyncFailed("delete"))
@@ -710,9 +849,8 @@
       note: r.customer_note || r.supplier_note || "", dueDate: String(r.due_collection_date || "").slice(0,10), challan: r.challan_no || "",
       payments: num(r.payment) > 0 ? [{ date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
         account: r.account_name || "Cash", amount: num(r.payment) }] : [],
-      pointEarned: num(r.points_earned), pointsUsed: num(r.points_used),
-      totalPoint: r.customer_points != null ? num(r.customer_points) : null,
-      customerPoints: r.customer_points != null ? num(r.customer_points) : null,
+      pointEarned: 0, pointsUsed: 0, totalPoint: null,
+      customerPoints: null,
       status: r.status,
       returnedAmount: num(r.returned_amount), returnDate: String(r.return_date || "").slice(0,10),
       returnUser: r.returned_by_name || "", returnedBy: r.returned_by_name || "",
@@ -770,7 +908,7 @@
       return { id: sid(c.id), shopId: sid(c.branch_id), name: c.name, group: c.group_name || "General", type: "Retail",
         email: c.email || "", mobile: c.mobile || "", address: c.address || "", idcard: "",
         opening: num(c.opening_due), openingAllocated: num(c.opening_allocated), previousDue: num(c.previous_due != null ? c.previous_due : c.opening_due),
-        point: num(c.points) }; });
+        point: 0 }; });
     if (b.suppliers) S.suppliers = b.suppliers.map(function (s) {
       return { id: sid(s.id), shopId: sid(s.branch_id), name: s.company_name, company: s.company_name,
         proprietor: s.proprietor_name || "", group: s.group_name || "General",
@@ -1106,11 +1244,7 @@
         productId: sid(d.product_id), warehouseId: sid(d.warehouse_id),
         date: String(d.damage_date || "").slice(0, 10), qty: num(d.qty),
         user: d.created_by_name || "", desc: d.note || "" }; });
-    if (b.loyalty_history) S.pointHistory = b.loyalty_history.map(function (h) {
-      return { id: sid(h.id), shopId: sid(h.branch_id),
-        date: String(h.created_at || "").slice(0, 10),
-        customer: h.customer_name || "", points: num(h.points),
-        type: h.type || "", source: h.source || "" }; });
+    S.pointHistory = []; // points option removed
     if (b.barcode_history)
       S.barcodeHistory = b.barcode_history.map(function (h) {
         var qty = Math.max(1, Math.min(10000, num(h.qty) || 1));
@@ -1131,9 +1265,8 @@
     if (b.preferences) applyPreferences(b.preferences);
     if (st.business && typeof st.business === "object") Object.assign(S.business, st.business);
     if (st.logo) S.business.logo = st.logo;
-    if (b.loyalty) S.business.loyalty = { enabled: !!b.loyalty.enabled,
-      money: num(b.loyalty.money_amount) || 100, points: num(b.loyalty.points) || 1,
-      expiryDays: num(b.loyalty.validity_days), expiryDate: b.loyalty.expiry_date || "" };
+    S.business.loyalty = { enabled: false, money: 0, points: 0,
+      expiryDays: 0, expiryDate: "" }; // points option removed
     window.AD360_DASHBOARD = b.dashboard || null;
     /* Full server aggregates (SQL SUM/COUNT, no 200 limit): every
        card/footer total sums these, never the limited detail lists.
@@ -1189,7 +1322,7 @@
         returnedValue: num(x.returned_value), newValue: num(x.new_value),
         diff: num(x.diff), cashDiff: num(x.cash_diff), dueDiff: num(x.due_diff),
         vatDiff: num(x.vat_diff), transportDiff: num(x.transport_diff),
-        pointsDiff: num(x.points_diff),
+        pointsDiff: 0,
         user: x.created_by_name || "", userId: x.created_by_username || "",
         createdById: x.created_by != null ? x.created_by : null,
         returnedBy: x.created_by_name || "",
@@ -1211,6 +1344,36 @@
       return { accountId: sid(r.account_id),
         branchId: r.branch_id != null ? sid(r.branch_id) : "",
         opening: num(r.opening) }; });
+    /* Purchase requisitions / purchase returns / supplier refunds:
+       these stores are NOT in diff-sync ENDPOINTS, so a local create
+       (S.purchaseRequisitions + persistDemo) is never re-POSTed and a
+       local delete never fires a DELETE. If bootstrap sends server
+       rows, merge by id: server rows win for numeric ids, local-only
+       uid rows (not on the server yet) are preserved, and an absent
+       section leaves the local rows untouched. */
+    [["purchaseRequisitions", b.purchase_requisitions || b.purchaseRequisitions],
+     ["purchaseReturns", b.purchase_returns || b.purchaseReturns],
+     ["supplierRefunds", b.supplier_refunds || b.supplierRefunds]
+    ].forEach(function (pair) {
+      var store = pair[0], rows = pair[1];
+      if (!Array.isArray(rows)) return;
+      var seen = {}, merged = rows.map(function (r) {
+        var row = Object.assign({}, r);
+        row.id = sid(r.id);
+        if (row.shopId == null && r.branch_id != null) row.shopId = sid(r.branch_id);
+        if (!row.date) row.date = String(r.return_date || r.refund_date ||
+          r.requisition_date || r.created_at || "").slice(0, 10);
+        if (!row.no) row.no = r.return_no || r.refund_no ||
+          r.requisition_no || r.purchase_no || "";
+        if (!row.supplier) row.supplier = r.supplier_name || "";
+        if (row.amount == null) row.amount = num(r.total_amount != null
+          ? r.total_amount : r.total);
+        seen[row.id] = 1; return row; });
+      (Array.isArray(S[store]) ? S[store] : []).forEach(function (r) {
+        if (r && !/^\d+$/.test(String(r.id)) && !seen[String(r.id)])
+          merged.push(r); });
+      S[store] = merged;
+    });
     reinjectQueue();
   }
   var refreshInFlight = null, refreshPending = false, lastRefreshAt = 0;
@@ -2691,7 +2854,7 @@
       return out;
     };
   }
-  /* settings / loyalty / logo */
+  /* settings / logo (points option removed) */
   [["saveBusiness", "business"], ["saveLoyalty", null]].forEach(function (pair) {
     if (typeof App[pair[0]] !== "function") return;
     var orig = App[pair[0]];
@@ -2709,10 +2872,9 @@
             base_updated_at: (window.AD360_SETTINGS_VERSIONS || {}).business || null } });
           if (rr && rr.updated_at) (window.AD360_SETTINGS_VERSIONS =
             window.AD360_SETTINGS_VERSIONS || {}).business = rr.updated_at; }
-        else await api("/api/settings/loyalty", { method: "PUT", body: {
-          enabled: S.business.loyalty.enabled, money_amount: S.business.loyalty.money,
-          points: S.business.loyalty.points, validity_days: S.business.loyalty.expiryDays,
-          expiry_date: S.business.loyalty.expiryDate || null } }); })
+        else { /* points option removed: nothing to save */
+          S.business.loyalty = { enabled: false, money: 0, points: 0,
+            expiryDays: 0, expiryDate: "" }; } })
         .then(function (ok) { if (ok) held.forEach(function (m) { toast(m); }); });
       return out;
     };
@@ -3023,6 +3185,111 @@
   document.addEventListener("visibilitychange", focusRefresh);
   window.addEventListener("focus", focusRefresh);
 
+
+  /* ---------- Settings > Backup (AD360.downloadBackup/restoreBackup) --
+     Authenticated fetch (Bearer + CSRF, same-origin cookies), one
+     token-refresh retry on 401. Download saves the .sql blob under
+     the server's safe filename. Restore sends the raw .sql file with
+     the RESTORE confirmation (typed in the UI) plus the user's
+     password, which the server verifies before overwriting data. */
+  var backupBusy = false;
+  function backupError(res, fallback) {
+    return res.json().catch(function () { return {}; }).then(function (d) {
+      var e = new Error((d.error && d.error.message) || fallback);
+      e.status = res.status; e.code = d.error && d.error.code; return e; });
+  }
+  async function backupFetch(path, opts, retried) {
+    opts = opts || {};
+    var ctrl = new AbortController();
+    var t = setTimeout(function () { ctrl.abort(); }, 600000);
+    try {
+      var res = await fetch(BASE + path, {
+        method: opts.method || "GET", credentials: "same-origin",
+        headers: Object.assign({}, opts.headers || {},
+          { "X-CSRF-Token": csrfFromCookie() || "" },
+          token ? { Authorization: "Bearer " + token } : {}),
+        body: opts.body, signal: ctrl.signal });
+      if (res.status === 401 && token && !retried &&
+          await tryRefresh())
+        return backupFetch(path, opts, true);
+      return res;
+    } finally { clearTimeout(t); }
+  }
+  async function downloadBackup() {
+    if (backupBusy) { if (window.toast) toast("Please wait — backup is already running"); return false; }
+    if (!token) { if (window.toast) toast("Login required"); return false; }
+    backupBusy = true;
+    try {
+      var res = await backupFetch("/api/system/backup/download");
+      if (!res.ok) throw await backupError(res, "Backup could not be downloaded");
+      var blob = await res.blob();
+      if (!blob || !blob.size) throw new Error("Backup file was empty — please try again");
+      var disp = res.headers.get("content-disposition") || "";
+      var m = disp.match(/filename="?([A-Za-z0-9._-]+)"?/);
+      var name = m ? m[1] : "amardokan360-backup-" +
+        dhakaToday().replace(/-/g, "") + ".sql";
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      if (window.toast) toast("Backup downloaded: " + name);
+      return true;
+    } catch (e) {
+      if (window.toast) toast(e && e.name === "AbortError"
+        ? "Backup took too long — please try again"
+        : (e && e.message) || "Backup could not be downloaded");
+      return false;
+    } finally { backupBusy = false; }
+  }
+  async function restoreBackup(file) {
+    if (backupBusy) { if (window.toast) toast("Please wait — backup or restore is already running"); return false; }
+    if (!token) { if (window.toast) toast("Login required"); return false; }
+    if (!file) { if (window.toast) toast("Select a backup file first"); return false; }
+    if (!/\.sql$/i.test(file.name || "")) {
+      if (window.toast) toast("Select a .sql backup file downloaded from AmarDokan360");
+      return false; }
+    if (file.size > 64 * 1024 * 1024) {
+      if (window.toast) toast("Backup file is too large for restore on this server");
+      return false; }
+    var password = window.prompt
+      ? window.prompt("Enter your password to restore the database. " +
+          "Current data will be replaced by the backup.") : "";
+    if (!password) {
+      if (window.toast) toast("Restore cancelled — nothing was changed");
+      return false; }
+    backupBusy = true;
+    try {
+      var sql = await file.text();
+      if (!sql || !sql.trim()) throw new Error("Backup file is empty — choose a valid .sql backup file");
+      var res = await backupFetch("/api/system/backup/restore", {
+        method: "POST", body: sql,
+        headers: { "Content-Type": "application/sql",
+          "x-restore-confirm": "RESTORE",
+          "x-restore-password": password } });
+      password = "";
+      if (!res.ok) throw await backupError(res, "Restore failed — nothing was confirmed");
+      var data = await res.json().catch(function () { return {}; });
+      if (window.toast) toast(data.message ||
+        "Database restored successfully. Please login again.");
+      setTimeout(function () { refresh(true, true); }, 600);
+      return true;
+    } catch (e) {
+      password = "";
+      if (window.toast) toast(e && e.name === "AbortError"
+        ? "Restore took too long — check the data before trying again"
+        : (e && e.message) || "Restore failed");
+      return false;
+    } finally { backupBusy = false; }
+  }
+  async function backupStatus() {
+    try {
+      var res = await backupFetch("/api/system/backup/status");
+      if (!res.ok) return null;
+      return await res.json().catch(function () { return null; });
+    } catch (e) { return null; }
+  }
+
   window.AD360 = { api: api, dhakaToday: dhakaToday,
     syncFailed: {
       list: function () { return scopedQueue(); },
@@ -3038,8 +3305,10 @@
           return Promise.resolve(false); }
         return syncQueue({ includeFailed: true }); },
       discard: function (id) { return queueDiscard(id); },
-      refresh: function () { return queueLoad().then(function () { badge(); }); }
+      refresh: function () { return queueRefresh().then(function () { badge(); }); }
     },
+    downloadBackup: downloadBackup, restoreBackup: restoreBackup,
+    backupStatus: backupStatus,
     syncLogo: syncLogo, syncPreferences: syncPreferences,
     syncBarcodeHistory: syncBarcodeHistory, refresh: refresh, refreshStock: refreshStock, retry: retry, safeExit: safeExit,
     closeStockPopup: closeStockPopup,

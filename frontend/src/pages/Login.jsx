@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, auth, backendUnreachable, PREVIEW_CREDENTIALS } from '../api';
+import { api, auth, backendUnreachable } from '../api';
 import BrandLogo from '../components/BrandLogo';
 
 export default function Login({ onLogin }) {
@@ -24,14 +24,6 @@ export default function Login({ onLogin }) {
       auth.save(data.token, data.user);
       onLogin(data.user);
     } catch (err) {
-      // Backend unreachable + demo credentials = preview mode.
-      // A reachable backend rejecting the password never falls back.
-      if (err.offline
-        && username === PREVIEW_CREDENTIALS.username
-        && password === PREVIEW_CREDENTIALS.password) {
-        openPreview();
-        return;
-      }
       if (err.offline) setPreviewAvailable(true);
       setError(err.offline
         ? 'Backend is offline. Use Open Preview below to see the demo.'
@@ -65,8 +57,7 @@ export default function Login({ onLogin }) {
               ▶ Open Preview
             </button>
             <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }}>
-              Preview mode — demo data, no server needed.<br />
-              Demo login: {PREVIEW_CREDENTIALS.username} / {PREVIEW_CREDENTIALS.password}
+              Preview mode — demo data, no server needed.
             </div>
           </div>
         )}

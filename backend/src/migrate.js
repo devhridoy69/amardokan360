@@ -1,7 +1,10 @@
 'use strict';
 // Auto-migration: on startup, before listen.
-// Fresh DB  -> schema.sql + (SEED_DEMO=1 ? seed.sql + demo users
-//              : essential branch/Cash account + Admin from env only),
+// Fresh DB  -> schema.sql + (demo allowed ? seed.sql + demo users
+//              : essential branch/Cash account + Admin from env only).
+// Demo is allowed ONLY on explicit SEED_DEMO=1 AND never in production:
+// a leftover SEED_DEMO=1 on the live cPanel env must not seed known demo
+// credentials into a production database (B4 guard).
 //              current migrations marked applied.
 // Existing  -> pending database/migrations/*.sql in filename order, once each.
 // Tracked in schema_migrations; GET_LOCK prevents concurrent runners (Passenger
@@ -28,6 +31,8 @@ function cleanSql(sql){
            .replace(/^\s*USE\s+`?[\w]+`?\s*;/gim,'');
 }
 const checksum=s=>crypto.createHash('sha256').update(s).digest('hex').slice(0,16);
+const demoSeedAllowed=(env=process.env)=>
+ env.SEED_DEMO==='1'&&env.NODE_ENV!=='production';
 
 async function runFile(conn,dir,file,log){
  const sql=cleanSql(fs.readFileSync(path.join(dir,file),'utf8'));
@@ -61,15 +66,18 @@ async function seedUsersIfEmpty(conn,log){
  const {preset}=require('./permissions');
  const username=(process.env.ADMIN_USERNAME||'admin').toLowerCase();
  let users;
- if(process.env.SEED_DEMO==='1'){
-  // Demo users ONLY on explicit opt-in. Never on a production install.
+ if(demoSeedAllowed()){
+  // Demo users ONLY on explicit non-production opt-in. The demo
+  // password is never written to the log.
   const password=process.env.ADMIN_PASSWORD||'admin123';
   if(!process.env.ADMIN_PASSWORD)
-   log.warn('migration: SEED_DEMO=1 seeded demo admin/admin123 — CHANGE password before production');
+   log.warn('migration: SEED_DEMO=1 seeded demo users with the default demo password — never use this database in production');
   users=[[username,password,'Owner Admin','superadmin',null,null],
    ['manager1','manager123','Demo Manager','manager',1,'manager'],
    ['staff1','staff123','Demo Staff','staff',2,'staff']];
  }else{
+  if(process.env.SEED_DEMO==='1')
+   log.error('migration: SEED_DEMO=1 ignored in production — demo users were NOT seeded');
   // Safe fresh install: initial Admin only from env, with a strong
   // password. No hardcoded weak demo users. If ADMIN_PASSWORD is missing
   // or weak, create nobody — set it in the env and restart, this runs
@@ -94,7 +102,7 @@ async function seedUsersIfEmpty(conn,log){
    await conn.execute('INSERT INTO user_permissions(user_id,page,actions) VALUES(?,?,?)',
     [r.insertId,page,JSON.stringify(acts)]);
  }
- log.info(process.env.SEED_DEMO==='1'
+ log.info(demoSeedAllowed()
   ?'migration: demo users seeded'
   :'migration: initial Admin created from ADMIN_USERNAME/ADMIN_PASSWORD');
 }
@@ -122,8 +130,11 @@ async function migrate(log=console){
       WHERE table_schema=DATABASE() AND table_name='branches'`);
    if(!tables){ // fresh DB
      await runFile(conn,dir,'schema.sql',log);
-     // Demo data only on explicit SEED_DEMO=1; otherwise essentials only.
-     if(process.env.SEED_DEMO==='1')await runFile(conn,dir,'seed.sql',log);
+     // Demo data only when allowed (SEED_DEMO=1, non-production);
+     // otherwise essentials only.
+     if(process.env.SEED_DEMO==='1'&&!demoSeedAllowed())
+       log.error('migration: SEED_DEMO=1 ignored in production — demo data and demo users were NOT seeded');
+     if(demoSeedAllowed())await runFile(conn,dir,'seed.sql',log);
      else await seedEssential(conn,log);
      // schema.sql already includes every current migration: mark, don't rerun.
      for(const f of migrations)if(!done.has(f)){
@@ -154,4 +165,4 @@ async function migrate(log=console){
   return state;
  }finally{await conn.end().catch(()=>{});}
 }
-module.exports={migrate,state,databaseDir,seedUsersIfEmpty,seedEssential};
+module.exports={migrate,state,databaseDir,seedUsersIfEmpty,seedEssential,demoSeedAllowed};

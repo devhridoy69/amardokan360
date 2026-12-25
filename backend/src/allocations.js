@@ -119,7 +119,10 @@ async function allocateSupplier(conn,{supplierId,amountC,selectedPurchaseId,
   out.push({target_type:'purchase',target_id:p.id,amount:taka(amountC)});
   return out;
  }
- const openPay=Math.min(left,cents(sup.opening_due));
+ // Opening due counted once: a branch party's opening due is payable
+ // only from its own branch; a global party's from any one branch.
+ const openPay=branchId&&sup.branch_id&&Number(sup.branch_id)!==Number(branchId)
+  ?0:Math.min(left,Math.max(0,cents(sup.opening_due)));
  if(openPay>0){
   await q(`UPDATE suppliers SET opening_due=opening_due-? WHERE id=?`,
    [taka(openPay),supplierId],conn);
@@ -171,7 +174,8 @@ async function allocateCustomer(conn,{customerId,amountC,selectedInvoiceId,
   out.push({target_type:'invoice',target_id:inv.id,amount:taka(amountC)});
   return out;
  }
- const openPay=Math.min(left,cents(cust.opening_due));
+ const openPay=branchId&&cust.branch_id&&Number(cust.branch_id)!==Number(branchId)
+  ?0:Math.min(left,Math.max(0,cents(cust.opening_due)));
  if(openPay>0){
   await q(`UPDATE customers SET opening_due=opening_due-? WHERE id=?`,
    [taka(openPay),customerId],conn);
@@ -203,18 +207,22 @@ async function allocateCustomer(conn,{customerId,amountC,selectedInvoiceId,
    completed invoice/purchase due. Used to cap due-pay so a branch
    user can never settle (or learn) another branch's due. */
 async function customerBranchDueC(conn,customerId,branchId){
- const c=await one(`SELECT opening_due FROM customers WHERE id=?`,[customerId],conn);
+ const c=await one(`SELECT opening_due,branch_id FROM customers WHERE id=?`,[customerId],conn);
  if(!c)return 0;
+ const openingC=c.branch_id&&Number(c.branch_id)!==Number(branchId)
+  ?0:Math.max(0,cents(c.opening_due));
  const r=await one(`SELECT COALESCE(SUM(due),0) d FROM invoices
   WHERE customer_id=? AND status='completed' AND branch_id=?`,
   [customerId,branchId],conn);
- return cents(c.opening_due)+cents(r.d);}
+ return openingC+cents(r.d);}
 async function supplierBranchDueC(conn,supplierId,branchId){
- const s2=await one(`SELECT opening_due FROM suppliers WHERE id=?`,[supplierId],conn);
+ const s2=await one(`SELECT opening_due,branch_id FROM suppliers WHERE id=?`,[supplierId],conn);
  if(!s2)return 0;
+ const openingC=s2.branch_id&&Number(s2.branch_id)!==Number(branchId)
+  ?0:Math.max(0,cents(s2.opening_due));
  const r=await one(`SELECT COALESCE(SUM(due),0) d FROM purchases
   WHERE supplier_id=? AND status='completed' AND branch_id=?`,
   [supplierId,branchId],conn);
- return cents(s2.opening_due)+cents(r.d);}
+ return openingC+cents(r.d);}
 module.exports={recordAlloc,allocRows,reverseAllocations,applyAllocations,
  allocateSupplier,allocateCustomer,customerBranchDueC,supplierBranchDueC};

@@ -7,7 +7,7 @@ const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange
  ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId,
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
 const {can}=require('../permissions');
-const canSeeCost=u=>['superadmin','admin','manager'].includes(u.role)
+const canSeeCost=u=>['superadmin','admin'].includes(u.role)
  ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
  ||can(u,'newproduct','create')||can(u,'newproduct','edit')
  ||can(u,'salesprofit','view')||can(u,'costprice','view');
@@ -17,6 +17,18 @@ const {assertDatesOpen}=require('../locked');
 const {reservedQty}=require('../reserve');
 const {allocateCustomer,reverseAllocations,allocRows,applyAllocations,customerBranchDueC}=require('../allocations');
 const amountOf=(v,unit,baseC)=>unit==='%'?Math.round(baseC*(Number(v)||0)/100):cents(v);
+/* Default-account branch scope: helpers' configured default may belong
+   to another branch; never post this branch's cash there. Fall back to
+   this branch's (then a global) active account, else fail in English. */
+async function branchAccountId(conn,accountId,branchId){
+ if(!accountId)return accountId;
+ const a=await one(`SELECT id,branch_id FROM accounts WHERE id=?`,[accountId],conn);
+ if(!a||!a.branch_id||Number(a.branch_id)===Number(branchId))return accountId;
+ const alt=await one(`SELECT id FROM accounts WHERE status='active'
+  AND (branch_id=? OR branch_id IS NULL)
+  ORDER BY (branch_id=?) DESC,id LIMIT 1`,[branchId,branchId],conn);
+ if(!alt)throw bad('Default account belongs to another branch — create or select an account for this branch');
+ return alt.id;}
 async function loyalty(conn){
  const s=await one(`SELECT v FROM settings WHERE k='loyalty'`,[],conn).catch(()=>null);
  let cfg={enabled:true,money_amount:100,points:1,validity_days:365,expiry_date:null};
@@ -99,10 +111,10 @@ async function adjustReserve(conn,oldBranch,oldItems,newBranch,newLines){
  }else{
   await deductStock(conn,oldBranch,Object.entries(oldMap).map(([pid,qty])=>({product_id:Number(pid),qty})),-1);
   await deductStock(conn,newBranch,newLines,1);}}
-async function applyExtraToDue(conn,customerId,extraC,excludeInvoiceId,sourceId){
+async function applyExtraToDue(conn,customerId,extraC,excludeInvoiceId,sourceId,branchId){
  // Extra payment beyond bill: opening due first, then oldest invoice
- // due — recorded exactly so invoice delete/edit can reverse it.
- await allocateCustomer(conn,{customerId,amountC:extraC,
+ // due OF THIS BRANCH only — recorded exactly so delete/edit reverses it.
+ await allocateCustomer(conn,{customerId,amountC:extraC,branchId,
   sourceType:'sale_extra',sourceId,excludeInvoiceId});
  return extraC;}
 module.exports=async app=>{
@@ -141,10 +153,8 @@ module.exports=async app=>{
     if(!customer)throw bad('Selected customer not found');
     if(customer.branch_id&&Number(customer.branch_id)!==Number(branchId))
      throw bad('Selected customer belongs to another branch');
-    previousDue=await customerDue(customer.id,conn);}
-   const pointsUsed=isDraft?0:(b.points_used||0);
-   if(pointsUsed>0&&(!customer||pointsUsed>customer.points))
-    throw bad('Customer does not have that many points');
+    previousDue=taka(await customerBranchDueC(conn,customer.id,branchId));}
+   const pointsUsed=0; // Points removed: never affects bill/payment.
    let resumeDraft=null,resumeItems=[];
    if(!isDraft&&b.draft_id){
     resumeDraft=await one(`SELECT * FROM invoices WHERE id=? AND status='draft' FOR UPDATE`,
@@ -165,7 +175,7 @@ module.exports=async app=>{
     ?amountOf(b.transport_value,b.transport_unit,subtotalC):cents(b.transport||0);
    const vatC=b.vat_percent!==undefined
     ?amountOf(b.vat_percent,'%',Math.max(0,subtotalC-billDiscountC)):cents(b.vat||0);
-   const totalC=Math.max(0,subtotalC-billDiscountC+vatC+transportC-pointsUsed*100);
+   const totalC=Math.max(0,subtotalC-billDiscountC+vatC+transportC);
    let paymentC=isDraft?cents(b.payment||0):cents(b.payment??taka(totalC));
    const appliedC=Math.min(paymentC,totalC);
    const dueC=totalC-appliedC;
@@ -174,15 +184,13 @@ module.exports=async app=>{
     throw bad(`Payment is too much: entered ৳${taka(paymentC).toFixed(2)}, but Total Bill ৳${taka(totalC).toFixed(2)} + Previous Due ৳${Number(previousDue).toFixed(2)} = maximum ৳${taka(totalC+cents(previousDue)).toFixed(2)} (extra ৳${taka(paymentC-totalC-cents(previousDue)).toFixed(2)}). Correct the payment and save again.`);
    const receiveC=cents(b.receive||0);
    const changeC=Math.max(0,receiveC-paymentC);
-   const loy=await loyalty(conn);
-   const pointsEarned=!isDraft&&customer&&loy.enabled&&loy.money_amount>0
-    ?Math.floor(taka(totalC)/loy.money_amount)*loy.points:0;
+   const pointsEarned=0; // Points removed.
    // Completed sale must have a valid active account (cash ledger sync);
    // a draft moves no money, so it may keep a null account when none exists,
    // but a supplied account is still validated.
-   const accountId=isDraft&&!id(b.account_id)
+   const accountId=await branchAccountId(conn,isDraft&&!id(b.account_id)
     ?await defaultAccountId(conn,branchId)
-    :await resolveAccountId(conn,b.account_id,branchId);
+    :await resolveAccountId(conn,b.account_id,branchId),branchId);
    // Draft creation reserves stock; completing a resumed draft only moves
    // the difference, so reserved qty is never deducted twice.
    if(isDraft)await deductStock(conn,branchId,lines,1);
@@ -216,15 +224,8 @@ module.exports=async app=>{
      l.buy_price,l.qty,l.line_total],conn);
    let customerPoints=customer?customer.points:0;
    if(customer&&!isDraft){
-    if(paymentC>totalC)await applyExtraToDue(conn,customer.id,paymentC-totalC,r.insertId,r.insertId);
-    customerPoints=customer.points-pointsUsed+pointsEarned;
-    await q(`UPDATE customers SET points=? WHERE id=?`,[customerPoints,customer.id],conn);
-    if(pointsEarned>0){const exp=loy.expiry_date||(loy.validity_days>0
-      ?dhakaToday(new Date(Date.now()+loy.validity_days*864e5)):null);
-     await q(`INSERT INTO point_lots(customer_id,invoice_id,points,remaining,expires_at)
-       VALUES(?,?,?,?,?)`,[customer.id,r.insertId,pointsEarned,pointsEarned,exp],conn);
-     await q(`INSERT INTO point_history(customer_id,type,points,balance,source,created_by)
-       VALUES(?,?,?,?,?,?)`,[customer.id,'earned',pointsEarned,customerPoints,invoiceNo,req.user.id],conn);}}
+    if(paymentC>totalC)await applyExtraToDue(conn,customer.id,paymentC-totalC,r.insertId,r.insertId,branchId);
+    customerPoints=0;}
    if(!isDraft)await ledger(conn,{accountId,branchId,type:'sale',amount:taka(paymentC),
      refType:'invoice',refId:r.insertId,date:saleDate,userId:req.user.id});
    const branchRow=await one(`SELECT name FROM branches WHERE id=?`,[branchId],conn);
@@ -288,7 +289,9 @@ module.exports=async app=>{
   if(req.query.search){where.push('(i.invoice_no LIKE ? OR i.customer_name LIKE ? OR i.customer_mobile LIKE ?)');
    const l=like(req.query.search);args.push(l,l,l);}
   const total=(await one(`SELECT COUNT(*) c FROM invoices i WHERE ${where.join(' AND ')}`,args)).c;
-  const invoices=await q(`SELECT i.*,b.name branch_name,u.full_name created_by_name
+  const invoices=await q(`SELECT i.*,b.name branch_name,u.full_name created_by_name,
+   i.payment-COALESCE((SELECT SUM(ip.amount) FROM invoice_payments ip
+    WHERE ip.invoice_id=i.id),0) initial_payment,0 points_earned,0 points_used
    FROM invoices i JOIN branches b ON b.id=i.branch_id
    LEFT JOIN users u ON u.id=i.created_by
    WHERE ${where.join(' AND ')} ORDER BY i.id DESC LIMIT ? OFFSET ?`,[...args,p.limit,p.offset]);
@@ -409,16 +412,17 @@ module.exports=async app=>{
    const refund=Number(inv.payment);
    await q(`UPDATE invoices SET status='returned',return_date=?,returned_by=?,
      returned_amount=total_bill,due=0 WHERE id=?`,[dhakaToday(),req.user.id,invId],conn);
-   await ledger(conn,{accountId:await ledgerAccountId(conn,inv.account_id,inv.branch_id),
+   const retAccountId=id(req.body?.account_id)
+    ?await branchAccountId(conn,await resolveAccountId(conn,req.body.account_id,inv.branch_id),inv.branch_id)
+    :await ledgerAccountId(conn,inv.account_id,inv.branch_id);
+   await ledger(conn,{accountId:retAccountId,
     branchId:inv.branch_id,type:'sale_return',
     amount:-refund,refType:'invoice',refId:invId,userId:req.user.id});
-   if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points-?+?)
-     WHERE id=?`,[inv.points_earned,inv.points_used,inv.customer_id],conn);
    const result={ok:true,invoice_no:inv.invoice_no,refund,
     due_cancelled:Number(inv.due),return_date:dhakaToday(),
     returned_by:req.user.id,total_bill:Number(inv.total_bill),
     vat:Number(inv.vat),transport:Number(inv.transport),
-    points_earned:inv.points_earned,points_used:inv.points_used};
+    points_earned:0,points_used:0};
    // Exact return event (actual Dhaka return date + returner) in the
    // audit meta: aggregates date/attribute the minus by this event,
    // and DELETE /invoices/:id/return reverses it exactly.
@@ -434,7 +438,7 @@ module.exports=async app=>{
       discount:Number(inv.discount),vat:Number(inv.vat),
       transport:Number(inv.transport),cost_total:Number(inv.cost_total),
       profit:taka(cents(inv.total_bill)-cents(inv.cost_total)),
-      points_earned:inv.points_earned,points_used:inv.points_used,
+      points_earned:0,points_used:0,
       prev_returned_amount:Number(inv.returned_amount||0),
       prev_return_date:inv.return_date?String(inv.return_date).slice(0,10):null,
       prev_returned_by:inv.returned_by||null,items:retItems})],conn);
@@ -503,14 +507,14 @@ module.exports=async app=>{
    discountC=Math.min(discountC,Math.max(0,lineNewC-costC));
    const vatC=lineOldC>0?Math.round(cents(inv.vat)*lineNewC/lineOldC):0;
    const billCalcC=Math.max(0,lineNewC-discountC+cents(inv.transport)+vatC
-    -(inv.points_used||0)*100);
+    );
    // Anchor to the invoice total (same as screen excTotals): diff is only
    // this exchange's delta vs the no-change baseline, so an earlier
    // exchange's returned value never re-enters the difference.
    const discountOldC=Math.min(cents(inv.discount),
     Math.max(0,lineOldC-buyOldC));
    const billBaseC=Math.max(0,lineOldC-discountOldC+cents(inv.transport)
-    +cents(inv.vat)-(inv.points_used||0)*100);
+    +cents(inv.vat));
    const diffC=billCalcC-billBaseC;
    const totalC=Math.max(0,cents(inv.total_bill)+diffC);
    let paymentC=cents(inv.payment);let refundC=0,extraC=0;
@@ -522,19 +526,25 @@ module.exports=async app=>{
    else if(totalC<paymentC){refundC=paymentC-totalC;paymentC-=refundC;}
    const dueC=Math.max(0,totalC-paymentC);
    if(dueC>0&&!inv.customer_id)throw bad('Walking customer cannot keep due');
-   const loy=await loyalty(conn);
-   const pointsEarned=inv.customer_id&&loy.enabled&&loy.money_amount>0
-    ?Math.floor(taka(totalC)/loy.money_amount)*loy.points:0;
+   const pointsEarned=0; // Points removed.
    await q(`UPDATE invoices SET subtotal=?,discount=?,vat=?,total_bill=?,
      cost_total=?,payment=?,due=?,points_earned=?,
      returned_amount=returned_amount+?,return_date=?,returned_by=? WHERE id=?`,
     [taka(lineNewC),taka(discountC),taka(vatC),taka(totalC),taka(costC),
      taka(paymentC),taka(dueC),pointsEarned,taka(returnedC),dhakaToday(),req.user.id,invId],conn);
-   if(inv.customer_id&&pointsEarned!==inv.points_earned)
-    await q(`UPDATE customers SET points=GREATEST(0,points+?) WHERE id=?`,
-     [pointsEarned-inv.points_earned,inv.customer_id],conn);
+
+   // Over-balance block: a supplied cash payment may not exceed the
+   // exchange extra actually due (refund side: no payment accepted).
+   const suppliedPayC=req.body.payment!==undefined?cents(req.body.payment)
+    :req.body.extra_paid!==undefined?cents(req.body.extra_paid):null;
+   if(suppliedPayC!==null&&(suppliedPayC<0||suppliedPayC>extraC))
+    throw bad(`Exchange payment cannot exceed exchange extra due ${taka(extraC)}`);
    if(refundC||extraC){
-    const exchAccountId=await ledgerAccountId(conn,inv.account_id,inv.branch_id);
+    const selAcc=id(req.body.account_id)||id(req.body.payment_account_id)
+     ||id(req.body.refund_account_id);
+    const exchAccountId=selAcc
+     ?await branchAccountId(conn,await resolveAccountId(conn,selAcc,inv.branch_id),inv.branch_id)
+     :await ledgerAccountId(conn,inv.account_id,inv.branch_id);
     if(refundC)await ledger(conn,{accountId:exchAccountId,branchId:inv.branch_id,
      type:'exchange_refund',amount:-taka(refundC),refType:'invoice',refId:invId,userId:req.user.id});
     if(extraC)await ledger(conn,{accountId:exchAccountId,branchId:inv.branch_id,
@@ -544,7 +554,7 @@ module.exports=async app=>{
     difference:taka(diffC),diff:taka(diffC),cash_diff:taka(cashDiffC),
     due_diff:taka(diffC-cashDiffC),refund:taka(refundC),extra_paid:taka(extraC),
     vat_diff:taka(vatC-cents(inv.vat)),transport_diff:0,
-    points_diff:pointsEarned-(inv.points_earned||0),
+    points_diff:0,
     exchange_date:dhakaToday(),exchanged_by:req.user.id,
     total_bill:taka(totalC),due:taka(dueC)};
    // Exact exchange event: net diff dated exchange day, attributed to
@@ -572,7 +582,7 @@ module.exports=async app=>{
       vat_diff:taka(vatC-cents(inv.vat)),transport_diff:0,
       cost_diff:taka(costC-cents(inv.cost_total)),
       profit_diff:taka(diffC-(costC-cents(inv.cost_total))),
-      points_diff:pointsEarned-(inv.points_earned||0),
+      points_diff:0,
       qty_diff:lines.reduce((a,l)=>a+Number(l.qty),0)
        -retDetail.reduce((a,l)=>a+Number(l.qty),0),
       total_bill_after:taka(totalC),due_after:taka(dueC)})],conn);
@@ -636,9 +646,6 @@ module.exports=async app=>{
     accountId:await ledgerAccountId(conn,inv.account_id,inv.branch_id),
     branchId:inv.branch_id,type:'sale_return_delete',
     amount:taka(refundC),refType:'invoice',refId:invId,userId:req.user.id});
-   if(inv.customer_id)await q(
-    `UPDATE customers SET points=GREATEST(0,points+?-?) WHERE id=?`,
-    [inv.points_earned,inv.points_used,inv.customer_id],conn);
    await q(`UPDATE invoices SET status='completed',due=?,
      returned_amount=?,return_date=?,returned_by=? WHERE id=?`,
     [taka(dueC),meta?Number(meta.prev_returned_amount||0):0,
@@ -678,10 +685,11 @@ module.exports=async app=>{
     await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),-1);}
    if(inv.status==='completed'){
     const colAlloc=await q(`SELECT COUNT(*) c FROM money_allocations
-     WHERE target_type='invoice' AND target_id=? AND source_type='collection'`,
+     WHERE target_type='invoice' AND target_id=?
+      AND source_type IN ('collection','sale_extra')`,
      [invId],conn);
     if(Number(colAlloc[0].c)>0)
-     throw bad('Due collections are applied to this invoice — delete those collections first, then delete the invoice');
+     throw bad('Payments are applied to this invoice — delete those collections/extra payments first, then delete the invoice');
     const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invId],conn);
     for(const it of items){const back=Number(it.qty)-Number(it.returned_qty);
      if(back>0&&it.product_id)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
@@ -702,8 +710,12 @@ module.exports=async app=>{
     await ledger(conn,{accountId:await ledgerAccountId(conn,inv.account_id,inv.branch_id),
      branchId:inv.branch_id,type:'invoice_delete',
      amount:taka(-cents(net.net)),refType:'invoice',refId:invId,userId:req.user.id});
-    if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points-?+?) WHERE id=?`,
-     [inv.points_earned,inv.points_used,inv.customer_id],conn);}
+    // Advance-convert invoice delete: held advance cash returns to
+    // the booking (booked again, reserve holds stock, advance isolated
+    // in Advance Payment) instead of vanishing with the sale ledger.
+    await q(`UPDATE advance_bookings SET status='booked',
+      due=total-advance WHERE invoice_id=? AND status='converted'`,
+     [invId],conn);}
    await q(`UPDATE invoices SET status='deleted',deleted_from_status=? WHERE id=?`,
     [inv.status,invId],conn);
    await logDeleted(conn,req,{branchId:inv.branch_id,
@@ -727,6 +739,7 @@ module.exports=async app=>{
    // Stock/cash/points were already reversed by the first delete;
    // permanent delete only removes the record itself.
    await q(`DELETE FROM money_allocations WHERE source_type='sale_extra_deleted' AND source_id=?`,[invId],conn);
+   await q(`UPDATE advance_bookings SET invoice_id=NULL WHERE invoice_id=?`,[invId],conn);
    await q(`DELETE FROM invoice_payments WHERE invoice_id=?`,[invId],conn);
    await q(`DELETE FROM invoice_items WHERE invoice_id=?`,[invId],conn);
    await q(`DELETE FROM invoices WHERE id=?`,[invId],conn);
@@ -765,15 +778,17 @@ module.exports=async app=>{
     const extraRows=await allocRows(conn,'sale_extra_deleted',invId);
     await q(`DELETE FROM money_allocations WHERE source_type='sale_extra_deleted' AND source_id=?`,[invId],conn);
     await applyAllocations(conn,extraRows.map(a=>({...a,source_type:'sale_extra'})));
+    // Restore cash = exact original net (sale/return/exchange legs).
+    // Including invoice_delete here netted to 0 and cash never returned.
     const net=await one(`SELECT COALESCE(SUM(amount),0) net FROM cash_ledger
      WHERE ref_type='invoice' AND ref_id=?
-     AND type IN ('sale','sale_return','exchange_payment','exchange_refund','invoice_delete')`,
+     AND type IN ('sale','sale_return','exchange_payment','exchange_refund')`,
      [invId],conn);
     await ledger(conn,{accountId:await ledgerAccountId(conn,inv.account_id,inv.branch_id),
      branchId:inv.branch_id,type:'invoice_restore',
-     amount:taka(-cents(net.net)),refType:'invoice',refId:invId,userId:req.user.id});
-    if(inv.customer_id)await q(`UPDATE customers SET points=GREATEST(0,points+?-?) WHERE id=?`,
-     [inv.points_earned,inv.points_used,inv.customer_id],conn);}
+     amount:taka(cents(net.net)),refType:'invoice',refId:invId,userId:req.user.id});
+    await q(`UPDATE advance_bookings SET status='converted',due=?
+      WHERE invoice_id=? AND status='booked'`,[inv.due,invId],conn);}
    if(prev==='draft'){
     const items=await q(`SELECT ii.*,bs.qty stock FROM invoice_items ii
       LEFT JOIN branch_stock bs ON bs.branch_id=? AND bs.product_id=ii.product_id
@@ -819,7 +834,7 @@ module.exports=async app=>{
    }else capC=await customerBranchDueC(conn,customerId,branchId);
    if(amountC>capC)throw bad(`Collection cannot exceed ${selectedInvoiceId?'selected invoice':'customer'} due ${taka(capC)}`);
    const due=['admin','superadmin'].includes(req.user.role)?await customerDue(customerId,conn):taka(capC);
-   const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
+   const accountId=await branchAccountId(conn,await resolveAccountId(conn,req.body.account_id,branchId),branchId);
    const r=await q(`INSERT INTO collections(customer_id,branch_id,account_id,amount,
      collection_date,note,created_by,previous_due,remaining_due)
      VALUES(?,?,?,?,?,?,?,?,?)`,

@@ -6,7 +6,7 @@ const cfg=require('./config');const {pingDb}=require('./db');const migState=requ
 const {HttpError}=require('./helpers');
 function buildApp(opts={}){
  const app=Fastify({logger:opts.logger??{level:process.env.LOG_LEVEL||'info',
-   redact:['req.headers.authorization','req.headers.cookie','req.body.password','req.body.current_password','req.body.new_password']},
+   redact:['req.headers.authorization','req.headers.cookie','req.headers["x-restore-password"]','req.body.password','req.body.current_password','req.body.new_password','req.body.sql']},
   trustProxy:cfg.trustProxy,bodyLimit:3*1024*1024, // logo data-url headroom
   connectionTimeout:30000,keepAliveTimeout:65000,requestTimeout:30000,
   ajv:{customOptions:{removeAdditional:false,coerceTypes:'array'}}});
@@ -35,6 +35,13 @@ function buildApp(opts={}){
   try{done(null,JSON.parse(body));}
   catch{const e=new Error('Invalid JSON in request body');e.statusCode=400;
    e.code='INVALID_JSON';done(e);}});
+ // Database restore upload (Settings > Backup): raw .sql body, larger
+ // cap than normal JSON, still bounded by BACKUP_MAX_RESTORE_BYTES.
+ // Only the restore route reads a string body; every other route keeps
+ // expecting JSON objects, so this cannot widen normal writes.
+ for(const ct of['application/sql','text/plain','application/octet-stream'])
+  app.addContentTypeParser(ct,{parseAs:'string',
+   bodyLimit:cfg.backup.maxRestoreBytes},(req,body,done)=>done(null,body||''));
  // CSP header mirrors the meta CSP in index.html (meta cannot set
  // frame-ancestors). Inline script/style stay allowed: the single-file
  // frontend uses inline handlers; object/base/form/frame are locked.

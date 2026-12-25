@@ -3,7 +3,7 @@
 // unreachable — e.g. the single-file preview opened without a server.
 // When the real API answers, real auth/data are used; preview never
 // bypasses a reachable backend.
-import { previewApi, PREVIEW_USER, PREVIEW_CREDENTIALS } from './preview';
+import { previewApi, PREVIEW_USER } from './preview';
 
 const TOKEN_KEY = 'amardokan360-token';
 const USER_KEY = 'amardokan360-user';
@@ -31,7 +31,6 @@ export const auth = {
   },
 };
 
-export { PREVIEW_CREDENTIALS };
 
 // True when no backend answers (network error, or a static host returning
 // 404 for /api). A real backend answers 400/401, which means reachable.

@@ -33,7 +33,7 @@ test('totals queries: SUM/COUNT over all rows, grouped, no LIMIT',()=>{
   assert.match(sql,/SUM\(|COUNT\(/,`${key} aggregates in SQL`);
   assert.match(sql,/GROUP BY/,`${key} grouped for UI filters`);
   assert.match(sql,/IN \(\?,\?\)/,`${key} branch-scoped`);
-  assert.deepEqual(params,[1,2],`${key} scope params`);}
+  assert.deepEqual(params,['customer_due','supplier_due'].includes(key)?[1,2,1,2]:[1,2],`${key} scope params`);}
  // actual-date dimensions
  assert.match(tq.collections[0],/collection_date/);
  assert.match(tq.supplier_payments[0],/payment_date/);

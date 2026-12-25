@@ -55,4 +55,16 @@ function entityBranchUpdate(request,currentBranchId,requested,label='Record'){
  if(!['admin','superadmin'].includes(request.user.role))
   throw err(403,'FORBIDDEN',`Only Admin can change the branch of this ${label.toLowerCase()}`);
  return next;}
-module.exports={entityScope,assertEntityBranch,newEntityBranch,entityBranchUpdate};
+// Edit/delete gate: another branch's record is forbidden, and a
+// GLOBAL record (branch_id NULL) is view/use-only for branch users —
+// only Admin may edit or delete it, so one branch can never rewrite
+// or remove a master every other branch relies on.
+function assertEntityEditable(request,branchId,label='Record'){
+ if(['admin','superadmin'].includes(request.user.role))return;
+ if(branchId==null)
+  throw err(403,'FORBIDDEN',
+   `This ${label.toLowerCase()} is a global record — only Admin can edit or delete it`);
+ if(!request.user.branch_ids.includes(Number(branchId)))
+  throw err(403,'FORBIDDEN',`${label} belongs to another branch — you can only access your assigned branch`);}
+module.exports={entityScope,assertEntityBranch,assertEntityEditable,
+ newEntityBranch,entityBranchUpdate,resolveAssigned};

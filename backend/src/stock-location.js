@@ -24,12 +24,30 @@ async function warehouseQty(conn,warehouseId,productId){
  return r?Number(r.qty):0;
 }
 async function addBranchStock(conn,branchId,productId,delta,discount){
+ delta=Number(delta);
+ if(!Number.isFinite(delta))throw bad('Invalid stock quantity');
+ if(delta<0){ // stock can never go negative, whatever the caller checked
+  const cur=await branchQty(conn,branchId,productId);
+  if(cur+delta<-0.0001)
+   throw new HttpError(400,cur<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
+    `Not enough branch stock — available ${Math.max(0,cur)}, requested ${-delta}`,
+    {product_id:productId,branch_id:branchId,
+     available:Math.max(0,cur),requested:-delta});}
  await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
   VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)
   ${discount!==undefined?',discount=VALUES(discount)':''}`,
   [branchId,productId,delta,discount||0],conn);
 }
 async function addWarehouseStock(conn,warehouseId,branchId,productId,delta){
+ delta=Number(delta);
+ if(!Number.isFinite(delta))throw bad('Invalid stock quantity');
+ if(delta<0){
+  const cur=await warehouseQty(conn,warehouseId,productId);
+  if(cur+delta<-0.0001)
+   throw new HttpError(400,cur<=0?'OUT_OF_STOCK':'NOT_ENOUGH_STOCK',
+    `Not enough warehouse stock — available ${Math.max(0,cur)}, requested ${-delta}`,
+    {product_id:productId,warehouse_id:warehouseId,
+     available:Math.max(0,cur),requested:-delta});}
  await q(`INSERT INTO warehouse_stock(warehouse_id,product_id,branch_id,qty)
   VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty),
   branch_id=VALUES(branch_id)`,
@@ -67,6 +85,15 @@ async function restoreRackAssignments(conn,cuts){
 /* Move stock out of a warehouse into a branch (direct send): warehouse
    minus, branch plus, total unchanged. Throws clear stock error. */
 async function sendWarehouseToBranch(conn,{warehouse,branchId,items}){
+ // Duplicate product lines are judged and moved on their SUM, so
+ // two lines that each fit alone cannot together drive stock negative.
+ const merged=new Map();
+ for(const it of items||[]){
+  const pid=Number(it.product_id),qty=Number(it.qty);
+  if(!pid||!(qty>0))throw bad('Invalid quantity');
+  const cur=merged.get(pid)||{...it,product_id:pid,qty:0};
+  cur.qty+=qty;merged.set(pid,cur);}
+ items=[...merged.values()].sort((a,b)=>a.product_id-b.product_id);
  for(const it of items){
   const avail=await warehouseQty(conn,warehouse.id,it.product_id);
   if(avail<Number(it.qty)-0.0001)

@@ -28,4 +28,13 @@ module.exports={
  queryTimeoutMs:num(process.env.DB_QUERY_TIMEOUT_MS,8000),
  loginMaxFails:num(process.env.LOGIN_MAX_FAILS,5),loginLockMinutes:num(process.env.LOGIN_LOCK_MINUTES,5),
  bcryptRounds:Math.min(14,Math.max(10,num(process.env.BCRYPT_ROUNDS,12))),
+ // Database backup/restore (Settings > Backup). Binary names/paths come
+ // from the server env only, never from a request; the DB password is
+ // passed to the child via MYSQL_PWD env, never on the command line.
+ backup:{
+  mysqldumpBin:process.env.MYSQLDUMP_BIN||'mysqldump',
+  mysqlBin:process.env.MYSQL_BIN||'mysql',
+  timeoutMs:num(process.env.BACKUP_TIMEOUT_MS,600000),
+  maxRestoreBytes:Math.min(512*1024*1024,
+   num(process.env.BACKUP_MAX_RESTORE_BYTES,64*1024*1024))},
 };

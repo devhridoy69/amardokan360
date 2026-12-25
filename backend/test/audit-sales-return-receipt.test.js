@@ -66,7 +66,7 @@ test('return/exchange events: actual date + actor + exact diffs in meta',()=>{
  assert.match(sales,/kind:'exchange'/);
  assert.match(sales,/exchange_date:dhakaToday\(\)/);
  assert.match(sales,/vat_diff:taka\(vatC-cents\(inv\.vat\)\)/);
- assert.match(sales,/points_diff:pointsEarned/);
+ assert.match(sales,/points_diff:0/); // points removed
  assert.match(sales,/returned_items:retDetail/);
 });
 
@@ -75,7 +75,7 @@ test('delete return endpoint reverses exactly with cause + deleted report',()=>{
  assert.match(sales,/const cause=deleteCause\(req\)/);
  assert.match(sales,/status='completed',due=\?/);
  assert.match(sales,/type:'sale_return_delete'/);
- assert.match(sales,/points=GREATEST\(0,points\+\?-\?\)/);
+ assert.doesNotMatch(sales,/points=GREATEST/); // points removed
  assert.match(sales,/type:'sale_return',\s*\n?\s*recordId:invId/);
  assert.match(reports,/'sale_return','purchase'/);
 });
@@ -87,7 +87,7 @@ test('totals semantics: sales gross, returns minus, exchanges diff',()=>{
  assert.match(tq.returns[0],/return_date/);
  assert.match(tq.returns[0],/SUM\(i\.vat\)/);
  assert.match(tq.returns[0],/SUM\(i\.transport\)/);
- assert.match(tq.returns[0],/SUM\(i\.points_earned\)/);
+ assert.match(tq.returns[0],/0 points,/); // points removed
  assert.ok(tq.exchanges,'exchanges aggregate exists');
  assert.match(tq.exchanges[0],/exchange_date/);
  assert.deepEqual(tq.exchanges[1],[7,7]);

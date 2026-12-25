@@ -12,6 +12,8 @@ async function requireAuth(request,reply){
  if(!token)return fail(reply,401,'UNAUTHORIZED','Login required');
  let payload;try{payload=verifyToken(token);}
  catch{return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');}
+ if(!id(payload&&payload.sub))
+  return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');
  let user;
  try{user=await one(`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,u.role_id,u.branch_id,u.status,
    u.token_version,u.can_create_users,u.created_by,
@@ -23,7 +25,10 @@ async function requireAuth(request,reply){
  if(!user||user.status!=='active'||Number(payload.tv||0)!==Number(user.token_version||0))
   return fail(reply,401,'UNAUTHORIZED','Session expired, please login again');
  const parse=v=>{try{return typeof v==='string'?JSON.parse(v):v;}catch{return null;}};
- user.branch_ids=(parse(user.branch_ids)||[]).map(Number);
+ // Only strict positive-integer branch ids survive: a planted string/
+ // object/float in user_branches JSON must never widen branch access.
+ user.branch_ids=[...new Set((Array.isArray(parse(user.branch_ids))
+  ?parse(user.branch_ids):[]).map(id).filter(Boolean))];
  if(user.branch_id&&!user.branch_ids.includes(Number(user.branch_id)))
   user.branch_ids.push(Number(user.branch_id));
  const rolePerms=parse(user.role_permissions);

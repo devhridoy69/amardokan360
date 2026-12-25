@@ -2,13 +2,13 @@
 // Granular page permissions — same pages/actions as the demo Admin Panel.
 // v=view c=create e=edit d=delete p=print
 const PAGES={
- dashboard:{home:'vp'},
+ dashboard:{home:'vp',selfdashboard:'v',branchdashboard:'v'},
  accounts:{cashiershift:'vcep',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingclosing:'vp',openingbalance:'vcedp',closingbalance:'vcedp',deletedreports:'vp'},
- invoice:{advancebooking:'vcep',preorderpayment:'vp',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
- crm:{newcustomer:'vcedp',customerdue:'vcedp',todaysdue:'vcep',supplier:'vcedp',supplierpayment:'vcedp',newgroup:'vced',customerlist:'vcep',supplierwisesales:'vp'},
+ invoice:{advancebooking:'vcep',preorderpayment:'vp',bookingcash:'vp',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
+ crm:{newcustomer:'vcedp',customerdue:'vcedp',openingdue:'ve',todaysdue:'vcep',supplier:'vcedp',supplierpayment:'vcedp',supplierrefund:'vcedp',newgroup:'vced',customerlist:'vcep',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp',costprice:'v'},
- purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp'},
- settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',loyaltypoints:'ve',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'vced'},
+ purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp',purchaserequisition:'vcedp',purchasereturnlist:'vcedp'},
+ settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',backup:'vce',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'vced'},
  warehouse:{warehouses:'vcedp',stocktransfer:'vcepx',rackmanagement:'vcedp'},
  hrm:{employees:'vced',attendance:'vced',salary:'vcedp'},
  morefeatures:{stockcheck:'v'},
@@ -24,9 +24,9 @@ function preset(name){
  if(name==='view'){const o={};for(const p of Object.keys(ALL))o[p]=['view'];return o;}
  if(name==='manager'){const m=clone(ALL);
   for(const p of Object.keys(m))m[p]=m[p].filter(a=>a!=='delete');
-  for(const p of['adminpanel','serverinfo','users','incomehead','expensehead','expensesubhead'])delete m[p];
+  for(const p of['adminpanel','serverinfo','backup','users','incomehead','expensehead','expensesubhead'])delete m[p];
   m.businessinfo=['view'];m.branches=['view'];return m;}
- return{home:['view'],newinvoice:['view','create'],
+ return{home:['view'],selfdashboard:['view'],purchaserequisition:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','create','print'],
   newproduct:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
   stockcheck:['view'],
@@ -44,9 +44,19 @@ function sanitizePerms(input,role){
   const ok=[...new Set(acts.filter(a=>ALL[page].includes(a)))];
   if(ok.length)out[page]=ok;}
  return out;}
+const hasTick=(user,page,action)=>Object.hasOwn(ALL,page)
+ &&Array.isArray(user.permissions?.[page])
+ &&user.permissions[page].includes(action);
 const can=(user,page,action)=>['admin','superadmin'].includes(user.role)
- ||(Object.hasOwn(ALL,page)&&Array.isArray(user.permissions?.[page])
-  &&user.permissions[page].includes(action))
+ ||hasTick(user,page,action)
+ // Legacy users ticked only Dashboard(home) before Self/Branch ticks
+ // existed: staff keep their own-sales dashboard, managers the branch
+ // one. Once either new tick is set explicitly, it alone decides.
+ ||(action==='view'&&(page==='selfdashboard'||page==='branchdashboard')
+  &&!hasTick(user,'selfdashboard','view')
+  &&!hasTick(user,'branchdashboard','view')
+  &&hasTick(user,'home','view')
+  &&(page==='selfdashboard'?user.role!=='manager':user.role==='manager'))
  // Legacy merged Opening & Closing permission keeps view/print on both
  // split modules; create/edit/delete need the new granular grants.
  ||((page==='openingbalance'||page==='closingbalance')
@@ -75,4 +85,15 @@ function canExchangeReturn(user,kind){
  if(legacy.includes('create')||legacy.includes('edit'))return true;
  const rp=perms.returnlist||[],ip=perms.invoicelist||[];
  return rp.includes('create')||rp.includes('edit')||ip.includes('edit');}
-module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms,canExchangeReturn};
+// Which dashboard(s) this user may open. Both ticks = switch option in
+// the UI; neither (and no legacy home tick) = no dashboard data at all.
+// Dashboard/report routes must scope staff/self to created_by=user.id
+// and branch to the selected assigned branch only.
+function dashboardScope(user){
+ if(!user)return{self:false,branch:false,mode:'none'};
+ if(['admin','superadmin'].includes(user.role))
+  return{self:true,branch:true,mode:'both'};
+ const self=can(user,'selfdashboard','view');
+ const branch=can(user,'branchdashboard','view');
+ return{self,branch,mode:self&&branch?'both':branch?'branch':self?'self':'none'};}
+module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms,canExchangeReturn,dashboardScope};

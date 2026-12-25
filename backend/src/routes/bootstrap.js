@@ -88,7 +88,7 @@ module.exports=async app=>{
   // Cost/buy price strict: admin/manager, purchase(-list) view,
   // newproduct create/edit, or salesprofit view ONLY. Barcode, stock,
   // newproduct view, multishopdiscount alone never reveal cost.
-  const canSeeCost=['superadmin','admin','manager'].includes(u.role)
+  const canSeeCost=['superadmin','admin'].includes(u.role)
    ||view('purchase')||view('purchaseinvoicelist')
    ||can(u,'newproduct','create')||can(u,'newproduct','edit')
    ||view('salesprofit')||view('costprice');
@@ -188,6 +188,7 @@ module.exports=async app=>{
      canAccountBalance?[...ledScope.params,...accScope.params]
       :accScope.params)),
    P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist')||view('salesreturnreport')||view('returnlist')||view('exchangereturn'),()=>q(`SELECT i.*,b.name branch_name,
+     i.payment-COALESCE((SELECT SUM(ip.amount) FROM invoice_payments ip WHERE ip.invoice_id=i.id),0) initial_payment,0 points_earned,0 points_used,
      DATE_FORMAT(i.sale_date,'%Y-%m-%d') sale_date_dhaka,
      DATE_FORMAT(i.return_date,'%Y-%m-%d') return_date_dhaka,
      CASE WHEN i.status='returned' THEN DATE_FORMAT(i.return_date,'%Y-%m-%d')
@@ -339,9 +340,14 @@ module.exports=async app=>{
          JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
           AND l.meta IS NOT NULL
+          AND EXISTS (SELECT 1 FROM invoices inv WHERE inv.id=
+           CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+           AND inv.status IN ('completed','returned'))
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
            BETWEEN ? AND ? AND ${sc('l.branch_id').sql}),0)
       +COALESCE((SELECT SUM(cl.amount) FROM cash_ledger cl
+         JOIN invoices inv ON inv.id=cl.ref_id
+          AND inv.status IN ('completed','returned')
          WHERE cl.ref_type='invoice'
           AND cl.type IN ('exchange_payment','exchange_refund')
           AND cl.entry_date BETWEEN ? AND ?
@@ -367,6 +373,9 @@ module.exports=async app=>{
          JSON_EXTRACT(l.meta,'$.profit_diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
           AND l.meta IS NOT NULL
+          AND EXISTS (SELECT 1 FROM invoices inv WHERE inv.id=
+           CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+           AND inv.status IN ('completed','returned'))
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
            BETWEEN ? AND ? AND ${sc('l.branch_id').sql}),0) profit,
      COALESCE(SUM(i.vat-COALESCE(ex.vat_diff,0)),0)
@@ -377,6 +386,9 @@ module.exports=async app=>{
          JSON_EXTRACT(l.meta,'$.vat_diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
           AND l.meta IS NOT NULL
+          AND EXISTS (SELECT 1 FROM invoices inv WHERE inv.id=
+           CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+           AND inv.status IN ('completed','returned'))
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
            BETWEEN ? AND ? AND ${sc('l.branch_id').sql}),0) vat,
      COALESCE(SUM(i.transport-COALESCE(ex.transport_diff,0)),0)
@@ -391,6 +403,9 @@ module.exports=async app=>{
          JSON_EXTRACT(l.meta,'$.points_diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
           AND l.meta IS NOT NULL
+          AND EXISTS (SELECT 1 FROM invoices inv WHERE inv.id=
+           CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+           AND inv.status IN ('completed','returned'))
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
            BETWEEN ? AND ? AND ${sc('l.branch_id').sql}),0) points
      FROM invoices i LEFT JOIN (SELECT
@@ -444,7 +459,7 @@ module.exports=async app=>{
      COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out,
       -- Purchase isolation: cash_flow excludes purchase/supplier-payment
       -- ledger rows; balance (net) keeps the full account ledger.
-      COALESCE(SUM(CASE WHEN type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete') THEN amount END),0) flow_net
+      COALESCE(SUM(CASE WHEN type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete','supplier_refund') THEN amount END),0) flow_net
      FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND entry_date BETWEEN ? AND ? AND ${dScope.sql}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(bs.qty),0) qty,
@@ -460,7 +475,10 @@ module.exports=async app=>{
       +COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(
          JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
-          AND l.meta IS NOT NULL AND l.branch_id=b.id
+          AND l.meta IS NOT NULL
+          AND EXISTS (SELECT 1 FROM invoices inv WHERE inv.id=
+           CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+           AND inv.status IN ('completed','returned')) AND l.branch_id=b.id
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
            BETWEEN ? AND ?),0) today_sales,
      COUNT(i.id) today_invoices FROM branches b
@@ -501,7 +519,7 @@ module.exports=async app=>{
    // Anchor scope by ACCOUNT scope, not entry branch: a global
    // account's anchor counts in every branch view (once), a branch
    // account's anchor only in its branch / all-account.
-   P(dash||canBalanceReport,()=>q(`SELECT o.account_id,
+   P(dash||canBalanceReport,()=>q(`SELECT o.account_id,o.source_closing_id,
      a.branch_id,o.branch_id entry_branch_id,o.entry_date,
      CASE WHEN o.direction='payable' THEN -o.amount ELSE o.amount END delta
      FROM opening_balances o JOIN accounts a ON a.id=o.account_id
@@ -554,11 +572,16 @@ module.exports=async app=>{
        CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2))
       FROM activity_logs l
       WHERE l.action='Exchange' AND l.meta IS NOT NULL
+       AND EXISTS (SELECT 1 FROM invoices inv WHERE inv.id=
+        CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+        AND inv.status IN ('completed','returned'))
        AND ${sc('l.branch_id').sql}
        AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))=?
        AND l.user_id=?
       UNION ALL
       SELECT cl.branch_id,cl.amount FROM cash_ledger cl
+      JOIN invoices inv ON inv.id=cl.ref_id
+       AND inv.status IN ('completed','returned')
       WHERE cl.ref_type='invoice'
        AND cl.type IN ('exchange_payment','exchange_refund')
        AND ${sc('cl.branch_id').sql}
@@ -609,6 +632,9 @@ module.exports=async app=>{
     `SELECT l.id,l.meta,l.branch_id,l.user_id created_by,
       u.full_name created_by_name,u.username created_by_username
      FROM activity_logs l LEFT JOIN users u ON u.id=l.user_id
+     JOIN invoices inv ON inv.id=
+      CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+      AND inv.status IN ('completed','returned')
      WHERE l.action='Exchange' AND l.meta IS NOT NULL AND ${bs.sql}
      ORDER BY l.id DESC LIMIT 500`,bs.params);
     const out=[];
@@ -628,7 +654,7 @@ module.exports=async app=>{
       cash_diff:Number(m.cash_diff||0),due_diff:Number(m.due_diff||0),
       vat_diff:Number(m.vat_diff||0),
       transport_diff:Number(m.transport_diff||0),
-      points_diff:Number(m.points_diff||0),
+      points_diff:0,
       profit_diff:canSeeCost?Number(m.profit_diff||0):0,
       cost_diff:canSeeCost?Number(m.cost_diff||0):0,
       created_by:r.created_by,exchanged_by:r.created_by,
@@ -837,7 +863,7 @@ module.exports=async app=>{
      LEFT JOIN users u ON u.id=sp.created_by
      WHERE ${sc('sp.branch_id').sql} ORDER BY sp.id DESC LIMIT 200`,
      sc('sp.branch_id').params)),
-   OPT('advance_bookings',view('advancebooking')||view('preorderpayment'),()=>q(`SELECT ab.*,b.name branch_name,
+   OPT('advance_bookings',view('advancebooking')||view('preorderpayment'),()=>q(`SELECT ab.*,CASE WHEN ab.status='booked' THEN ab.advance ELSE 0 END active_advance,b.name branch_name,
      u.full_name created_by_name,u.username created_by_username,i.invoice_no FROM advance_bookings ab
      JOIN branches b ON b.id=ab.branch_id
      LEFT JOIN users u ON u.id=ab.created_by
@@ -1018,6 +1044,8 @@ module.exports=async app=>{
    stock_movements:dash||view('stock'),
    customer_due:dash||canCustomers,supplier_due:dash||canSuppliers,
    advance_bookings:dash||anyView(['advancebooking','preorderpayment']),
+   booking_cash:dash||anyView(['advancebooking','preorderpayment']),
+   supplier_refunds:dash||anyView(['supplierpayment','supplier','purchaseinvoicelist']),
    deleted_invoices:dash||view('deletedreports'),
    employees:anyView(['employees','attendance','salary']),
    attendance:anyView(['attendance','salary']),
@@ -1048,14 +1076,19 @@ module.exports=async app=>{
   const cashReceive=(totals.cash||[])
    .filter(r=>r.date>=from&&r.date<=to&&['sale','collection',
     'exchange_payment','sale_return','exchange_refund','invoice_delete',
-    'collection_delete','sale_return_delete'].includes(r.type))
+    'invoice_restore','collection_delete','sale_return_delete'].includes(r.type))
    .reduce((a,r)=>a+Number(r.net||0),0);
-  const balanceAnchors=(dOpeningRecords||[]).map(r=>({
-    account_id:r.account_id,branch_id:r.branch_id,
+  // Opening entries additive single-count (5000+2000=7000);
+  // carried-closing anchor absolute, resets running sum.
+  const balanceAnchors=[];const anchorRun={};
+  for(const r of dOpeningRecords||[]){
+   anchorRun[r.account_id]=r.source_closing_id?cents(r.delta)
+    :(anchorRun[r.account_id]||0)+cents(r.delta);
+   balanceAnchors.push({account_id:r.account_id,branch_id:r.branch_id,
     entry_branch_id:r.entry_branch_id,
     date:String(r.entry_date instanceof Date
      ?r.entry_date.toISOString():r.entry_date).slice(0,10),
-    delta:Number(r.delta)}));
+    delta:taka(anchorRun[r.account_id])});}
   const accountOpening=(dAccountOpening||[]).map(r=>({
     account_id:r.account_id,branch_id:r.branch_id,
     opening:Number(r.opening)}));
@@ -1063,7 +1096,7 @@ module.exports=async app=>{
     sales:Number(dSales.sales),gross_sales:Number(dSales.gross_sales||0),
     return_sales:Number(dSales.return_sales||0),
     vat:Number(dSales.vat||0),transport:Number(dSales.transport||0),
-    points:Number(dSales.points||0),
+    points:0,
     received:totals.cash&&totals.cash.length?cashReceive:Number(dSales.received),
     due:Number(dSales.due),invoices:Number(dSales.invoices),
     expenses:Number(dExpense.total),

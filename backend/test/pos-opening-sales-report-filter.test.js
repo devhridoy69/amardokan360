@@ -60,7 +60,7 @@ test('sales report: user + branch select filters combine, totals full aggregates
  assert.match(html,/\(!f\.branch\|\|String\(r\.shopId\)===String\(f\.branch\)\)/);
  // footer totals are server full aggregates for the same filters
  // (detail rows are LIMIT 200; local sum only as demo fallback)
- assert.match(html,/footer:\["","","","Total","","",num\(_agg\?_agg\.qty:tQty\)/);
+ assert.match(html,/footer:\["","","","Total \(Net\)","","",num\(_agg\?_agg\.qty:tQty\)/);
  assert.match(html,/money\(_agg\?_agg\.total:sum\(rs,"totalBill"\)\)/);
  // statement/profit share the same user+branch filters
  assert.match(html,/var stmtFilters=.*salesUserOpts.*salesBranchOpts/);

@@ -5,9 +5,9 @@
    branch-lock (resolveBranch/branchScope), one transaction per money/stock
    movement, integer-paisa math (money.js), single cash ledger, audit(). */
 const crypto=require('crypto');
-const {q,one,tx}=require('../db');
+const {q,one,tx,pool}=require('../db');
 const {requireAuth,requirePerm,requireAnyPerm,requireRole,resolveBranch,branchScope,entityScope,newEntityBranch}=require('../middleware');
-const {clean,reqStr,reqId,id,notFound,bad,conflict,forbidden,HttpError,audit,ledger,
+const {clean,reqStr,reqId,id,notFound,bad,conflict,forbidden,HttpError,audit,ledger,validDate,
  customerDue,resolveAccountId,ledgerAccountId,deleteCause,logDeleted}=require('../helpers');
 const {openingDueChange,recordDueAdjustment}=require('../due-adjustment');
 const {cents,taka}=require('../money');
@@ -15,11 +15,11 @@ const {can}=require('../permissions');
 const {idemBegin,idemComplete}=require('../idempotency');
 const {assertDatesOpen}=require('../locked');
 const {addBranchStock,addWarehouseStock,capRackAssignments,restoreRackAssignments,warehouseQty,branchQty,sendWarehouseToBranch}=require('../stock-location');
-const {reservedQty}=require('../reserve');
+const {reservedQty,aggregateQty}=require('../reserve');
 const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
 const {dhakaToday,dhakaMonth,addDays}=require('../dhaka-date');
 const today=dhakaToday;
-const optDate=v=>v&&DATE_RE.test(v)?v:null;
+const optDate=v=>v&&DATE_RE.test(v)?validDate(v):null;
 const statusOf=(v,allowed,def)=>allowed.includes(v)?v:def;
 // Branch access for a branch that is not the request's primary branch
 // (transfer from/to): admin any, others assigned branches only.
@@ -47,17 +47,21 @@ const attach=(rows,items,key)=>{const by={};
 // (low-permission staff) gets buy_price/total_buy/stock_value zeroed
 // in warehouse/transfer/rack/direct-send responses — sell price and
 // quantities stay visible so they can still work.
-const canSeeCost=req=>['superadmin','admin','manager'].includes(req.user.role)
+// Manager preset includes the costprice tick, so managers keep cost
+// visibility unless Admin unticks it — role alone no longer grants it.
+const canSeeCost=req=>['superadmin','admin'].includes(req.user.role)
+ ||can(req.user,'costprice','view')
  ||can(req.user,'purchase','view')
  ||can(req.user,'purchaseinvoicelist','view')
  ||can(req.user,'newproduct','create')
  ||can(req.user,'newproduct','edit')
- ||can(req.user,'salesprofit','view')||can(req.user,'costprice','view');
+ ||can(req.user,'salesprofit','view');
 const maskCost=(req,obj)=>{
  if(canSeeCost(req)||!obj||typeof obj!=='object')return obj;
  const walk=v=>{if(Array.isArray(v)){v.forEach(walk);return;}
   if(v&&typeof v==='object')for(const k of Object.keys(v)){
-   if(k==='buy_price'||k==='total_buy'||k==='stock_value')v[k]=0;
+   if(['buy_price','total_buy','stock_value','cost_total','cost_price',
+     'purchase_price','unit_cost','total_cost','loss_amount'].includes(k))v[k]=0;
    else walk(v[k]);}};
  walk(obj);return obj;};
 // Merge duplicate product lines, validate qty, sort by product (lock order).
@@ -66,7 +70,7 @@ function mergeItems(items){
  const merged=new Map();
  for(const it of items||[]){const pid=reqId(it.product_id,'Product');
   const qty=Number(it.qty);
-  if(!(qty>0)||qty>100000)throw bad('Invalid quantity');
+  if(!Number.isFinite(qty)||!(qty>0)||qty>100000)throw bad('Invalid quantity');
   const key=`${pid}@${cents(it.discount||0)}`;
   const cur=merged.get(key)||{product_id:pid,qty:0,discount:it.discount};
   cur.qty+=qty;merged.set(key,cur);}
@@ -145,7 +149,13 @@ module.exports=async app=>{
    ?resolveBranch(req,req.body.branch_id,{required:true}):w.branch_id;
   const code=req.body.code!==undefined
    ?await warehouseCodeFree(clean(req.body.code,60),wid,null):w.code;
-  await q(`UPDATE warehouses SET branch_id=?,name=?,code=?,warehouse_type=?,
+  if(Number(branchId)!==Number(w.branch_id)){
+   const used=await one(`SELECT
+     (SELECT COALESCE(SUM(qty),0) FROM warehouse_stock WHERE warehouse_id=?)+
+     (SELECT COUNT(*) FROM racks WHERE warehouse_id=?) u`,[wid,wid]);
+   if(Number(used.u)>0)throw bad(
+    'Warehouse branch cannot be changed while it has stock or racks — move the stock to a branch first, then edit');}
+  try{await q(`UPDATE warehouses SET branch_id=?,name=?,code=?,warehouse_type=?,
     address=?,phone=?,manager_name=?,capacity=?,status=? WHERE id=?`,
    [branchId,req.body.name!==undefined?reqStr(req.body.name,'Warehouse name',120):w.name,
     code,req.body.warehouse_type!==undefined||req.body.type!==undefined
@@ -155,11 +165,14 @@ module.exports=async app=>{
     req.body.manager_name!==undefined||req.body.manager!==undefined
      ?clean(req.body.manager_name||req.body.manager,120):w.manager_name,
     req.body.capacity!==undefined?optNum(req.body.capacity):w.capacity,
-    statusOf(req.body.status,['active','inactive'],w.status),wid]);
+    statusOf(req.body.status,['active','inactive'],w.status),wid]);}
+  catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Warehouse code already exists');throw e;}
   if(Number(branchId)!==Number(w.branch_id))
    await q(`UPDATE warehouse_stock SET branch_id=? WHERE warehouse_id=?`,
     [branchId,wid]);
-  await audit(req,'Warehouse Update',String(wid),branchId);return{ok:true,id:wid};});
+  await audit(req,'Warehouse Update',String(wid),branchId);
+  const row=await one(`${whSelect} WHERE w.id=?`,[wid]);
+  return{ok:true,id:wid,warehouse:maskCost(req,row),data:row};});
  app.delete('/warehouses/:id',{preHandler:requirePerm('warehouses','delete')},
   async req=>{ // soft delete: transfers/racks/stock may reference it
    const wid=reqId(req.params.id,'Warehouse');
@@ -175,13 +188,16 @@ module.exports=async app=>{
  app.get('/warehouse-stock',{preHandler:requireAnyPerm(
    [['warehouses','view'],['stocktransfer','view'],['rackmanagement','view']])},
   async req=>{resolveBranch(req,req.query.branch_id);
-   const scope=branchScope(req,'ws.branch_id');
-   const rows=await q(`SELECT ws.*,w.name warehouse_name,w.code warehouse_code,
+   // Warehouse stock is its own balance, scoped by the WAREHOUSE's
+   // branch — branch_stock never appears here and vice versa.
+   const scope=branchScope(req,'w.branch_id');
+   const rows=await q(`SELECT ws.*,w.branch_id warehouse_branch_id,
+     'warehouse' stock_location,w.name warehouse_name,w.code warehouse_code,
      p.name product_name,p.barcode,p.buy_price,p.sell_price,p.alert_qty,
      b.name branch_name FROM warehouse_stock ws
      JOIN warehouses w ON w.id=ws.warehouse_id
      JOIN products p ON p.id=ws.product_id
-     JOIN branches b ON b.id=ws.branch_id
+     JOIN branches b ON b.id=w.branch_id
      WHERE ${scope.sql} ORDER BY w.name,p.name LIMIT 2000`,scope.params);
    return{data:maskCost(req,rows),warehouse_stock:rows};});
 
@@ -291,10 +307,12 @@ module.exports=async app=>{
  // Lock branch+warehouse stock rows for items in global order.
  async function lockTransferStock(conn,t,items){
   for(const it of items){
-   await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+   // Warehouse side never creates a branch_stock row: warehouse and
+   // branch balances stay totally separate.
+   if(!t.from_warehouse_id)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
     VALUES(?,?,0,0) ON DUPLICATE KEY UPDATE qty=qty`,
     [t.from_branch_id,it.product_id],conn);
-   await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+   if(!t.to_warehouse_id)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
     VALUES(?,?,0,0) ON DUPLICATE KEY UPDATE qty=qty`,
     [t.to_branch_id,it.product_id],conn);
    if(t.from_warehouse_id)await q(`INSERT INTO warehouse_stock
@@ -306,12 +324,13 @@ module.exports=async app=>{
     ON DUPLICATE KEY UPDATE qty=qty`,
     [t.to_warehouse_id,it.product_id,t.to_branch_id],conn);}
   const pairs=[];
-  for(const it of items){pairs.push([t.from_branch_id,it.product_id]);
-   pairs.push([t.to_branch_id,it.product_id]);}
+  for(const it of items){
+   if(!t.from_warehouse_id)pairs.push([t.from_branch_id,it.product_id]);
+   if(!t.to_warehouse_id)pairs.push([t.to_branch_id,it.product_id]);}
   pairs.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-  const locked=await q(`SELECT branch_id,product_id,qty FROM branch_stock
+  const locked=pairs.length?await q(`SELECT branch_id,product_id,qty FROM branch_stock
    WHERE ${pairs.map(()=>' (branch_id=? AND product_id=?)').join(' OR ')}
-   ORDER BY branch_id,product_id FOR UPDATE`,pairs.flat(),conn);
+   ORDER BY branch_id,product_id FOR UPDATE`,pairs.flat(),conn):[];
   const branchQty={};for(const r of locked)
    branchQty[`${r.branch_id}:${r.product_id}`]=Number(r.qty);
   const whQty={};
@@ -332,7 +351,9 @@ module.exports=async app=>{
  // ONLY here (send/transfer out) — never on POS sale/return/exchange.
  async function dispatchStock(conn,t,items){
   await lockTransferStock(conn,t,items);
-  for(const it of items){
+  // Duplicate product rows (legacy transfers) are checked on their
+  // SUM so together they can never drive stock negative.
+  for(const it of aggregateQty(items)){
    const avail=t.from_warehouse_id
     ?await warehouseQty(conn,t.from_warehouse_id,it.product_id)
     :Number((await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
@@ -478,8 +499,13 @@ module.exports=async app=>{
     const lineNote=clean(line.discrepancy_note,500);
     if((short>0.0001||dmg>0.0001)&&!lineNote&&!overallNote)
      throw bad(`Discrepancy note is required for short/damage quantity of ${it.product_name} — write the reason, then receive again`);
-    received.set(Number(it.id),{received_qty:got,damage_qty:dmg,
-     discrepancy_note:lineNote});}
+    const prev=received.get(Number(it.id));
+    const agg={received_qty:(prev?prev.received_qty:0)+got,
+     damage_qty:(prev?prev.damage_qty:0)+dmg,
+     discrepancy_note:lineNote||(prev&&prev.discrepancy_note)};
+    if(agg.received_qty+agg.damage_qty>Number(it.qty)+0.0001)
+     throw bad(`Received plus damage quantity cannot exceed sent quantity for ${it.product_name}`);
+    received.set(Number(it.id),agg);}
    const note=overallNote;
    if(t.status==='pending'&&action==='approve'){
     // Legacy one-step approve: source minus + destination plus together.
@@ -647,6 +673,19 @@ module.exports=async app=>{
    ?await rackWarehouse(null,id(req.body.warehouse_id),branchId)
    :(rack.warehouse_id?await one(`SELECT * FROM warehouses WHERE id=?`,
      [rack.warehouse_id]):null);
+  if(wh&&Number(wh.branch_id)!==Number(branchId))
+   throw bad('Warehouse does not belong to this branch');
+  if(Number(branchId)!==Number(rack.branch_id)){
+   const used=await one(`SELECT COUNT(*) c FROM product_rack_assignments
+    WHERE rack_id=? AND qty>0`,[rid]);
+   if(Number(used.c)>0)throw bad(
+    'Rack branch cannot be changed while products are assigned to it — remove the assignments first, then edit');}
+  if(req.body.capacity_qty!==undefined&&req.body.capacity_qty!==null){
+   const cap=optNum(req.body.capacity_qty);
+   const used=await one(`SELECT COALESCE(SUM(qty),0) s
+    FROM product_rack_assignments WHERE rack_id=?`,[rid]);
+   if(cap!==null&&cap<Number(used.s)-0.0001)throw bad(
+    `Rack capacity cannot be less than assigned quantity ${Number(used.s)}`);}
   const fields={
    name:req.body.name!==undefined?reqStr(req.body.name,'Rack name',120):rack.name,
    code:req.body.code!==undefined?clean(req.body.code,60):rack.code,
@@ -663,7 +702,9 @@ module.exports=async app=>{
     fields.zone,fields.aisle,fields.shelf,
     req.body.capacity_qty!==undefined?optNum(req.body.capacity_qty):rack.capacity_qty,
     location,statusOf(req.body.status,['active','inactive'],rack.status),rid]);
-  await audit(req,'Rack Update',String(rid),branchId);return{ok:true,id:rid};});
+  await audit(req,'Rack Update',String(rid),branchId);
+  const row=await one(`${rackSelect} WHERE r.id=?`,[rid]);
+  return{ok:true,id:rid,rack:row,data:row};});
  app.delete('/racks/:id',{preHandler:requirePerm('rackmanagement','delete')},
   async req=>{const rid=reqId(req.params.id,'Rack');
    const rack=await one(`SELECT * FROM racks WHERE id=?`,[rid]);
@@ -996,7 +1037,11 @@ module.exports=async app=>{
    const where=[scope.sql];const args=[...scope.params];
    if(['open','closed'].includes(req.query.status)){
     where.push('s.status=?');args.push(req.query.status);}
-   if(id(req.query.user_id)){where.push('s.user_id=?');args.push(id(req.query.user_id));}
+   // Staff see only their own shifts (own dashboard data scope);
+   // manager/admin see every salesman in their branch.
+   if(!['admin','superadmin','manager'].includes(req.user.role)){
+    where.push('s.user_id=?');args.push(req.user.id);}
+   else if(id(req.query.user_id)){where.push('s.user_id=?');args.push(id(req.query.user_id));}
    const rows=await q(`SELECT s.*,b.name branch_name,u.full_name user_name,
      a.name account_name,${shiftSums} FROM cashier_shifts s
      JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=s.user_id
@@ -1045,6 +1090,9 @@ module.exports=async app=>{
      [sid],conn);
     if(!s)throw notFound('Cashier shift not found');
     resolveBranch(req,s.branch_id);
+    if(!['admin','superadmin','manager'].includes(req.user.role)
+      &&Number(s.user_id)!==Number(req.user.id))
+     throw new HttpError(403,'FORBIDDEN','You can only close your own cashier shift');
     if(s.status!=='open')throw bad('Shift is already closed');
     await assertDatesOpen(conn,{branchId:s.branch_id,accountId:s.account_id,
      userId:req.user.id,dates:[today()]});
@@ -1090,7 +1138,17 @@ module.exports=async app=>{
  const ATT_STATUSES=['present','late','half_day','absent','leave','holiday','weekly_off'];
  const PAY_TYPES=['Fixed','Daily','Hourly'];
  const SHIFT_NAMES=['Morning','Evening','Full-Day'];
- const moneyField=(b,k,cur)=>b[k]!==undefined?taka(Math.max(0,cents(b[k]))):(cur[k]??0);
+ const moneyField=(b,k,cur)=>{if(b[k]===undefined)return cur[k]??0;
+  const n=Number(b[k]);
+  if(b[k]===null||b[k]===''||typeof b[k]==='boolean'
+    ||!Number.isFinite(n)||n<0||n>1e9)
+   throw bad(`${k.replace(/_/g,' ')} must be a valid amount (0 or more)`);
+  return taka(cents(n));};
+ const empDate=(v,label,cur)=>{if(v===undefined)
+   return cur?String(cur).slice(0,10):null;
+  if(v===null||v==='')return null;
+  const d=validDate(v);if(!d)throw bad(`${label} must be a valid date (YYYY-MM-DD)`);
+  return d;};
  const empFields=(b,cur={})=>{const f={
   name:b.name!==undefined?reqStr(b.name,'Employee name',120):cur.name,
   employee_code:b.employee_code!==undefined?clean(b.employee_code,40):(cur.employee_code??null),
@@ -1103,27 +1161,52 @@ module.exports=async app=>{
   designation:b.designation!==undefined?clean(b.designation,80):(cur.designation??null),
   department:b.department!==undefined?clean(b.department,80):(cur.department??null),
   employment_type:b.employment_type!==undefined?clean(b.employment_type,30)||'Full Time':(cur.employment_type||'Full Time'),
-  join_date:b.join_date!==undefined?optDate(b.join_date):(cur.join_date??null),
-  exit_date:b.exit_date!==undefined?optDate(b.exit_date):(cur.exit_date??null),
+  join_date:empDate(b.join_date,'Join date',cur.join_date),
+  exit_date:empDate(b.exit_date,'Exit date',cur.exit_date),
   payment_method:b.payment_method!==undefined?clean(b.payment_method,30)||'Cash':(cur.payment_method||'Cash'),
   bank_name:b.bank_name!==undefined?clean(b.bank_name,80):(cur.bank_name??null),
   bank_account:b.bank_account!==undefined?clean(b.bank_account,60):(cur.bank_account??null),
   mobile_banking_no:b.mobile_banking_no!==undefined?clean(b.mobile_banking_no,30):(cur.mobile_banking_no??null),
-  leave_balance:b.leave_balance!==undefined?Math.max(0,Number(b.leave_balance)||0):(cur.leave_balance??0),
+  leave_balance:b.leave_balance!==undefined
+   ?(()=>{const n=Number(b.leave_balance);
+     if(b.leave_balance===null||b.leave_balance===''||!Number.isFinite(n)
+       ||n<0||n>366)throw bad('Leave balance must be between 0 and 366 days');
+     return Math.round(n*10)/10;})():(cur.leave_balance??0),
   guarantor_name:b.guarantor_name!==undefined?clean(b.guarantor_name,120):(cur.guarantor_name??null),
   guarantor_phone:b.guarantor_phone!==undefined?clean(b.guarantor_phone,30):(cur.guarantor_phone??null),
   guarantor_relation:b.guarantor_relation!==undefined?clean(b.guarantor_relation,60):(cur.guarantor_relation??null),
   guarantor_nid:b.guarantor_nid!==undefined?clean(b.guarantor_nid,40):(cur.guarantor_nid??null),
-  pay_type:statusOf(b.pay_type,PAY_TYPES,cur.pay_type||'Fixed'),
-  shift_name:statusOf(b.shift_name,SHIFT_NAMES,cur.shift_name||'Full-Day'),
+  pay_type:b.pay_type!==undefined
+   ?(PAY_TYPES.includes(b.pay_type)?b.pay_type
+     :(()=>{throw bad('Pay type must be Fixed, Daily or Hourly')})())
+   :(cur.pay_type||'Fixed'),
+  shift_name:b.shift_name!==undefined
+   ?(SHIFT_NAMES.includes(b.shift_name)?b.shift_name
+     :(()=>{throw bad('Shift must be Morning, Evening or Full-Day')})())
+   :(cur.shift_name||'Full-Day'),
   weekly_off_day:b.weekly_off_day!==undefined&&b.weekly_off_day!==null&&b.weekly_off_day!==''
-   ?Math.min(6,Math.max(0,parseInt(b.weekly_off_day)||0)):(b.weekly_off_day!==undefined?null:(cur.weekly_off_day??null)),
-  user_id:b.user_id!==undefined?(id(b.user_id)||null):(cur.user_id??null),
-  status:statusOf(String(b.status||'').toLowerCase(),EMP_STATUSES,cur.status||'active')};
+   ?(()=>{const n=Number(b.weekly_off_day);
+     if(!Number.isInteger(n)||n<0||n>6)
+      throw bad('Weekly off day must be a day number from 0 (Sunday) to 6 (Saturday)');
+     return n;})():(b.weekly_off_day!==undefined?null:(cur.weekly_off_day??null)),
+  user_id:b.user_id!==undefined&&b.user_id!==null&&b.user_id!==''
+   ?(id(b.user_id)||(()=>{throw bad('Linked user is invalid')})())
+   :(b.user_id!==undefined?null:(cur.user_id??null)),
+  status:b.status!==undefined
+   ?(EMP_STATUSES.includes(String(b.status).toLowerCase())
+     ?String(b.status).toLowerCase()
+     :(()=>{throw bad('Invalid employee status')})())
+   :(cur.status||'active')};
   for(const k of['basic_salary','house_rent','medical_allowance','transport_allowance',
    'other_allowance','tax_deduction','pf_deduction','hourly_rate','daily_rate'])f[k]=moneyField(b,k,cur);
   if(b.salary!==undefined&&b.basic_salary===undefined)
-   f.basic_salary=taka(Math.max(0,cents(b.salary)));
+   f.basic_salary=moneyField(b,'salary',{});
+  if(f.join_date&&f.exit_date&&f.exit_date<f.join_date)
+   throw bad('Exit date cannot be before join date');
+  if(f.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email))
+   throw bad('Employee email is not valid');
+  if(['resigned','terminated'].includes(f.status)&&!f.exit_date)
+   f.exit_date=today();
   f.salary=taka(cents(f.basic_salary)+cents(f.house_rent)+cents(f.medical_allowance)
    +cents(f.transport_allowance)+cents(f.other_allowance));
   return f;};
@@ -1140,10 +1223,17 @@ module.exports=async app=>{
    JOIN branches b ON b.id=e.branch_id WHERE ${scope.sql}
    ORDER BY e.id DESC LIMIT 500`,scope.params);
   return{data:rows,employees:rows};});
+ async function assertEmpUser(f,branchId){
+  if(!f.user_id)return;
+  const u=await one(`SELECT id,branch_id,role FROM users WHERE id=?`,[f.user_id]);
+  if(!u)throw bad('Linked user was not found');
+  if(u.branch_id&&Number(u.branch_id)!==Number(branchId)
+    &&!['admin','superadmin'].includes(u.role))
+   throw bad('Linked user belongs to another branch');}
  app.post('/employees',{preHandler:requirePerm('employees','create')},
   async(req,reply)=>{
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
-   const f=empFields(req.body);
+   const f=empFields(req.body);await assertEmpUser(f,branchId);
    if(f.employee_code){const dup=await one(
     `SELECT id FROM employees WHERE employee_code=?`,[f.employee_code]);
     if(dup)throw conflict('Employee ID already exists');}
@@ -1158,7 +1248,7 @@ module.exports=async app=>{
   if(!e)throw notFound('Employee not found');resolveBranch(req,e.branch_id);
   const branchId=req.body.branch_id!==undefined
    ?resolveBranch(req,req.body.branch_id,{required:true}):e.branch_id;
-  const f=empFields(req.body,e);
+  const f=empFields(req.body,e);await assertEmpUser(f,branchId);
   if(f.employee_code){const dup=await one(
    `SELECT id FROM employees WHERE employee_code=? AND id<>?`,[f.employee_code,eid]);
    if(dup)throw conflict('Employee ID already exists');}
@@ -1247,20 +1337,47 @@ module.exports=async app=>{
    return{data:await shiftFor(branchId)};});
  app.put('/hrm/shift-settings',{preHandler:requirePerm('attendance','edit')},
   async req=>{const branchId=resolveBranch(req,req.body.branch_id,{required:true});
-   const time=v=>/^\d{2}:\d{2}(:\d{2})?$/.test(v||'')?v:null;
-   const start=time(req.body.start_time),end=time(req.body.end_time);
-   if(!start||!end)throw bad('Start and end time required (HH:MM)');
+   // Per-branch settings: this branch's row only, and omitted fields
+   // keep THIS branch's current values (never defaults, never
+   // another branch's settings).
+   const cur=await shiftFor(branchId);
+   const time=(v,label,fallback)=>{if(v===undefined)return fallback;
+    const m=/^(\d{2}):(\d{2})(:(\d{2}))?$/.exec(String(v||''));
+    if(!m||Number(m[1])>23||Number(m[2])>59||Number(m[4]||0)>59)
+     throw bad(`${label} must be a valid time (HH:MM)`);
+    return v;};
+   const start=time(req.body.start_time,'Start time',cur.start_time);
+   const end=time(req.body.end_time,'End time',cur.end_time);
+   const intField=(v,label,fallback,min,max)=>{if(v===undefined)return fallback;
+    const n=Number(v);
+    if(!Number.isInteger(n)||n<min||n>max)
+     throw bad(`${label} must be between ${min} and ${max}`);
+    return n;};
+   const money=(v,label,fallback)=>{if(v===undefined)return fallback;
+    const n=Number(v);
+    if(v===null||v===''||!Number.isFinite(n)||n<0||n>1e7)
+     throw bad(`${label} must be a valid amount (0 or more)`);
+    return taka(cents(n));};
+   let weekend=cur.weekend_days??'5';
+   if(req.body.weekend_days!==undefined){
+    const raw=Array.isArray(req.body.weekend_days)
+     ?req.body.weekend_days.join(','):String(req.body.weekend_days??'');
+    const days=raw.split(',').map(x=>x.trim()).filter(x=>x!=='');
+    if(days.some(d=>!/^[0-6]$/.test(d)))
+     throw bad('Weekend days must be day numbers from 0 (Sunday) to 6 (Saturday)');
+    weekend=[...new Set(days)].join(',');}
    await q(`INSERT INTO hrm_shift_settings(branch_id,start_time,end_time,grace_minutes,
     half_day_minutes,late_penalty,overtime_rate,weekend_days) VALUES(?,?,?,?,?,?,?,?)
     ON DUPLICATE KEY UPDATE start_time=VALUES(start_time),end_time=VALUES(end_time),
     grace_minutes=VALUES(grace_minutes),half_day_minutes=VALUES(half_day_minutes),
     late_penalty=VALUES(late_penalty),overtime_rate=VALUES(overtime_rate),
     weekend_days=VALUES(weekend_days)`,
-    [branchId,start,end,Math.max(0,parseInt(req.body.grace_minutes)||0),
-     Math.max(0,parseInt(req.body.half_day_minutes)||240),
-     taka(Math.max(0,cents(req.body.late_penalty))),
-     taka(Math.max(0,cents(req.body.overtime_rate))),
-     clean(req.body.weekend_days,30)||'5']);
+    [branchId,start,end,
+     intField(req.body.grace_minutes,'Grace minutes',cur.grace_minutes,0,720),
+     intField(req.body.half_day_minutes,'Half day minutes',cur.half_day_minutes,1,1440),
+     money(req.body.late_penalty,'Late penalty',cur.late_penalty),
+     money(req.body.overtime_rate,'Overtime rate',cur.overtime_rate),
+     weekend]);
    await audit(req,'HRM Shift Settings','Branch '+branchId,branchId);
    return{ok:true,data:await shiftFor(branchId)};});
  const mins=t=>{if(!t)return null;const p=String(t).split(':');
@@ -1303,27 +1420,54 @@ module.exports=async app=>{
   async(req,reply)=>{
    const records=Array.isArray(req.body.records)?req.body.records
     :Array.isArray(req.body.attendance)?req.body.attendance:[req.body];
-   if(!records.length)throw bad('Attendance records required');
+   if(!records.length||records.length>1000)
+    throw bad('Attendance records required (max 1000)');
+   const seenAtt=new Set();
+   for(const rec of records){
+    const key=`${rec&&rec.employee_id}:${(rec&&(rec.att_date||rec.date))||today()}`;
+    if(seenAtt.has(key))throw bad(
+     'Duplicate attendance record for the same employee and date — keep one line');
+    seenAtt.add(key);}
    const saved=await tx(async conn=>{
     const out=[];
     for(const rec of records){
      const employeeId=reqId(rec.employee_id,'Employee');
-     const attDate=optDate(rec.att_date||rec.date)||today();
+     const rawDate=rec.att_date||rec.date;
+     const attDate=rawDate?validDate(rawDate):today();
+     if(!attDate)throw bad('Attendance date must be a valid date (YYYY-MM-DD)');
      const emp=await one(`SELECT * FROM employees WHERE id=?`,[employeeId],conn);
      if(!emp)throw bad('Employee not found');
      assertBranchAccess(req,emp.branch_id);
+     const joinD=emp.join_date?String(emp.join_date).slice(0,10):null;
+     const exitD=emp.exit_date?String(emp.exit_date).slice(0,10):null;
+     if(joinD&&attDate<joinD)throw bad(
+      `Attendance date is before ${emp.name} joined (${joinD})`);
+     if(exitD&&attDate>exitD)throw bad(
+      `Attendance date is after ${emp.name} left (${exitD})`);
      const baseShift=await shiftFor(emp.branch_id,conn);
-     const shiftName=statusOf(rec.shift_name,SHIFT_NAMES,emp.shift_name||'Full-Day');
+     const shiftName=rec.shift_name!==undefined
+      ?(SHIFT_NAMES.includes(rec.shift_name)?rec.shift_name
+        :(()=>{throw bad('Shift must be Morning, Evening or Full-Day')})())
+      :(emp.shift_name||'Full-Day');
      const namedShift=await one(`SELECT * FROM hrm_shifts WHERE branch_id=? AND name=?`,
       [emp.branch_id,shiftName],conn);
      const shiftDefaults={Morning:{start_time:'08:00:00',end_time:'16:00:00'},
       Evening:{start_time:'14:00:00',end_time:'22:00:00'}};
      const shift={...baseShift,...(namedShift||shiftDefaults[shiftName]||{}),
       grace_minutes:namedShift?namedShift.grace_minutes:baseShift.grace_minutes};
-     const checkIn=/^\d{2}:\d{2}/.test(rec.check_in||'')?rec.check_in:null;
-     const checkOut=/^\d{2}:\d{2}/.test(rec.check_out||'')?rec.check_out:null;
-     let status=statusOf(String(rec.status||'').toLowerCase().replace('-','_')
-      .replace('half day','half_day'),ATT_STATUSES,null);
+     const timeField=(v,label)=>{if(v===undefined||v===null||v==='')return null;
+      const m=/^(\d{2}):(\d{2})(:(\d{2}))?$/.exec(String(v));
+      if(!m||Number(m[1])>23||Number(m[2])>59||Number(m[4]||0)>59)
+       throw bad(`${label} must be a valid time (HH:MM)`);
+      return v;};
+     const checkIn=timeField(rec.check_in,'Check in');
+     const checkOut=timeField(rec.check_out,'Check out');
+     if(checkOut&&!checkIn)throw bad('Check in is required when check out is given');
+     let status=null;
+     if(rec.status!==undefined&&rec.status!==null&&rec.status!==''){
+      status=String(rec.status).toLowerCase().replace('-','_')
+       .replace('half day','half_day');
+      if(!ATT_STATUSES.includes(status))throw bad('Invalid attendance status');}
      // Approved leave / holiday / weekend always win over absent.
      const leave=await one(`SELECT id FROM leave_requests WHERE employee_id=?
       AND status='approved' AND ? BETWEEN from_date AND to_date`,[employeeId,attDate],conn);
@@ -1333,21 +1477,42 @@ module.exports=async app=>{
      const weekend=String(shift.weekend_days||'5').split(',').map(Number).includes(dow);
      const weeklyOff=emp.weekly_off_day!==null&&emp.weekly_off_day!==undefined
       &&Number(emp.weekly_off_day)===dow;
+     const offDay=!!(weeklyOff||holiday||weekend);
      if(leave)status='leave';
-     else if(weeklyOff&&status!=='present'&&status!=='late')status='weekly_off';
-     else if(holiday||weekend)status=status==='present'||status==='late'?'present':'holiday';
+     else if(offDay&&(checkIn||status==='present'||status==='late'))
+      status='present'; // worked on off day: present + full overtime
+     else if(weeklyOff)status='weekly_off';
+     else if(holiday||weekend)status='holiday';
+     const workedOffDay=offDay&&status==='present'&&!!checkIn;
      if(!status){
       if(!checkIn)status='absent';
       else status=mins(checkIn)>mins(shift.start_time)+Number(shift.grace_minutes||0)
        ?'late':'present';}
-     const breakOut=/^\d{2}:\d{2}/.test(rec.break_out||'')?rec.break_out:null;
-     const breakIn=/^\d{2}:\d{2}/.test(rec.break_in||'')?rec.break_in:null;
-     let breakMins=rec.break_minutes!==undefined?Math.max(0,parseInt(rec.break_minutes)||0)
-      :(breakOut&&breakIn?Math.max(0,mins(breakIn)-mins(breakOut)):0);
+     const breakOut=timeField(rec.break_out,'Break out');
+     const breakIn=timeField(rec.break_in,'Break in');
+     if((breakOut&&!breakIn)||(!breakOut&&breakIn))
+      throw bad('Break out and break in must be given together');
+     let breakMins=0;
+     if(rec.break_minutes!==undefined){
+      breakMins=Number(rec.break_minutes);
+      if(!Number.isInteger(breakMins)||breakMins<0||breakMins>1440)
+       throw bad('Break minutes must be between 0 and 1440');}
+     else if(breakOut&&breakIn){
+      breakMins=mins(breakIn)-mins(breakOut);
+      if(breakMins<0)breakMins+=1440; // break across midnight
+     }
      let work=0,ot=0;
-     if(checkIn&&checkOut){work=Math.max(0,mins(checkOut)-mins(checkIn)-breakMins);
-      const shiftMins=Math.max(0,mins(shift.end_time)-mins(shift.start_time));
-      ot=Math.max(0,work-shiftMins);
+     if(checkIn&&checkOut){
+      // Overnight shift: check-out earlier than check-in is next day.
+      let span=mins(checkOut)-mins(checkIn);
+      if(span<0)span+=1440;
+      if(breakMins>span)throw bad('Break cannot be longer than working time');
+      work=span-breakMins;
+      let shiftMins=mins(shift.end_time)-mins(shift.start_time);
+      if(shiftMins<=0)shiftMins+=1440;
+      // Work on a holiday / weekly off is overtime in full; a normal
+      // day earns overtime only beyond the shift length.
+      ot=workedOffDay?work:Math.max(0,work-shiftMins);
       if(status==='present'||status==='late'){
        if(work>0&&work<Number(shift.half_day_minutes||240))status='half_day';}}
      await q(`INSERT INTO employee_attendance(employee_id,branch_id,att_date,status,
@@ -1373,24 +1538,115 @@ module.exports=async app=>{
    FROM leave_requests l JOIN employees e ON e.id=l.employee_id
    WHERE ${scope.sql} ORDER BY l.id DESC LIMIT 500`,scope.params);
   return{data:rows};});
+ const leaveDays=(from,to)=>{const days=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;return days;};
+ const leaveRange=(b,cur={})=>{
+  const from=b.from_date!==undefined?validDate(b.from_date)
+   :String(cur.from_date||'').slice(0,10);
+  const to=b.to_date!==undefined?validDate(b.to_date)
+   :(b.from_date!==undefined?from:String(cur.to_date||'').slice(0,10));
+  if(!from||!to||to<from)throw bad('Valid leave dates required');
+  const days=leaveDays(from,to);
+  if(!(days>0)||days>366)throw bad('Leave range must be 1 to 366 days');
+  return{from,to,days};};
+ // No overlapping leave for one employee: a pending or approved
+ // request covering any of these dates blocks a new/edited one, so
+ // balance and attendance can never be deducted/marked twice.
+ async function assertNoLeaveOverlap(conn,employeeId,from,to,excludeId){
+  const clash=await one(`SELECT id,from_date,to_date,status
+   FROM leave_requests WHERE employee_id=?
+    AND status IN ('pending','approved')
+    AND from_date<=? AND to_date>=? ${excludeId?'AND id<>?':''}
+   ORDER BY id LIMIT 1`,
+   excludeId?[employeeId,to,from,excludeId]:[employeeId,to,from],conn);
+  if(clash)throw conflict(
+   `Leave overlaps an existing ${clash.status} leave `+
+   `(${String(clash.from_date).slice(0,10)} to ${String(clash.to_date).slice(0,10)}) — `+
+   'edit or cancel that leave first');}
+ async function markLeaveAttendance(conn,l){
+  for(let ds=String(l.from_date).slice(0,10);ds<=String(l.to_date).slice(0,10);ds=addDays(ds,1))
+   await q(`INSERT INTO employee_attendance(employee_id,branch_id,att_date,status,note)
+    VALUES(?,?,?,'leave','Approved leave')
+    ON DUPLICATE KEY UPDATE status='leave'`,[l.employee_id,l.branch_id,ds],conn);}
+ async function unmarkLeaveAttendance(conn,l){
+  await q(`DELETE FROM employee_attendance WHERE employee_id=?
+   AND branch_id=? AND status='leave' AND att_date BETWEEN ? AND ?`,
+   [l.employee_id,l.branch_id,String(l.from_date).slice(0,10),
+    String(l.to_date).slice(0,10)],conn);}
  app.post('/leave-requests',{preHandler:requirePerm('attendance','create')},
   async(req,reply)=>{const employeeId=reqId(req.body.employee_id,'Employee');
-   const emp=await one(`SELECT * FROM employees WHERE id=?`,[employeeId]);
-   if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
-   const from=optDate(req.body.from_date),to=optDate(req.body.to_date||req.body.from_date);
-   if(!from||!to||to<from)throw bad('Valid leave dates required');
-   // Days are always derived server-side from the date range; a
-   // client-sent days value is ignored so balance cannot be gamed.
-   const days=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;
-   if(!(days>0)||days>366)throw bad('Leave range must be 1 to 366 days');
-   const r=await q(`INSERT INTO leave_requests(employee_id,branch_id,from_date,to_date,
-    days,leave_type,reason,created_by) VALUES(?,?,?,?,?,?,?,?)`,
-    [employeeId,emp.branch_id,from,to,days,clean(req.body.leave_type,40)||'Casual',
-     clean(req.body.reason,500),req.user.id]);
-   await audit(req,'Leave Request',emp.name,emp.branch_id);
-   reply.code(201);return{id:r.insertId,employee_id:employeeId,days,status:'pending'};});
+   const reason=clean(req.body.reason,500);
+   if(!reason)throw bad('Leave reason is required');
+   const {from,to,days}=leaveRange(req.body);
+   const out=await tx(async conn=>{
+    const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,
+     [employeeId],conn);
+    if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
+    await assertNoLeaveOverlap(conn,employeeId,from,to,null);
+    const r=await q(`INSERT INTO leave_requests(employee_id,branch_id,from_date,to_date,
+     days,leave_type,reason,created_by) VALUES(?,?,?,?,?,?,?,?)`,
+     [employeeId,emp.branch_id,from,to,days,
+      clean(req.body.leave_type,40)||'Casual',reason,req.user.id],conn);
+    return{id:r.insertId,employee_name:emp.name,branch_id:emp.branch_id};});
+   await audit(req,'Leave Request',out.employee_name,out.branch_id);
+   reply.code(201);
+   return{id:out.id,employee_id:employeeId,from_date:from,to_date:to,
+    days,reason,status:'pending'};});
+ // Edit leave: pending freely; approved reworks balance + attendance
+ // marks by the exact day difference in one transaction.
+ app.put('/leave-requests/:id',{preHandler:requirePerm('attendance','edit')},
+  async req=>{const lid=reqId(req.params.id,'Leave request');
+   const out=await tx(async conn=>{
+    const l=await one(`SELECT l.*,e.name employee_name,e.leave_balance
+     FROM leave_requests l JOIN employees e ON e.id=l.employee_id
+     WHERE l.id=? FOR UPDATE`,[lid],conn);
+    if(!l)throw notFound('Leave request not found');
+    resolveBranch(req,l.branch_id);
+    if(l.status==='rejected')throw bad('Rejected leave cannot be edited');
+    const {from,to,days}=leaveRange(req.body,l);
+    const reason=req.body.reason!==undefined
+     ?clean(req.body.reason,500):l.reason;
+    if(!reason)throw bad('Leave reason is required');
+    await assertNoLeaveOverlap(conn,l.employee_id,from,to,lid);
+    if(l.status==='approved'){
+     const diff=days-Number(l.days);
+     if(diff>Number(l.leave_balance))throw bad(
+      'Insufficient leave balance ('+l.leave_balance+' day(s) left)');
+     await unmarkLeaveAttendance(conn,l);
+     if(diff)await q(`UPDATE employees SET leave_balance=leave_balance-?
+      WHERE id=?`,[diff,l.employee_id],conn);}
+    await q(`UPDATE leave_requests SET from_date=?,to_date=?,days=?,
+     leave_type=?,reason=? WHERE id=?`,
+     [from,to,days,clean(req.body.leave_type,40)||l.leave_type,reason,lid],conn);
+    if(l.status==='approved')
+     await markLeaveAttendance(conn,{...l,from_date:from,to_date:to});
+    return{...l,from_date:from,to_date:to,days,reason};});
+   await audit(req,'Leave Edit',out.employee_name,out.branch_id);
+   return{ok:true,id:lid,from_date:out.from_date,to_date:out.to_date,
+    days:out.days,reason:out.reason,status:out.status};});
+ // Cancel leave (pending or approved): approved cancellation returns
+ // the balance and removes the leave attendance marks. The row is
+ // removed (status enum has no 'cancelled'); audit log keeps history.
+ async function cancelLeave(req,lid){
+  const out=await tx(async conn=>{
+   const l=await one(`SELECT l.*,e.name employee_name
+    FROM leave_requests l JOIN employees e ON e.id=l.employee_id
+    WHERE l.id=? FOR UPDATE`,[lid],conn);
+   if(!l)throw notFound('Leave request not found');
+   resolveBranch(req,l.branch_id);
+   if(l.status==='approved'){
+    await q(`UPDATE employees SET leave_balance=leave_balance+?
+     WHERE id=?`,[l.days,l.employee_id],conn);
+    await unmarkLeaveAttendance(conn,l);}
+   await q(`DELETE FROM leave_requests WHERE id=?`,[lid],conn);
+   return l;});
+  await audit(req,'Leave Cancel',out.employee_name,out.branch_id);
+  return{ok:true,id:lid,status:'cancelled'};}
+ app.delete('/leave-requests/:id',
+  {preHandler:requirePerm('attendance','edit')},
+  async req=>cancelLeave(req,reqId(req.params.id,'Leave request')));
  app.post('/leave-requests/:id/:action',{preHandler:requirePerm('attendance','edit')},
   async req=>{const lid=reqId(req.params.id,'Leave request');
+   if(req.params.action==='cancel')return cancelLeave(req,lid);
    if(!['approve','reject'].includes(req.params.action))throw bad('Invalid action');
    const out=await tx(async conn=>{
     const l=await one(`SELECT l.*,e.name employee_name,e.leave_balance
@@ -1400,18 +1656,23 @@ module.exports=async app=>{
     resolveBranch(req,l.branch_id);
     if(l.status!=='pending')throw bad('Leave request already '+l.status);
     const st=req.params.action==='approve'?'approved':'rejected';
-    if(st==='approved'&&Number(l.leave_balance)<Number(l.days))
-     throw bad('Insufficient leave balance ('+l.leave_balance+' day(s) left)');
+    if(st==='approved'){
+     if(Number(l.leave_balance)<Number(l.days))
+      throw bad('Insufficient leave balance ('+l.leave_balance+' day(s) left)');
+     // Legacy overlapping pendings: first approval wins.
+     const clash=await one(`SELECT id FROM leave_requests
+      WHERE employee_id=? AND status='approved' AND id<>?
+       AND from_date<=? AND to_date>=? LIMIT 1`,
+      [l.employee_id,lid,String(l.to_date).slice(0,10),
+       String(l.from_date).slice(0,10)],conn);
+     if(clash)throw conflict(
+      'Leave overlaps an already approved leave — cancel one of them first');}
     await q(`UPDATE leave_requests SET status=?,reviewed_by=? WHERE id=?`,
      [st,req.user.id,lid],conn);
     if(st==='approved'){
      await q(`UPDATE employees SET leave_balance=leave_balance-? WHERE id=?`,
       [l.days,l.employee_id],conn);
-     // Mark each leave date in attendance so payroll never counts absence.
-     for(let ds=String(l.from_date).slice(0,10);ds<=String(l.to_date).slice(0,10);ds=addDays(ds,1)){
-      await q(`INSERT INTO employee_attendance(employee_id,branch_id,att_date,status,note)
-       VALUES(?,?,?,'leave','Approved leave')
-       ON DUPLICATE KEY UPDATE status='leave'`,[l.employee_id,l.branch_id,ds],conn);}}
+     await markLeaveAttendance(conn,l);}
     return{...l,status:st};});
    await audit(req,'Leave '+out.status,out.employee_name,out.branch_id);
    return{ok:true,id:lid,status:out.status};});
@@ -1426,6 +1687,12 @@ module.exports=async app=>{
   async(req,reply)=>{const date=optDate(req.body.holiday_date||req.body.date);
    if(!date)throw bad('Holiday date required');
    const branchId=newEntityBranch(req,req.body.branch_id,'Holiday');
+   if(branchId===null){ // NULL branch never hits the unique key
+    const dup=await one(`SELECT id FROM holidays
+     WHERE branch_id IS NULL AND holiday_date=?`,[date]);
+    if(dup){await q(`UPDATE holidays SET name=? WHERE id=?`,
+      [reqStr(req.body.name,'Holiday name',120),dup.id]);
+     reply.code(201);return{id:dup.id,holiday_date:date};}}
    const r=await q(`INSERT INTO holidays(branch_id,holiday_date,name,created_by)
     VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name)`,
     [branchId,date,reqStr(req.body.name,'Holiday name',120),req.user.id]);
@@ -1448,13 +1715,25 @@ module.exports=async app=>{
   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
   const name=statusOf(req.body.name,SHIFT_NAMES,null);
   if(!name)throw bad('Shift must be Morning, Evening or Full-Day');
-  const time=v=>/^\d{2}:\d{2}(:\d{2})?$/.test(v||'')?v:null;
-  const start=time(req.body.start_time),end=time(req.body.end_time);
+  const existing=await one(`SELECT * FROM hrm_shifts
+   WHERE branch_id=? AND name=?`,[branchId,name]);
+  const time=(v,label,fallback)=>{if(v===undefined)return fallback||null;
+   const m=/^(\d{2}):(\d{2})(:(\d{2}))?$/.exec(String(v||''));
+   if(!m||Number(m[1])>23||Number(m[2])>59||Number(m[4]||0)>59)
+    throw bad(`${label} must be a valid time (HH:MM)`);
+   return v;};
+  const start=time(req.body.start_time,'Start time',existing&&existing.start_time);
+  const end=time(req.body.end_time,'End time',existing&&existing.end_time);
   if(!start||!end)throw bad('Start and end time required (HH:MM)');
+  let grace=existing?existing.grace_minutes:15;
+  if(req.body.grace_minutes!==undefined){
+   grace=Number(req.body.grace_minutes);
+   if(!Number.isInteger(grace)||grace<0||grace>720)
+    throw bad('Grace minutes must be between 0 and 720');}
   await q(`INSERT INTO hrm_shifts(branch_id,name,start_time,end_time,grace_minutes,created_by)
    VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE start_time=VALUES(start_time),
    end_time=VALUES(end_time),grace_minutes=VALUES(grace_minutes)`,
-   [branchId,name,start,end,Math.max(0,parseInt(req.body.grace_minutes)||0),req.user.id]);
+   [branchId,name,start,end,grace,req.user.id]);
   await audit(req,'HRM Shift Save',name,branchId);reply.code(201);
   return{ok:true,name,branch_id:branchId};});
  app.get('/shift-swaps',{preHandler:requirePerm('attendance','view')},async req=>{
@@ -1510,12 +1789,19 @@ module.exports=async app=>{
   return{data:rows};});
  app.post('/employee-advances',{preHandler:requirePerm('salary','create')},
   async(req,reply)=>{const employeeId=reqId(req.body.employee_id,'Employee');
-   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Advance amount required');
+   const amountC=cents(req.body.amount);
+   if(!(Number(req.body.amount)>0)||amountC<=0)throw bad('Advance amount required');
+   const installmentC=cents(req.body.installment||0);
+   if(installmentC<0||installmentC>amountC)
+    throw bad('Monthly installment cannot be more than the advance amount');
+   if(req.body.advance_date&&!validDate(req.body.advance_date))
+    throw bad('Advance date must be a valid date (YYYY-MM-DD)');
    const out=await tx(async conn=>{
     const idem=await idemBegin(conn,req,'employee_advance',null);
     if(idem.replay)return idem.replay;
     const emp=await one(`SELECT * FROM employees WHERE id=? FOR UPDATE`,[employeeId],conn);
     if(!emp)throw bad('Employee not found');assertBranchAccess(req,emp.branch_id);
+    if(emp.status!=='active')throw bad('Advance can only be given to an active employee');
     const date=optDate(req.body.advance_date)||today();
     await assertDatesOpen(conn,{branchId:emp.branch_id,userId:req.user.id,label:'Employee advance'},[date]);
     const cause=statusOf(req.body.cause,
@@ -1523,7 +1809,7 @@ module.exports=async app=>{
     const r=await q(`INSERT INTO employee_advances(employee_id,branch_id,amount,
      installment,advance_date,cause,note,created_by) VALUES(?,?,?,?,?,?,?,?)`,
      [employeeId,emp.branch_id,taka(amountC),
-      taka(Math.max(0,cents(req.body.installment))),date,cause,
+      taka(installmentC),date,cause,
       clean(req.body.note,500),req.user.id],conn);
     // HRM-internal only: recovery happens through payroll deduction.
     const result={ok:true,id:r.insertId,employee_id:employeeId,amount:taka(amountC)};
@@ -1544,8 +1830,11 @@ module.exports=async app=>{
   async(req,reply)=>{
    const employeeId=reqId(req.body.employee_id,'Employee');
    const amountC=cents(req.body.amount);
-   if(amountC<=0)throw bad('Salary amount required');
+   if(!(Number(req.body.amount)>0)||amountC<=0)throw bad('Salary amount required');
    const monthLabel=reqStr(req.body.month_label||req.body.month,'Month',40);
+   if((req.body.payment_date||req.body.date)
+     &&!validDate(req.body.payment_date||req.body.date))
+    throw bad('Payment date must be a valid date (YYYY-MM-DD)');
    const payDate=optDate(req.body.payment_date||req.body.date)||today();
    const out=await tx(async conn=>{
     const idem=await idemBegin(conn,req,'salary_payment',null);
@@ -1595,16 +1884,22 @@ module.exports=async app=>{
  app.post('/payrolls/generate',{preHandler:requirePerm('salary','create')},
   async(req,reply)=>{
    const branchId=resolveBranch(req,req.body.branch_id,{required:true});
-   const cycle=statusOf(req.body.cycle,['Monthly','Weekly','Daily'],'Monthly');
+   const cycle=req.body.cycle!==undefined
+    ?(['Monthly','Weekly','Daily'].includes(req.body.cycle)?req.body.cycle
+      :(()=>{throw bad('Payroll cycle must be Monthly, Weekly or Daily')})())
+    :'Monthly';
    let periodStart,periodEnd,label;
    if(cycle==='Monthly'){
     label=/^\d{4}-\d{2}$/.test(req.body.month||req.body.period||'')
      ?(req.body.month||req.body.period):today().slice(0,7);
+    if(!validDate(label+'-01'))throw bad('Payroll month must be a valid month (YYYY-MM)');
     const [y,m]=label.split('-').map(Number);
     periodStart=label+'-01';
     periodEnd=label+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');
    }else{
-    periodStart=optDate(req.body.period||req.body.month)||today();
+    periodStart=(req.body.period||req.body.month)
+     ?validDate(req.body.period||req.body.month):today();
+    if(!periodStart)throw bad('Payroll period must be a valid date (YYYY-MM-DD)');
     const d=new Date(periodStart+'T00:00:00Z');
     if(cycle==='Weekly')d.setUTCDate(d.getUTCDate()+6);
     periodEnd=d.toISOString().slice(0,10);label=periodStart;}
@@ -1626,45 +1921,64 @@ module.exports=async app=>{
      WHERE i.payroll_id=? ORDER BY a.id`,[p.id],conn);
     await q(`DELETE FROM payroll_items WHERE payroll_id=?`,[p.id],conn);
     const shift=await shiftFor(branchId,conn);
-    const weekend=String(shift.weekend_days||'5').split(',').map(Number);
-    let workingDays=0;
-    for(let d=new Date(periodStart+'T00:00:00Z');d<=new Date(periodEnd+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1))
-     if(!weekend.includes(d.getUTCDay()))workingDays++;
-    const holidayCount=Number((await one(`SELECT COUNT(*) c FROM holidays
+    const weekend=String(shift.weekend_days||'5').split(',')
+     .filter(x=>x!=='').map(Number);
+    const holidayRows=await q(`SELECT holiday_date FROM holidays
      WHERE holiday_date BETWEEN ? AND ? AND (branch_id IS NULL OR branch_id=?)`,
-     [periodStart,periodEnd,branchId],conn)).c);
-    workingDays=Math.max(1,workingDays-holidayCount);
-    const emps=await q(`SELECT * FROM employees WHERE branch_id=? AND status='active'
-     ORDER BY name`,[branchId],conn);
+     [periodStart,periodEnd,branchId],conn);
+    const holidaySet=new Set(holidayRows.map(r=>String(r.holiday_date).slice(0,10)));
+    const workingBetween=(from,to)=>{let n=0;
+     for(let d=new Date(from+'T00:00:00Z');d<=new Date(to+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1))
+      if(!weekend.includes(d.getUTCDay())
+        &&!holidaySet.has(d.toISOString().slice(0,10)))n++;
+     return n;};
+    const workingDays=Math.max(1,workingBetween(periodStart,periodEnd));
+    // Join/resign prorate: anyone employed during the period is in
+    // the payroll (resigned mid-month still gets final salary);
+    // joined after / left before the period is out.
+    const emps=await q(`SELECT * FROM employees WHERE branch_id=?
+     AND (status='active' OR exit_date IS NOT NULL)
+     AND (join_date IS NULL OR join_date<=?)
+     AND (exit_date IS NULL OR exit_date>=?)
+     ORDER BY name`,[branchId,periodEnd,periodStart],conn);
     for(const e of emps){
+     const joinD=e.join_date?String(e.join_date).slice(0,10):null;
+     const exitD=e.exit_date?String(e.exit_date).slice(0,10):null;
+     const eligStart=joinD&&joinD>periodStart?joinD:periodStart;
+     const eligEnd=exitD&&exitD<periodEnd?exitD:periodEnd;
+     const eligWorking=workingBetween(eligStart,eligEnd);
+     const prorate=Math.min(1,eligWorking/workingDays);
      const att=await one(`SELECT SUM(status IN ('present','late')) present_days,
       SUM(status='late') late_days,SUM(status='half_day') half_days,
       SUM(status='absent') absent_days,SUM(status='leave') leave_days,
       SUM(status='weekly_off') weekly_off_days,
       COALESCE(SUM(overtime_minutes),0) ot_mins,
       COALESCE(SUM(working_minutes),0) work_mins FROM employee_attendance
-      WHERE employee_id=? AND att_date BETWEEN ? AND ?`,[e.id,periodStart,periodEnd],conn);
+      WHERE employee_id=? AND att_date BETWEEN ? AND ?`,[e.id,eligStart,eligEnd],conn);
      const presentEq=Number(att.present_days||0)+Number(att.half_days||0)*0.5;
      const structureC=cents(e.basic_salary||e.salary)+cents(e.house_rent)
       +cents(e.medical_allowance)+cents(e.transport_allowance)+cents(e.other_allowance);
      const payType=e.pay_type||'Fixed';
-     let grossC=structureC;
+     let grossC=Math.round(structureC*prorate);
      if(payType==='Daily')grossC=Math.round(cents(e.daily_rate)*presentEq);
      else if(payType==='Hourly')grossC=Math.round(cents(e.hourly_rate)*Number(att.work_mins||0)/60);
      else if(cycle!=='Monthly')grossC=Math.round(structureC*
-      (cycle==='Weekly'?7:1)/30);
+      (cycle==='Weekly'?7:1)/30*prorate);
      const perDayC=cycle==='Monthly'?Math.round(structureC/workingDays)
       :Math.round(structureC/30);
      const absentDays=Number(att.absent_days||0)+Number(att.half_days||0)*0.5;
      const absentC=(payType==='Daily'||payType==='Hourly')?0:Math.round(perDayC*absentDays);
      const lateC=cents(shift.late_penalty)*Number(att.late_days||0);
      const otHours=Math.round(Number(att.ot_mins||0)/60*100)/100;
+     let shiftSpan=mins(shift.end_time)-mins(shift.start_time);
+     if(shiftSpan<=0)shiftSpan+=1440;
      const otRateC=cents(shift.overtime_rate)
-      ||Math.round(perDayC/Math.max(1,(mins(shift.end_time)-mins(shift.start_time))/60));
+      ||Math.round(perDayC/Math.max(1,shiftSpan/60));
      const otC=payType==='Hourly'?0:Math.round(otRateC*otHours);
      const adv=await one(`SELECT COALESCE(SUM(LEAST(installment,amount-paid_amount)),0) due
-      FROM employee_advances WHERE employee_id=? AND status='active' AND installment>0`,
-      [e.id],conn);
+      FROM employee_advances WHERE employee_id=? AND status='active'
+       AND installment>0 AND advance_date<=?`,
+      [e.id,periodEnd],conn);
      // Advance installment is monthly: prorate for weekly/daily and
      // never deduct again what an overlapping payroll already took.
      const cycleDays=cycle==='Monthly'?30:cycle==='Weekly'?7:1;
@@ -1680,10 +1994,20 @@ module.exports=async app=>{
      advC=Math.max(0,advC-alreadyC);
      const advCauses=await q(`SELECT cause,
       COALESCE(SUM(LEAST(installment,amount-paid_amount)),0) due
-      FROM employee_advances WHERE employee_id=? AND status='active' AND installment>0
-      GROUP BY cause`,[e.id],conn);
-     const taxC=cycle==='Monthly'?cents(e.tax_deduction):0;
-     const pfC=cycle==='Monthly'?cents(e.pf_deduction):0;
+      FROM employee_advances WHERE employee_id=? AND status='active'
+       AND installment>0 AND advance_date<=?
+      GROUP BY cause`,[e.id,periodEnd],conn);
+     // Cause lines always sum to the installment actually deducted
+     // (after cycle prorate + overlapping-payroll subtraction).
+     const causeLines=[];let causeLeftC=advC;
+     const causeTotalC=advCauses.reduce((a,r)=>a+cents(r.due),0);
+     advCauses.forEach((r,i)=>{
+      const amtC=i===advCauses.length-1?causeLeftC
+       :(causeTotalC?Math.round(advC*cents(r.due)/causeTotalC):0);
+      causeLeftC-=amtC;
+      if(amtC>0)causeLines.push({cause:r.cause||'Advance',amount:taka(amtC)});});
+     const taxC=cycle==='Monthly'?Math.round(cents(e.tax_deduction)*prorate):0;
+     const pfC=cycle==='Monthly'?Math.round(cents(e.pf_deduction)*prorate):0;
      const additionsC=otC;
      const deductionsC=absentC+lateC+taxC+pfC+advC;
      const netC=Math.max(0,grossC+additionsC-deductionsC);
@@ -1694,7 +2018,8 @@ module.exports=async app=>{
       absent_deduction:taka(absentC),late_penalty:taka(lateC),
       overtime_pay:taka(otC),
       tax:taka(taxC),pf:taka(pfC),advance_installment:taka(advC),
-      advance_causes:advC>0?advCauses.map(r=>({cause:r.cause||'Advance',amount:taka(Math.round(cents(r.due)*cycleDays/30))})):[]};
+      advance_causes:causeLines,eligible_from:eligStart,eligible_to:eligEnd,
+      eligible_working_days:eligWorking,prorate_ratio:Math.round(prorate*10000)/10000};
      const itemR=await q(`INSERT INTO payroll_items(payroll_id,employee_id,branch_id,gross,
       additions,deductions,net,present_days,late_days,absent_days,leave_days,
       overtime_hours,breakdown) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -1760,6 +2085,7 @@ module.exports=async app=>{
     const idem=await idemBegin(conn,req,'payroll_pay',null);
     if(idem.replay)return idem.replay;
     const it=await one(`SELECT i.*,p.status payroll_status,p.month_label,
+     p.period_end,
      e.name employee_name,e.payment_method emp_payment_method
      FROM payroll_items i JOIN payrolls p ON p.id=i.payroll_id
      JOIN employees e ON e.id=i.employee_id WHERE i.id=? FOR UPDATE`,[iid],conn);
@@ -1771,6 +2097,8 @@ module.exports=async app=>{
     if(dueC<=0)throw bad('This salary is already fully paid');
     const amountC=req.body.amount!==undefined?cents(req.body.amount):dueC;
     if(amountC<=0||amountC>dueC)throw bad('Amount must be between 0 and '+taka(dueC));
+    if(req.body.payment_date&&!validDate(req.body.payment_date))
+     throw bad('Payment date must be a valid date (YYYY-MM-DD)');
     const payDate=optDate(req.body.payment_date)||today();
     await assertDatesOpen(conn,{branchId:it.branch_id,userId:req.user.id,label:'Payroll payment'},[payDate]);
     const method=clean(req.body.payment_method,30)||it.emp_payment_method||'Cash';
@@ -1795,7 +2123,9 @@ module.exports=async app=>{
     let recoveredC=0;
     if(recoverC>0){
      const advs=await q(`SELECT * FROM employee_advances WHERE employee_id=?
-      AND status='active' ORDER BY id FOR UPDATE`,[it.employee_id],conn);
+      AND status='active' AND advance_date<=?
+      ORDER BY advance_date,id FOR UPDATE`,
+      [it.employee_id,it.period_end?String(it.period_end).slice(0,10):today()],conn);
      for(const a of advs){if(recoverC<=0)break;
       const balC=cents(a.amount)-cents(a.paid_amount);
       const takeC=Math.min(recoverC,balC,Math.max(cents(a.installment),balC));
@@ -1872,6 +2202,8 @@ module.exports=async app=>{
    if(rows.length){const items=await q(`SELECT * FROM advance_booking_items
      WHERE booking_id IN (${rows.map(()=>'?').join(',')}) ORDER BY id`,
      rows.map(r=>r.id));attach(rows,items,'booking_id');}
+   for(const r of rows)r.customer_code=r.customer_id
+    ?'CUS-'+String(Number(r.customer_id)).padStart(6,'0'):null;
    return{data:rows,advance_bookings:rows,bookings:rows};});
  app.post('/advance-bookings',{preHandler:requirePerm('advancebooking','create')},
   async(req,reply)=>{
@@ -1940,7 +2272,9 @@ module.exports=async app=>{
     // so sales/income/account/cash-flow never reflect it. It shows only
     // in Advance Booking / Pre Order Payment + dashboard Advance Payment.
     const result={ok:true,id:r.insertId,booking_no:bookingNo,branch_id:branchId,
-     customer_id:customer?.id||null,customer_name:customerName,
+     customer_id:customer?.id||null,
+     customer_code:customer?.id?'CUS-'+String(Number(customer.id)).padStart(6,'0'):null,
+     customer_name:customerName,
      total:taka(totalC),advance:taka(advanceC),due:taka(totalC-advanceC),
      booking_date:bookingDate,reserve_stock:1,
      status:'booked',account_id:accountId,items:named};
@@ -1983,7 +2317,10 @@ module.exports=async app=>{
     if(dueC>0&&!bk.customer_id)
      throw bad('Walking customer cannot keep due — take full payment');
     let costC=0;const lines=[];
-    for(const it of items){
+    // Duplicate product rows are checked/deducted on their SUM so
+    // together they can never drive branch stock negative.
+    const aggItems=aggregateQty(items.map(it=>({...it})));
+    for(const it of aggItems){
      const row=await one(`SELECT p.name,p.status,p.buy_price,p.sell_price,bs.qty FROM products p
        LEFT JOIN branch_stock bs ON bs.product_id=p.id AND bs.branch_id=?
        WHERE p.id=? FOR UPDATE`,[bk.branch_id,it.product_id],conn);
@@ -2002,6 +2339,8 @@ module.exports=async app=>{
     for(const l of lines)await q(
      `UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
      [l.qty,bk.branch_id,l.product_id],conn);
+    // lines are aggregated per product; invoice items below keep the
+    // original booking lines (rates/discounts may differ per line).
     const accountId=id(req.body.account_id)
      ?await resolveAccountId(conn,req.body.account_id,bk.branch_id)
      :await ledgerAccountId(conn,bk.account_id,bk.branch_id);
@@ -2024,12 +2363,14 @@ module.exports=async app=>{
       `Advance booking ${bk.booking_no}`,null,saleDate,'completed'],conn);
     const invoiceNo=`INV-${1000+r.insertId}`;
     await q(`UPDATE invoices SET invoice_no=? WHERE id=?`,[invoiceNo,r.insertId],conn);
-    for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,
+    const buyByProduct=new Map(lines.map(l=>[Number(l.product_id),l.buy_price]));
+    for(const l of items)await q(`INSERT INTO invoice_items(invoice_id,product_id,
       product_name,description,rate,discount,price,buy_price,qty,line_total)
       VALUES(?,?,?,?,?,?,?,?,?,?)`,
      [r.insertId,l.product_id,l.product_name,null,l.rate,
       taka(cents(l.discount||0)),
-      taka(cents(l.rate)-cents(l.discount||0)),l.buy_price,
+      taka(cents(l.rate)-cents(l.discount||0)),
+      buyByProduct.get(Number(l.product_id))||0,
       l.qty,l.line_total],conn);
     await ledger(conn,{accountId,branchId:bk.branch_id,type:'sale',
      amount:taka(paymentC),refType:'invoice',refId:r.insertId,date:saleDate,
@@ -2115,6 +2456,322 @@ module.exports=async app=>{
    await q(`DELETE FROM custom_barcode_products WHERE id=?`,[rowId]);
    await audit(req,'Custom Barcode Delete',row.name+' '+row.code,row.branch_id);
    return{ok:true,id:rowId};});
+
+
+ // ---------- Purchase Requisition (totally separate) ----------
+ // A requisition is only a request/order note: it NEVER touches
+ // stock, accounts, cash ledger, supplier due or dashboard. Tables
+ // are created lazily (idempotent DDL) until the migration adds them.
+ let reqTablesReady=null;
+ function ensureReqTables(){
+  if(!reqTablesReady)reqTablesReady=(async()=>{
+   await pool.query(`CREATE TABLE IF NOT EXISTS purchase_requisitions(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    requisition_no VARCHAR(30) NOT NULL UNIQUE,
+    branch_id BIGINT UNSIGNED NOT NULL,
+    supplier_id BIGINT UNSIGNED NULL,supplier_name VARCHAR(160) NULL,
+    status ENUM('draft','pending','approved','rejected','ordered','cancelled')
+     NOT NULL DEFAULT 'pending',
+    required_date DATE NULL,note VARCHAR(500) NULL,
+    total_estimated DECIMAL(14,2) NOT NULL DEFAULT 0,
+    created_by BIGINT UNSIGNED NULL,reviewed_by BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+     ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_preq_branch_status(branch_id,status,created_at)) ENGINE=InnoDB`);
+   await pool.query(`CREATE TABLE IF NOT EXISTS purchase_requisition_items(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    requisition_id BIGINT UNSIGNED NOT NULL,
+    product_id BIGINT UNSIGNED NULL,product_name VARCHAR(180) NOT NULL,
+    qty DECIMAL(12,3) NOT NULL,estimated_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+    line_total DECIMAL(14,2) NOT NULL DEFAULT 0,note VARCHAR(255) NULL,
+    INDEX idx_preqi_req(requisition_id)) ENGINE=InnoDB`);
+   await pool.query(`CREATE TABLE IF NOT EXISTS purchase_requisition_history(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    requisition_id BIGINT UNSIGNED NOT NULL,
+    action VARCHAR(40) NOT NULL,from_status VARCHAR(20) NULL,
+    to_status VARCHAR(20) NULL,note VARCHAR(500) NULL,
+    created_by BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_preqh_req(requisition_id,created_at)) ENGINE=InnoDB`);
+  })().catch(e=>{reqTablesReady=null;throw e;});
+  return reqTablesReady;}
+ async function reqHistory(conn,reqId2,action,from,to,note,userId){
+  await q(`INSERT INTO purchase_requisition_history
+   (requisition_id,action,from_status,to_status,note,created_by)
+   VALUES(?,?,?,?,?,?)`,[reqId2,action,from||null,to||null,
+   clean(note,500),userId],conn);}
+ async function reqItemsValidate(conn,items,branchId){
+  if(!Array.isArray(items)||!items.length)throw bad('Requisition items required');
+  if(items.length>500)throw bad('Too many requisition items (max 500)');
+  const merged=new Map();
+  for(const it of items){
+   const pid=id(it&&it.product_id);
+   let name=clean(it&&it.product_name,180);
+   if(pid){const prod=await one(
+     `SELECT name FROM products WHERE id=? AND status='active'`,[pid],conn);
+    if(!prod)throw bad('A requisition product is not available');
+    name=name||prod.name;}
+   if(!name)throw bad('Requisition product name is required');
+   const qty=Number(it.qty);
+   if(!Number.isFinite(qty)||!(qty>0)||qty>100000)
+    throw bad(`Invalid quantity for ${name}`);
+   const priceC=cents(it.estimated_price??it.price??0);
+   if(priceC<0)throw bad(`Estimated price cannot be negative for ${name}`);
+   const key=`${pid||name.toLowerCase()}@${priceC}`;
+   const cur=merged.get(key)||{product_id:pid,product_name:name,qty:0,
+    estimated_price:taka(priceC),note:clean(it.note,255)};
+   cur.qty+=qty;merged.set(key,cur);}
+  const lines=[...merged.values()];
+  for(const l of lines)
+   l.line_total=taka(Math.round(cents(l.estimated_price)*l.qty));
+  return lines;}
+ async function reqSupplier(conn,req,supplierId,branchId,supplierName){
+  if(!supplierId)return{id:null,name:clean(supplierName,160)};
+  const sup=await one(`SELECT id,company_name,branch_id FROM suppliers
+   WHERE id=? AND status='active'`,[supplierId],conn);
+  if(!sup)throw bad('Selected supplier was not found');
+  if(sup.branch_id&&Number(sup.branch_id)!==Number(branchId))
+   throw bad('Selected supplier belongs to another branch');
+  return{id:sup.id,name:sup.company_name};}
+ const reqSelect=`SELECT r.*,b.name branch_name,
+   COALESCE(u.full_name,u.username) created_by_name,
+   COALESCE(ru.full_name,ru.username) reviewed_by_name
+  FROM purchase_requisitions r JOIN branches b ON b.id=r.branch_id
+  LEFT JOIN users u ON u.id=r.created_by
+  LEFT JOIN users ru ON ru.id=r.reviewed_by`;
+ async function attachReq(rows,withHistory){
+  if(!rows.length)return rows;
+  const ids=rows.map(r=>r.id);
+  const items=await q(`SELECT * FROM purchase_requisition_items
+   WHERE requisition_id IN (${ids.map(()=>'?').join(',')}) ORDER BY id`,ids);
+  attach(rows,items,'requisition_id');
+  if(withHistory){
+   const hist=await q(`SELECT h.*,COALESCE(u.full_name,u.username) created_by_name
+    FROM purchase_requisition_history h
+    LEFT JOIN users u ON u.id=h.created_by
+    WHERE h.requisition_id IN (${ids.map(()=>'?').join(',')})
+    ORDER BY h.id`,ids);
+   const by={};for(const h of hist)(by[h.requisition_id]||=[]).push(h);
+   for(const r of rows)r.history=by[r.id]||[];}
+  return rows;}
+ app.get('/purchase-requisitions',{preHandler:requireAnyPerm(
+   [['purchaserequisition','view'],['purchase','view']])},async req=>{
+  await ensureReqTables();
+  resolveBranch(req,req.query.branch_id);
+  const scope=branchScope(req,'r.branch_id');
+  const where=[scope.sql];const args=[...scope.params];
+  if(['draft','pending','approved','rejected','ordered','cancelled']
+    .includes(req.query.status)){
+   where.push('r.status=?');args.push(req.query.status);}
+  if(req.query.search){
+   where.push('(r.requisition_no LIKE ? OR r.supplier_name LIKE ?)');
+   const l='%'+String(req.query.search).replace(/[%_\\]/g,'\\$&')+'%';
+   args.push(l,l);}
+  const rows=await q(`${reqSelect} WHERE ${where.join(' AND ')}
+   ORDER BY r.id DESC LIMIT 200`,args);
+  await attachReq(rows,false);
+  return{data:rows,purchase_requisitions:rows,requisitions:rows};});
+ app.get('/purchase-requisitions/:id',{preHandler:requireAnyPerm(
+   [['purchaserequisition','view'],['purchaserequisition','print'],
+    ['purchase','view']])},async req=>{
+  await ensureReqTables();
+  const rid=reqId(req.params.id,'Purchase requisition');
+  const row=await one(`${reqSelect} WHERE r.id=?`,[rid]);
+  if(!row)throw notFound('Purchase requisition not found');
+  resolveBranch(req,row.branch_id);
+  await attachReq([row],true);
+  return{data:row,purchase_requisition:row};});
+ app.post('/purchase-requisitions',
+  {preHandler:requirePerm('purchaserequisition','create')},
+  async(req,reply)=>{
+   await ensureReqTables();
+   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+   const status=statusOf(req.body.status,['draft','pending'],'pending');
+   const requiredDate=req.body.required_date
+    ?validDate(req.body.required_date):null;
+   if(req.body.required_date&&!requiredDate)
+    throw bad('Required date must be a valid date (YYYY-MM-DD)');
+   const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'purchase_requisition',branchId);
+    if(idem.replay)return idem.replay;
+    const supplier=await reqSupplier(conn,req,id(req.body.supplier_id),
+     branchId,req.body.supplier_name);
+    const lines=await reqItemsValidate(conn,req.body.items,branchId);
+    const totalC=lines.reduce((a,l)=>a+cents(l.line_total),0);
+    const r=await q(`INSERT INTO purchase_requisitions(requisition_no,
+      branch_id,supplier_id,supplier_name,status,required_date,note,
+      total_estimated,created_by) VALUES(?,?,?,?,?,?,?,?,?)`,
+     [`TMP-${crypto.randomBytes(10).toString('hex')}`,branchId,supplier.id,
+      supplier.name,status,requiredDate,clean(req.body.note,500),
+      taka(totalC),req.user.id],conn);
+    const no=`REQ-${1000+r.insertId}`;
+    await q(`UPDATE purchase_requisitions SET requisition_no=? WHERE id=?`,
+     [no,r.insertId],conn);
+    for(const l of lines)await q(`INSERT INTO purchase_requisition_items
+      (requisition_id,product_id,product_name,qty,estimated_price,line_total,note)
+      VALUES(?,?,?,?,?,?,?)`,[r.insertId,l.product_id,l.product_name,l.qty,
+      l.estimated_price,l.line_total,l.note],conn);
+    await reqHistory(conn,r.insertId,'create',null,status,
+     req.body.note,req.user.id);
+    const result={ok:true,id:r.insertId,requisition_no:no,branch_id:branchId,
+     supplier_id:supplier.id,supplier_name:supplier.name,status,
+     required_date:requiredDate,total_estimated:taka(totalC),items:lines};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Purchase Requisition Create',
+    out.requisition_no,branchId);
+   reply.code(201);return out;});
+ app.put('/purchase-requisitions/:id',
+  {preHandler:requirePerm('purchaserequisition','edit')},async req=>{
+   await ensureReqTables();
+   const rid=reqId(req.params.id,'Purchase requisition');
+   const out=await tx(async conn=>{
+    const cur=await one(`SELECT * FROM purchase_requisitions WHERE id=? FOR UPDATE`,
+     [rid],conn);
+    if(!cur)throw notFound('Purchase requisition not found');
+    resolveBranch(req,cur.branch_id);
+    if(!['draft','pending'].includes(cur.status))
+     throw bad(`Requisition is ${cur.status} — it can no longer be edited`);
+    const branchId=req.body.branch_id!==undefined
+     ?resolveBranch(req,req.body.branch_id,{required:true}):cur.branch_id;
+    const supplier=req.body.supplier_id!==undefined
+      ||req.body.supplier_name!==undefined
+     ?await reqSupplier(conn,req,id(req.body.supplier_id),branchId,
+       req.body.supplier_name)
+     :{id:cur.supplier_id,name:cur.supplier_name};
+    const requiredDate=req.body.required_date!==undefined
+     ?(req.body.required_date?validDate(req.body.required_date):null)
+     :(cur.required_date?String(cur.required_date).slice(0,10):null);
+    if(req.body.required_date&&!requiredDate)
+     throw bad('Required date must be a valid date (YYYY-MM-DD)');
+    let lines=null,totalC=cents(cur.total_estimated);
+    if(req.body.items!==undefined){
+     lines=await reqItemsValidate(conn,req.body.items,branchId);
+     totalC=lines.reduce((a,l)=>a+cents(l.line_total),0);
+     await q(`DELETE FROM purchase_requisition_items WHERE requisition_id=?`,
+      [rid],conn);
+     for(const l of lines)await q(`INSERT INTO purchase_requisition_items
+       (requisition_id,product_id,product_name,qty,estimated_price,line_total,note)
+       VALUES(?,?,?,?,?,?,?)`,[rid,l.product_id,l.product_name,l.qty,
+       l.estimated_price,l.line_total,l.note],conn);}
+    await q(`UPDATE purchase_requisitions SET branch_id=?,supplier_id=?,
+      supplier_name=?,required_date=?,note=?,total_estimated=? WHERE id=?`,
+     [branchId,supplier.id,supplier.name,requiredDate,
+      req.body.note!==undefined?clean(req.body.note,500):cur.note,
+      taka(totalC),rid],conn);
+    await reqHistory(conn,rid,'edit',cur.status,cur.status,
+     req.body.note,req.user.id);
+    return{id:rid,requisition_no:cur.requisition_no,branch_id:branchId,
+     status:cur.status,total_estimated:taka(totalC),items:lines};});
+   await audit(req,'Purchase Requisition Edit',out.requisition_no,out.branch_id);
+   return{ok:true,...out};});
+ app.post('/purchase-requisitions/:id/:action',
+  {preHandler:requirePerm('purchaserequisition','edit')},async req=>{
+   await ensureReqTables();
+   const rid=reqId(req.params.id,'Purchase requisition');
+   const flow={submit:['draft','pending'],approve:['pending','approved'],
+    reject:['pending','rejected'],order:['approved','ordered'],
+    cancel:[['draft','pending','approved'],'cancelled']};
+   const rule=flow[req.params.action];
+   if(!rule)throw bad('Invalid action');
+   const out=await tx(async conn=>{
+    const cur=await one(`SELECT * FROM purchase_requisitions WHERE id=? FOR UPDATE`,
+     [rid],conn);
+    if(!cur)throw notFound('Purchase requisition not found');
+    resolveBranch(req,cur.branch_id);
+    const fromOk=Array.isArray(rule[0])?rule[0].includes(cur.status)
+     :cur.status===rule[0];
+    if(!fromOk)throw bad(
+     `Requisition is ${cur.status} — cannot ${req.params.action} it now`);
+    await q(`UPDATE purchase_requisitions SET status=?,reviewed_by=? WHERE id=?`,
+     [rule[1],req.user.id,rid],conn);
+    await reqHistory(conn,rid,req.params.action,cur.status,rule[1],
+     req.body&&req.body.note,req.user.id);
+    return{id:rid,requisition_no:cur.requisition_no,branch_id:cur.branch_id,
+     status:rule[1]};});
+   await audit(req,'Purchase Requisition '+req.params.action,
+    out.requisition_no,out.branch_id);
+   return{ok:true,...out};});
+ app.delete('/purchase-requisitions/:id',
+  {preHandler:requirePerm('purchaserequisition','delete')},async req=>{
+   await ensureReqTables();
+   const rid=reqId(req.params.id,'Purchase requisition');
+   const out=await tx(async conn=>{
+    const cur=await one(`SELECT * FROM purchase_requisitions WHERE id=? FOR UPDATE`,
+     [rid],conn);
+    if(!cur)throw notFound('Purchase requisition not found');
+    resolveBranch(req,cur.branch_id);
+    if(cur.status!=='draft')throw bad(
+     'Only a draft requisition can be deleted — cancel it instead to keep history');
+    await q(`DELETE FROM purchase_requisition_items WHERE requisition_id=?`,
+     [rid],conn);
+    await q(`DELETE FROM purchase_requisition_history WHERE requisition_id=?`,
+     [rid],conn);
+    await q(`DELETE FROM purchase_requisitions WHERE id=?`,[rid],conn);
+    return cur;});
+   await audit(req,'Purchase Requisition Delete',out.requisition_no,out.branch_id);
+   return{ok:true,id:rid};});
+
+ // ---------- Purchase Return list / print data ----------
+ // Returns are recorded on the purchase itself (returned_amount,
+ // return_date, per-item returned_qty) plus refund ledger rows; this
+ // is the read-only list/print/history view over that data.
+ const prSelect=`SELECT p.id,p.purchase_no,p.branch_id,b.name branch_name,
+   p.supplier_id,p.supplier_name,p.purchase_date,p.return_date,
+   p.returned_amount,p.total_amount,p.payment,p.due,p.status,
+   p.challan_no,p.supplier_note
+  FROM purchases p JOIN branches b ON b.id=p.branch_id`;
+ async function attachPurchaseReturns(rows){
+  if(!rows.length)return rows;
+  const ids=rows.map(r=>r.id);
+  const items=await q(`SELECT id,purchase_id,product_id,product_name,
+    buy_price,sell_price,qty,returned_qty,discount,line_total
+   FROM purchase_items WHERE purchase_id IN (${ids.map(()=>'?').join(',')})
+    AND returned_qty>0 ORDER BY id`,ids);
+  attach(rows,items,'purchase_id');
+  const refunds=await q(`SELECT id,ref_id purchase_id,amount,entry_date,
+    account_id,created_by FROM cash_ledger
+   WHERE ref_type='purchase' AND type='purchase_return'
+    AND ref_id IN (${ids.map(()=>'?').join(',')}) ORDER BY id`,ids);
+  const by={};for(const f of refunds)(by[f.purchase_id]||=[]).push(f);
+  for(const r of rows){r.refunds=by[r.id]||[];
+   r.refund_total=taka(r.refunds.reduce((a,f)=>a+cents(f.amount),0));}
+  return rows;}
+ app.get('/purchase-returns',{preHandler:requireAnyPerm(
+   [['purchasereturnlist','view'],['purchasereturnlist','print'],
+    ['purchaseinvoicelist','view']])},async req=>{
+  resolveBranch(req,req.query.branch_id);
+  const scope=branchScope(req,'p.branch_id');
+  const where=[scope.sql,`(p.returned_amount>0 OR p.status='returned')`];
+  const args=[...scope.params];
+  if(req.query.search){
+   where.push('(p.purchase_no LIKE ? OR p.supplier_name LIKE ?)');
+   const l='%'+String(req.query.search).replace(/[%_\\]/g,'\\$&')+'%';
+   args.push(l,l);}
+  const from=optDate(req.query.from),to=optDate(req.query.to);
+  if(req.query.from&&!from)throw bad('Invalid from date');
+  if(req.query.to&&!to)throw bad('Invalid to date');
+  if(from){where.push('p.return_date>=?');args.push(from);}
+  if(to){where.push('p.return_date<=?');args.push(to);}
+  const rows=await q(`${prSelect} WHERE ${where.join(' AND ')}
+   ORDER BY p.return_date DESC,p.id DESC LIMIT 200`,args);
+  await attachPurchaseReturns(rows);
+  const data=maskCost(req,rows);
+  return{data,purchase_returns:data,
+   total_returned:taka(rows.reduce((a,r)=>a+cents(r.returned_amount),0)),
+   total_refund:taka(rows.reduce((a,r)=>a+cents(r.refund_total),0))};});
+ app.get('/purchase-returns/:id',{preHandler:requireAnyPerm(
+   [['purchasereturnlist','view'],['purchasereturnlist','print'],
+    ['purchaseinvoicelist','view'],['purchaseinvoicelist','print']])},
+  async req=>{
+   const pid=reqId(req.params.id,'Purchase return');
+   const row=await one(`${prSelect} WHERE p.id=?
+    AND (p.returned_amount>0 OR p.status='returned')`,[pid]);
+   if(!row)throw notFound('Purchase return not found');
+   resolveBranch(req,row.branch_id);
+   await attachPurchaseReturns([row]);
+   const data=maskCost(req,row);
+   return{data,purchase_return:data};});
 
  // ---------- Opening Balance / Closing Balance (split modules) ----------
  const OB_TYPES=['cash','bank_mfs','supplier_due','customer_due','stock_value'];
@@ -2248,10 +2905,10 @@ module.exports=async app=>{
    .sort((a,b)=>a.partyType.localeCompare(b.partyType)
     ||a.partyId-b.partyId);
   if(!moving.length)return[];
-  if(!req.user||!['admin','superadmin'].includes(req.user.role))
-   throw forbidden('Only Admin can change Previous Due through '+
-    'Opening Balance — collect the customer due / pay the supplier '+
-    'due first, or ask Admin for an adjustment with cause');
+  if(!req.user||!can(req.user,'openingdue','edit'))
+   throw forbidden('Opening Due permission is required to change '+
+    'Previous Due through Opening Balance — collect the customer '+
+    'due / pay the supplier due first, or ask Admin for an adjustment with cause');
   const cause=(req.body&&req.body.adjustment_cause)||fallbackCause||null;
   const recorded=[];
   for(const agg of moving){
@@ -2497,6 +3154,27 @@ module.exports=async app=>{
      if(!obAdjCause)throw bad(
       'Adjustment Cause is required — write why this opening '+
       'balance is being changed');}}
+   // Legacy account-opening anchor (applied to account/party): a
+   // Manager may view it, but changing the anchored amount/type/
+   // party/date is Admin only, with written cause + edit report —
+   // same protection as a submitted counter opening. Note-only
+   // edits stay allowed for permitted users.
+   const anchorEdit=!counterEdit&&Number(cur.applied)
+    &&(cents(v.amount)!==cents(cur.amount)
+     ||v.balance_type!==cur.balance_type||v.direction!==cur.direction
+     ||Number(v.branch_id)!==Number(cur.branch_id)
+     ||Number(v.account_id||0)!==Number(cur.account_id||0)
+     ||Number(v.customer_id||0)!==Number(cur.customer_id||0)
+     ||Number(v.supplier_id||0)!==Number(cur.supplier_id||0)
+     ||v.entry_date!==String(cur.entry_date).slice(0,10));
+   if(anchorEdit){
+    if(!['admin','superadmin'].includes(req.user.role))throw forbidden(
+     'Opening anchor can only be changed by Admin — ask Admin to correct it with cause');
+    obAdjCause=clean(req.body&&
+     (req.body.adjustment_cause||req.body.cause),500);
+    if(!obAdjCause)throw bad(
+     'Adjustment Cause is required — write why this opening '+
+     'anchor is being changed');}
    if(v.salesman_user_id){
     const dup=await one(`SELECT id FROM opening_balances o
      WHERE o.salesman_user_id=? AND o.branch_id=? AND o.entry_date=?
@@ -2537,7 +3215,7 @@ module.exports=async app=>{
       v.entry_date,v.amount,v.direction,v.note,v.applied,
       v.salesman_user_id,v.shift_name,v.received_from,oid],conn);
     await obApply(conn,v,1);
-    if(counterEdit&&obAdjCause){
+    if((counterEdit||anchorEdit)&&obAdjCause){
      const su=await one(`SELECT COALESCE(full_name,username) name
       FROM users WHERE id=?`,[cur.salesman_user_id],conn);
      const au=await one(`SELECT COALESCE(full_name,username) name
@@ -2557,7 +3235,7 @@ module.exports=async app=>{
       new_amount:taka(cents(v.amount)),cause:obAdjCause,
       admin_name:au?au.name:null};}});
    await audit(req,counterEdit?'Counter Opening Admin Edit'
-    :'Opening Balance Edit',
+    :anchorEdit?'Opening Anchor Admin Edit':'Opening Balance Edit',
     String(oid)+(obAdjustment?` — ${obAdjustment.salesman_name||''} `+
      `${obAdjustment.old_amount.toFixed(2)} -> `+
      `${obAdjustment.new_amount.toFixed(2)} — Cause: ${obAdjustment.cause}`:'')
@@ -2575,6 +3253,9 @@ module.exports=async app=>{
    if(isCounterOpening(cur)&&!['admin','superadmin'].includes(req.user.role))
     throw forbidden('Submitted opening balance can only be '+
      'corrected or deleted by Admin');
+   if(!isCounterOpening(cur)&&Number(cur.applied)
+     &&!['admin','superadmin'].includes(req.user.role))
+    throw forbidden('Opening anchor can only be deleted by Admin');
    if(cur.source_closing_id)throw bad(
     'Carried opening from a locked closing cannot be deleted');
    let dueAdj=[];

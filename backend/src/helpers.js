@@ -7,20 +7,85 @@ const notFound=(m='Not found')=>new HttpError(404,'NOT_FOUND',m);
 const forbidden=(m='Permission required — ask Admin')=>new HttpError(403,'FORBIDDEN',m);
 const conflict=m=>new HttpError(409,'CONFLICT',m);
 // Strip control chars / angle brackets from stored text (XSS defense in depth;
-// API returns JSON and frontend must still escape on render).
-const clean=(v,max=255)=>v==null?null:String(v).replace(/[\u0000-\u001f\u007f<>]/g,'').trim().slice(0,max)||null;
+// API returns JSON and frontend must still escape on render). Only scalar
+// string/number input is text: an object/array/boolean body field must
+// never be stored as "[object Object]" / "true" — it reads as missing, so
+// reqStr() rejects it with a clear English validation error.
+const clean=(v,max=255)=>{
+ if(v==null||(typeof v!=='string'&&typeof v!=='number'))return null;
+ if(typeof v==='number'&&!Number.isFinite(v))return null;
+ return String(v).replace(/[\u0000-\u001f\u007f<>]/g,'').trim().slice(0,max)||null;};
 const reqStr=(v,name,max=255)=>{const s=clean(v,max);if(!s)throw bad(`${name} is required`);return s;};
-const id=v=>{const n=Number(v);return Number.isInteger(n)&&n>0?n:null;};
+// Strict id: a positive integer number, or a digits-only string (route
+// params). true/[]/"1e3"/"1.5"/"-1" are NOT ids — Number() coercion used
+// to accept them and could point a write at the wrong record.
+const id=v=>{
+ if(typeof v==='number')return Number.isSafeInteger(v)&&v>0?v:null;
+ if(typeof v==='string'&&/^\d+$/.test(v.trim())){
+  const n=Number(v.trim());return Number.isSafeInteger(n)&&n>0?n:null;}
+ return null;};
 const reqId=(v,name)=>{const n=id(v);if(!n)throw bad(`${name} is required`);return n;};
-function paging(query){const page=Math.max(1,Number(query.page)||1);
- const limit=Math.min(200,Math.max(1,Number(query.limit)||50));
+function paging(query){query=query||{};
+ const page=Math.max(1,Math.floor(Number(query.page))||1);
+ const limit=Math.min(200,Math.max(1,Math.floor(Number(query.limit))||50));
  return{page,limit,offset:(page-1)*limit};}
 const pageOut=(rows,total,p)=>({data:rows,page:p.page,limit:p.limit,total,total_pages:Math.max(1,Math.ceil(total/p.limit))});
 const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
-function dateRange(query){const today=dhakaToday();
+// Real calendar date only: 2026-02-31 / 2026-13-01 must be rejected, not
+// silently rolled over by Date parsing or stored as a broken range.
+function validDate(v){
+ if(typeof v!=='string'||!DATE_RE.test(v))return null;
+ const[y,m,d]=v.split('-').map(Number);
+ if(y<1970||y>2100||m<1||m>12||d<1||d>31)return null;
+ const dt=new Date(Date.UTC(y,m-1,d));
+ return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d?v:null;}
+const reqDate=(v,name)=>{const d=validDate(v);
+ if(!d)throw bad(`${name} must be a valid date (YYYY-MM-DD)`);return d;};
+const optDate=(v,name)=>v==null||v===''?null:reqDate(v,name);
+// Numeric validation: finite numbers (or plain numeric strings) inside an
+// explicit range. NaN/Infinity/objects/arrays/booleans/"12abc" reject.
+function validNum(v,{min=-Infinity,max=Infinity,integer=false}={}){
+ if(typeof v==='boolean'||v==null||Array.isArray(v)||typeof v==='object')return null;
+ if(typeof v==='string'&&!/^-?\d+(\.\d+)?$/.test(v.trim()))return null;
+ const n=Number(v);
+ if(!Number.isFinite(n)||n<min||n>max)return null;
+ if(integer&&!Number.isSafeInteger(n))return null;
+ return n;}
+const reqNum=(v,name,opts)=>{const n=validNum(v,opts);
+ if(n==null)throw bad(`${name} must be a valid number`);return n;};
+const optNum=(v,name,opts)=>v==null||v===''?null:reqNum(v,name,opts);
+const reqInt=(v,name,opts={})=>reqNum(v,name,{...opts,integer:true});
+const optInt=(v,name,opts={})=>optNum(v,name,{...opts,integer:true});
+// Money/quantity amounts: never negative, bounded so a typo cannot write
+// an absurd ledger figure.
+const reqAmount=(v,name)=>reqNum(v,name,{min:0,max:1e12});
+const optAmount=(v,name)=>optNum(v,name,{min:0,max:1e12});
+const validBool=v=>v===true||v===false?v
+ :(v===1||v==='1'||v==='true')?true:(v===0||v==='0'||v==='false')?false:null;
+const reqBool=(v,name)=>{const b=validBool(v);
+ if(b==null)throw bad(`${name} must be true or false`);return b;};
+// Array validation: must really be an array, bounded length; id lists are
+// de-duplicated strict ids, string lists are cleaned scalars only.
+function reqArray(v,name,{min=0,max=500}={}){
+ if(!Array.isArray(v))throw bad(`${name} must be a list`);
+ if(v.length<min)throw bad(`${name} is required`);
+ if(v.length>max)throw bad(`${name} has too many items (max ${max})`);
+ return v;}
+const optArray=(v,name,opts)=>v==null?[]:reqArray(v,name,opts);
+function idArray(v,name,opts){
+ const rows=reqArray(v,name,opts);const out=[];
+ for(const item of rows){const n=id(item);
+  if(!n)throw bad(`${name} contains an invalid id`);
+  if(!out.includes(n))out.push(n);}
+ return out;}
+function strArray(v,name,{max=500,itemMax=255}={}){
+ return reqArray(v,name,{max}).map(item=>{
+  const s=clean(item,itemMax);
+  if(!s)throw bad(`${name} contains an invalid value`);return s;});}
+function dateRange(query){const today=dhakaToday();query=query||{};
  let from=query.from||query.start||null,to=query.to||query.end||null;
- if(from&&!DATE_RE.test(from))throw bad('Invalid from date');
- if(to&&!DATE_RE.test(to))throw bad('Invalid to date');
+ if(from&&!validDate(from))throw bad('Invalid from date');
+ if(to&&!validDate(to))throw bad('Invalid to date');
  if(!from&&!to){from=today;to=today;}
  if(from&&!to)to=from; if(to&&!from)from=to;
  if(from>to)throw bad('From date cannot be after to date');
@@ -159,4 +224,6 @@ async function logDeleted(conn,req,{branchId,type,recordId,recordNo,party,amount
    req.user?.id||null,clean(req.user?.full_name||req.user?.username,120)],conn);}
 module.exports={HttpError,bad,notFound,forbidden,conflict,clean,reqStr,id,reqId,deleteCause,logDeleted,
  paging,pageOut,dateRange,like,audit,ledger,customerDue,supplierDue,defaultAccountId,
- resolveAccountId,ledgerAccountId,moneyBranch,assertMoneyDeleteBranch};
+ resolveAccountId,ledgerAccountId,moneyBranch,assertMoneyDeleteBranch,
+ validDate,reqDate,optDate,validNum,reqNum,optNum,reqInt,optInt,
+ reqAmount,optAmount,validBool,reqBool,reqArray,optArray,idArray,strArray};

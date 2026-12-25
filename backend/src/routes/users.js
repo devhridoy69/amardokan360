@@ -53,9 +53,14 @@ const canEditUsers=req=>isAdmin(req)||!!req.user.can_create_users
  ||can(req.user,'users','edit');
 // Server-side delegated limit: non-admin creator grants only what they have.
 const isSuper=req=>req.user.role==='superadmin';
+const RANK={staff:1,manager:2,admin:3,superadmin:4};
 function enforceGrant(req,role,branchIds,permissions,canCreateFlag){
  if(role==='superadmin'&&!isSuper(req))
   throw forbidden('Only Super Admin can create a Super Admin user');
+ // Nobody creates or promotes a user above their own rank (a staff
+ // creator cannot make a manager, a manager cannot make an admin).
+ if((RANK[role]||0)>(RANK[req.user.role]||0))
+  throw forbidden('You cannot create or promote a user above your own rank');
  if(isAdmin(req))return;
  if(role==='admin')throw forbidden('Only Admin can create an Admin user');
  for(const bid of branchIds)
@@ -181,17 +186,10 @@ module.exports=async app=>{
      :sanitizePerms(parsePerms(row.permissions),base);
     await q(`UPDATE roles SET name=?,base_role=?,permissions=? WHERE id=?`,
      [name,base,JSON.stringify(perms),rid]);
-    // Keep base role in sync. Permissions are per-user manual ticks,
-    // so a Role Management permission edit is written into each
-    // assigned user's stored ticks (existing live behaviour).
-    await q(`UPDATE users SET role=? WHERE role_id=? AND role NOT IN ('admin','superadmin')`,[base,rid]);
-    if(b.permissions||b.preset){
-     const assigned=await q(`SELECT id FROM users WHERE role_id=? AND role NOT IN ('admin','superadmin')`,[rid]);
-     for(const au of assigned){
-      await q(`DELETE FROM user_permissions WHERE user_id=?`,[au.id]);
-      for(const [page,acts]of Object.entries(perms))
-       await q(`INSERT INTO user_permissions(user_id,page,actions) VALUES(?,?,?)`,
-        [au.id,page,JSON.stringify(acts)]);}}}}
+    // Keep base role in sync only. Role permissions are a template
+    // for new users: editing a role NEVER rewrites an existing
+    // user's manually ticked permissions (ticks are preserved).
+    await q(`UPDATE users SET role=? WHERE role_id=? AND role NOT IN ('admin','superadmin')`,[base,rid]);}}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('A role with this name already exists');throw e;}
   await audit(req,'Role Update',name);
   return{role:shapeRole(await one(
@@ -318,8 +316,6 @@ module.exports=async app=>{
    // Password change via edit is a reset: same creator-scope limit.
    await assertWithinCreatorScope(req,target);}
   // Permission set that will actually be in effect after this edit:
-  //  - custom role (newly assigned OR already on the user): its full set
-  //    live, whatever subset b.permissions claims;
   //  - explicit permissions/preset: exactly that (sanitized);
   //  - neither (role-only / branch-only edit): the EXISTING stored set,
   //    unchanged — never an implicit manager/staff preset reset.
@@ -337,7 +333,10 @@ module.exports=async app=>{
    ?sanitizePerms(parsePerms(roleRow.permissions),role):null;
   const explicitPerms=(b.permissions||b.preset)
    ?sanitizePerms(b.permissions||preset(b.preset),role):null;
-  const resultingPerms=explicitPerms||rolePerms
+  // Explicit ticks win; otherwise the user's existing ticks are
+  // preserved exactly — changing/assigning a role never replaces
+  // them with the role template.
+  const resultingPerms=explicitPerms
    ||await storedPerms(uid,role);
   const accessChanging=roleChanging||!!b.permissions||!!b.preset
    ||branchSupplied;

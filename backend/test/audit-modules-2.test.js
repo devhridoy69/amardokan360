@@ -41,8 +41,8 @@ test('14 opening due entries gated + audited on create/edit/delete',()=>{
  const gate=slice('async function obDueAdjustments','async function obValidate');
  // Net delta per party, party row locked, audit row in same tx.
  assert.ok(gate.includes('agg.deltaC+=deltaC'));
- assert.ok(gate.includes("!['admin','superadmin'].includes(req.user.role)"));
- assert.ok(gate.includes('Only Admin can change Previous Due through'));
+ assert.ok(gate.includes("can(req.user,'openingdue','edit')"));
+ assert.ok(gate.includes('Opening Due permission is required'));
  assert.ok(gate.includes('FROM ${table} WHERE id=? FOR UPDATE'));
  assert.ok(gate.includes('openingDueChange('));
  assert.ok(gate.includes('await recordDueAdjustment(conn,req,'));
@@ -190,17 +190,18 @@ test('20 counter-list: joined opening/closing, boss all, salesman own',()=>{
 });
 
 test('cost hidden: canSeeCost rule + masking on warehouse/transfer/rack',()=>{
- const rule=slice('const canSeeCost','module.exports');
- assert.ok(rule.includes("['superadmin','admin','manager'].includes(req.user.role)"));
+ const rule=slice('const canSeeCost','const maskCost');
+ assert.ok(rule.includes("['superadmin','admin'].includes(req.user.role)"));
+ assert.ok(!rule.includes("'manager'"),'manager role alone must not grant cost');
  for(const perm of["can(req.user,'purchase','view')",
   "can(req.user,'purchaseinvoicelist','view')",
   "can(req.user,'newproduct','create')",
   "can(req.user,'newproduct','edit')",
   "can(req.user,'salesprofit','view')"])
   assert.ok(rule.includes(perm),perm);
- assert.ok(rule.includes(
-  "k==='buy_price'||k==='total_buy'||k==='stock_value'"));
- assert.ok(rule.includes('v[k]=0'));
+ const mask=slice('const maskCost','// Merge duplicate');
+ assert.ok(mask.includes("'buy_price','total_buy','stock_value'"));
+ assert.ok(mask.includes('v[k]=0'));
  // Applied to every cost-bearing warehouse/transfer/rack response,
  // including direct-send print details and idempotent replays.
  for(const marker of[

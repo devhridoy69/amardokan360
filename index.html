@@ -2534,6 +2534,35 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
 @media screen and (max-width:360px){
  .logo-compact .brand-logo-img{max-width:min(128px,42vw)}
 }
+
+/* ===== POS / invoice header alignment: one clean baseline, equal-height
+   controls, tidy wrap at small / scaled widths (no overlap) ===== */
+.inv-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;min-width:0}
+.inv-head .pagetitle{margin:0;flex:0 1 auto;min-width:0}
+.inv-head .pos-opening-chip,.inv-head .pos-sales-chip{margin-left:0;height:42px;min-height:42px;padding:0 16px;box-sizing:border-box;flex:0 0 auto}
+.inv-head-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-left:auto;flex:1 1 540px;min-width:0}
+.inv-head-actions>*{flex:0 0 auto;box-sizing:border-box}
+.inv-head-actions .btn.sm,.inv-head-actions input.in,.inv-head-actions .iconbtn{height:42px!important;min-height:42px!important;margin:0}
+.inv-head-actions .btn.sm{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 18px;line-height:1;white-space:nowrap}
+.inv-head-actions .btn.sm .ic{flex:0 0 auto}
+.inv-head-actions .btn.sm .chip{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;line-height:1}
+.inv-head-actions input.in{width:142px;padding:0 12px;border-radius:12px;line-height:1}
+.inv-head-actions .iconbtn{width:50px;min-width:50px;padding:0;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:1px}
+@media screen and (max-width:1180px){
+ .inv-head-actions{flex:1 1 100%;margin-left:0;justify-content:flex-start}
+}
+@media screen and (max-width:640px){
+ .inv-head{gap:8px}
+ .inv-head .pos-opening-chip,.inv-head .pos-sales-chip{padding:0 12px}
+ .inv-head-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+ .inv-head-actions>*{width:100%;min-width:0}
+ .inv-head-actions input.in{width:100%!important}
+ .inv-head-actions .iconbtn{width:100%;min-width:0}
+ .inv-head-actions .btn.sm{padding:0 10px}
+}
+@media screen and (max-width:380px){
+ .inv-head-actions{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -5804,7 +5833,7 @@ function renderInvForm(kind){
  var party=(d.partyId?parties.filter(function(x){return String(x.id)===String(d.partyId)})[0]:null)||parties.filter(function(x){return x.name===d.party})[0]||{};
  var due=draftPrevDue();
  var title=sale?"New Invoice — POS Sale":"Product Purchase";
- var head='<div class="row" style="align-items:center"><h1 class="pagetitle" style="margin:0">'+ic(sale?"file":"cart")+title+'</h1>'
+ var head='<div class="row inv-head"><h1 class="pagetitle">'+ic(sale?"file":"cart")+title+'</h1>'
   +(sale?posOpeningChipHtml(d.shopId)+posSalesChipHtml(d.shopId):"")+
    '<div class="inv-head-actions">'+(sale?'<button type="button" class="btn gray sm" title="Refresh this module" onclick="App.refreshModule(this)">'+ic("refresh")+' Refresh</button>':"")+'<input class="in" type="time" style="width:150px" value="'+dhakaTime()+'" aria-label="Time">'+
   (sale?'<button type="button" class="iconbtn" title="Default Customer" aria-label="Default Customer" onclick="App.defaultCustomerModal()">'+ic("user")+ic("plus")+'</button>'+

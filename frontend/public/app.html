@@ -2357,6 +2357,12 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
 .loginhero .logo-pulse path{stroke:#fff}
 .loginhero .logo360{background:#fff;color:var(--acc-deep);box-shadow:none}
 .loginhero .brand-logo-img{background:#fff;border-radius:18px;padding:10px 14px}
+.loginhero .login-logo{margin-bottom:24px}
+.logo-login-shop{align-items:flex-start;font-size:44px;letter-spacing:-.02em;line-height:1.02}
+.logo-login-shop .logo-line1{font-weight:800}
+.logo-login-shop .logo-line2{font-size:54px;font-weight:800}
+@media(max-width:820px){.logo-login-shop{font-size:36px}.logo-login-shop .logo-line2{font-size:44px}}
+@media(max-width:480px){.logo-login-shop{font-size:32px}.logo-login-shop .logo-line2{font-size:38px}}
 .loginhero h1{position:relative;z-index:1;margin:0;font-size:clamp(30px,4vw,46px);line-height:1.08;letter-spacing:-.035em}
 .loginhero p{position:relative;z-index:1;margin:14px 0 0;max-width:420px;color:rgba(255,255,255,.86);font-size:16px;line-height:1.65}
 .logincard{width:auto;padding:46px 42px;text-align:left;box-shadow:none;border:0;border-radius:0;background:transparent}
@@ -2653,6 +2659,8 @@ function customLogo(){try{var v=(typeof S!=="undefined"&&S&&S.business)?S.busine
 function logoHtml(cls){var custom=customLogo();
  if(custom)return '<span class="brand-logo '+(cls||"")+'" aria-label="Business logo"><img class="brand-logo-img" src="'+custom+'" alt="Business logo"></span>';
  return '<span class="brand-logo '+(cls||"")+'" aria-label="AmarDokan360 logo"><span class="logo-line logo-line1">আমার<svg class="logo-pulse" viewBox="0 0 44 16" aria-hidden="true"><path d="M1 8h10l3-6 5 12 4-8 2 2h18" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="logo-line logo-line2">দোকান<span class="logo360">360</span></span></span>'}
+function loginLogoHtml(){if(customLogo())return logoHtml("logo-login");
+ return '<span class="brand-logo logo-login logo-login-shop" aria-label="Lokman Super Shop logo"><span class="logo-line logo-line1">Lokman<svg class="logo-pulse" viewBox="0 0 44 16" aria-hidden="true"><path d="M1 8h10l3-6 5 12 4-8 2 2h18" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="logo-line logo-line2">Super Shop</span></span>'}
 function logoMarkHtml(){var custom=customLogo();
  return custom?'<span class="logo-mark"><img class="brand-logo-img" src="'+custom+'" alt="Business logo"></span>'
   :'<span class="logo-mark">আ<small>360</small></span>'}
@@ -6682,7 +6690,7 @@ function renderAccessDenied(route){
 }
 function renderLogout(){
  var expired=false;try{expired=sessionStorage.getItem("ad360-session-expired")==="1"}catch(e){}
- return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+logoHtml("logo-login")+'</div><h1>Welcome back to AmarDokan360</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p></div></section><section class="card logincard"><span class="loginsecure">'+ic("lock")+' Secure login</span><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
+ return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+loginLogoHtml()+'</div><h1>Welcome back to Lokman Super Shop</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p></div></section><section class="card logincard"><span class="loginsecure">'+ic("lock")+' Secure login</span><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
  (expired?'<p class="loginerror on" role="alert">Your session has expired. Please sign in again.</p>':'')+
  '<p class="loginerror" id="loginError" role="alert" aria-live="polite"></p>'+
  '<form data-auth-form="1" autocomplete="on" novalidate onsubmit="return App.login(event)"><div class="field"><label class="fl" for="loginUsername">User ID</label><div class="logininput"><input class="in" id="loginUsername" name="username" required maxlength="60" placeholder="User ID" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="loginError"></div></div>'+

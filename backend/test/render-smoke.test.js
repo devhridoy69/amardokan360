@@ -117,6 +117,13 @@ test("render smoke: fresh visit shows login, no JS errors",
     try {
       assert.ok(dom.window.document.getElementById("loginPassword"),
         "login password field must render (blank shell regression)");
+      const loginText = dom.window.document.body.textContent || "";
+      assert.ok(loginText.includes("Lokman") && loginText.includes("Super Shop"),
+        "login page must show Lokman Super Shop branding");
+      assert.ok(loginText.includes("Welcome back to Lokman Super Shop"),
+        "login heading must welcome to Lokman Super Shop");
+      assert.ok(!loginText.includes("Welcome back to AmarDokan360"),
+        "login heading must not show AmarDokan360 branding");
       assert.deepStrictEqual(errors, []);
     } finally { dom.window.close(); }
   });

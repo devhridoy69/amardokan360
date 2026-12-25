@@ -10232,9 +10232,9 @@ var App={
     (r&&r.role==="Super Admin"?'<option value="Super Admin" selected disabled>Super Admin</option>':"")+
     (["Admin","Super Admin"].includes(currentUser().role)?'<option value="__new_custom__">+ Create Custom Role</option>':"")+
     '</select><div id="uf-custom-role" style="display:none;margin-top:8px">'+
-    '<input class="in" id="uf-custom-role-name" aria-label="Custom Role Name" maxlength="80" placeholder="Custom Role Name">'+
+    '<input class="in" id="uf-custom-role-name" aria-label="Custom Role Name" maxlength="80" placeholder="Role Name e.g. Security">'+
     '<select class="in" id="uf-custom-role-base" aria-label="Custom Role Base"><option>Staff</option><option>Manager</option></select></div>'+
-    '<div class="helper">Select a saved custom role, or choose + Create Custom Role and type a new role name. The permissions ticked below will be saved with that role.</div></div>'+
+    '<div class="helper">Select a saved custom role, or choose + Create Custom Role and type any role name (e.g. Security). The permissions ticked below will be saved with that role.</div></div>'+
    '<div class="field"><label class="fl">Branch Access*</label><div class="branch-access" id="uf-branch-access">'+
     (["Admin","Super Admin"].includes(currentUser().role)?'<label><input type="checkbox" id="uf-all-branches" onchange="App.userAllBranchesToggle(this)"'+(r&&userAllBranches(r)?" checked":"")+'> All Branches</label>':"")+
     S.shops.filter(function(sh){return ["Admin","Super Admin"].includes(currentUser().role)||userCanBranch(currentUser(),sh.id)}).map(function(sh){var checked=r?userCanBranch(r,sh.id):sh.id===operatingShopId();
@@ -10250,13 +10250,8 @@ var App={
    '<div class="modhead"><h2 class="sec" style="margin:0">'+ic("shield")+' Permission Access — Select Individually*</h2></div>'+
    '<p class="helper">Module &gt; Page &gt; Action — the user can only do what you allow. Module checkbox = whole module, page checkbox = all actions on that page, or tick each action separately. Without View, the page is hidden.</p>'+
    '<div class="perm-tools">'+
-   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'admin\')">Admin</button>'+
-   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'manager\')">Manager</button>'+
-   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'staff\')">Staff</button>'+
-   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'custom\')">Custom</button>'+
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'all\')">Select All</button>'+
    '<button type="button" class="btn gray sm" onclick="App.permPreset(\'clear\')">Select None</button>'+
-   '<button type="button" class="btn gray sm" onclick="App.permPreset(\'view\')">View Only</button>'+
    '<input class="in" id="perm-search" aria-label="Search permissions" placeholder="Search permission" oninput="App.permSearch(this.value)">'+
    '<span class="perm-count" id="perm-count"></span></div>'+
    '<div class="perm-panel" id="perm-panel">'+matrix+'</div>'+

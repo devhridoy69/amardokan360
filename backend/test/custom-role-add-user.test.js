@@ -75,11 +75,11 @@ test('typed custom role name creates role + user with that role',async()=>{
  reset();const app=buildApp({logger:false});
  const r=await post(app,1,{username:'counter1',full_name:'Counter One',
   password:'counter-pass',role:'staff',role_id:null,
-  custom_role_name:'Counter Lead',custom_role_base_role:'staff',
+  custom_role_name:'Security',custom_role_base_role:'staff',
   branch_ids:[1],permissions:{home:['view'],newinvoice:['view','create']}});
  assert.equal(r.statusCode,201,r.body);
  assert.equal(state.insertedRoles.length,1);
- assert.equal(state.insertedRoles[0].name,'Counter Lead');
+ assert.equal(state.insertedRoles[0].name,'Security');
  assert.equal(state.insertedRoles[0].is_system,0);
  assert.deepEqual(state.insertedRoles[0].permissions.newinvoice,['view','create']);
  assert.equal(state.insertedUsers.length,1);
@@ -119,7 +119,10 @@ test('add user UI: create-custom option, name input, no Super Admin option',()=>
  assert.equal(html,appHtml);
  assert.match(html,/value="__new_custom__">\+ Create Custom Role/);
  assert.match(html,/id="uf-custom-role-name"/);
- assert.match(html,/placeholder="Custom Role Name"/);
+ assert.match(html,/placeholder="Role Name e\.g\. Security"/);
+ assert.ok(!/permPreset\(\'(admin|manager|staff|custom|view)\'\)">/.test(html));
+ assert.ok(html.includes("Select All</button>"));
+ assert.ok(html.includes("Select None</button>"));
  assert.match(html,/x\.slug!=="superadmin"/);
  assert.match(html,/esc\(x\.name\)\+\(x\.isSystem\?"":" \(Custom Role\)"\)/);
  const client=fs.readFileSync(

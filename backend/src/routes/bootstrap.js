@@ -88,7 +88,7 @@ module.exports=async app=>{
   // Cost/buy price strict: admin/manager, purchase(-list) view,
   // newproduct create/edit, or salesprofit view ONLY. Barcode, stock,
   // newproduct view, multishopdiscount alone never reveal cost.
-  const canSeeCost=['admin','manager'].includes(u.role)
+  const canSeeCost=['superadmin','admin','manager'].includes(u.role)
    ||view('purchase')||view('purchaseinvoicelist')
    ||can(u,'newproduct','create')||can(u,'newproduct','edit')
    ||view('salesprofit')||view('costprice');
@@ -110,7 +110,7 @@ module.exports=async app=>{
    ||view('customerdue')||view('todaysdue')||view('customerlist')
    ||view('cashiershift')||view('purchase')||view('openingclosing')
    ||view('openingbalance')||view('closingbalance');
-  const canUsers=u.role==='admin'||!!u.can_create_users||view('users');
+  const canUsers=['admin','superadmin'].includes(u.role)||!!u.can_create_users||view('users');
   const dash=view('home');
   const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
   const [
@@ -126,7 +126,7 @@ module.exports=async app=>{
    attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
    productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,
   ]=await Promise.all([
-   u.role==='admin'
+   ['admin','superadmin'].includes(u.role)
     ?q(`SELECT * FROM branches ORDER BY id`)
     :u.branch_ids.length
      ?q(`SELECT * FROM branches WHERE id IN (${u.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,u.branch_ids)
@@ -138,8 +138,8 @@ module.exports=async app=>{
      (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
      (SELECT JSON_OBJECTAGG(up.page,up.actions) FROM user_permissions up WHERE up.user_id=u.id) permissions
      FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN roles r ON r.id=u.role_id
-     ${u.role==='admin'?'':'WHERE u.created_by=? OR u.id=?'} ORDER BY u.id LIMIT 500`,
-     u.role==='admin'?[]:[u.id,u.id])),
+     ${['admin','superadmin'].includes(u.role)?'':'WHERE u.created_by=? OR u.id=?'} ORDER BY u.id LIMIT 500`,
+     ['admin','superadmin'].includes(u.role)?[]:[u.id,u.id])),
    // No buy-price permission (e.g. POS-only): minimal product fields
    // with buy_price 0, never the real purchase price.
    P(canTransferProducts,()=>q(canBuyPrice
@@ -472,11 +472,11 @@ module.exports=async app=>{
        SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff
       FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
       GROUP BY invoice_id) ex ON ex.invoice_id=i.id
-     ${branchId?'WHERE b.id=?':u.role!=='admin'&&u.branch_ids.length
+     ${branchId?'WHERE b.id=?':!['admin','superadmin'].includes(u.role)&&u.branch_ids.length
        ?`WHERE b.id IN (${u.branch_ids.map(()=>'?').join(',')})`:''}
      GROUP BY b.id,b.name ORDER BY b.id`,
      [from,to,from,to,from,to,
-      ...(branchId?[branchId]:u.role!=='admin'?u.branch_ids:[])]),null),
+      ...(branchId?[branchId]:!['admin','superadmin'].includes(u.role)?u.branch_ids:[])]),null),
    // Opening/Closing Balance cards: daily net from the single cash ledger
    // + account opening balances, branch-scoped (global rows included).
    // Frontend derives opening (before range) / closing (range end) for any
@@ -580,7 +580,7 @@ module.exports=async app=>{
     const bs=sc('o.branch_id');
     const day=/^\d{4}-\d{2}-\d{2}$/.test(req.query.today||'')
      ?req.query.today:dhakaToday();
-    const own=['admin','manager'].includes(u.role)
+    const own=['superadmin','admin','manager'].includes(u.role)
      ?{sql:'1=1',params:[]}:{sql:'o.salesman_user_id=?',params:[u.id]};
     return q(
     `SELECT o.*,b.name branch_name,a.name account_name,
@@ -672,7 +672,7 @@ module.exports=async app=>{
     return out;},[]),
    OPT('opening_balances',view('openingbalance')||view('newinvoice'),()=>{
     const bs=sc('o.branch_id');
-    const own=view('openingbalance')&&['admin','manager'].includes(u.role)
+    const own=view('openingbalance')&&['superadmin','admin','manager'].includes(u.role)
      ?{sql:'1=1',params:[]}
      :{sql:`(o.salesman_user_id=? AND o.shift_name IS NOT NULL
         AND o.source_closing_id IS NULL AND o.applied=0
@@ -696,7 +696,7 @@ module.exports=async app=>{
    // Admin Opening Edit Report rows (old/new/user/Admin/date/cause):
    // Admin only, never sent to POS/manager sessions.
    OPT('opening_adjustments',
-    u.role==='admin'&&view('openingbalance'),()=>{
+    ['admin','superadmin'].includes(u.role)&&view('openingbalance'),()=>{
     const bs=sc('a.branch_id');
     return q(`SELECT a.*,b.name branch_name,
       COALESCE(su.full_name,su.username,a.salesman_name) salesman_name,
@@ -710,7 +710,7 @@ module.exports=async app=>{
      WHERE ${bs.sql}
      ORDER BY a.created_at DESC,a.id DESC LIMIT 500`,bs.params);}),
    OPT('closing_balances',view('closingbalance'),()=>{const bs=sc('x.branch_id');
-    const own=['admin','manager'].includes(u.role)?{sql:'1=1',params:[]}
+    const own=['superadmin','admin','manager'].includes(u.role)?{sql:'1=1',params:[]}
      :{sql:'(x.salesman_user_id=? OR (x.salesman_user_id IS NULL AND x.created_by=?))',
        params:[u.id,u.id]};
     return q(
@@ -759,7 +759,7 @@ module.exports=async app=>{
       sc('ws.branch_id').params)),
    OPT('stock_transfers',view('stocktransfer'),()=>{const ds=branchId
      ?{sql:'(t.from_branch_id=? OR t.to_branch_id=?)',params:[branchId,branchId]}
-     :u.role==='admin'?{sql:'1=1',params:[]}
+     :['admin','superadmin'].includes(u.role)?{sql:'1=1',params:[]}
      :u.branch_ids.length
       ?{sql:`(t.from_branch_id IN (${u.branch_ids.map(()=>'?').join(',')})
          OR t.to_branch_id IN (${u.branch_ids.map(()=>'?').join(',')}))`,
@@ -784,7 +784,7 @@ module.exports=async app=>{
      WHERE ${ds.sql} ORDER BY t.id DESC LIMIT 200`,ds.params);}),
    OPT('stock_transfer_items',view('stocktransfer'),()=>{const ds=branchId
      ?{sql:'(from_branch_id=? OR to_branch_id=?)',params:[branchId,branchId]}
-     :u.role==='admin'?{sql:'1=1',params:[]}
+     :['admin','superadmin'].includes(u.role)?{sql:'1=1',params:[]}
      :u.branch_ids.length
       ?{sql:`(from_branch_id IN (${u.branch_ids.map(()=>'?').join(',')})
          OR to_branch_id IN (${u.branch_ids.map(()=>'?').join(',')}))`,
@@ -1089,7 +1089,7 @@ module.exports=async app=>{
     branch_id:u.branch_id,branch_ids:u.branch_ids||[],
     branches:branches.filter(b=>b.status==='active')
      .map(b=>({id:b.id,name:b.name})),
-    permissions:u.permissions,can_create_users:u.role==='admin'||!!u.can_create_users},
+    permissions:u.permissions,can_create_users:['admin','superadmin'].includes(u.role)||!!u.can_create_users},
    current_branch_id:branchId,generated_at:new Date().toISOString(),
    section_errors:sectionErrors,
    branches,users,products,customers,suppliers,accounts,dashboard,totals,

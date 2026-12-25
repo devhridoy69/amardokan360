@@ -36,7 +36,7 @@ test('bootstrap: opening_records account scope + balance anchors gated',()=>{
 
 test('bootstrap counter_balances: salesman own, manager/admin all today',()=>{
  assert.match(bootstrap,/OPT\('counter_balances'/);
- assert.match(bootstrap,/\['admin','manager'\]\.includes\(u\.role\)\s*\n?\s*\?\{sql:'1=1'/);
+ assert.match(bootstrap,/\['superadmin','admin','manager'\]\.includes\(u\.role\)\s*\n?\s*\?\{sql:'1=1'/);
  assert.match(bootstrap,/counter_balances:counterBalances/);
  assert.match(bootstrap,/o\.entry_date=\?/);
 });

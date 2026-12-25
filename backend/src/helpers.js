@@ -114,12 +114,12 @@ async function moneyBranch(req,requested,accountIds){
  const u=req.user;const explicit=id(requested);
  if(requested!=null&&requested!==''&&requested!=='all'&&!explicit)
   throw bad('Invalid branch_id');
- const assigned=b=>u.role==='admin'||u.branch_ids.includes(Number(b));
+ const assigned=b=>['admin','superadmin'].includes(u.role)||u.branch_ids.includes(Number(b));
  if(explicit){
   if(!assigned(explicit))
    throw forbidden('You can only access your assigned branch');
   req.branchId=explicit;return explicit;}
- if(u.role!=='admin'&&u.branch_ids.length===1){
+ if(!['admin','superadmin'].includes(u.role)&&u.branch_ids.length===1){
   req.branchId=u.branch_ids[0];return req.branchId;}
  const ids=[...new Set((accountIds||[]).map(id).filter(Boolean))];
  if(ids.length){
@@ -139,10 +139,10 @@ async function moneyBranch(req,requested,accountIds){
 // legacy null-branch record = Admin only (no branch to lock against).
 function assertMoneyDeleteBranch(req,branchId){
  if(branchId){
-  if(req.user.role!=='admin'&&!req.user.branch_ids.includes(Number(branchId)))
+  if(!['admin','superadmin'].includes(req.user.role)&&!req.user.branch_ids.includes(Number(branchId)))
    throw forbidden('You can only access your assigned branch');
   req.branchId=Number(branchId);return;}
- if(req.user.role!=='admin')
+ if(!['admin','superadmin'].includes(req.user.role))
   throw forbidden('Only Admin can delete this old entry without a branch');}
 // Deleted Reports: a financial delete is only allowed with a written
 // Cause of Delete, and the delete + report row commit in one transaction.

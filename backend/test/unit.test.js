@@ -136,7 +136,7 @@ test('seed users: SEED_DEMO=0 never creates demo users',async()=>{
   const userInserts=conn.inserts.filter(([sql])=>sql.includes('INSERT INTO users'));
   assert.equal(userInserts.length,1);
   assert.equal(userInserts[0][1][0],'owner');
-  assert.equal(userInserts[0][1][3],'admin');
+  assert.equal(userInserts[0][1][3],'superadmin');
   // Explicit SEED_DEMO=1 still seeds the three demo users.
   process.env.SEED_DEMO='1';delete process.env.ADMIN_PASSWORD;
   delete process.env.ADMIN_USERNAME;

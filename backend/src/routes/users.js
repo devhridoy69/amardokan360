@@ -13,7 +13,7 @@ const parsePerms=v=>{try{return typeof v==='string'?JSON.parse(v):(v||{})}catch{
 async function saveAccess(conn,userId,role,branchIds,permissions){
  await q(`DELETE FROM user_branches WHERE user_id=?`,[userId],conn);
  await q(`DELETE FROM user_permissions WHERE user_id=?`,[userId],conn);
- if(role!=='admin'){
+ if(!['admin','superadmin'].includes(role)){
   for(const bid of branchIds)
    await q(`INSERT IGNORE INTO user_branches(user_id,branch_id) VALUES(?,?)`,[userId,bid],conn);
   const perms=sanitizePerms(permissions||{},role);
@@ -28,7 +28,7 @@ async function parseAccess(b,role,existingBranchIds=[]){
  let branchIds=Array.isArray(b.branch_ids)?b.branch_ids.map(id).filter(Boolean):[];
  if(!branchIds.length&&id(b.branch_id))branchIds=[id(b.branch_id)];
  branchIds=[...new Set(branchIds)];
- if(role!=='admin'&&!branchIds.length)throw bad('Select at least one branch for this user');
+ if(!['admin','superadmin'].includes(role)&&!branchIds.length)throw bad('Select at least one branch for this user');
  if(branchIds.length){
   const rows=await q(`SELECT id,status FROM branches
    WHERE id IN (${branchIds.map(()=>'?').join(',')})`,branchIds);
@@ -43,7 +43,7 @@ const userSelect=`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,u.r
  (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids
  FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN roles r ON r.id=u.role_id`;
 const shape=u=>({...u,branch_ids:(()=>{try{return JSON.parse(u.branch_ids||'[]');}catch{return[];}})()});
-const isAdmin=req=>req.user.role==='admin';
+const isAdmin=req=>['admin','superadmin'].includes(req.user.role);
 const canCreate=req=>isAdmin(req)||!!req.user.can_create_users
  ||can(req.user,'users','create');
 const canViewUsers=req=>isAdmin(req)||!!req.user.can_create_users
@@ -52,7 +52,10 @@ const canViewUsers=req=>isAdmin(req)||!!req.user.can_create_users
 const canEditUsers=req=>isAdmin(req)||!!req.user.can_create_users
  ||can(req.user,'users','edit');
 // Server-side delegated limit: non-admin creator grants only what they have.
+const isSuper=req=>req.user.role==='superadmin';
 function enforceGrant(req,role,branchIds,permissions,canCreateFlag){
+ if(role==='superadmin'&&!isSuper(req))
+  throw forbidden('Only Super Admin can create a Super Admin user');
  if(isAdmin(req))return;
  if(role==='admin')throw forbidden('Only Admin can create an Admin user');
  for(const bid of branchIds)
@@ -63,11 +66,13 @@ function enforceGrant(req,role,branchIds,permissions,canCreateFlag){
  if(canCreateFlag&&!req.user.can_create_users)
   throw forbidden('You cannot grant user-creation permission');}
 function manageGuard(req,target,action){
+ if(target.role==='superadmin'&&!isSuper(req)&&Number(target.id)!==Number(req.user.id))
+  throw forbidden('Only Super Admin can manage a Super Admin user');
  if(isAdmin(req))return;
  const ok=action==='delete'?can(req.user,'users','delete')
   :action==='edit'?canEditUsers(req):canCreate(req);
  if(!ok)throw forbidden('Permission required: User & Permission Access — ask Admin');
- if(target.role==='admin')throw forbidden('Only Admin can manage an Admin user');
+ if(['admin','superadmin'].includes(target.role))throw forbidden('Only Admin can manage an Admin user');
  if(Number(target.created_by)!==Number(req.user.id))
   throw forbidden('You can only manage users you created');}
 async function storedPerms(userId,role){
@@ -78,7 +83,7 @@ async function storedPerms(userId,role){
 // What the target can actually do right now: a custom role grants its
 // full set live; otherwise the stored user_permissions (sanitized).
 async function effectivePerms(target){
- if(target.role==='admin')return preset('all');
+ if(['admin','superadmin'].includes(target.role))return preset('all');
  if(target.role_id){
   const rr=await one(`SELECT is_system,permissions FROM roles WHERE id=?`,
    [target.role_id]).catch(()=>null);
@@ -105,7 +110,7 @@ module.exports=async app=>{
  app.get('/admin/permissions/catalog',{preHandler:adminOnly},async()=>({modules:PAGES,
   presets:{manager:preset('manager'),staff:preset('staff'),view:preset('view'),all:preset('all')}}));
  const shapeRole=r=>({...r,is_system:!!r.is_system,
-  permissions:r.is_system?preset(r.slug==='admin'?'all':r.slug==='custom'?'clear':r.slug)
+  permissions:r.is_system?preset((r.slug==='admin'||r.slug==='superadmin')?'all':r.slug==='custom'?'clear':r.slug)
    :sanitizePerms(parsePerms(r.permissions),r.base_role),
   user_count:Number(r.user_count||0)});
  async function resolveRole(b,req){
@@ -148,7 +153,7 @@ module.exports=async app=>{
     await q(`UPDATE roles SET name=?,base_role=?,permissions=? WHERE id=?`,
      [name,base,JSON.stringify(perms),rid]);
     // Assigned users follow the role live; keep base role in sync.
-    await q(`UPDATE users SET role=? WHERE role_id=? AND role!='admin'`,[base,rid]);}}
+    await q(`UPDATE users SET role=? WHERE role_id=? AND role NOT IN ('admin','superadmin')`,[base,rid]);}}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('A role with this name already exists');throw e;}
   await audit(req,'Role Update',name);
   return{role:shapeRole(await one(
@@ -190,12 +195,12 @@ module.exports=async app=>{
   let eff=permissions;
   if(u.role_id){const rr=await one(`SELECT is_system,permissions FROM roles WHERE id=?`,[u.role_id]).catch(()=>null);
    if(rr&&!rr.is_system&&rr.permissions)eff=sanitizePerms(parsePerms(rr.permissions),u.role);}
-  return{user:{...shape(u),permissions:u.role==='admin'?preset('all'):eff}};});
+  return{user:{...shape(u),permissions:['admin','superadmin'].includes(u.role)?preset('all'):eff}};});
  const body={type:'object',additionalProperties:true,properties:{
   username:{type:'string',minLength:3,maxLength:60},password:{type:'string',minLength:1,maxLength:128},can_create_users:{type:'boolean'},
   full_name:{type:'string',minLength:1,maxLength:120},
   email:{type:['string','null'],maxLength:160},mobile:{type:['string','null'],maxLength:30},
-  role:{type:'string',enum:['admin','manager','staff']},role_id:{type:['integer','null']},
+  role:{type:'string',enum:['superadmin','admin','manager','staff']},role_id:{type:['integer','null']},
   branch_id:{type:['integer','null']},branch_ids:{type:'array',items:{type:'integer'}},
   status:{type:'string',enum:['active','inactive']},preset:{type:'string'},
   permissions:{type:'object'}}};
@@ -219,8 +224,8 @@ module.exports=async app=>{
    const r=await q(`INSERT INTO users(username,password_hash,full_name,email,mobile,role,role_id,branch_id,status,can_create_users,created_by)
      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,[reqStr(b.username,'Username',60).toLowerCase(),hash,
      reqStr(b.full_name,'Full name',120),clean(b.email,160),clean(b.mobile,30),role,resolved.roleId,
-     role==='admin'?null:branchIds[0],b.status||'active',
-     role==='admin'?0:(b.can_create_users?1:0),req.user.id],conn);
+     ['admin','superadmin'].includes(role)?null:branchIds[0],b.status||'active',
+     ['admin','superadmin'].includes(role)?0:(b.can_create_users?1:0),req.user.id],conn);
    await saveAccess(conn,r.insertId,role,branchIds,grantPerms);
    return r.insertId;});
    await audit(req,'User Create',b.username);reply.code(201);return{id:uid};}
@@ -241,16 +246,16 @@ module.exports=async app=>{
    :b.role?{role:b.role,roleId:b.role===target.role?target.role_id:null,roleRow:null}
    :{role:target.role,roleId:target.role_id,roleRow:null};
   const role=resolved.role;
-  if(uid===req.user.id&&(role!=='admin'||b.status==='inactive'))
+  if(uid===req.user.id&&((['admin','superadmin'].includes(target.role)&&role!==target.role)||b.status==='inactive'))
    throw bad('You cannot demote or deactivate your own Admin account');
-  if(target.role==='admin'&&role!=='admin'){
-   const c=await one(`SELECT COUNT(*) c FROM users WHERE role='admin' AND status='active'`);
+  if(['admin','superadmin'].includes(target.role)&&!['admin','superadmin'].includes(role)){
+   const c=await one(`SELECT COUNT(*) c FROM users WHERE role IN ('admin','superadmin') AND status='active'`);
    if(c.c<=1)throw bad('Cannot demote the last active Admin');}
   const existingBranchIds=await targetBranchIds(target);
   const branchSupplied=!!b.branch_ids||b.branch_id!==undefined;
   const branchIds=branchSupplied
    ?await parseAccess(b,role,existingBranchIds):existingBranchIds;
-  if(role!=='admin'&&!branchIds.length)throw bad('Select at least one branch for this user');
+  if(!['admin','superadmin'].includes(role)&&!branchIds.length)throw bad('Select at least one branch for this user');
   if(b.password){const pwErr=passwordError(b.password,target.username);if(pwErr)throw bad(pwErr);
    // Password change via edit is a reset: same creator-scope limit.
    await assertWithinCreatorScope(req,target);}
@@ -288,8 +293,8 @@ module.exports=async app=>{
     [clean(b.full_name,120)||target.full_name,
      b.email!==undefined?clean(b.email,160):target.email,
      b.mobile!==undefined?clean(b.mobile,30):target.mobile,role,resolved.roleId,
-     role==='admin'?null:branchIds[0],b.status||target.status,
-     role==='admin'?0:(b.can_create_users!==undefined?(b.can_create_users?1:0):target.can_create_users),uid],conn);
+     ['admin','superadmin'].includes(role)?null:branchIds[0],b.status||target.status,
+     ['admin','superadmin'].includes(role)?0:(b.can_create_users!==undefined?(b.can_create_users?1:0):target.can_create_users),uid],conn);
    if(b.password){await q(`UPDATE users SET password_hash=? WHERE id=?`,
     [await hashPassword(b.password),uid],conn);
     await revokeAllSessions(uid,'password',conn);}
@@ -317,8 +322,8 @@ module.exports=async app=>{
   const target=await one(`SELECT role,created_by FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
   manageGuard(req,target,'delete');
-  if(target.role==='admin'){
-   const c=await one(`SELECT COUNT(*) c FROM users WHERE role='admin' AND status='active'`);
+  if(['admin','superadmin'].includes(target.role)){
+   const c=await one(`SELECT COUNT(*) c FROM users WHERE role IN ('admin','superadmin') AND status='active'`);
    if(c.c<=1)throw bad('Cannot delete the last active Admin');}
   const shifts=await one(`SELECT COUNT(*) c FROM cashier_shifts WHERE user_id=?`,[uid])
    .catch(()=>({c:0}));

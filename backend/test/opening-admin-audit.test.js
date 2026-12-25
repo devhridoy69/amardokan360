@@ -15,13 +15,13 @@ const mig=read('database/migrations/2026-12-25-opening-admin-audit.sql');
 
 test('backend: counter edit/delete admin-only, cause + audit row',()=>{
  assert.match(modules,/const counterEdit=isCounterOpening\(cur\)/);
- assert.match(modules,/if\(req\.user\.role!=='admin'\)throw forbidden\(\s*'Opening balance is locked after submit/);
+ assert.match(modules,/if\(!\['admin','superadmin'\]\.includes\(req\.user\.role\)\)throw forbidden\(\s*'Opening balance is locked after submit/);
  assert.doesNotMatch(modules,/can only be increased/);
  assert.match(modules,/Adjustment Cause is required — write why this opening/);
  assert.match(modules,/INSERT INTO opening_balance_adjustments/);
  assert.match(modules,/old_amount,new_amount,cause,created_by/);
  assert.match(modules,/Counter Opening Admin Edit/);
- assert.match(modules,/isCounterOpening\(cur\)&&req\.user\.role!=='admin'/);
+ assert.match(modules,/isCounterOpening\(cur\)&&!\['admin','superadmin'\]\.includes\(req\.user\.role\)/);
  // identity of a submitted opening cannot be moved, amount only
  assert.match(modules,/only the amount can be corrected/);
 });
@@ -29,7 +29,7 @@ test('backend: counter edit/delete admin-only, cause + audit row',()=>{
 test('backend: edit report endpoint + bootstrap are Admin only',()=>{
  assert.match(modules,/app\.get\('\/opening-balances\/adjustments'/);
  assert.match(modules,/Opening Balance edit report is Admin only/);
- assert.match(bootstrap,/OPT\('opening_adjustments',\s*u\.role==='admin'&&view\('openingbalance'\)/);
+ assert.match(bootstrap,/OPT\('opening_adjustments',\s*\['admin','superadmin'\]\.includes\(u\.role\)&&view\('openingbalance'\)/);
  assert.match(bootstrap,/opening_adjustments:openingAdjustments/);
  assert.match(api,/b\.opening_adjustments/);
  assert.match(api,/S\.openingAdjustments/);

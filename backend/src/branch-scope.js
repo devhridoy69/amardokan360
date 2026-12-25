@@ -9,7 +9,7 @@ function resolveAssigned(request,requested){
  const req=Number(requested);
  if(!Number.isInteger(req)||req<=0)
   throw err(400,'VALIDATION','Invalid branch_id');
- if(request.user.role!=='admin'
+ if(!['admin','superadmin'].includes(request.user.role)
   &&!request.user.branch_ids.includes(req))
   throw err(403,'FORBIDDEN','You can only access your assigned branch');
  request.branchId=req;return req;}
@@ -22,7 +22,7 @@ function entityScope(request,column='branch_id'){
  const u=request.user;
  if(request.branchId)
   return{sql:`(${column}=? OR ${column} IS NULL)`,params:[request.branchId]};
- if(u.role==='admin')return{sql:'1=1',params:[]};
+ if(['admin','superadmin'].includes(u.role))return{sql:'1=1',params:[]};
  if(!u.branch_ids.length)return{sql:`${column} IS NULL`,params:[]};
  const ph=u.branch_ids.map(()=>'?').join(',');
  return{sql:`(${column} IN (${ph}) OR ${column} IS NULL)`,
@@ -30,7 +30,7 @@ function entityScope(request,column='branch_id'){
 // Single-record gate matching entityScope: another branch's record is
 // forbidden to view/edit/delete; global records stay accessible.
 function assertEntityBranch(request,branchId,label='Record'){
- if(branchId==null||request.user.role==='admin')return;
+ if(branchId==null||['admin','superadmin'].includes(request.user.role))return;
  if(!request.user.branch_ids.includes(Number(branchId)))
   throw err(403,'FORBIDDEN',`${label} belongs to another branch — you can only access your assigned branch`);}
 // Branch for a NEW master record: explicit branch must be assigned;
@@ -42,7 +42,7 @@ function assertEntityBranch(request,branchId,label='Record'){
 function newEntityBranch(request,requested,label='Record'){
  if(requested!=null&&requested!=='')
   return resolveAssigned(request,requested);
- if(request.user.role==='admin')return null;
+ if(['admin','superadmin'].includes(request.user.role))return null;
  if(request.user.branch_ids.length===1)return request.user.branch_ids[0];
  throw err(400,'VALIDATION',
   `branch_id is required — select a branch for this ${label.toLowerCase()}`);}
@@ -52,7 +52,7 @@ function entityBranchUpdate(request,currentBranchId,requested,label='Record'){
  if(requested===undefined)return currentBranchId??null;
  const next=requested===null?null:resolveAssigned(request,requested);
  if(Number(next||0)===Number(currentBranchId||0))return next;
- if(request.user.role!=='admin')
+ if(!['admin','superadmin'].includes(request.user.role))
   throw err(403,'FORBIDDEN',`Only Admin can change the branch of this ${label.toLowerCase()}`);
  return next;}
 module.exports={entityScope,assertEntityBranch,newEntityBranch,entityBranchUpdate};

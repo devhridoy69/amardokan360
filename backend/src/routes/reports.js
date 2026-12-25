@@ -7,7 +7,7 @@ const {can}=require('../permissions');
 const {cents,taka}=require('../money');
 // Cost strict: admin/manager, purchase(-list) view, newproduct
 // create/edit, or salesprofit view only.
-const canSeeCost=u=>['admin','manager'].includes(u.role)
+const canSeeCost=u=>['superadmin','admin','manager'].includes(u.role)
  ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
  ||can(u,'newproduct','create')||can(u,'newproduct','edit')
  ||can(u,'salesprofit','view')||can(u,'costprice','view');
@@ -380,10 +380,10 @@ module.exports=async app=>{
   const{from,to}=dateRange(req.query);
   // 0-branch user gets no rows (1=0), never every branch.
   const branchFilter=req.branchId?'WHERE b.id=?'
-   :req.user.role==='admin'?''
+   :['admin','superadmin'].includes(req.user.role)?''
    :req.user.branch_ids.length
     ?`WHERE b.id IN (${req.user.branch_ids.map(()=>'?').join(',')})`:'WHERE 1=0';
-  const bArgs=req.branchId?[req.branchId]:req.user.role!=='admin'?req.user.branch_ids:[];
+  const bArgs=req.branchId?[req.branchId]:!['admin','superadmin'].includes(req.user.role)?req.user.branch_ids:[];
   const rows=await q(`SELECT b.id branch_id,b.name branch_name,
     (SELECT COUNT(*) FROM invoices i WHERE i.branch_id=b.id AND i.status='completed'
       AND i.sale_date BETWEEN ? AND ?) invoices,
@@ -697,9 +697,9 @@ module.exports=async app=>{
   const rows=await q(`SELECT k,v FROM settings`);const out={};
   for(const r of rows){
    const page=settingPage(r.k);
-   if(req.user.role!=='admin'&&!(page&&can(req.user,page,'view')))continue;
+   if(!['admin','superadmin'].includes(req.user.role)&&!(page&&can(req.user,page,'view')))continue;
    try{out[r.k]=JSON.parse(r.v);}catch{out[r.k]=r.v;}}
-  if(req.user.role!=='admin'&&!Object.keys(out).length
+  if(!['admin','superadmin'].includes(req.user.role)&&!Object.keys(out).length
    &&!Object.values(SETTING_KEY_PAGE).some(p=>can(req.user,p,'view')))
    throw forbidden('Permission required — ask Admin');
   return{settings:out};});
@@ -707,7 +707,7 @@ module.exports=async app=>{
   const key=clean(req.params.key,80);
   if(!/^[a-z0-9_]+$/i.test(key))throw bad('Invalid setting key');
   const page=settingPage(key);
-  if(req.user.role!=='admin'&&!(page&&can(req.user,page,'edit')))
+  if(!['admin','superadmin'].includes(req.user.role)&&!(page&&can(req.user,page,'edit')))
    throw forbidden(page?'Permission required — ask Admin'
     :'Only Admin can change this setting');
   if(key==='logo'&&req.body?.value){

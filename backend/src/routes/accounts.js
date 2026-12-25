@@ -8,7 +8,7 @@ const {clean,reqStr,reqId,id,notFound,bad,forbidden,audit,like,paging,pageOut,da
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
 const {cents,taka}=require('../money');
 const {can}=require('../permissions');
-const canSeeCost=u=>['admin','manager'].includes(u.role)
+const canSeeCost=u=>['superadmin','admin','manager'].includes(u.role)
  ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
  ||can(u,'newproduct','create')||can(u,'newproduct','edit')
  ||can(u,'salesprofit','view')||can(u,'costprice','view');
@@ -569,7 +569,7 @@ module.exports=async app=>{
     sourceType:'supplier_payment',sourceId:r.insertId});
    await ledger(conn,{accountId,branchId,type:'supplier_payment',amount:-taka(amountC),
     refType:'supplier_payment',refId:r.insertId,date,userId:req.user.id});
-   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:req.user.role==='admin'?await supplierDue(supplierId,conn):taka(capC-amountC)};
+   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:['admin','superadmin'].includes(req.user.role)?await supplierDue(supplierId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,r.insertId);return result;});
   if(!out.idempotent_replay)await audit(req,'Supplier Payment',String(supplierId),branchId);reply.code(201);return out;});
  app.get('/supplier-payments',{preHandler:requirePerm('supplierpayment','view')},async req=>{
@@ -660,7 +660,7 @@ module.exports=async app=>{
     userId:req.user.id});
    const result={ok:true,id:spid,supplier_id:supplierId,branch_id:branchId,
     purchase_id:selectedPurchaseId,amount:taka(amountC),date,allocations,
-    current_due:req.user.role==='admin'?await supplierDue(supplierId,conn):taka(capC-amountC)};
+    current_due:['admin','superadmin'].includes(req.user.role)?await supplierDue(supplierId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,spid);return result;});
   if(!out.idempotent_replay)await audit(req,'Supplier Payment Edit',String(spid),out.branch_id);
   return out;});
@@ -672,7 +672,7 @@ module.exports=async app=>{
   if(req.branchId)return{
    acc:{sql:`(a.branch_id=? OR a.branch_id IS NULL)`,params:[req.branchId]},
    led:{sql:`l.branch_id=?`,params:[req.branchId]}};
-  if(req.user.role==='admin')return{
+  if(['admin','superadmin'].includes(req.user.role))return{
    acc:{sql:'1=1',params:[]},led:{sql:'1=1',params:[]}};
   if(!req.user.branch_ids.length)return{
    acc:{sql:`a.branch_id IS NULL`,params:[]},led:{sql:'1=0',params:[]}};
@@ -684,7 +684,7 @@ module.exports=async app=>{
  // branch only; global account = Admin only (it serves every branch).
  function assertAccountEntity(req,cur){
   if(cur.branch_id)resolveBranch(req,cur.branch_id);
-  else if(req.user.role!=='admin')
+  else if(!['admin','superadmin'].includes(req.user.role))
    throw forbidden('Only Admin can edit or delete a global account');}
  // Accounts + balance from opening + ledger (single source)
  app.get('/accounts',{preHandler:requirePerm('newaccount','view')},async req=>{
@@ -919,7 +919,7 @@ module.exports=async app=>{
    const acc=await one(`SELECT branch_id FROM accounts WHERE id=?`,[accountId]);
    if(!acc)throw notFound('Account not found');
    if(acc.branch_id&&((req.branchId&&Number(acc.branch_id)!==Number(req.branchId))
-     ||(req.user.role!=='admin'
+     ||(!['admin','superadmin'].includes(req.user.role)
        &&!req.user.branch_ids.includes(Number(acc.branch_id)))))
     throw forbidden('You can only access your assigned branch');}
   /* Anchored-balance math, identical to dashboard/day-closing/balance
@@ -943,7 +943,7 @@ module.exports=async app=>{
   const accIds=accounts.map(a=>a.id);
   const ledScope=req.branchId
    ?{sql:`(l.branch_id=? OR l.branch_id IS NULL)`,params:[req.branchId]}
-   :req.user.role==='admin'?{sql:'1=1',params:[]}
+   :['admin','superadmin'].includes(req.user.role)?{sql:'1=1',params:[]}
    :req.user.branch_ids.length
     ?{sql:`(l.branch_id IN (${req.user.branch_ids.map(()=>'?').join(',')})
        OR l.branch_id IS NULL)`,params:[...req.user.branch_ids]}

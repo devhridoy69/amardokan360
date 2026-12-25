@@ -4,14 +4,14 @@ const {issueSession,clearSession,rotateSession,revokeSession,revokeAllSessions}=
 const {requireAuth}=require('../middleware');const {preset,sanitizePerms}=require('../permissions');
 const {bad,audit,clean}=require('../helpers');const cfg=require('../config');
 async function publicUser(u){
- const branches=u.role==='admin'
+ const branches=['admin','superadmin'].includes(u.role)
   ?await q(`SELECT id,name FROM branches WHERE status='active' ORDER BY id`)
   :await q(`SELECT b.id,b.name FROM user_branches ub JOIN branches b ON b.id=ub.branch_id
      WHERE ub.user_id=? AND b.status='active' ORDER BY b.id`,[u.id]);
- let permissions=u.role==='admin'?preset('all'):null,roleName=null;
+ let permissions=['admin','superadmin'].includes(u.role)?preset('all'):null,roleName=null;
  if(u.role_id){const rr=await one(`SELECT name,is_system,permissions FROM roles WHERE id=?`,[u.role_id]).catch(()=>null);
   if(rr){roleName=rr.name;
-   if(u.role!=='admin'&&!rr.is_system&&rr.permissions)
+   if(!['admin','superadmin'].includes(u.role)&&!rr.is_system&&rr.permissions)
     permissions=sanitizePerms(typeof rr.permissions==='string'?JSON.parse(rr.permissions):rr.permissions,u.role);}}
  if(permissions===null){const raw={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
@@ -20,7 +20,7 @@ async function publicUser(u){
  return{id:u.id,username:u.username,full_name:u.full_name,
   email:u.email||null,mobile:u.mobile||null,role:u.role,
   role_id:u.role_id||null,role_name:roleName,
-  branch_id:u.branch_id,branches,permissions,can_create_users:u.role==='admin'||!!u.can_create_users};}
+  branch_id:u.branch_id,branches,permissions,can_create_users:['admin','superadmin'].includes(u.role)||!!u.can_create_users};}
 module.exports=async app=>{
  app.post('/auth/login',{schema:{body:{type:'object',required:['username','password'],
    additionalProperties:false,properties:{username:{type:'string',minLength:1,maxLength:60},

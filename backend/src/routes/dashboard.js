@@ -7,7 +7,7 @@ const {can}=require('../permissions');
 // Cost/profit visibility: admin/manager, purchase(-list) view,
 // newproduct create/edit, or salesprofit view. Barcode/stock/
 // newproduct-view/multishopdiscount alone never reveal cost.
-const canSeeCost=u=>['admin','manager'].includes(u.role)
+const canSeeCost=u=>['superadmin','admin','manager'].includes(u.role)
  ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
  ||can(u,'newproduct','create')||can(u,'newproduct','edit')
  ||can(u,'salesprofit','view')||can(u,'costprice','view');
@@ -148,12 +148,12 @@ module.exports=async app=>{
      SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff
     FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
     GROUP BY invoice_id) ex ON ex.invoice_id=i.id
-   ${req.branchId?'WHERE b.id=?':req.user.role==='admin'?''
+   ${req.branchId?'WHERE b.id=?':['admin','superadmin'].includes(req.user.role)?''
      :req.user.branch_ids.length
       ?`WHERE b.id IN (${req.user.branch_ids.map(()=>'?').join(',')})`:'WHERE 1=0'}
    GROUP BY b.id,b.name ORDER BY b.id`,
    [from,to,from,to,from,to,...(req.branchId?[req.branchId]
-     :req.user.role!=='admin'?req.user.branch_ids:[])]);
+     :!['admin','superadmin'].includes(req.user.role)?req.user.branch_ids:[])]);
   /* RECEIVE / purchase PAID = cash actually moved in range, from the
      single ledger on entry_date. SUM(invoices.payment) by sale_date
      counted a later due collection on the sale day (and again as a

@@ -32,7 +32,7 @@ async function requireAuth(request,reply){
  // effective for a non-admin just because it sits in the DB.
  const storedPerms=Object.fromEntries(Object.entries(parse(user.perms)||{})
   .map(([page,acts])=>[page,typeof acts==='string'?parse(acts):acts]));
- user.permissions=user.role==='admin'?preset('all')
+ user.permissions=['admin','superadmin'].includes(user.role)?preset('all')
   :(user.role_id&&!user.role_is_system&&rolePerms
     ?sanitizePerms(rolePerms,user.role):sanitizePerms(storedPerms,user.role));
  delete user.perms;delete user.role_permissions;request.user=user;}
@@ -42,14 +42,14 @@ function requireAnyPerm(pairs){return async(request,reply)=>{
  if(!pairs.some(([page,action])=>can(request.user,page,action)))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
 function requireRole(...roles){return async(request,reply)=>{
  if(!roles.includes(request.user.role))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
-const adminOnly=requireRole('admin');
+const adminOnly=requireRole('admin','superadmin');
 // Branch lock: admin any/all; others only assigned branches. Returns branchId
 // or null=all (admin / multi-branch report). Throws 403 on foreign branch.
 function resolveBranch(request,requested,{required=false}={}){
  const u=request.user;const req=id(requested);
  if(requested!=null&&requested!==''&&requested!=='all'&&!req)
   throw new HttpError(400,'VALIDATION','Invalid branch_id');
- if(u.role==='admin'){request.branchId=req; 
+ if(['admin','superadmin'].includes(u.role)){request.branchId=req; 
   if(required&&!req)throw new HttpError(400,'VALIDATION','branch_id is required');
   return req;}
  if(req&&!u.branch_ids.includes(req))throw forbidden('You can only access your assigned branch');
@@ -60,7 +60,7 @@ function resolveBranch(request,requested,{required=false}={}){
 function branchScope(request,column='branch_id'){
  const u=request.user;
  if(request.branchId)return{sql:`${column}=?`,params:[request.branchId]};
- if(u.role==='admin')return{sql:'1=1',params:[]};
+ if(['admin','superadmin'].includes(u.role))return{sql:'1=1',params:[]};
  if(!u.branch_ids.length)return{sql:'1=0',params:[]};
  return{sql:`${column} IN (${u.branch_ids.map(()=>'?').join(',')})`,params:[...u.branch_ids]};}
 function requireExcRet(kind){return async(request,reply)=>{

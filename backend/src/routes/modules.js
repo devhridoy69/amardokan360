@@ -24,17 +24,17 @@ const statusOf=(v,allowed,def)=>allowed.includes(v)?v:def;
 // Branch access for a branch that is not the request's primary branch
 // (transfer from/to): admin any, others assigned branches only.
 function assertBranchAccess(req,branchId){
- if(req.user.role!=='admin'&&!req.user.branch_ids.includes(Number(branchId)))
+ if(!['admin','superadmin'].includes(req.user.role)&&!req.user.branch_ids.includes(Number(branchId)))
   throw new HttpError(403,'FORBIDDEN','You can only access your assigned branch');}
-const isAssigned=(req,branchId)=>req.user.role==='admin'
+const isAssigned=(req,branchId)=>['admin','superadmin'].includes(req.user.role)
  ||req.user.branch_ids.includes(Number(branchId));
-const canCrossBranch=req=>req.user.role==='admin'
+const canCrossBranch=req=>['admin','superadmin'].includes(req.user.role)
  ||can(req.user,'stocktransfer','crossbranch');
 // Scope for rows touching two branches (stock transfers).
 function dualScope(req,fromCol,toCol){
  if(req.branchId)return{sql:`(${fromCol}=? OR ${toCol}=?)`,
   params:[req.branchId,req.branchId]};
- if(req.user.role==='admin')return{sql:'1=1',params:[]};
+ if(['admin','superadmin'].includes(req.user.role))return{sql:'1=1',params:[]};
  if(!req.user.branch_ids.length)return{sql:'1=0',params:[]};
  const ph=req.user.branch_ids.map(()=>'?').join(',');
  return{sql:`(${fromCol} IN (${ph}) OR ${toCol} IN (${ph}))`,
@@ -47,7 +47,7 @@ const attach=(rows,items,key)=>{const by={};
 // (low-permission staff) gets buy_price/total_buy/stock_value zeroed
 // in warehouse/transfer/rack/direct-send responses — sell price and
 // quantities stay visible so they can still work.
-const canSeeCost=req=>['admin','manager'].includes(req.user.role)
+const canSeeCost=req=>['superadmin','admin','manager'].includes(req.user.role)
  ||can(req.user,'purchase','view')
  ||can(req.user,'purchaseinvoicelist','view')
  ||can(req.user,'newproduct','create')
@@ -424,7 +424,7 @@ module.exports=async app=>{
     action==='receive'||action==='approve'
      ?'Only the destination branch or Admin can receive this transfer'
      :'Only the creator, From branch or Admin can do this transfer action');
-   if((action==='approve'||action==='receive')&&req.user.role!=='admin'
+   if((action==='approve'||action==='receive')&&!['admin','superadmin'].includes(req.user.role)
      &&Number(t.created_by)===Number(req.user.id)
      &&Number(t.from_branch_id)!==Number(t.to_branch_id))
     throw new HttpError(403,'FORBIDDEN',
@@ -524,7 +524,7 @@ module.exports=async app=>{
     if(!wh)throw notFound('Warehouse not found');
     // Permission strict: Admin any branch; others need cross-branch
     // transfer permission plus assigned source warehouse branch.
-    if(req.user.role!=='admin'){
+    if(!['admin','superadmin'].includes(req.user.role)){
      assertBranchAccess(req,wh.branch_id);
      if(!canCrossBranch(req)&&!isAssigned(req,toBranchId))
       throw new HttpError(403,'FORBIDDEN',
@@ -1435,7 +1435,7 @@ module.exports=async app=>{
    const h=await one(`SELECT * FROM holidays WHERE id=?`,[hid]);
    if(!h)throw notFound('Holiday not found');
    if(h.branch_id)resolveBranch(req,h.branch_id);
-   else if(req.user.role!=='admin')
+   else if(!['admin','superadmin'].includes(req.user.role))
     throw bad('Only Admin can delete an all-branch holiday');
    await q(`DELETE FROM holidays WHERE id=?`,[hid]);return{ok:true,id:hid};});
 
@@ -2142,7 +2142,7 @@ module.exports=async app=>{
  // hand before sitting at the counter and closes his own day/shift.
  // Manager/Admin see every salesman's opening/closing in their branch;
  // a salesman only ever sees/touches his own rows.
- const isBoss=req=>['admin','manager'].includes(req.user.role);
+ const isBoss=req=>['superadmin','admin','manager'].includes(req.user.role);
  // A counter opening is ONLY a salesman cash-in-hand row: salesman +
  // shift set, not applied to the account, not carried from a closing.
  // Legacy account-opening anchor rows (applied=1 and/or
@@ -2248,7 +2248,7 @@ module.exports=async app=>{
    .sort((a,b)=>a.partyType.localeCompare(b.partyType)
     ||a.partyId-b.partyId);
   if(!moving.length)return[];
-  if(!req.user||req.user.role!=='admin')
+  if(!req.user||!['admin','superadmin'].includes(req.user.role))
    throw forbidden('Only Admin can change Previous Due through '+
     'Opening Balance — collect the customer due / pay the supplier '+
     'due first, or ask Admin for an adjustment with cause');
@@ -2411,7 +2411,7 @@ module.exports=async app=>{
  // old/new amount, user, Admin, date/time and written cause.
  app.get('/opening-balances/adjustments',
   {preHandler:requirePerm('openingbalance','view')},async req=>{
-   if(req.user.role!=='admin')throw forbidden(
+   if(!['admin','superadmin'].includes(req.user.role))throw forbidden(
     'Opening Balance edit report is Admin only');
    resolveBranch(req,req.query.branch_id);
    const scope=branchScope(req,'a.branch_id');
@@ -2482,7 +2482,7 @@ module.exports=async app=>{
    const counterEdit=isCounterOpening(cur);
    let obAdjCause=null;
    if(counterEdit){
-    if(req.user.role!=='admin')throw forbidden(
+    if(!['admin','superadmin'].includes(req.user.role))throw forbidden(
      'Opening balance is locked after submit — it cannot be '+
      'increased or decreased. Ask Admin to correct it');
     if(Number(v.branch_id)!==Number(cur.branch_id)
@@ -2572,7 +2572,7 @@ module.exports=async app=>{
    const cur=await one(`SELECT * FROM opening_balances WHERE id=?`,[oid]);
    if(!cur)throw notFound('Opening balance not found');
    resolveBranch(req,cur.branch_id);assertOwnRow(req,cur);
-   if(isCounterOpening(cur)&&req.user.role!=='admin')
+   if(isCounterOpening(cur)&&!['admin','superadmin'].includes(req.user.role))
     throw forbidden('Submitted opening balance can only be '+
      'corrected or deleted by Admin');
    if(cur.source_closing_id)throw bad(

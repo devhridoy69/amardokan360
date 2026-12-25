@@ -11,7 +11,7 @@ function openingDueChange(req,current,next,label){
  if(next===undefined||next===null)return null;
  const oldC=cents(current),newC=cents(next);
  if(oldC===newC)return null;
- if(!req.user||req.user.role!=='admin')
+ if(!req.user||!['admin','superadmin'].includes(req.user.role))
   throw forbidden(`Previous Due cannot be changed here — `+
    (label==='Supplier'
     ?'pay the supplier due first, or ask Admin for an adjustment with cause'

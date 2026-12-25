@@ -63,7 +63,7 @@ async function idemBegin(conn,req,operation,branchId){
  // Another user's committed attempt: never hand them the result and
  // never re-apply the money. Admin may replay (Sync Failed retry).
  if(row.user_id&&req.user&&Number(row.user_id)!==Number(req.user.id)
-    &&req.user.role!=='admin')
+    &&!['admin','superadmin'].includes(req.user.role))
   throw new HttpError(409,'IDEMPOTENCY_CONFLICT',
    'This save was already processed by another user — do not save it again');
  if(row.status!=='completed'||!row.response_json)

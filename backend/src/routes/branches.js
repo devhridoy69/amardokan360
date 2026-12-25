@@ -13,7 +13,7 @@ const putBody={type:'object',additionalProperties:false,properties:body.properti
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  app.get('/branches',async req=>{
-  if(req.user.role==='admin')
+  if(['admin','superadmin'].includes(req.user.role))
    return{branches:await q(`SELECT * FROM branches ORDER BY id`)};
   if(!req.user.branch_ids.length)return{branches:[]};
   return{branches:await q(`SELECT * FROM branches WHERE id IN (${req.user.branch_ids.map(()=>'?').join(',')}) ORDER BY id`,
@@ -27,7 +27,7 @@ module.exports=async app=>{
    catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Branch code already exists');throw e;}});
  app.put('/branches/:id',{preHandler:[requirePerm('branches','edit')],schema:{body:putBody}},
   async req=>{const bid=reqId(req.params.id,'Branch');const b=req.body;
-   if(req.user.role!=='admin'&&!req.user.branch_ids.includes(bid))
+   if(!['admin','superadmin'].includes(req.user.role)&&!req.user.branch_ids.includes(bid))
     throw forbidden('You can only edit your assigned branch');
    const cur=await one(`SELECT * FROM branches WHERE id=?`,[bid]);
    if(!cur)throw notFound('Branch not found');
@@ -56,7 +56,7 @@ module.exports=async app=>{
    schema:{body:{type:'object',additionalProperties:false,properties:{
     password:{type:'string',maxLength:128}}}}},
   async req=>{const bid=reqId(req.params.id,'Branch');
-   if(req.user.role!=='admin'&&!req.user.branch_ids.includes(bid))
+   if(!['admin','superadmin'].includes(req.user.role)&&!req.user.branch_ids.includes(bid))
     throw forbidden('You can only delete your assigned branch');
    const cur=await one(`SELECT id FROM branches WHERE id=?`,[bid]);
    if(!cur)throw notFound('Branch not found');
@@ -72,7 +72,7 @@ module.exports=async app=>{
    // moved to another branch first. Admin is excluded — Admin has all
    // branches implicitly and holds no user_branches rows.
    const uc=await one(`SELECT COUNT(DISTINCT u.id) c FROM users u
-     WHERE u.role<>'admin' AND (u.branch_id=?
+     WHERE u.role NOT IN ('admin','superadmin') AND (u.branch_id=?
        OR EXISTS(SELECT 1 FROM user_branches ub
          WHERE ub.user_id=u.id AND ub.branch_id=?))`,[bid,bid]);
    if(uc.c>0)throw bad(`This branch has ${uc.c} user(s) — delete or move all users to another branch first, then delete the branch`);

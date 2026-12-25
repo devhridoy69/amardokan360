@@ -76,7 +76,7 @@ module.exports=async app=>{
  app.post('/products',{preHandler:requirePerm('newproduct','create'),schema:{body}},async(req,reply)=>{
   const b=req.body;checkPrices(b.buy_price||0,b.sell_price||0);
   const stocks=(b.stocks||[]).filter(s=>{
-   if(req.user.role==='admin')return true;
+   if(['admin','superadmin'].includes(req.user.role))return true;
    if(!req.user.branch_ids.includes(Number(s.branch_id)))
     throw bad('You can only add stock to your assigned branch');return true;});
   for(const s of stocks)checkDiscount(b.sell_price||0,b.buy_price||0,s.discount||0);
@@ -145,7 +145,7 @@ module.exports=async app=>{
   checkPrices(buy,sell);
   // Existing branch discounts clamp to the new margin in the tx below.
   const stocks=(b.stocks||[]).filter(s=>{
-   if(req.user.role==='admin')return true;
+   if(['admin','superadmin'].includes(req.user.role))return true;
    if(!req.user.branch_ids.includes(Number(s.branch_id)))
     throw bad('You can only add stock to your assigned branch');return true;});
   for(const s of stocks)checkDiscount(sell,buy,s.discount||0);
@@ -184,7 +184,7 @@ module.exports=async app=>{
     [Math.max(0,Number(sell)-Number(buy)),pid],conn);
    // Unselected branch in edit: remove availability only when it holds no
    // stock — a branch with qty>0 is never silently deleted.
-   if(Array.isArray(b.stocks)&&req.user.role==='admin'){
+   if(Array.isArray(b.stocks)&&['admin','superadmin'].includes(req.user.role)){
     const keep=stocks.map(s=>Number(s.branch_id));
     await q(`DELETE FROM branch_stock WHERE product_id=? AND qty<=0
      ${keep.length?`AND branch_id NOT IN (${keep.map(()=>'?').join(',')})`:''}`,
@@ -400,7 +400,7 @@ module.exports=async app=>{
   // History belongs to the printing branch; label price data is stored
   // so Reprint after refresh rebuilds the exact labels (not blank).
   const branchId=resolveBranch(req,req.body.branch_id
-   ||(items[0]&&items[0].branch_id),{required:req.user.role!=='admin'});
+   ||(items[0]&&items[0].branch_id),{required:!['admin','superadmin'].includes(req.user.role)});
   for(const it of items.slice(0,200))
    await q(`INSERT INTO barcode_history(product_id,branch_id,product_name,code,qty,size,type,price,discount,original_price,created_by)
     VALUES(?,?,?,?,?,?,?,?,?,?,?)`,[id(it.product_id),branchId||null,

@@ -41,7 +41,7 @@ test('bootstrap: POS user gets only own counter opening, boss all needs view',()
  assert.match(bootstrap,
   /OPT\('opening_balances',view\('openingbalance'\)\|\|view\('newinvoice'\)/);
  assert.match(bootstrap,
-  /view\('openingbalance'\)&&\['admin','manager'\]\.includes\(u\.role\)/);
+  /view\('openingbalance'\)&&\['superadmin','admin','manager'\]\.includes\(u\.role\)/);
  assert.match(bootstrap,/o\.salesman_user_id=\?/);
 });
 

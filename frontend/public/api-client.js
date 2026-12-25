@@ -450,7 +450,7 @@
   function queueScopeOk(entry) {
     var me = currentUserRow();
     if (!me) return false;
-    if (me.role === "Admin") return true;
+    if (me.role === "Admin" || me.role === "Super Admin") return true;
     if (String(entry.username || "") !== String(me.userId || me.id)) return false;
     var shops = me.shopIds || [];
     if (shops.indexOf("all") >= 0) return true;
@@ -668,18 +668,18 @@
   var num = function (v) { return Number(v) || 0; };
   var cap = function (s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); };
   function mapUser(u) {
-    var role = cap(u.role || "staff");
+    var role = u.role === "superadmin" ? "Super Admin" : cap(u.role || "staff");
     return { id: u.username, userId: u.username, apiId: u.id, name: u.full_name || u.username,
       contact: u.mobile || u.email || "", mobile: u.mobile || "", email: u.email || "", role: role, roleId: u.role_id ? sid(u.role_id) : null,
       roleName: u.role_name || null, status: cap(u.status || "active"),
       shopId: sid(u.branch_id),
-      shopIds: role === "Admin" ? ["all"]
+      shopIds: (role === "Admin" || role === "Super Admin") ? ["all"]
         : ((u.branch_ids && u.branch_ids.length) ? u.branch_ids.map(sid)
           : (u.branch_id ? [sid(u.branch_id)] : [])),
       permissions: (function(){var p=u.permissions;
         if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){p={}}}
         return p||{};})(),
-      canCreateUsers: role === "Admin" || !!u.can_create_users,
+      canCreateUsers: role === "Admin" || role === "Super Admin" || !!u.can_create_users,
       createdBy: u.created_by, passwordSet: true };
   }
   function mapInvoice(r, kind) {
@@ -747,7 +747,7 @@
       var allowedIds = (b.user.branches || []).map(function (x) { return sid(x.id); });
       if (S.activeShopId === "all" && allowedIds.length > 1) { /* keep All */ }
       else if (allowedIds.indexOf(S.activeShopId) >= 0) { /* keep branch */ }
-      else S.activeShopId = b.user.role === "admin" && allowedIds.length > 1
+      else S.activeShopId = (b.user.role === "admin" || b.user.role === "superadmin") && allowedIds.length > 1
         ? "all" : sid(b.current_branch_id || allowedIds[0] || "");
     }
     if (b.products) {
@@ -883,7 +883,7 @@
       var perms = r.permissions;
       if (typeof perms === "string") { try { perms = JSON.parse(perms); } catch (e) { perms = null; } }
       return { id: sid(r.id), slug: r.slug, name: r.name,
-        baseRole: cap(r.base_role || "staff"), isSystem: !!r.is_system,
+        baseRole: r.base_role === "superadmin" ? "Super Admin" : cap(r.base_role || "staff"), isSystem: !!r.is_system,
         permissions: perms || null, userCount: num(r.user_count) }; });
     if (b.transfer_branches) S.transferBranches = b.transfer_branches.map(function (x) {
       return { id: sid(x.id), name: x.name, code: x.code || "",
@@ -1767,7 +1767,7 @@
         : (/@/.test(String(r.contact || "")) ? undefined : (r.contact || null)),
       email: r.email !== undefined ? (r.email || null)
         : (/@/.test(String(r.contact || "")) ? r.contact : undefined),
-      role: String(r.role || "Staff").toLowerCase() === "custom" ? "staff" : String(r.role).toLowerCase(),
+      role: String(r.role || "Staff").toLowerCase() === "custom" ? "staff" : String(r.role).toLowerCase().replace(/\s+/g, ""),
       role_id: /^\d+$/.test(String(r.roleId || "")) ? Number(r.roleId) : null,
       status: String(r.status || "Active").toLowerCase(),
       branch_ids: (function () {

@@ -7,7 +7,7 @@ const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange
  ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId,
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
 const {can}=require('../permissions');
-const canSeeCost=u=>['admin','manager'].includes(u.role)
+const canSeeCost=u=>['superadmin','admin','manager'].includes(u.role)
  ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
  ||can(u,'newproduct','create')||can(u,'newproduct','edit')
  ||can(u,'salesprofit','view')||can(u,'costprice','view');
@@ -818,7 +818,7 @@ module.exports=async app=>{
     capC=cents(inv.due);
    }else capC=await customerBranchDueC(conn,customerId,branchId);
    if(amountC>capC)throw bad(`Collection cannot exceed ${selectedInvoiceId?'selected invoice':'customer'} due ${taka(capC)}`);
-   const due=req.user.role==='admin'?await customerDue(customerId,conn):taka(capC);
+   const due=['admin','superadmin'].includes(req.user.role)?await customerDue(customerId,conn):taka(capC);
    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO collections(customer_id,branch_id,account_id,amount,
      collection_date,note,created_by,previous_due,remaining_due)
@@ -833,7 +833,7 @@ module.exports=async app=>{
      VALUES(?,?,?)`,[a.target_id,r.insertId,a.amount],conn);
    await ledger(conn,{accountId,branchId,type:'collection',amount:taka(amountC),
     refType:'collection',refId:r.insertId,date,userId:req.user.id});
-   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:req.user.role==='admin'?await customerDue(customerId,conn):taka(capC-amountC)};
+   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:['admin','superadmin'].includes(req.user.role)?await customerDue(customerId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,r.insertId);return result;});
   if(!out.idempotent_replay)await audit(req,'Collection',String(customerId),branchId);reply.code(201);return out;});
 
@@ -885,7 +885,7 @@ module.exports=async app=>{
     capC=cents(inv.due);
    }else capC=await customerBranchDueC(conn,customerId,branchId);
    if(amountC>capC)throw bad(`Collection cannot exceed ${selectedInvoiceId?'selected invoice':'customer'} due ${taka(capC)}`);
-   const due=req.user.role==='admin'?await customerDue(customerId,conn):taka(capC);
+   const due=['admin','superadmin'].includes(req.user.role)?await customerDue(customerId,conn):taka(capC);
    await q(`UPDATE collections SET customer_id=?,branch_id=?,account_id=?,amount=?,collection_date=?,note=?,previous_due=?,remaining_due=? WHERE id=?`,
     [customerId,branchId,accountId,taka(amountC),date,b.note!==undefined?clean(b.note):col.note,due,taka(cents(due)-amountC),colId],conn);
    const allocations=await allocateCustomer(conn,{customerId,amountC,selectedInvoiceId,branchId,sourceType:'collection',sourceId:colId});
@@ -895,7 +895,7 @@ module.exports=async app=>{
    if(led.length){await q(`UPDATE cash_ledger SET account_id=?,branch_id=?,amount=?,entry_date=? WHERE id=?`,[accountId,branchId,taka(amountC),date,led[0].id],conn);
     for(const x of led.slice(1))await q(`DELETE FROM cash_ledger WHERE id=?`,[x.id],conn);}
    else await ledger(conn,{accountId,branchId,type:'collection',amount:taka(amountC),refType:'collection',refId:colId,date,userId:req.user.id});
-   const result={ok:true,id:colId,customer_id:customerId,amount:taka(amountC),date,allocations,current_due:req.user.role==='admin'?await customerDue(customerId,conn):taka(capC-amountC)};
+   const result={ok:true,id:colId,customer_id:customerId,amount:taka(amountC),date,allocations,current_due:['admin','superadmin'].includes(req.user.role)?await customerDue(customerId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,colId);return result;});
   if(!out.idempotent_replay)await audit(req,'Collection Edit',String(colId));return out;});
  app.delete('/collections/:id',{preHandler:requirePerm('customerdue','delete')},

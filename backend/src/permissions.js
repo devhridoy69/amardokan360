@@ -40,11 +40,11 @@ function sanitizePerms(input,role){
   // hasOwn: 'constructor'/'__proto__'/'toString' pages must be dropped,
   // not resolved through the prototype chain (ALL[page].includes crash).
   if(!Object.hasOwn(ALL,page)||!Array.isArray(acts))continue;
-  if((page==='adminpanel'||page==='serverinfo')&&role!=='admin')continue;
+  if((page==='adminpanel'||page==='serverinfo')&&!['admin','superadmin'].includes(role))continue;
   const ok=[...new Set(acts.filter(a=>ALL[page].includes(a)))];
   if(ok.length)out[page]=ok;}
  return out;}
-const can=(user,page,action)=>user.role==='admin'
+const can=(user,page,action)=>['admin','superadmin'].includes(user.role)
  ||(Object.hasOwn(ALL,page)&&Array.isArray(user.permissions?.[page])
   &&user.permissions[page].includes(action))
  // Legacy merged Opening & Closing permission keeps view/print on both
@@ -66,7 +66,7 @@ function excessPerms(grant,own){
 // exchange/return toggles) win when present; legacy exchangeproduct /
 // returninvoice / returnlist / invoicelist-edit keep old users working.
 function canExchangeReturn(user,kind){
- if(!user)return false;if(user.role==='admin')return true;
+ if(!user)return false;if(['admin','superadmin'].includes(user.role))return true;
  const perms=user.permissions||{},p=perms.exchangereturn||[];
  if(p.length){if(p.includes(kind))return true;
   const hasToggle=p.includes('exchange')||p.includes('return');

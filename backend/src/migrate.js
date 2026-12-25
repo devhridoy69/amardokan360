@@ -66,7 +66,7 @@ async function seedUsersIfEmpty(conn,log){
   const password=process.env.ADMIN_PASSWORD||'admin123';
   if(!process.env.ADMIN_PASSWORD)
    log.warn('migration: SEED_DEMO=1 seeded demo admin/admin123 — CHANGE password before production');
-  users=[[username,password,'Owner Admin','admin',null,null],
+  users=[[username,password,'Owner Admin','superadmin',null,null],
    ['manager1','manager123','Demo Manager','manager',1,'manager'],
    ['staff1','staff123','Demo Staff','staff',2,'staff']];
  }else{
@@ -81,7 +81,7 @@ async function seedUsersIfEmpty(conn,log){
     (password?'too weak ('+pwErr+')':'not set')+
     ' — no Admin created. Set ADMIN_USERNAME/ADMIN_PASSWORD in the env and restart.');
    return;}
-  users=[[username,password,'Owner Admin','admin',null,null]];
+  users=[[username,password,'Owner Admin','superadmin',null,null]];
  }
  for(const [u,p,name,role,branchId,presetName]of users){
   const hash=await hashPassword(p);

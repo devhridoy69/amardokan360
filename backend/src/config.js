@@ -23,7 +23,6 @@ module.exports={
   ssl:process.env.DB_SSL==='1'?{rejectUnauthorized:process.env.DB_SSL_REJECT_UNAUTHORIZED!=='0'}:undefined},
  jwtSecret:jwtSecret||crypto.randomBytes(32).toString('hex'),
  jwtExpires:process.env.JWT_EXPIRES_IN||'30m',
- refreshDays:num(process.env.REFRESH_DAYS,14),
  corsOrigins:(process.env.CORS_ORIGIN||'http://localhost:5173').split(',').map(s=>s.trim()).filter(Boolean),
  trustProxy:process.env.TRUST_PROXY==='1',
  queryTimeoutMs:num(process.env.DB_QUERY_TIMEOUT_MS,8000),

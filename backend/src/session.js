@@ -23,6 +23,10 @@
 const crypto=require('crypto');const {q,one,tx}=require('./db');const cfg=require('./config');
 const REFRESH_COOKIE='ad360_refresh',CSRF_COOKIE='ad360_csrf';
 const ROTATION_GRACE_SECONDS=120;
+// Absolute session cap: one login (one family) lives at most 12 hours
+// from the moment of login, however often it refreshes. Rotation only
+// ever shortens the successor's life to the family's remaining time.
+const SESSION_MAX_SECONDS=12*3600;
 const sha=s=>crypto.createHash('sha256').update(String(s)).digest('hex');
 const rand=()=>crypto.randomBytes(32).toString('base64url');
 const csrfForFamily=family=>crypto.createHmac('sha256',cfg.jwtSecret)
@@ -33,21 +37,22 @@ function isHttps(req){return req.protocol==='https'||req.headers['x-forwarded-pr
 function cookie(req,name,value,{maxAge,path='/',httpOnly=true}={}){
  return `${name}=${encodeURIComponent(value)}; Path=${path}; Max-Age=${maxAge}; SameSite=Strict`+
   (httpOnly?'; HttpOnly':'')+(isHttps(req)?'; Secure':'');}
-function setSessionCookies(req,reply,raw,family){
- const days=cfg.refreshDays||14;
+function setSessionCookies(req,reply,raw,family,maxAge){
+ const age=Math.max(0,Math.floor(maxAge));
  reply.header('Set-Cookie',[
-  cookie(req,REFRESH_COOKIE,raw,{maxAge:days*86400,path:'/api/auth'}),
-  cookie(req,CSRF_COOKIE,csrfForFamily(family),{maxAge:days*86400,httpOnly:false})]);}
-async function insertToken(conn,userId,family){
- const raw=rand();const days=cfg.refreshDays||14;
+  cookie(req,REFRESH_COOKIE,raw,{maxAge:age,path:'/api/auth'}),
+  cookie(req,CSRF_COOKIE,csrfForFamily(family),{maxAge:age,httpOnly:false})]);}
+async function insertToken(conn,userId,family,remainingSeconds){
+ const raw=rand();
+ const secs=Math.max(1,Math.floor(remainingSeconds));
  const r=await q(`INSERT INTO refresh_tokens(user_id,token_hash,family,expires_at)
-   VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL ? DAY))`,[userId,sha(raw),family,days],conn);
+   VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL ? SECOND))`,[userId,sha(raw),family,secs],conn);
  return{raw,id:r.insertId};}
 async function issueSession(req,reply,user,family){
  const fam=family||crypto.randomUUID();
- const{raw}=await insertToken(null,user.id,fam);
- setSessionCookies(req,reply,raw,fam);
- return csrfForFamily(fam);}
+ const{raw}=await insertToken(null,user.id,fam,SESSION_MAX_SECONDS);
+ setSessionCookies(req,reply,raw,fam,SESSION_MAX_SECONDS);
+ return{csrf:csrfForFamily(fam),expiresIn:SESSION_MAX_SECONDS};}
 async function clearSession(req,reply){
  reply.header('Set-Cookie',[
   cookie(req,REFRESH_COOKIE,'',{maxAge:0,path:'/api/auth'}),
@@ -84,10 +89,18 @@ async function rotateSession(req,reply){
   const user=await one(`SELECT id,username,role,token_version,status
     FROM users WHERE id=?`,[row.user_id],conn);
   if(!user||user.status!=='active')return null;
+  // Absolute 12h cap from the family's first token (= the login).
+  // Judged on the database clock. Refresh can never extend past it.
+  const fam=await one(`SELECT TIMESTAMPDIFF(SECOND,NOW(),
+      DATE_ADD(MIN(created_at),INTERVAL ? SECOND)) AS remaining
+    FROM refresh_tokens WHERE family=?`,[SESSION_MAX_SECONDS,row.family],conn);
+  const remaining=fam?Number(fam.remaining):0;
+  if(!(remaining>0)){await revokeFamily(conn,row.family,'expired');return null;}
   const issue=async()=>{
-   const next=await insertToken(conn,row.user_id,row.family);
+   const next=await insertToken(conn,row.user_id,row.family,remaining);
    return{user:{id:user.id,username:user.username,role:user.role,
-    token_version:user.token_version},raw:next.raw,family:row.family,nextId:next.id};};
+    token_version:user.token_version},raw:next.raw,family:row.family,
+    nextId:next.id,expiresIn:remaining};};
   if(!row.revoked_at){
    // Grace/expiry are judged on the database clock, not app-server time.
    const fresh=await one(`SELECT (expires_at>NOW()) AS not_expired
@@ -126,8 +139,8 @@ async function rotateSession(req,reply){
   await revokeFamily(conn,row.family,'reuse');
   return null;});
  if(!out)return null;
- setSessionCookies(req,reply,out.raw,out.family);
- return{user:out.user,csrf:csrfForFamily(out.family)};}
+ setSessionCookies(req,reply,out.raw,out.family,out.expiresIn);
+ return{user:out.user,csrf:csrfForFamily(out.family),expiresIn:out.expiresIn};}
 // Logout revokes the presented token's whole family (every tab of this
 // browser profile), never the user's other devices. Presenting an
 // already-rotated token still logs the family out.
@@ -152,4 +165,5 @@ async function revokeAllSessions(userId,reason='password',conn){
  // change back too; standalone, revocation stays best-effort.
  if(conn)await run;else await run.catch(()=>{});}
 module.exports={issueSession,clearSession,rotateSession,revokeSession,
- revokeAllSessions,csrfOk,csrfForFamily,sha,ROTATION_GRACE_SECONDS};
+ revokeAllSessions,csrfOk,csrfForFamily,sha,ROTATION_GRACE_SECONDS,
+ SESSION_MAX_SECONDS};

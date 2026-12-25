@@ -150,7 +150,7 @@
     if (!manual && document.hidden) return online;
     checking = true;
     try {
-      var h = await api("/api/health", { timeout: 4000 });
+      var h = await api("/api/health", { timeout: 12000 }); // cPanel cold Passenger can take >4s; a slow-but-alive server must not read API DOWN
       apiOnline = true;
       dbOnline = !!(h && h.db !== false);
       if (!dbOnline) { setOnline(false); if (manual) toastDown(true); return false; }
@@ -165,7 +165,21 @@
     } finally { checking = false; }
   }
   function retry(manual) { return checkHealth(manual); }
+  /* Absolute 12-hour session cap: the server reports the seconds left
+     in this login on login/refresh; at zero every tab logs out, even
+     idle. Refresh never extends it (server enforces the same cap). */
+  var sessionTimer = null;
+  function armSessionTimer(expiresIn) {
+    clearTimeout(sessionTimer); sessionTimer = null;
+    var secs = Number(expiresIn);
+    if (!isFinite(secs) || secs <= 0) return;
+    sessionTimer = setTimeout(function () {
+      authBroadcast({ type: "logout" });
+      forceLogin(true);
+    }, Math.min(secs, 12 * 3600) * 1000);
+  }
   function forceLogin(expired) { // clean session -> login screen, never blank shell
+    clearTimeout(sessionTimer); sessionTimer = null;
     try { localStorage.removeItem("amardokan360-demo-v3"); } catch (e) {}
     try { if (expired) sessionStorage.setItem("ad360-session-expired", "1"); } catch (e) {}
     token = null; bootLoaded = false;
@@ -259,6 +273,7 @@
       if (!res.ok) throw new Error("refresh failed");
       var d = await res.json();
       token = d.token; csrf = d.csrf || csrfFromCookie();
+      armSessionTimer(d.session_expires_in);
       return true;
     }).then(function () { return true; })
       .catch(function () { token = null; return false; });
@@ -298,8 +313,8 @@
         err.details = data.error && data.error.details;
         // Database could not take the data (or backend/proxy down):
         // one exact error everywhere, status flips down once.
-        if (err.code === "DATABASE" || err.code === "API_DOWN" ||
-            (res.status >= 502 && res.status <= 504)) {
+        if (!opts.statusNeutral && (err.code === "DATABASE" || err.code === "API_DOWN" ||
+            (res.status >= 502 && res.status <= 504))) {
           err.message = DOWN_MSG; err.isDown = true;
           apiOnline = res.status === 503; dbOnline = false;
           setOnline(false);
@@ -311,7 +326,7 @@
       else setOnline(true);
       return data;
     } catch (e) {
-      if (!e.status) { // network/abort/timeout = API down
+      if (!e.status && !opts.statusNeutral) { // network/abort/timeout = API down (metrics/status-neutral never flips the app)
         e.message = DOWN_MSG; e.isDown = true;
         apiOnline = false; dbOnline = false;
         setOnline(false);
@@ -1411,6 +1426,7 @@
     try {
       var r = await api("/api/auth/login", { method: "POST", body: { username: username, password: password } });
       token = r.token; csrf = r.csrf || csrfFromCookie();
+      armSessionTimer(r.session_expires_in);
       try { sessionStorage.removeItem("ad360-session-expired"); } catch (e2) {}
       setOnline(true);
       await refresh(true, true);
@@ -3028,6 +3044,10 @@
   });
   bootLoading("Please wait");
   checkHealth(false).then(async function (up) {
+    if (!up) { // cold start / slow host: wake it once more before API DOWN
+      await new Promise(function (r) { setTimeout(r, 1500); });
+      up = await checkHealth(false);
+    }
     if (up && !token) await tryRefresh(); // httpOnly cookie session restore
     if (up && token) {
       try { sessionStorage.removeItem("ad360-logged-out"); } catch (e) {}

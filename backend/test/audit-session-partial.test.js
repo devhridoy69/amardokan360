@@ -39,9 +39,15 @@ function handler(sql,params=[]){
  // --- refresh_tokens ---
  if(s.startsWith('INSERT INTO refresh_tokens')){
   const row={id:state.nextTokenId++,user_id:params[0],token_hash:params[1],
-   family:params[2],expires_at:new Date(Date.now()+params[3]*86400000),
+   family:params[2],expires_at:new Date(Date.now()+params[3]*1000),
+   created_at:new Date(),
    revoked_at:null,revoke_reason:null,replaced_by_id:null,rotated_at:null};
   state.tokens.push(row);return{insertId:row.id,affectedRows:1};}
+ if(s.includes('AS remaining')){
+  const rows=state.tokens.filter(t=>t.family===params[1]);
+  if(!rows.length)return[{remaining:null}];
+  const start=Math.min(...rows.map(t=>t.created_at.getTime()));
+  return[{remaining:Math.floor((start+params[0]*1000-Date.now())/1000)}];}
  if(s.includes('FROM refresh_tokens WHERE token_hash=?')){
   const row=state.tokens.find(t=>t.token_hash===params[0]);
   return row?[row]:[];}
@@ -356,3 +362,39 @@ test('static: grace, family-only revoke, refresh limit, me fields',()=>{
  assert.match(auth,/auth\/refresh.*rateLimit:\{max:1000/s);
  assert.match(auth,/email:u\.email\|\|null,mobile:u\.mobile\|\|null/);
  assert.match(middleware,/u\.email,u\.mobile/);});
+
+test('absolute 12h session cap: refresh cannot extend past login+12h',async()=>{
+ reset();const app=buildApp({logger:false});
+ const d=await login(app);
+ assert.equal(d.body.session_expires_in,12*3600);
+ const cookies=(d.res.headers['set-cookie']||[]).join(' ');
+ assert.match(cookies,/Max-Age=43200/);
+ // access token never outlives the remaining session
+ const payload=JSON.parse(Buffer.from(
+  signToken({id:2,username:'manager1',role:'manager',token_version:0},60)
+  .split('.')[1],'base64url').toString());
+ assert.equal(payload.exp-payload.iat,60);
+ // age the family to 11h old: refresh works but only ~1h remains
+ const loginAt=Date.now()-11*3600000;
+ for(const t of state.tokens)t.created_at=new Date(loginAt);
+ const r=await refresh(app,d.jar);
+ assert.equal(r.statusCode,200,r.body);
+ const left=r.json().session_expires_in;
+ assert.ok(left<=3600&&left>3500,'remaining '+left);
+ assert.match((r.headers['set-cookie']||[]).join(' '),
+  new RegExp('Max-Age='+left+'\\b'));
+ const successor=state.tokens[state.tokens.length-1];
+ assert.ok(successor.expires_at.getTime()<=loginAt+12*3600000+2000,
+  'successor expiry capped at login+12h');
+ // past 12h: refresh refused, family revoked as expired
+ for(const t of state.tokens)
+  t.created_at=new Date(Date.now()-12*3600000-60000);
+ const jar=jarOf(r,d.jar);
+ assert.equal((await refresh(app,jar)).statusCode,401);
+ assert.ok(state.tokens.every(t=>t.revoked_at));
+ assert.ok(state.tokens.some(t=>t.revoke_reason==='expired'));
+ // a fresh login (new family) still works and gets a full 12h
+ const d2=await login(app);
+ assert.equal(d2.body.session_expires_in,12*3600);
+ assert.equal((await refresh(app,d2.jar)).statusCode,200);
+ await app.close();});

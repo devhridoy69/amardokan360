@@ -1,9 +1,17 @@
 'use strict';
 const jwt=require('jsonwebtoken');const bcrypt=require('bcryptjs');const crypto=require('crypto');
 const cfg=require('./config');
-function signToken(user){return jwt.sign(
+// Access-token lifetime: JWT_EXPIRES_IN, but never past the session's
+// absolute 12-hour cap (maxSeconds = seconds left in this login).
+function jwtSeconds(v){const m=/^(\d+)\s*([smhd])?$/.exec(String(v||'').trim());
+ if(!m)return 1800;return Number(m[1])*({s:1,m:60,h:3600,d:86400}[m[2]||'s']);}
+function signToken(user,maxSeconds){
+ let secs=jwtSeconds(cfg.jwtExpires);
+ if(Number.isFinite(maxSeconds))secs=Math.min(secs,Math.floor(maxSeconds));
+ secs=Math.max(1,secs);
+ return jwt.sign(
  {sub:user.id,username:user.username,role:user.role,tv:user.token_version||0},
- cfg.jwtSecret,{expiresIn:cfg.jwtExpires,issuer:'amardokan360',audience:'amardokan360-pos',
+ cfg.jwtSecret,{expiresIn:secs,issuer:'amardokan360',audience:'amardokan360-pos',
   jwtid:crypto.randomUUID()});}
 function verifyToken(token){return jwt.verify(token,cfg.jwtSecret,
  {issuer:'amardokan360',audience:'amardokan360-pos',algorithms:['HS256']});}

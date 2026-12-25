@@ -54,8 +54,9 @@ module.exports=async app=>{
    return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'Invalid User ID or password'}});}
   await q(`UPDATE users SET failed_attempts=0,locked_until=NULL,last_login_at=NOW() WHERE id=?`,[u.id]);
   req.user={id:u.id};await audit(req,'Login',u.username,u.branch_id);
-  const csrf=await issueSession(req,reply,u);
-  return{token:signToken(u),csrf,user:await publicUser(u)};});
+  const s=await issueSession(req,reply,u);
+  return{token:signToken(u,s.expiresIn),csrf:s.csrf,
+   session_expires_in:s.expiresIn,user:await publicUser(u)};});
  // 1000/5min per IP: every POS terminal/tab behind the one shop IP
  // refreshes on its own timer, so a tight limit logs counters out.
  // Refresh still needs a valid httpOnly token + family CSRF pair.
@@ -64,7 +65,8 @@ module.exports=async app=>{
   if(!r){await clearSession(req,reply);
    return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'Session expired, please login again'}});}
   const u=await one(`SELECT * FROM users WHERE id=?`,[r.user.id]);
-  return{token:signToken(u),csrf:r.csrf,user:await publicUser(u)};});
+  return{token:signToken(u,r.expiresIn),csrf:r.csrf,
+   session_expires_in:r.expiresIn,user:await publicUser(u)};});
  app.get('/auth/me',{preHandler:requireAuth},async req=>({user:await publicUser(req.user)}));
  app.post('/auth/logout',{preHandler:requireAuth},async(req,reply)=>{
   await revokeSession(req);await clearSession(req,reply);

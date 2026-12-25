@@ -21,7 +21,7 @@ const asArray=v=>{const p=parseJson(v);return Array.isArray(p)?p:[];};
 // Settings keys a non-businessinfo user may still see (receipt/POS needs).
 const SAFE_SETTINGS=['business','business_info','shop','logo','receipt',
  'loyalty','default_account_id','default_account','default_customer',
- 'vat','currency'];
+ 'vat','currency','menu_layout'];
 const LOYALTY_DEFAULTS={enabled:true,money_amount:100,points:1,
  validity_days:365,expiry_date:null};
 // Settings-backed name lists (no dedicated table): ['Name',...] JSON.

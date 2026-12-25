@@ -767,7 +767,8 @@ module.exports=async app=>{
   currency:'businessinfo',default_account:'businessinfo',
   default_customer:'businessinfo',loyalty:'loyaltypoints',
   income_heads:'incomehead',expense_heads:'expensehead',
-  expense_subheads:'expensesubhead',supplier_groups:'supplier'};
+  expense_subheads:'expensesubhead',supplier_groups:'supplier',
+  menu_layout:'menulayout'};
  const settingPage=key=>SETTING_KEY_PAGE[key]||null; // null = Admin only
  app.get('/settings',async req=>{
   const rows=await q(`SELECT k,v FROM settings`);const out={};
@@ -786,6 +787,18 @@ module.exports=async app=>{
   if(!['admin','superadmin'].includes(req.user.role)&&!(page&&can(req.user,page,'edit')))
    throw forbidden(page?'Permission required — ask Admin'
     :'Only Admin can change this setting');
+  if(key==='menu_layout'&&req.body?.value!=null){
+   const v=req.body.value;
+   if(!v||typeof v!=='object'||!Array.isArray(v.categories)
+    ||v.categories.length>40)throw bad('Invalid menu layout');
+   let itemCount=0;
+   for(const c of v.categories){
+    if(!c||typeof c!=='object'||!clean(c.label,60)||!Array.isArray(c.items)
+     ||c.items.length>200)throw bad('Invalid menu category');
+    for(const it of c.items){itemCount++;
+     if(!Array.isArray(it)||!/^[a-z0-9_-]{1,60}$/i.test(String(it[1]||''))
+      ||!clean(it[0],80))throw bad('Invalid menu item');}}
+   if(itemCount>400)throw bad('Menu layout is too large');}
   if(key==='logo'&&req.body?.value){
    const v=String(req.body.value);
    if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(v)||v.length>2_800_000)

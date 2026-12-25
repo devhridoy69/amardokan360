@@ -8,7 +8,7 @@ const PAGES={
  crm:{newcustomer:'vcedp',customerdue:'vcedp',openingdue:'ve',todaysdue:'vcep',supplier:'vcedp',supplierpayment:'vcedp',supplierrefund:'vcedp',newgroup:'vced',customerlist:'vcep',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp',costprice:'v'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp',purchaserequisition:'vcedp',purchasereturnlist:'vcedp'},
- settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',backup:'vce',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'vced'},
+ settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',backup:'vce',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'vced',menulayout:'ve'},
  warehouse:{warehouses:'vcedp',stocktransfer:'vcepx',rackmanagement:'vcedp'},
  hrm:{employees:'vced',attendance:'vced',salary:'vcedp'},
  morefeatures:{stockcheck:'v'},
@@ -24,7 +24,7 @@ function preset(name){
  if(name==='view'){const o={};for(const p of Object.keys(ALL))o[p]=['view'];return o;}
  if(name==='manager'){const m=clone(ALL);
   for(const p of Object.keys(m))m[p]=m[p].filter(a=>a!=='delete');
-  for(const p of['adminpanel','serverinfo','backup','users','incomehead','expensehead','expensesubhead'])delete m[p];
+  for(const p of['adminpanel','serverinfo','backup','menulayout','users','incomehead','expensehead','expensesubhead'])delete m[p];
   m.businessinfo=['view'];m.branches=['view'];return m;}
  return{home:['view'],selfdashboard:['view'],purchaserequisition:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','create','print'],

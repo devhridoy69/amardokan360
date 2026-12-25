@@ -1265,6 +1265,9 @@
     if (b.preferences) applyPreferences(b.preferences);
     if (st.business && typeof st.business === "object") Object.assign(S.business, st.business);
     if (st.logo) S.business.logo = st.logo;
+    /* Whole-account menu layout: same sidebar/top menu for all users. */
+    if (window.applyMenuLayout) applyMenuLayout(st.menu_layout || null);
+    if (typeof MENU_DRAFT !== "undefined") MENU_DRAFT = null;
     S.business.loyalty = { enabled: false, money: 0, points: 0,
       expiryDays: 0, expiryDate: "" }; // points option removed
     window.AD360_DASHBOARD = b.dashboard || null;
@@ -3215,6 +3218,28 @@
       return res;
     } finally { clearTimeout(t); }
   }
+  async function saveMenuLayout(layout) {
+    if (!token) { if (window.toast) toast("Login required"); return false; }
+    try {
+      var rr = await api("/api/settings/menu_layout", { method: "PUT",
+        body: { value: layout || null,
+          base_updated_at: (window.AD360_SETTINGS_VERSIONS || {}).menu_layout || null } });
+      if (rr && rr.updated_at) (window.AD360_SETTINGS_VERSIONS =
+        window.AD360_SETTINGS_VERSIONS || {}).menu_layout = rr.updated_at;
+      if (window.applyMenuLayout) applyMenuLayout(layout || null);
+      if (typeof MENU_DRAFT !== "undefined") MENU_DRAFT = null;
+      if (window.renderShell) renderShell();
+      if (window.render) render(false);
+      if (window.toast) toast(layout
+        ? "Menu layout saved — every user will see this menu"
+        : "Menu layout reset to default for every user");
+      return true;
+    } catch (e) {
+      if (window.toast) toast("Menu layout was not saved — " +
+        ((e && e.message) || "please try again"));
+      return false;
+    }
+  }
   async function downloadBackup() {
     if (backupBusy) { if (window.toast) toast("Please wait — backup is already running"); return false; }
     if (!token) { if (window.toast) toast("Login required"); return false; }
@@ -3308,6 +3333,7 @@
       refresh: function () { return queueRefresh().then(function () { badge(); }); }
     },
     downloadBackup: downloadBackup, restoreBackup: restoreBackup,
+    saveMenuLayout: saveMenuLayout,
     backupStatus: backupStatus,
     syncLogo: syncLogo, syncPreferences: syncPreferences,
     syncBarcodeHistory: syncBarcodeHistory, refresh: refresh, refreshStock: refreshStock, retry: retry, safeExit: safeExit,

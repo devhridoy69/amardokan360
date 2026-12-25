@@ -2563,6 +2563,22 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
 @media screen and (max-width:380px){
  .inv-head-actions{grid-template-columns:1fr}
 }
+/* menu category layout manager */
+.menu-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 14px}
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;align-items:start}
+.menu-cat{border:1px solid var(--line,#e5e7eb);border-radius:16px;padding:12px;background:var(--card,#fff);box-shadow:0 8px 24px rgba(0,0,0,.06)}
+.menu-cat.drop-ok{outline:2px dashed var(--acc,#111);outline-offset:-6px}
+.menu-cat-head{display:flex;align-items:center;gap:7px;margin-bottom:10px;cursor:grab}
+.menu-cat-ic{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,var(--acc,#111),var(--acc2,#444));color:#fff;flex:0 0 auto}
+.menu-cat-name{flex:1;min-width:0;font-weight:800}
+.menu-items{display:flex;flex-direction:column;gap:7px;min-height:44px}
+.menu-chip{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line,#e5e7eb);border-radius:11px;background:var(--mint,#f6f7f8);cursor:grab;font-weight:650}
+.menu-chip:active{cursor:grabbing}
+.menu-grip{opacity:.45;letter-spacing:-2px}
+.menu-chip-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu-move{max-width:118px;border:1px solid var(--line,#ddd);border-radius:8px;padding:4px;background:#fff;color:#111}
+.menu-empty{border:1.5px dashed var(--line,#ccc);border-radius:11px;padding:14px;text-align:center;opacity:.65}
+@media(max-width:640px){.menu-grid{grid-template-columns:1fr}.menu-move{max-width:96px}}
 </style>
 </head>
 <body>
@@ -3069,7 +3085,7 @@ var ROUTE_MODULE={home:"dashboard",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
  businessinfo:"settings",serverinfo:"settings",syncfailed:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",logout:"settings",
  warehouses:"warehouse",stocktransfer:"warehouse",rackmanagement:"warehouse",
- employees:"hrm",attendance:"hrm",salary:"hrm",cashiershift:"accounts",advancebooking:"invoice",preorderpayment:"invoice",bookingcash:"invoice",supplierrefund:"crm",openingdue:"crm",purchaserequisition:"purchase",purchasereturnlist:"purchase",backup:"settings",selfdashboard:"dashboard",branchdashboard:"dashboard",
+ employees:"hrm",attendance:"hrm",salary:"hrm",cashiershift:"accounts",advancebooking:"invoice",preorderpayment:"invoice",bookingcash:"invoice",supplierrefund:"crm",openingdue:"crm",purchaserequisition:"purchase",purchasereturnlist:"purchase",backup:"settings",menulayout:"settings",selfdashboard:"dashboard",branchdashboard:"dashboard",
  stockcheck:"morefeatures",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
@@ -3084,7 +3100,7 @@ var PERM_PAGES={
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vcedp"],["todaysdue","Today's Due","vcep"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vced"],["customerlist","Customer List","vcep"],["supplierwisesales","Supplier Wise Sales Report","vp"],["supplierrefund","Supplier Refund / Advance","vcedp"],["openingdue","Opening Due","ve"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"],["costprice","Buy / Cost Price","v"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"],["purchaserequisition","Purchase Requisition / Order","vcedp"],["purchasereturnlist","Purchase Return List","vcedp"]],
- settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["syncfailed","Sync Failed","vced"],["backup","Database Backup","vce"]],
+ settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["syncfailed","Sync Failed","vced"],["backup","Database Backup","vce"],["menulayout","Menu Category Layout","ve"]],
  warehouse:[["warehouses","Warehouses","vcedp"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vcedp"]],
  hrm:[["employees","Employees","vced"],["attendance","Attendance","vced"],["salary","Salary Payment","vcedp"]],
  morefeatures:[["stockcheck","Stock Check","v"]],
@@ -3103,7 +3119,7 @@ function presetPerms(name){
  if(name==="view"){var o={};Object.keys(allPerms()).forEach(function(r){o[r]=["view"]});return o}
  if(name==="manager"){var m=allPerms();
   Object.keys(m).forEach(function(r){m[r]=m[r].filter(function(a){return a!=="delete"})});
-  ["adminpanel","serverinfo","users","incomehead","expensehead","expensesubhead"].forEach(function(r){delete m[r]});
+  ["adminpanel","serverinfo","menulayout","users","incomehead","expensehead","expensesubhead"].forEach(function(r){delete m[r]});
   m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],newinvoice:["view","create"],invoicelist:["view","print"],
@@ -3306,7 +3322,7 @@ var TOP=[
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
- {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Server Info","serverinfo"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Sync Failed","syncfailed"],["Database Backup","backup"],["Logout","logout"]]}
+ {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Server Info","serverinfo"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Sync Failed","syncfailed"],["Database Backup","backup"],["Menu Category Layout","menulayout"],["Logout","logout"]]}
 ];
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
@@ -3318,10 +3334,108 @@ var SIDE=[
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
- {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Server Info","serverinfo"],["Sync Failed","syncfailed"],["Branch Sales Report","branchsales"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Database Backup","backup"]]},
+ {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Server Info","serverinfo"],["Sync Failed","syncfailed"],["Branch Sales Report","branchsales"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Database Backup","backup"],["Menu Category Layout","menulayout"]]},
  {label:"Logs",icon:"history",route:"activitylogs"},
  {label:"Admin",icon:"shield",items:[["Admin Panel","adminpanel"],["Shop / Branch","branches"],["User & Permission","users"]]}
 ];
+/* ===== Menu Category Layout (Settings): drag modules between
+   categories, create categories, Save = whole account, all users.
+   Layout only — no accounting/data logic is touched here. ===== */
+var DEFAULT_TOP=JSON.parse(JSON.stringify(TOP));
+var DEFAULT_SIDE=JSON.parse(JSON.stringify(SIDE));
+var MENU_LAYOUT=null,MENU_DRAFT=null,MENU_DRAG=null;
+var MENU_ICONS=["home","file","box","cart","users","user","wallet","gear","grid","history","shield","truck","store","chart"];
+function menuKnownRoutes(){var o={logout:"Logout"};
+ Object.keys(PERM_PAGES).forEach(function(k){PERM_PAGES[k].forEach(function(p){o[p[0]]=p[1]})});
+ return o}
+function menuCleanLayout(layout){
+ if(!layout||!Array.isArray(layout.categories))return null;
+ var known=menuKnownRoutes(),seen={},cats=[];
+ layout.categories.slice(0,40).forEach(function(c,i){
+  if(!c||typeof c!=="object")return;
+  var label=String(c.label||"").trim().slice(0,60);if(!label)return;
+  var items=[];
+  (Array.isArray(c.items)?c.items:[]).slice(0,200).forEach(function(it){
+   if(!Array.isArray(it))return;var route=String(it[1]||"");
+   if(!known[route]||seen[route])return;seen[route]=1;
+   items.push([String(it[0]||known[route]).trim().slice(0,80)||known[route],route])});
+  cats.push({id:String(c.id||("cat"+i)).slice(0,40),label:label,
+   icon:MENU_ICONS.indexOf(c.icon)>=0?c.icon:"grid",items:items})});
+ if(!cats.length)return null;
+ /* A module added after the layout was saved must never vanish:
+    append anything missing to Settings (or the last category). */
+ var missing=Object.keys(known).filter(function(r){return !seen[r]});
+ if(missing.length){
+  var target=cats.filter(function(c){return c.label.toLowerCase()==="settings"})[0]||cats[cats.length-1];
+  missing.forEach(function(r){target.items.push([known[r],r])})}
+ return{categories:cats}}
+function defaultMenuLayout(){
+ var cats=[],byLabel={},seen={};
+ function cat(label,icon){var key=label.toLowerCase();
+  if(!byLabel[key]){byLabel[key]={id:"cat-"+key.replace(/[^a-z0-9]+/g,"-"),
+   label:label,icon:icon||"grid",items:[]};cats.push(byLabel[key])}
+  return byLabel[key]}
+ function add(label,icon,items){var c=cat(label,icon);
+  (items||[]).forEach(function(it){if(seen[it[1]])return;seen[it[1]]=1;
+   c.items.push([it[0],it[1]])})}
+ DEFAULT_SIDE.forEach(function(m){
+  if(m.items)add(m.label,m.icon,m.items);
+  else add(m.label,m.icon,[[m.label==="Home"?"Dashboard":m.label,m.route]])});
+ var alias={accounts:"Account",crm:"Customer"};
+ DEFAULT_TOP.forEach(function(m){
+  add(alias[m.label.toLowerCase()]||m.label,m.icon,m.items)});
+ add("Settings","gear",[["Menu Category Layout","menulayout"]]);
+ return menuCleanLayout({categories:cats})}
+function applyMenuLayout(layout){
+ MENU_LAYOUT=menuCleanLayout(layout);
+ if(!MENU_LAYOUT){TOP=JSON.parse(JSON.stringify(DEFAULT_TOP));
+  SIDE=JSON.parse(JSON.stringify(DEFAULT_SIDE));return null}
+ var cats=MENU_LAYOUT.categories;
+ TOP=cats.map(function(c){return{label:c.label,icon:c.icon,
+  items:JSON.parse(JSON.stringify(c.items))}});
+ SIDE=cats.map(function(c){
+  if(c.items.length===1&&(c.items[0][1]==="home"||c.items[0][1]==="activitylogs"))
+   return{label:c.label,icon:c.icon,route:c.items[0][1]};
+  return{label:c.label,icon:c.icon,items:JSON.parse(JSON.stringify(c.items))}});
+ SIDE_OPEN=null;SIDE_ROUTE=null;
+ return MENU_LAYOUT}
+function menuDraft(){if(!MENU_DRAFT)
+ MENU_DRAFT=JSON.parse(JSON.stringify(MENU_LAYOUT||defaultMenuLayout()));
+ return MENU_DRAFT}
+function renderMenuLayout(){
+ if(!can("menulayout","view"))
+  return card("Menu Category Layout","grid",'<div class="empty">'+ic("lock")+' Menu layout permission required — ask Admin to grant it.</div>');
+ var d=menuDraft(),edit=can("menulayout","edit");
+ var head='<p class="helper">Drag any module into another category, drag categories to reorder, or create a new category. <b>Save Layout</b> applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
+  '<div class="toolbar no-print menu-tools">'+
+  (edit?'<input class="in" id="menu-new-cat" placeholder="New category name" style="max-width:240px">'+
+   '<select class="in" id="menu-new-icon" style="max-width:150px">'+MENU_ICONS.map(function(i){return '<option value="'+i+'">'+i+'</option>'}).join("")+'</select>'+
+   '<button type="button" class="btn sm" onclick="App.menuAddCategory()">'+ic("plus")+' Add Category</button>'+
+   '<span style="flex:1"></span>'+
+   '<button type="button" class="btn sm gray" onclick="App.menuResetDraft()">Undo Changes</button>'+
+   '<button type="button" class="btn sm gray" onclick="App.menuResetDefault()">Reset to Default</button>'+
+   '<button type="button" class="btn" onclick="App.menuSave()">'+ic("check")+' Save Layout</button>'
+  :'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</div>';
+ var body='<div class="menu-grid">'+d.categories.map(function(c,ci){
+  return '<section class="menu-cat" data-cat="'+ci+'"'+(edit?' ondragover="App.menuDragOver(event)" ondrop="App.menuDrop(event,'+ci+')"':"")+'>'+
+   '<header class="menu-cat-head"'+(edit?' draggable="true" ondragstart="App.menuCatDragStart(event,'+ci+')" title="Drag to reorder category"':"")+'>'+
+   '<span class="menu-cat-ic">'+ic(c.icon)+'</span>'+
+   (edit?'<input class="in menu-cat-name" value="'+esc(c.label)+'" aria-label="Category name" onchange="App.menuRename('+ci+',this.value)">'
+        :'<b>'+esc(c.label)+'</b>')+
+   '<span class="badge">'+c.items.length+'</span>'+
+   (edit?'<button type="button" class="iconbtn" title="Move category left" onclick="App.menuCatMove('+ci+',-1)">‹</button>'+
+         '<button type="button" class="iconbtn" title="Move category right" onclick="App.menuCatMove('+ci+',1)">›</button>'+
+         '<button type="button" class="iconbtn" title="Delete category" onclick="App.menuDelCategory('+ci+')">'+ic("trash")+'</button>':"")+
+   '</header><div class="menu-items">'+
+   (c.items.length?c.items.map(function(it,ii){
+     return '<div class="menu-chip"'+(edit?' draggable="true" ondragstart="App.menuDragStart(event,'+ci+','+ii+')" ondragover="App.menuDragOver(event)" ondrop="App.menuDrop(event,'+ci+','+ii+')" title="Drag to move module"':"")+'>'+
+      '<span class="menu-grip">⠿</span><span class="menu-chip-label">'+esc(it[0])+'</span>'+
+      (edit?'<select class="menu-move" aria-label="Move '+esc(it[0])+' to category" onchange="App.menuMoveTo('+ci+','+ii+',this.value)">'+
+        d.categories.map(function(t,ti){return '<option value="'+ti+'"'+(ti===ci?" selected":"")+'>'+esc(t.label)+'</option>'}).join("")+'</select>':"")+
+      '</div>'}).join("")
+    :'<div class="menu-empty">Drop modules here</div>')+
+   '</div></section>'}).join("")+'</div>';
+ return card("Menu Category Layout","grid",head+body)}
 /* sidebar accordion: exactly ONE category open at a time */
 var SIDE_OPEN=null,SIDE_ROUTE=null;
 function sideGroupForRoute(r){for(var i=0;i<SIDE.length;i++){var m=SIDE[i];
@@ -8094,7 +8208,7 @@ var PAGES={
  warehouses:renderWarehouses,stocktransfer:renderStockTransfer,rackmanagement:renderRackManagement,
  cashiershift:renderCashierShift,employees:renderEmployees,attendance:renderAttendance,salary:renderSalary,
  advancebooking:renderAdvanceBooking,preorderpayment:renderPreOrderPayment,
- logout:renderLogout,activitylogs:renderLogs,deletedreports:renderDeletedReports,syncfailed:renderSyncFailed,supplierrefund:renderSupplierRefund,bookingcash:renderBookingCash,purchaserequisition:renderPurchaseRequisition,purchasereturnlist:renderPurchaseReturnList,backup:renderBackup
+ logout:renderLogout,activitylogs:renderLogs,deletedreports:renderDeletedReports,syncfailed:renderSyncFailed,supplierrefund:renderSupplierRefund,bookingcash:renderBookingCash,purchaserequisition:renderPurchaseRequisition,purchasereturnlist:renderPurchaseReturnList,backup:renderBackup,menulayout:renderMenuLayout
 };
 
 /* ================= modal ================= */
@@ -9474,6 +9588,62 @@ var App={
   if(!c||c.value.trim()!=="RESTORE"){toast("Type RESTORE to confirm");return}
   if(window.AD360&&AD360.restoreBackup)return AD360.restoreBackup(f.files[0]);
   toast("Restore is available from the live server only")},
+ menuDragStart:function(e,ci,ii){if(!can("menulayout","edit"))return;MENU_DRAG={kind:"item",ci:ci,ii:ii};
+  if(e.dataTransfer){e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain","item")}catch(_){}}},
+ menuCatDragStart:function(e,ci){if(!can("menulayout","edit"))return;MENU_DRAG={kind:"cat",ci:ci};
+  if(e.dataTransfer){e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain","cat")}catch(_){}}},
+ menuDragOver:function(e){if(!MENU_DRAG)return;e.preventDefault();
+  var cat=e.currentTarget.closest?e.currentTarget.closest(".menu-cat"):null;
+  document.querySelectorAll(".menu-cat.drop-ok").forEach(function(el){if(el!==cat)el.classList.remove("drop-ok")});
+  if(cat)cat.classList.add("drop-ok")},
+ menuDrop:function(e,ci,ii){e.preventDefault();e.stopPropagation();
+  document.querySelectorAll(".menu-cat.drop-ok").forEach(function(el){el.classList.remove("drop-ok")});
+  if(!can("menulayout","edit")||!MENU_DRAG)return denyPerm("menulayout","edit");
+  var d=menuDraft();
+  if(MENU_DRAG.kind==="cat"){var from=MENU_DRAG.ci;MENU_DRAG=null;
+   if(from===ci)return;var moved=d.categories.splice(from,1)[0];
+   d.categories.splice(ci,0,moved);render(false);return}
+  var item=d.categories[MENU_DRAG.ci].items.splice(MENU_DRAG.ii,1)[0];MENU_DRAG=null;
+  if(!item)return;
+  var at=(ii==null?d.categories[ci].items.length:ii);
+  d.categories[ci].items.splice(Math.max(0,Math.min(at,d.categories[ci].items.length)),0,item);
+  render(false)},
+ menuMoveTo:function(ci,ii,ti){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  ti=parseInt(ti,10);var d=menuDraft();if(!d.categories[ti]||ti===ci)return;
+  var item=d.categories[ci].items.splice(ii,1)[0];if(item)d.categories[ti].items.push(item);render(false)},
+ menuRename:function(ci,name){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  name=String(name||"").trim().slice(0,60);var d=menuDraft();
+  if(!name){toast("Category name is required");render(false);return}
+  if(d.categories.some(function(c,i){return i!==ci&&c.label.toLowerCase()===name.toLowerCase()})){
+   toast("A category with this name already exists");render(false);return}
+  d.categories[ci].label=name;render(false)},
+ menuAddCategory:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var input=document.getElementById("menu-new-cat"),icon=document.getElementById("menu-new-icon");
+  var name=input?String(input.value||"").trim().slice(0,60):"",d=menuDraft();
+  if(!name)return toast("Enter a category name first");
+  if(d.categories.some(function(c){return c.label.toLowerCase()===name.toLowerCase()}))
+   return toast("A category with this name already exists");
+  d.categories.push({id:"cat-"+Date.now().toString(36),label:name,
+   icon:icon&&MENU_ICONS.indexOf(icon.value)>=0?icon.value:"grid",items:[]});
+  render(false);toast("Category added — drag modules into it, then Save Layout")},
+ menuDelCategory:function(ci){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var d=menuDraft();if(d.categories.length<=1)return toast("At least one category is required");
+  var removed=d.categories.splice(ci,1)[0];
+  if(removed.items.length){d.categories[0].items=d.categories[0].items.concat(removed.items);
+   toast("Category deleted — its modules moved to "+d.categories[0].label)}
+  render(false)},
+ menuCatMove:function(ci,dir){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var d=menuDraft(),to=ci+dir;if(to<0||to>=d.categories.length)return;
+  var moved=d.categories.splice(ci,1)[0];d.categories.splice(to,0,moved);render(false)},
+ menuResetDraft:function(){MENU_DRAFT=null;render(false);toast("Unsaved menu changes discarded")},
+ menuResetDefault:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(null);
+  toast("Menu layout is available from the live server only")},
+ menuSave:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var clean=menuCleanLayout(menuDraft());
+  if(!clean)return toast("Menu layout is invalid — nothing was saved");
+  if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(clean);
+  toast("Menu layout is available from the live server only")},
  setDashMode:function(m){ui("home").dashMode=m;render(false)},
  recalc:function(){var t=calcDraft();if(!t)return;
   setText("sum-line",money(t.line));setText("sum-sell",money(t.sellTotal||0));setText("sum-itemdisc",money(t.itemDisc||0));setText("sum-disc",money(t.disc));setText("sum-trans",money(t.trans));

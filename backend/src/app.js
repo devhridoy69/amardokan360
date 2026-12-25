@@ -57,7 +57,18 @@ function buildApp(opts={}){
   allowedHeaders:['Content-Type','Authorization','X-CSRF-Token'],credentials:true,maxAge:86400});
  app.register(require('@fastify/compress'),{global:true,threshold:1024,encodings:['gzip','deflate']});
  app.register(require('@fastify/rate-limit'),{global:true,max:600,timeWindow:'1 minute',
-  keyGenerator:req=>req.user?`u${req.user.id}`:req.ip,
+  // Per authenticated user, never shared shop IP: the global limiter
+  // runs before route auth, so verify the Bearer JWT here for the
+  // bucket key only (route auth still enforces access). Static assets
+  // and health are excluded; unauthenticated calls fall back to IP.
+  allowList:req=>!String(req.url||'').startsWith('/api/'),
+  keyGenerator:req=>{
+   const h=String(req.headers.authorization||'');
+   if(h.startsWith('Bearer ')){
+    try{const {verifyToken}=require('./auth');
+     const payload=verifyToken(h.slice(7));
+     if(payload&&payload.sub)return `u${payload.sub}`;}catch{}}
+   return req.ip;},
   // statusCode is required: the builder result is thrown, and without
   // it the error handler turned every rate-limit hit into a 500.
   errorResponseBuilder:()=>({statusCode:429,error:{code:'RATE_LIMIT',message:'Too many requests, slow down'}})});
@@ -85,6 +96,19 @@ function buildApp(opts={}){
     message:'This record is used in other data — it cannot be deleted. Set it Inactive instead.'}});
   if(err.code&&String(err.code).startsWith('ER_')){
    req.log.error(err);
+   // Module/schema errors (missing table/column after partial deploy)
+   // isolate to that module — never whole-app API DOWN. Only real
+   // connection loss is API DOWN.
+   const conn=['ER_ACCESS_DENIED_ERROR','ER_CON_COUNT_ERROR','ER_HOST_IS_BLOCKED',
+    'ER_SERVER_SHUTDOWN','ER_NET_READ_ERROR','ER_NET_WRITE_ERROR'];
+   if(!conn.includes(err.code)){
+    const msg=String(err.sqlMessage||err.message||'');
+    const tbl=msg.match(/Table '[^']*\.([A-Za-z0-9_]+)' doesn't exist/);
+    const col=msg.match(/Unknown column '([A-Za-z0-9_.]+)'/);
+    return reply.code(500).send({error:{code:'MODULE_ERROR',
+     message:'This module data could not be loaded from the database'+
+      (tbl?` (missing table: ${tbl[1]})`:col?` (missing column: ${col[1]})`:'')+
+      '. Other modules keep working; press Retry.'}});}
    return reply.code(503).send({error:{code:'DATABASE',message:'API DOWN — no server connection.'}});}
   if(err.code==='INVALID_JSON'||String(err.code||'').startsWith('FST_ERR_CTP'))
    return reply.code(400)

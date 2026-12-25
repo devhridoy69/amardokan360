@@ -191,7 +191,8 @@ CREATE TABLE IF NOT EXISTS invoices(
 
 CREATE TABLE IF NOT EXISTS invoice_items(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
- invoice_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
+ invoice_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NULL,
+ custom_barcode_id BIGINT UNSIGNED NULL,
  product_name VARCHAR(180) NOT NULL, description VARCHAR(255) NULL,
  rate DECIMAL(12,2) NOT NULL, discount DECIMAL(12,2) NOT NULL DEFAULT 0,
  price DECIMAL(12,2) NOT NULL, buy_price DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -303,10 +304,13 @@ CREATE TABLE IF NOT EXISTS point_history(
  INDEX idx_ph_customer_date(customer_id,created_at)) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS barcode_history(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
- product_id BIGINT UNSIGNED NULL, product_name VARCHAR(180) NULL, code VARCHAR(64) NULL,
+ product_id BIGINT UNSIGNED NULL, branch_id BIGINT UNSIGNED NULL,
+ product_name VARCHAR(180) NULL, code VARCHAR(64) NULL,
  qty INT NOT NULL DEFAULT 1, size VARCHAR(20) NULL, type VARCHAR(20) NULL,
+ price DECIMAL(12,2) NULL, discount DECIMAL(12,2) NOT NULL DEFAULT 0,
+ original_price DECIMAL(12,2) NULL,
  created_by BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
- INDEX idx_bh_date(created_at)) ENGINE=InnoDB;
+ INDEX idx_bh_date(created_at), INDEX idx_bh_branch_date(branch_id,created_at)) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS activity_logs(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  user_id BIGINT UNSIGNED NULL, branch_id BIGINT UNSIGNED NULL,
@@ -395,6 +399,10 @@ CREATE TABLE IF NOT EXISTS stock_transfer_items(
  barcode VARCHAR(64) NULL, batch_no VARCHAR(80) NULL,
  received_qty DECIMAL(12,3) NULL,
  damage_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+ short_qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+ source_before DECIMAL(12,3) NULL, source_after DECIMAL(12,3) NULL,
+ dest_before DECIMAL(12,3) NULL, dest_after DECIMAL(12,3) NULL,
+ rack_restore TEXT NULL,
  discrepancy_note VARCHAR(500) NULL,
  CONSTRAINT fk_sti_transfer FOREIGN KEY(transfer_id) REFERENCES stock_transfers(id) ON DELETE CASCADE,
  CONSTRAINT fk_sti_product FOREIGN KEY(product_id) REFERENCES products(id),

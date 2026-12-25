@@ -20,8 +20,8 @@ function handler(sql,params=[]){
    branch_id:2,status:'active',token_version:0,branch_ids:[2],
    perms:{home:['view'],newinvoice:['view','create'],invoicelist:['view'],
     newproduct:['view'],newcustomer:['view','create'],collection:['view']}}];}
- if(s.includes('SELECT k,v FROM settings'))
-  return Object.entries(settingsStore).map(([k,v])=>({k,v}));
+ if(s.includes('FROM settings')&&s.includes('SELECT k,v'))
+  return Object.entries(settingsStore).map(([k,v])=>({k,v,updated_at:'2026-12-25T00:00:00.000Z'}));
  if(s.includes('FROM settings WHERE k=?'))
   return settingsStore[params[0]]!==undefined?[{v:settingsStore[params[0]]}]:[];
  if(s.includes('today_sales'))return branches.map(b=>({...b,today_sales:100,today_invoices:2}));

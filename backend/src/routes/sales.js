@@ -2,7 +2,7 @@
 const {dhakaToday}=require('../dhaka-date');
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
-const {requireAuth,requirePerm,requireAnyPerm,requireExcRet,resolveBranch,branchScope}=require('../middleware');
+const {requireAuth,requirePerm,requireAnyPerm,requireExcRet,resolveBranch,branchScope,assertEntityBranch}=require('../middleware');
 const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange,
  ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId,
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
@@ -15,7 +15,7 @@ const {cents,taka}=require('../money');
 const {idemBegin,idemComplete}=require('../idempotency');
 const {assertDatesOpen}=require('../locked');
 const {reservedQty}=require('../reserve');
-const {allocateCustomer,reverseAllocations,allocRows,applyAllocations}=require('../allocations');
+const {allocateCustomer,reverseAllocations,allocRows,applyAllocations,customerBranchDueC}=require('../allocations');
 const amountOf=(v,unit,baseC)=>unit==='%'?Math.round(baseC*(Number(v)||0)/100):cents(v);
 async function loyalty(conn){
  const s=await one(`SELECT v FROM settings WHERE k='loyalty'`,[],conn).catch(()=>null);
@@ -24,12 +24,34 @@ async function loyalty(conn){
  return cfg;}
 async function buildLines(conn,branchId,items,isDraft,extraAvail={}){
  const merged=new Map();
- for(const it of items){const pid=reqId(it.product_id,'Product');
+ for(const it of items){
   const qty=Number(it.qty);if(!(qty>0)||qty>100000)throw bad('Invalid quantity');
+  if(it.custom_barcode_id){
+   const cid=reqId(it.custom_barcode_id,'Custom barcode');
+   const key='cb:'+cid;
+   const cur=merged.get(key)||{custom_barcode_id:cid,qty:0,description:it.description};
+   cur.qty+=qty;merged.set(key,cur);continue;}
+  const pid=reqId(it.product_id,'Product');
   const cur=merged.get(pid)||{product_id:pid,qty:0,discount:it.discount,description:it.description};
   cur.qty+=qty;merged.set(pid,cur);}
  const lines=[];let subtotalC=0,costC=0;
- for(const it of [...merged.values()].sort((a,b)=>a.product_id-b.product_id)){
+ for(const it of [...merged.values()].sort((a,b)=>(a.product_id||0)-(b.product_id||0))){
+  if(it.custom_barcode_id){
+   // Custom barcode = label-only loose item: server price/discount,
+   // this branch only, no stock/reserve movement.
+   const cb=await one(`SELECT * FROM custom_barcode_products WHERE id=? FOR UPDATE`,
+    [it.custom_barcode_id],conn);
+   if(!cb)throw bad('Custom barcode product not found — refresh and scan again');
+   if(Number(cb.branch_id)!==Number(branchId))
+    throw bad('This custom barcode belongs to another branch — it cannot be sold from this branch');
+   const rateC=cents(cb.price),discC=Math.min(rateC,cents(cb.discount||0));
+   const priceC=rateC-discC,lineC=Math.round(priceC*it.qty);
+   lines.push({product_id:null,custom_barcode_id:cb.id,qty:it.qty,
+    name:cb.name,product_name:cb.name,code:cb.code,barcode:cb.code,
+    group_name:'Custom Barcode',group:'Custom Barcode',unit:'Pcs',
+    rate:taka(rateC),discount:taka(discC),price:taka(priceC),
+    buy_price:0,line_total:taka(lineC),description:it.description||null});
+   subtotalC+=lineC;continue;}
   const row=await one(`SELECT p.name,p.barcode,p.group_name,p.unit,p.sell_price,p.buy_price,bs.qty,bs.discount
    FROM products p LEFT JOIN branch_stock bs
      ON bs.product_id=p.id AND bs.branch_id=?
@@ -61,9 +83,10 @@ async function buildLines(conn,branchId,items,isDraft,extraAvail={}){
   subtotalC+=lineC;costC+=Math.round(cents(row.buy_price)*it.qty);}
  return{lines,subtotalC,costC};}
 async function deductStock(conn,branchId,lines,sign=1){
- for(const l of lines)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+ for(const l of lines){if(!l.product_id)continue; // custom barcode: no stock
+  await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
    VALUES(?,?,?,0) ON DUPLICATE KEY UPDATE qty=qty-VALUES(qty)`,
-  [branchId,l.product_id,sign*l.qty],conn);}
+  [branchId,l.product_id,sign*l.qty],conn);}}
 // Draft reserve adjust: move branch_stock from old draft items to new lines.
 async function adjustReserve(conn,oldBranch,oldItems,newBranch,newLines){
  const oldMap={},newMap={};
@@ -187,9 +210,9 @@ module.exports=async app=>{
      b.due_collection_date||null,saleDate,isDraft?'draft':'completed',isDraft?1:0],conn);
    const invoiceNo=`INV-${1000+r.insertId}`;
    await q(`UPDATE invoices SET invoice_no=? WHERE id=?`,[invoiceNo,r.insertId],conn);
-   for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,product_name,
-     description,rate,discount,price,buy_price,qty,line_total) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-    [r.insertId,l.product_id,l.name,clean(l.description),l.rate,l.discount,l.price,
+   for(const l of lines)await q(`INSERT INTO invoice_items(invoice_id,product_id,custom_barcode_id,product_name,
+     description,rate,discount,price,buy_price,qty,line_total) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+    [r.insertId,l.product_id||null,l.custom_barcode_id||null,l.name,clean(l.description),l.rate,l.discount,l.price,
      l.buy_price,l.qty,l.line_total],conn);
    let customerPoints=customer?customer.points:0;
    if(customer&&!isDraft){
@@ -379,7 +402,7 @@ module.exports=async app=>{
     returned_qty_before:Number(it.returned_qty),
     returned_qty_after:Number(it.qty)}));
    for(const it of items){const back=Number(it.qty)-Number(it.returned_qty);
-    if(back>0)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+    if(back>0&&it.product_id)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
       VALUES(?,?,?,0) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,
      [inv.branch_id,it.product_id,back],conn);
     await q(`UPDATE invoice_items SET returned_qty=qty WHERE id=?`,[it.id],conn);}
@@ -661,7 +684,7 @@ module.exports=async app=>{
      throw bad('Due collections are applied to this invoice — delete those collections first, then delete the invoice');
     const items=await q(`SELECT * FROM invoice_items WHERE invoice_id=?`,[invId],conn);
     for(const it of items){const back=Number(it.qty)-Number(it.returned_qty);
-     if(back>0)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+     if(back>0&&it.product_id)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
        VALUES(?,?,?,0) ON DUPLICATE KEY UPDATE qty=qty+VALUES(qty)`,
       [inv.branch_id,it.product_id,back],conn);}
     // Reverse extra allocation to old due (kept for exact restore),
@@ -733,11 +756,11 @@ module.exports=async app=>{
       LEFT JOIN branch_stock bs ON bs.branch_id=? AND bs.product_id=ii.product_id
       WHERE ii.invoice_id=? ORDER BY ii.product_id FOR UPDATE`,[inv.branch_id,invId],conn);
     for(const it of items){const need=Number(it.qty)-Number(it.returned_qty);
-     const reserved=need>0?await reservedQty(conn,inv.branch_id,it.product_id):0;
-     if(need>0&&Number(it.stock||0)-reserved<need)
+     const reserved=need>0&&it.product_id?await reservedQty(conn,inv.branch_id,it.product_id):0;
+     if(need>0&&it.product_id&&Number(it.stock||0)-reserved<need)
       throw bad(`Not enough available stock to restore ${it.product_name} — ${reserved} reserved for advance booking`);}
     for(const it of items){const need=Number(it.qty)-Number(it.returned_qty);
-     if(need>0)await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
+     if(need>0&&it.product_id)await q(`UPDATE branch_stock SET qty=qty-? WHERE branch_id=? AND product_id=?`,
       [need,inv.branch_id,it.product_id],conn);}
     const extraRows=await allocRows(conn,'sale_extra_deleted',invId);
     await q(`DELETE FROM money_allocations WHERE source_type='sale_extra_deleted' AND source_id=?`,[invId],conn);
@@ -756,8 +779,8 @@ module.exports=async app=>{
       LEFT JOIN branch_stock bs ON bs.branch_id=? AND bs.product_id=ii.product_id
       WHERE ii.invoice_id=? ORDER BY ii.product_id FOR UPDATE`,[inv.branch_id,invId],conn);
     for(const it of items){
-     const reserved=await reservedQty(conn,inv.branch_id,it.product_id);
-     if(Number(it.stock||0)-reserved<Number(it.qty))
+     const reserved=it.product_id?await reservedQty(conn,inv.branch_id,it.product_id):0;
+     if(it.product_id&&Number(it.stock||0)-reserved<Number(it.qty))
       throw bad(`Not enough available stock to restore draft ${it.product_name} — ${reserved} reserved for advance booking`);}
     await deductStock(conn,inv.branch_id,items.map(it=>({product_id:it.product_id,qty:Number(it.qty)})),1);
     await q(`UPDATE invoices SET stock_reserved=1 WHERE id=?`,[invId],conn);}
@@ -768,7 +791,9 @@ module.exports=async app=>{
    return prev;});
   await audit(req,'Invoice Restore',String(invId));
   return{ok:true,status:restoredStatus};});
- // Due collection: allocate opening -> oldest invoice, ledger sync.
+ // Due collection: selected invoice = that invoice only; no selection
+ // = opening -> oldest invoice OF THIS BRANCH. Cross-branch party or
+ // selected invoice is blocked; cap is this branch's payable due.
  app.post('/collections',{preHandler:requireAnyPerm([['customerdue','create'],['customerlist','create']])},async(req,reply)=>{
   const customerId=reqId(req.body.customer_id,'Customer');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Collection amount required');
@@ -780,8 +805,20 @@ module.exports=async app=>{
    await assertDatesOpen(conn,{branchId,accountId:id(req.body.account_id),userId:req.user.id,label:'Due collection'},[date]);
    const cust=await one(`SELECT * FROM customers WHERE id=? FOR UPDATE`,[customerId],conn);
    if(!cust)throw notFound('Customer not found');
-   const due=await customerDue(customerId,conn);
-   if(amountC>cents(due))throw bad(`Collection cannot exceed customer due ${due}`);
+   assertEntityBranch(req,cust.branch_id,'Customer');
+   const selectedInvoiceId=id(req.body.invoice_id);
+   let capC;
+   if(selectedInvoiceId){
+    const inv=await one(`SELECT customer_id,branch_id,status,due FROM invoices WHERE id=? FOR UPDATE`,[selectedInvoiceId],conn);
+    if(!inv||Number(inv.customer_id)!==customerId)
+     throw bad('Selected invoice does not belong to this customer');
+    if(Number(inv.branch_id)!==Number(branchId))
+     throw bad('Selected invoice belongs to another branch — pay it from that branch');
+    if(inv.status!=='completed')throw bad('Selected invoice is not completed');
+    capC=cents(inv.due);
+   }else capC=await customerBranchDueC(conn,customerId,branchId);
+   if(amountC>capC)throw bad(`Collection cannot exceed ${selectedInvoiceId?'selected invoice':'customer'} due ${taka(capC)}`);
+   const due=req.user.role==='admin'?await customerDue(customerId,conn):taka(capC);
    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO collections(customer_id,branch_id,account_id,amount,
      collection_date,note,created_by,previous_due,remaining_due)
@@ -789,14 +826,14 @@ module.exports=async app=>{
     [customerId,branchId,accountId,taka(amountC),date,clean(req.body.note),req.user.id,
      due,taka(cents(due)-amountC)],conn);
    const allocations=await allocateCustomer(conn,{customerId,amountC,
-    selectedInvoiceId:id(req.body.invoice_id),
+    selectedInvoiceId,branchId,
     sourceType:'collection',sourceId:r.insertId});
    for(const a of allocations)if(a.target_type==='invoice')
     await q(`INSERT INTO invoice_payments(invoice_id,collection_id,amount)
      VALUES(?,?,?)`,[a.target_id,r.insertId,a.amount],conn);
    await ledger(conn,{accountId,branchId,type:'collection',amount:taka(amountC),
     refType:'collection',refId:r.insertId,date,userId:req.user.id});
-   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:await customerDue(customerId,conn)};
+   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:req.user.role==='admin'?await customerDue(customerId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,r.insertId);return result;});
   if(!out.idempotent_replay)await audit(req,'Collection',String(customerId),branchId);reply.code(201);return out;});
 
@@ -816,6 +853,16 @@ module.exports=async app=>{
    const accountId=await resolveAccountId(conn,b.account_id!==undefined?b.account_id:col.account_id,branchId);
    await assertDatesOpen(conn,{branchId:col.branch_id,accountId:col.account_id,userId:req.user.id,label:'Due collection edit'},[String(col.collection_date).slice(0,10),dhakaToday()]);
    await assertDatesOpen(conn,{branchId,accountId,userId:req.user.id,label:'Due collection edit'},[date,dhakaToday()]);
+   const custRow=await one(`SELECT branch_id FROM customers WHERE id=? FOR UPDATE`,[customerId],conn);
+   if(!custRow)throw notFound('Customer not found');
+   assertEntityBranch(req,custRow.branch_id,'Customer');
+   // Keep the originally selected invoice when the edit sends none —
+   // reallocating oldest-first would move the payment to another invoice.
+   let selectedInvoiceId=b.invoice_id!==undefined?id(b.invoice_id):null;
+   if(b.invoice_id===undefined){
+    const prev=await allocRows(conn,'collection',colId);
+    if(prev.length===1&&prev[0].target_type==='invoice')
+     selectedInvoiceId=Number(prev[0].target_id);}
    const reversed=await reverseAllocations(conn,'collection',colId);
    if(reversed===null){
     const allocs=await q(`SELECT ip.*,i.status FROM invoice_payments ip JOIN invoices i ON i.id=ip.invoice_id WHERE ip.collection_id=? FOR UPDATE`,[colId],conn);
@@ -827,18 +874,28 @@ module.exports=async app=>{
     if(openingBackC>0)await q(`UPDATE customers SET opening_due=opening_due+? WHERE id=?`,[taka(openingBackC),col.customer_id],conn);
    }
    await q(`DELETE FROM invoice_payments WHERE collection_id=?`,[colId],conn);
-   const due=await customerDue(customerId,conn);
-   if(amountC>cents(due))throw bad(`Collection cannot exceed customer due ${due}`);
+   let capC;
+   if(selectedInvoiceId){
+    const inv=await one(`SELECT customer_id,branch_id,status,due FROM invoices WHERE id=? FOR UPDATE`,[selectedInvoiceId],conn);
+    if(!inv||Number(inv.customer_id)!==customerId)
+     throw bad('Selected invoice does not belong to this customer');
+    if(Number(inv.branch_id)!==Number(branchId))
+     throw bad('Selected invoice belongs to another branch — pay it from that branch');
+    if(inv.status!=='completed')throw bad('Selected invoice is not completed');
+    capC=cents(inv.due);
+   }else capC=await customerBranchDueC(conn,customerId,branchId);
+   if(amountC>capC)throw bad(`Collection cannot exceed ${selectedInvoiceId?'selected invoice':'customer'} due ${taka(capC)}`);
+   const due=req.user.role==='admin'?await customerDue(customerId,conn):taka(capC);
    await q(`UPDATE collections SET customer_id=?,branch_id=?,account_id=?,amount=?,collection_date=?,note=?,previous_due=?,remaining_due=? WHERE id=?`,
     [customerId,branchId,accountId,taka(amountC),date,b.note!==undefined?clean(b.note):col.note,due,taka(cents(due)-amountC),colId],conn);
-   const allocations=await allocateCustomer(conn,{customerId,amountC,selectedInvoiceId:id(b.invoice_id),sourceType:'collection',sourceId:colId});
+   const allocations=await allocateCustomer(conn,{customerId,amountC,selectedInvoiceId,branchId,sourceType:'collection',sourceId:colId});
    for(const a of allocations)if(a.target_type==='invoice')
     await q(`INSERT INTO invoice_payments(invoice_id,collection_id,amount) VALUES(?,?,?)`,[a.target_id,colId,a.amount],conn);
    const led=await q(`SELECT id FROM cash_ledger WHERE ref_type='collection' AND ref_id=? AND type='collection' ORDER BY id FOR UPDATE`,[colId],conn);
    if(led.length){await q(`UPDATE cash_ledger SET account_id=?,branch_id=?,amount=?,entry_date=? WHERE id=?`,[accountId,branchId,taka(amountC),date,led[0].id],conn);
     for(const x of led.slice(1))await q(`DELETE FROM cash_ledger WHERE id=?`,[x.id],conn);}
    else await ledger(conn,{accountId,branchId,type:'collection',amount:taka(amountC),refType:'collection',refId:colId,date,userId:req.user.id});
-   const result={ok:true,id:colId,customer_id:customerId,amount:taka(amountC),date,allocations,current_due:await customerDue(customerId,conn)};
+   const result={ok:true,id:colId,customer_id:customerId,amount:taka(amountC),date,allocations,current_due:req.user.role==='admin'?await customerDue(customerId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,colId);return result;});
   if(!out.idempotent_replay)await audit(req,'Collection Edit',String(colId));return out;});
  app.delete('/collections/:id',{preHandler:requirePerm('customerdue','delete')},

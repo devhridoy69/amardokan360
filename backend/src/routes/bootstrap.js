@@ -279,7 +279,7 @@ module.exports=async app=>{
        AND status='draft'${u.role==='staff'?` AND created_by=${Number(u.id)}`:''}
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=ii.invoice_id`,plainScope.params)),
-   q(`SELECT k,v FROM settings`),
+   q(`SELECT k,v,updated_at FROM settings`),
    OPT('product_groups',view('productgroup')||view('newproduct'),
     ()=>q(`SELECT * FROM product_groups ORDER BY name`)),
    OPT('product_units',view('productunit')||view('newproduct'),
@@ -321,7 +321,8 @@ module.exports=async app=>{
      sc('d.branch_id').params)),
    OPT('barcode_history',view('barcode')||view('barcodecustom'),()=>q(`SELECT bh.*,u.full_name printed_by
      FROM barcode_history bh LEFT JOIN users u ON u.id=bh.created_by
-     ORDER BY bh.id DESC LIMIT 50`)),
+     WHERE ${sc('bh.branch_id').sql} ORDER BY bh.id DESC LIMIT 50`,
+     sc('bh.branch_id').params)),
    OPT('loyalty_history',view('loyaltypoints'),()=>q(`SELECT ph.*,c.name customer_name,
      u.full_name created_by_name FROM point_history ph
      JOIN customers c ON c.id=ph.customer_id
@@ -892,7 +893,7 @@ module.exports=async app=>{
       :Promise.resolve([])),
    OPT('roles',canUsers,()=>q(`SELECT r.*,(SELECT COUNT(*) FROM users uu WHERE uu.role_id=r.id) user_count
      FROM roles r ORDER BY r.is_system DESC,r.id`)),
-   OPT('custom_barcodes',view('barcodecustom'),()=>q(`SELECT c.*,b.name branch_name
+   OPT('custom_barcodes',view('barcodecustom')||view('newinvoice'),()=>q(`SELECT c.*,b.name branch_name
      FROM custom_barcode_products c JOIN branches b ON b.id=c.branch_id
      WHERE ${sc('c.branch_id').sql} ORDER BY c.id DESC LIMIT 500`,
      sc('c.branch_id').params)),
@@ -901,7 +902,7 @@ module.exports=async app=>{
    OPT('leave_requests',view('attendance'),()=>q(`SELECT l.*,e.name employee_name FROM leave_requests l
      JOIN employees e ON e.id=l.employee_id WHERE ${sc('l.branch_id').sql}
      ORDER BY l.id DESC LIMIT 500`,sc('l.branch_id').params)),
-   OPT('holidays',view('attendance'),()=>q(`SELECT * FROM holidays ORDER BY holiday_date DESC LIMIT 500`)),
+   OPT('holidays',view('attendance'),()=>q(`SELECT * FROM holidays WHERE ${entityScope(req,'branch_id').sql} ORDER BY holiday_date DESC LIMIT 500`,entityScope(req,'branch_id').params)),
    OPT('employee_advances',view('salary'),()=>q(`SELECT a.*,e.name employee_name,(a.amount-a.paid_amount) balance
      FROM employee_advances a JOIN employees e ON e.id=a.employee_id
      WHERE ${sc('a.branch_id').sql} ORDER BY a.id DESC LIMIT 500`,sc('a.branch_id').params)),
@@ -977,9 +978,10 @@ module.exports=async app=>{
     if('cost'in it)it.cost=0;}
    for(const d of damages)d.loss_amount=0;
    if(dStock)dStock.value=0;}
-  const allSettings={};
-  for(const r of settingsRows)
-   if(!String(r.k).startsWith('pref_'))allSettings[r.k]=parseJson(r.v);
+  const allSettings={},settingsVersions={};
+  for(const r of settingsRows)if(!String(r.k).startsWith('pref_')){
+   allSettings[r.k]=parseJson(r.v);
+   settingsVersions[r.k]=r.updated_at?new Date(r.updated_at).toISOString():null;}
   const prefRow=settingsRows.find(r=>r.k==='pref_'+u.id);
   const preferences=prefRow&&typeof parseJson(prefRow.v)==='object'
    ?parseJson(prefRow.v):{};
@@ -1015,6 +1017,8 @@ module.exports=async app=>{
    sale_items:dash||anyView(['productreport','productwisesale','groupwisesales','supplierwisesales','stock','salesreport']),
    return_items:dash||anyView(['salesreturnreport','supplierwisesales','stock']),
    purchase_items:dash||anyView(['purchaseinvoicelist','supplierwisesales','stock']),
+   income:dash||view('incomereport'),
+   stock_movements:dash||view('stock'),
    customer_due:dash||canCustomers,supplier_due:dash||canSuppliers,
    advance_bookings:dash||anyView(['advancebooking','preorderpayment']),
    employees:anyView(['employees','attendance','salary']),
@@ -1099,7 +1103,7 @@ module.exports=async app=>{
     amount:Number(r.amount)})),
    invoices,purchases,collections,expenses,
    supplier_payments:supplierPayments,transfers,drafts,
-   settings,preferences,loyalty,loyalty_history:loyaltyHistory,
+   settings,settings_versions:settingsVersions,preferences,loyalty,loyalty_history:loyaltyHistory,
    barcode_history:barcodeHistory,
    product_groups:productGroups,product_units:productUnits,
    customer_groups:customerGroups,supplier_groups:supplierGroups,

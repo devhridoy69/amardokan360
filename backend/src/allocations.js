@@ -97,7 +97,7 @@ async function applyAllocations(conn,rows){
    only (never oldest-first ignoring the selection). No selection =
    opening due first, then oldest purchase due. Records allocations. */
 async function allocateSupplier(conn,{supplierId,amountC,selectedPurchaseId,
- sourceType,sourceId,excludePurchaseId}){
+ sourceType,sourceId,excludePurchaseId,branchId}){
  const out=[];let left=amountC;
  const sup=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,
   [supplierId],conn);
@@ -108,6 +108,8 @@ async function allocateSupplier(conn,{supplierId,amountC,selectedPurchaseId,
   if(!p||Number(p.supplier_id)!==Number(supplierId))
    throw bad('Selected purchase does not belong to this supplier');
   if(p.status!=='completed')throw bad('Selected purchase is not completed');
+  if(branchId&&Number(p.branch_id)!==Number(branchId))
+   throw bad('Selected purchase belongs to another branch — pay it from that branch');
   if(cents(p.due)<amountC)
    throw bad(`Amount is more than selected purchase due ${taka(cents(p.due))}`);
   await q(`UPDATE purchases SET payment=payment+?,due=due-? WHERE id=?`,
@@ -129,8 +131,10 @@ async function allocateSupplier(conn,{supplierId,amountC,selectedPurchaseId,
  if(left>0){
   const olds=await q(`SELECT id,due FROM purchases WHERE supplier_id=?
    AND status='completed' AND due>0 AND id<>?
+   ${branchId?'AND branch_id=?':''}
    ORDER BY purchase_date,id FOR UPDATE`,
-   [supplierId,excludePurchaseId||0],conn);
+   branchId?[supplierId,excludePurchaseId||0,branchId]
+    :[supplierId,excludePurchaseId||0],conn);
   for(const o of olds){if(left<=0)break;
    const pay=Math.min(left,cents(o.due));
    await q(`UPDATE purchases SET payment=payment+?,due=due-? WHERE id=?`,
@@ -145,7 +149,7 @@ async function allocateSupplier(conn,{supplierId,amountC,selectedPurchaseId,
 }
 /* Customer-side mirror. Selected invoice = that invoice only. */
 async function allocateCustomer(conn,{customerId,amountC,selectedInvoiceId,
- sourceType,sourceId,excludeInvoiceId}){
+ sourceType,sourceId,excludeInvoiceId,branchId}){
  const out=[];let left=amountC;
  const cust=await one(`SELECT * FROM customers WHERE id=? FOR UPDATE`,
   [customerId],conn);
@@ -156,6 +160,8 @@ async function allocateCustomer(conn,{customerId,amountC,selectedInvoiceId,
   if(!inv||Number(inv.customer_id)!==Number(customerId))
    throw bad('Selected invoice does not belong to this customer');
   if(inv.status!=='completed')throw bad('Selected invoice is not completed');
+  if(branchId&&Number(inv.branch_id)!==Number(branchId))
+   throw bad('Selected invoice belongs to another branch — pay it from that branch');
   if(cents(inv.due)<amountC)
    throw bad(`Amount is more than selected invoice due ${taka(cents(inv.due))}`);
   await q(`UPDATE invoices SET payment=payment+?,due=due-? WHERE id=?`,
@@ -177,8 +183,10 @@ async function allocateCustomer(conn,{customerId,amountC,selectedInvoiceId,
  if(left>0){
   const invs=await q(`SELECT id,due FROM invoices WHERE customer_id=?
    AND status='completed' AND due>0 AND id<>?
+   ${branchId?'AND branch_id=?':''}
    ORDER BY sale_date,id FOR UPDATE`,
-   [customerId,excludeInvoiceId||0],conn);
+   branchId?[customerId,excludeInvoiceId||0,branchId]
+    :[customerId,excludeInvoiceId||0],conn);
   for(const inv of invs){if(left<=0)break;
    const pay=Math.min(left,cents(inv.due));
    await q(`UPDATE invoices SET payment=payment+?,due=due-? WHERE id=?`,
@@ -191,5 +199,22 @@ async function allocateCustomer(conn,{customerId,amountC,selectedInvoiceId,
  if(left>0)throw bad('Collection cannot exceed customer due');
  return out;
 }
+/* Due payable from ONE branch: party opening due + that branch's
+   completed invoice/purchase due. Used to cap due-pay so a branch
+   user can never settle (or learn) another branch's due. */
+async function customerBranchDueC(conn,customerId,branchId){
+ const c=await one(`SELECT opening_due FROM customers WHERE id=?`,[customerId],conn);
+ if(!c)return 0;
+ const r=await one(`SELECT COALESCE(SUM(due),0) d FROM invoices
+  WHERE customer_id=? AND status='completed' AND branch_id=?`,
+  [customerId,branchId],conn);
+ return cents(c.opening_due)+cents(r.d);}
+async function supplierBranchDueC(conn,supplierId,branchId){
+ const s2=await one(`SELECT opening_due FROM suppliers WHERE id=?`,[supplierId],conn);
+ if(!s2)return 0;
+ const r=await one(`SELECT COALESCE(SUM(due),0) d FROM purchases
+  WHERE supplier_id=? AND status='completed' AND branch_id=?`,
+  [supplierId,branchId],conn);
+ return cents(s2.opening_due)+cents(r.d);}
 module.exports={recordAlloc,allocRows,reverseAllocations,applyAllocations,
- allocateSupplier,allocateCustomer};
+ allocateSupplier,allocateCustomer,customerBranchDueC,supplierBranchDueC};

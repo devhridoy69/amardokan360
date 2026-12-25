@@ -2,7 +2,7 @@
 const {dhakaToday}=require('../dhaka-date');
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope,entityScope}=require('../middleware');
-const {id,like,paging,pageOut,dateRange,audit,clean,bad,forbidden}=require('../helpers');
+const {id,like,paging,pageOut,dateRange,audit,clean,bad,forbidden,conflict}=require('../helpers');
 const {can}=require('../permissions');
 const {cents,taka}=require('../money');
 // Cost strict: admin/manager, purchase(-list) view, newproduct
@@ -343,13 +343,36 @@ module.exports=async app=>{
         AND i.sale_date BETWEEN ? AND ?),0) sale_qty,
     COALESCE((SELECT SUM(d.qty) FROM product_damage d
       WHERE d.product_id=p.id AND d.branch_id=bs.branch_id
-        AND d.damage_date BETWEEN ? AND ?),0) damage_qty
+        AND d.damage_date BETWEEN ? AND ?),0) damage_qty,
+    COALESCE((SELECT SUM(ii.qty) FROM invoice_items ii
+      JOIN invoices i ON i.id=ii.invoice_id
+      WHERE ii.product_id=p.id AND i.branch_id=bs.branch_id
+        AND i.status='returned' AND i.return_date BETWEEN ? AND ?),0) return_qty,
+    COALESCE((SELECT SUM(COALESCE(si.received_qty,si.qty))
+      FROM stock_transfer_items si JOIN stock_transfers st ON st.id=si.transfer_id
+      WHERE si.product_id=p.id AND st.to_branch_id=bs.branch_id
+        AND st.to_warehouse_id IS NULL AND st.status IN ('received','completed')
+        AND COALESCE(st.transfer_date,DATE(st.created_at)) BETWEEN ? AND ?),0) transfer_in_qty,
+    COALESCE((SELECT SUM(si.qty)
+      FROM stock_transfer_items si JOIN stock_transfers st ON st.id=si.transfer_id
+      WHERE si.product_id=p.id AND st.from_branch_id=bs.branch_id
+        AND st.from_warehouse_id IS NULL
+        AND st.status IN ('in_transit','received','completed')
+        AND COALESCE(st.transfer_date,DATE(st.created_at)) BETWEEN ? AND ?),0) transfer_out_qty,
+    COALESCE((SELECT SUM(su.qty_added) FROM stock_updates su
+      WHERE su.product_id=p.id AND su.branch_id=bs.branch_id
+        AND DATE(su.created_at) BETWEEN ? AND ?),0) manual_qty
    FROM branch_stock bs JOIN products p ON p.id=bs.product_id
    JOIN branches b ON b.id=bs.branch_id
    WHERE ${where.join(' AND ')} ORDER BY p.name LIMIT ? OFFSET ?`,
-   [from,to,from,to,from,to,from,to,...args,p.limit,p.offset]);
+   [from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,
+    ...args,p.limit,p.offset]);
+  /* Opening + Purchase - PurchaseReturn - Sale + Return + TransferIn
+     - TransferOut + ManualUpdate - Damage = Closing (all movements). */
   for(const r of rows)r.opening_stock=Number(r.closing_stock)-Number(r.purchase_qty)
-   +Number(r.purchase_return_qty)+Number(r.sale_qty)+Number(r.damage_qty);
+   +Number(r.purchase_return_qty)+Number(r.sale_qty)-Number(r.return_qty)
+   -Number(r.transfer_in_qty)+Number(r.transfer_out_qty)
+   -Number(r.manual_qty)+Number(r.damage_qty);
   maskCost(req,rows,['buy_price','stock_value']);
   return{from,to,data:rows};});
  app.get('/reports/branch-sales',{preHandler:requirePerm('branchsales','view')},async req=>{
@@ -562,10 +585,34 @@ module.exports=async app=>{
   maskCost(req,sales,['profit']);
   sales.invoice_payment=Number(sales.received);
   sales.received=Number(cashRecv.total);
+  /* Same labels/math as the frontend Day Closing Report:
+     Net Sales = Gross - Return + Exchange diff;
+     Total Receive = Sales Receive + Due Collection (gross, refund is
+     a payment leg); Total Payment = Purchase/Supplier + Expense +
+     Refund; Other = residual so Opening+Receive-Payment+Other=Closing. */
+  sales.gross_sales=Number(grossDc.sales);
+  sales.sales_return=Number(retDc.total_bill);
+  sales.exchange_diff=Number(exchDc.diff);
+  sales.net_sales=Number(sales.sales);
+  const refundRow=await one1(`SELECT COALESCE(-SUM(amount),0) total
+   FROM cash_ledger WHERE type IN ('sale_return','exchange_refund')
+   AND entry_date=? AND ${scope.sql}`);
+  const salesReceiveRow=await one1(`SELECT COALESCE(SUM(amount),0) total
+   FROM cash_ledger WHERE type IN ('sale','exchange_payment',
+    'invoice_delete','collection_delete')
+   AND entry_date=? AND ${scope.sql}`);
+  var dcRefund=Number(refundRow.total),
+   dcSalesReceive=Number(salesReceiveRow.total),
+   dcTotalReceive=Math.round((dcSalesReceive+Number(collection.total))*100)/100,
+   dcTotalPayment=Math.round((Number(cashPaid.total)
+    +Number(expense.total)+dcRefund)*100)/100;
   purchase.invoice_payment=Number(purchase.paid);
   purchase.paid=Number(cashPaid.total);
   return{date,branch_id:req.branchId||null,sales,purchase,
    expense:Number(expense.total),
+   sales_receive:dcSalesReceive,total_receive:dcTotalReceive,
+   refund:dcRefund,total_payment:dcTotalPayment,
+   other_net:r2(closingBalance-openingBalance-dcTotalReceive+dcTotalPayment),
    due_collection:Number(collection.total),
    supplier_payment:Number(supplierPay.total),cash,
    opening_balance:openingBalance,closing_balance:closingBalance,
@@ -667,10 +714,18 @@ module.exports=async app=>{
    const v=String(req.body.value);
    if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(v)||v.length>2_800_000)
     throw bad('Logo must be PNG/JPG/WebP/GIF image under 2 MB');}
+  // Optimistic concurrency: a stale tab must not overwrite a newer
+  // settings save. Client sends the version it loaded; mismatch=409.
+  const cur=await one(`SELECT updated_at FROM settings WHERE k=?`,[key]);
+  const base=req.body?.base_updated_at;
+  if(cur&&base&&new Date(cur.updated_at).toISOString()!==String(base)){
+   throw conflict('Settings were changed by another user — reload and try again. Nothing was overwritten.');}
   await q(`INSERT INTO settings(k,v,updated_by) VALUES(?,?,?)
    ON DUPLICATE KEY UPDATE v=VALUES(v),updated_by=VALUES(updated_by)`,
    [key,JSON.stringify(req.body?.value??null),req.user.id]);
-  await audit(req,'Settings Update',key);return{ok:true};});
+  const now=await one(`SELECT updated_at FROM settings WHERE k=?`,[key]);
+  await audit(req,'Settings Update',key);
+  return{ok:true,updated_at:now?new Date(now.updated_at).toISOString():null};});
  app.get('/settings/loyalty',{preHandler:requirePerm('loyaltypoints','view')},async()=>{
   const s=await one(`SELECT v FROM settings WHERE k='loyalty'`);
   let cfg={enabled:true,money_amount:100,points:1,validity_days:365,expiry_date:null};

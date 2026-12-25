@@ -912,7 +912,12 @@
           id: sid(i.id), productId: sid(i.product_id), name: i.product_name,
           qty: num(i.qty), barcode: i.barcode || "", batch: i.batch_no || "",
           receivedQty: i.received_qty == null ? null : num(i.received_qty),
-          damageQty: num(i.damage_qty), buyPrice: num(i.buy_price), sellPrice: num(i.sell_price),
+          damageQty: num(i.damage_qty), shortQty: num(i.short_qty),
+          sourceBefore: i.source_before == null ? null : num(i.source_before),
+          sourceAfter: i.source_after == null ? null : num(i.source_after),
+          destBefore: i.dest_before == null ? null : num(i.dest_before),
+          destAfter: i.dest_after == null ? null : num(i.dest_after),
+          buyPrice: num(i.buy_price), sellPrice: num(i.sell_price),
           discrepancyNote: i.discrepancy_note || "" }; }) }; });
     if (b.opening_balances) S.openingBalances = b.opening_balances.map(function (o) {
       return { id: sid(o.id), shopId: sid(o.branch_id), accountId: sid(o.account_id),
@@ -1091,13 +1096,21 @@
         date: String(h.created_at || "").slice(0, 10),
         customer: h.customer_name || "", points: num(h.points),
         type: h.type || "", source: h.source || "" }; });
-    if (b.barcode_history && b.barcode_history.length && !(S.barcodeHistory || []).length)
+    if (b.barcode_history)
       S.barcodeHistory = b.barcode_history.map(function (h) {
-        return { id: "bh" + h.id, at: String(h.created_at || "").replace("T", " ").slice(0, 16),
-          name: h.product_name || "", code: h.code || "", qty: num(h.qty),
+        var qty = Math.max(1, Math.min(10000, num(h.qty) || 1));
+        var label = { name: h.product_name || "", code: h.code || "",
+          price: h.price == null ? null : num(h.price),
+          discount: num(h.discount),
+          originalPrice: h.original_price == null ? null : num(h.original_price) };
+        return { id: "bh" + h.id, shopId: sid(h.branch_id),
+          at: String(h.created_at || "").replace("T", " ").slice(0, 16),
+          name: h.product_name || "", code: h.code || "", qty: qty,
           size: h.size || "38x25", sizeLabel: h.size || "", type: h.type || "Barcode",
-          by: h.printed_by || "", labels: [] }; });
-    var st = b.settings || {};
+          by: h.printed_by || "",
+          labels: Array.from({ length: qty }, function () {
+            return Object.assign({}, label); }) }; });
+    var st = b.settings || {}; window.AD360_SETTINGS_VERSIONS = b.settings_versions || {};
     if (st.default_account) S.defaultAccount = st.default_account;
     if (st.default_customer) S.defaultCustomer = st.default_customer;
     if (b.preferences) applyPreferences(b.preferences);
@@ -1323,10 +1336,17 @@
   }
   function syncBarcodeHistory(groups) {
     if (!online || !token || !groups || !groups.length) return;
-    api("/api/barcode-history", { method: "POST", body: { items: groups.map(function (g) {
+    api("/api/barcode-history", { method: "POST", body: {
+      branch_id: /^\d+$/.test(String(window.operatingShopId ? operatingShopId() : ""))
+        ? Number(operatingShopId()) : undefined,
+      items: groups.map(function (g) {
       var prod = productOf(g);
+      var lab = (g.labels || [])[0] || {};
       return { product_id: prod && /^\d+$/.test(prod.id) ? Number(prod.id) : null,
-        product_name: g.name, code: g.code, qty: g.qty, size: g.size, type: g.type }; }) } })
+        product_name: g.name, code: g.code, qty: g.qty, size: g.size, type: g.type,
+        price: lab.price == null ? null : num(lab.price),
+        discount: num(lab.discount),
+        original_price: lab.originalPrice == null ? null : num(lab.originalPrice) }; }) } })
       .catch(function () {});
   }
   async function sync(label, fn, onFail) {
@@ -1483,6 +1503,9 @@
   var saleConfirming = false;
   function draftItemsPayload(d, kind) {
     return (d.items || []).map(function (i) {
+      if (i.customBarcodeId && /^\d+$/.test(String(i.customBarcodeId)))
+        return { custom_barcode_id: Number(i.customBarcodeId),
+          qty: num(i.qty), note: i.note || i.desc || undefined };
       var p = productOf(i);
       if (!p || !/^\d+$/.test(p.id)) throw unmatchedError("Product", i.name || i.code);
       return { product_id: Number(p.id), qty: num(i.qty),
@@ -1607,6 +1630,8 @@
     finally {
       window.printHtml = origPrintHtml; window.toast = origToast;
     }
+    var printBlocked = window._ad360PrintBlocked || null;
+    window._ad360PrintBlocked = null;
     var rec = isEdit
       ? (S[store] || []).filter(function (r) { return String(r.id) === String(d.editId); })[0]
       : (S[store] || []).filter(function (r) { return !beforeIds[r.id]; })[0];
@@ -1628,6 +1653,11 @@
       capturedToasts.forEach(function (m) { if (origToast) origToast(m); });
       if (capturedPrint && typeof origPrintHtml === "function")
         origPrintHtml(capturedPrint.html, capturedPrint.auto);
+      // F9 without print permission: save already succeeded/queued —
+      // only printing is blocked, shown as a popup (never save-block).
+      if (printBlocked && window.printBlockedPopup)
+        printBlockedPopup(printBlocked.kind,
+          (rec && rec.no) || printBlocked.no);
     }
     var body, path, method = "POST", label;
     try {
@@ -1743,13 +1773,24 @@
     // branch (edit keeps its assignment; backend rejects branch
     // changes by non-admins). Creates get the operating branch
     // injected in the diff-sync create path below.
-    customers: function (r) { return { name: r.name, group_name: r.group, email: r.email || null,
-      mobile: r.mobile || null, address: r.address, opening_due: num(r.opening),
+    // Opening/Previous Due travels only on create or an Admin
+    // adjustment with cause — a plain edit can never wipe it from a
+    // stale/blank local field (backend preserves when omitted).
+    customers: function (r) { return { name: r.name, group_name: r.group,
+      email: r.email === undefined ? undefined : (r.email || null),
+      mobile: r.mobile === undefined ? undefined : (r.mobile || null),
+      address: r.address,
+      opening_due: (!/^\d+$/.test(String(r.id || "")) || r._dueAdjustmentCause)
+        ? num(r.opening) : undefined,
       adjustment_cause: r._dueAdjustmentCause || undefined,
       branch_id: /^\d+$/.test(r.shopId || "") ? Number(r.shopId) : undefined }; },
     suppliers: function (r) { return { company_name: r.company || r.name,
-      proprietor_name: r.proprietor, group_name: r.group, email: r.email || null,
-      mobile: r.mobile || null, address: r.address, opening_due: num(r.opening),
+      proprietor_name: r.proprietor, group_name: r.group,
+      email: r.email === undefined ? undefined : (r.email || null),
+      mobile: r.mobile === undefined ? undefined : (r.mobile || null),
+      address: r.address,
+      opening_due: (!/^\d+$/.test(String(r.id || "")) || r._dueAdjustmentCause)
+        ? num(r.opening) : undefined,
       adjustment_cause: r._dueAdjustmentCause || undefined,
       branch_id: /^\d+$/.test(r.shopId || "") ? Number(r.shopId) : undefined }; },
     accounts: function (r) { return { name: r.name, opening_balance: num(r.opening),
@@ -2176,9 +2217,10 @@
   if (typeof App.doCustPay === "function") {
     var origCustPay = App.doCustPay;
     App.doCustPay = function (e, name, customerIdArg) {
-      var fd = null, amt = 0, acc = "Cash", date = dhakaToday();
+      var fd = null, amt = 0, acc = "Cash", date = dhakaToday(), selInv = "";
       try { fd = new FormData(e.target);
         amt = num(fd.get("amount")); acc = fd.get("account") || "Cash";
+        selInv = fd.get("invoice_id") || "";
         date = fd.get("date") || dhakaToday(); } catch (x) {}
       var cust = (S.customers || []).filter(function (c) {
         return String(c.id) === String(customerIdArg || ""); })[0];
@@ -2204,7 +2246,10 @@
         row.customerId = String(customerId); row.accountId = String(accountId);
         queueOrSync({ kind: "due_pay", label: "Due Pay",
           path: "/api/collections",
-          body: { customer_id: customerId, branch_id: Number(row.shopId),
+          body: { customer_id: customerId,
+            invoice_id: /^\d+$/.test(String(selInv || row.invoiceId || ""))
+              ? Number(selInv || row.invoiceId) : undefined,
+            branch_id: Number(row.shopId),
             account_id: accountId, amount: amt, date: date,
             category: "Due Collection", note: "Due payment" },
           amount: amt, party: name || row.customer || "",
@@ -2637,13 +2682,24 @@
     if (typeof App[pair[0]] !== "function") return;
     var orig = App[pair[0]];
     App[pair[0]] = function () {
-      var out = orig.apply(this, arguments);
+      // Suppress the local "saved" toast until the server confirms:
+      // a failed/conflicting save must never look saved.
+      var realToast = window.toast, held = [];
+      if (online && token) window.toast = function (m) { held.push(m); };
+      var out;
+      try { out = orig.apply(this, arguments); }
+      finally { window.toast = realToast; }
       if (online && token) sync("Settings", async function () {
-        if (pair[1]) await api("/api/settings/business", { method: "PUT", body: { value: S.business } });
+        if (pair[1]) { var rr = await api("/api/settings/business", { method: "PUT",
+          body: { value: S.business,
+            base_updated_at: (window.AD360_SETTINGS_VERSIONS || {}).business || null } });
+          if (rr && rr.updated_at) (window.AD360_SETTINGS_VERSIONS =
+            window.AD360_SETTINGS_VERSIONS || {}).business = rr.updated_at; }
         else await api("/api/settings/loyalty", { method: "PUT", body: {
           enabled: S.business.loyalty.enabled, money_amount: S.business.loyalty.money,
           points: S.business.loyalty.points, validity_days: S.business.loyalty.expiryDays,
-          expiry_date: S.business.loyalty.expiryDate || null } }); });
+          expiry_date: S.business.loyalty.expiryDate || null } }); })
+        .then(function (ok) { if (ok) held.forEach(function (m) { toast(m); }); });
       return out;
     };
   });

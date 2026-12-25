@@ -2,7 +2,7 @@
 const {dhakaToday}=require('../dhaka-date');
 const crypto=require('crypto');
 const {q,one,tx}=require('../db');
-const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope,newEntityBranch}=require('../middleware');
+const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope,newEntityBranch,assertEntityBranch}=require('../middleware');
 const {clean,reqStr,reqId,id,notFound,bad,forbidden,audit,like,paging,pageOut,dateRange,
  ledger,supplierDue,resolveAccountId,ledgerAccountId,
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
@@ -14,7 +14,7 @@ const canSeeCost=u=>['admin','manager'].includes(u.role)
  ||can(u,'salesprofit','view')||can(u,'costprice','view');
 const {idemBegin,idemComplete}=require('../idempotency');
 const {assertDatesOpen}=require('../locked');
-const {allocateSupplier,reverseAllocations,allocRows}=require('../allocations');
+const {allocateSupplier,reverseAllocations,allocRows,supplierBranchDueC}=require('../allocations');
 const {addBranchStock,addWarehouseStock,capRackAssignments,warehouseQty}=require('../stock-location');
 async function purchaseWarehouse(conn,warehouseId,branchId){
  if(!warehouseId)return null;
@@ -22,6 +22,18 @@ async function purchaseWarehouse(conn,warehouseId,branchId){
  if(!w)throw bad('Warehouse not found');
  if(Number(w.branch_id)!==Number(branchId))throw bad('Warehouse does not belong to the selected branch');
  return w;}
+// Purchase money fields: negative discount/VAT/transport is rejected
+// outright (never clamped into an inflated/deflated supplier due).
+function purchaseMoneyC(b,pur){
+ const pick=(k,def)=>b[k]!==undefined?b[k]:def;
+ const out={};
+ for(const [k,label] of [['discount','Discount'],['vat','VAT'],['transport','Transport']]){
+  const v=pick(k,pur?pur[k]:0);
+  const n=Number(v==null||v==='' ?0:v);
+  if(!Number.isFinite(n)||n<0)
+   throw bad(`${label} cannot be negative — enter 0 or a positive amount`);
+  out[k+'C']=cents(n);}
+ return out;}
 async function ledgerNet(conn,refType,refId,types){
  const r=await one(`SELECT COALESCE(SUM(amount),0) net FROM cash_ledger
   WHERE ref_type=? AND ref_id=? AND type IN (${types.map(()=>'?').join(',')})`,
@@ -42,6 +54,8 @@ module.exports=async app=>{
    let supplier=null;
    if(b.supplier_id){supplier=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,[b.supplier_id],conn);
     if(!supplier)throw bad('Supplier not found');
+    if(supplier.status!=='active')
+     throw bad('Selected supplier is inactive — activate the supplier or select another supplier');
     if(supplier.branch_id&&Number(supplier.branch_id)!==Number(branchId))
      throw bad('Selected supplier belongs to another branch');}
    let subtotalC=0;const lines=[];
@@ -49,6 +63,8 @@ module.exports=async app=>{
     const qty=Number(it.qty);if(!(qty>0))throw bad('Invalid quantity');
     const p=await one(`SELECT * FROM products WHERE id=? FOR UPDATE`,[pid],conn);
     if(!p)throw bad('Product not found');
+    if(p.status!=='active')
+     throw bad(`Product is inactive: ${p.name} — activate it or remove it from this purchase`);
     const buy=it.buy_price!==undefined?Number(it.buy_price):Number(p.buy_price);
     const sell=it.sell_price!==undefined?Number(it.sell_price):Number(p.sell_price);
     if(!(buy>=0)||!(sell>=0))throw bad(`Invalid price for ${p.name}`);
@@ -65,8 +81,10 @@ module.exports=async app=>{
      total_buy_price:taka(Math.round(cents(buy)*qty)),
      total_sell_price:taka(Math.round(cents(sell)*qty)),
      line_total:taka(Math.round(cents(buy)*qty))});}
-   const discountC=Math.min(cents(b.discount||0),subtotalC);
-   const totalC=Math.max(0,subtotalC-discountC+cents(b.vat||0)+cents(b.transport||0));
+   const {discountC,vatC,transportC}=purchaseMoneyC(b,null);
+   if(discountC>subtotalC)
+    throw bad(`Discount cannot be more than the purchase total ${taka(subtotalC)}`);
+   const totalC=subtotalC-discountC+vatC+transportC;
    const paymentC=cents(b.payment??0); // empty payment = full supplier due
    if(paymentC<0||paymentC>totalC+(supplier?cents(await supplierDue(supplier.id,conn)):0))
     throw bad('Payment cannot exceed purchase total + supplier due');
@@ -84,7 +102,7 @@ module.exports=async app=>{
      clean(b.supplier_note,255)||null,dueDate,clean(b.expense_category,80)||null,clean(b.purchase_group,80)||null,prevDue,
      branchId,supplier?.id||null,
      supplier?.company_name||clean(b.supplier_name,160),accountId,warehouse?warehouse.id:null,taka(subtotalC),
-     taka(discountC),taka(cents(b.vat||0)),taka(cents(b.transport||0)),taka(totalC),taka(appliedC),taka(dueC),
+     taka(discountC),taka(vatC),taka(transportC),taka(totalC),taka(appliedC),taka(dueC),
      date,'completed',req.user.id],conn);
    const purchaseNo=`PUR-${1000+r.insertId}`;
    const challanNo=clean(b.challan_no,40)||`CH-${1000+r.insertId}`;
@@ -122,7 +140,7 @@ module.exports=async app=>{
     supplier_mobile:supplier?.mobile||'',supplier_address:supplier?.address||'',
     supplier_group:supplier?.group_name||'',
     previous_due:prevDue,subtotal:taka(subtotalC),discount:taka(discountC),
-    vat:taka(cents(b.vat||0)),transport:taka(cents(b.transport||0)),
+    vat:taka(vatC),transport:taka(transportC),
     total_amount:taka(totalC),payment:taka(paymentC),
     applied_payment:taka(appliedC),due:taka(dueC),total_due:totalDue,
     account_id:accountId,account_name:accRow?accRow.name:'',
@@ -175,7 +193,9 @@ module.exports=async app=>{
    const supplierId=b.supplier_id!==undefined?id(b.supplier_id):pur.supplier_id;
    let supplier=null;
    if(supplierId){supplier=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,
-     [supplierId],conn);if(!supplier)throw bad('Supplier not found');}
+     [supplierId],conn);if(!supplier)throw bad('Supplier not found');
+    if(supplier.status!=='active'&&Number(supplierId)!==Number(pur.supplier_id))
+     throw bad('Selected supplier is inactive — activate the supplier or select another supplier');}
    const oldItems=await q(`SELECT * FROM purchase_items WHERE purchase_id=? FOR UPDATE`,
     [pid],conn);
    const returnedBy={};for(const it of oldItems)
@@ -191,6 +211,9 @@ module.exports=async app=>{
     const prod=await one(`SELECT * FROM products WHERE id=? FOR UPDATE`,
      [m.product_id],conn);
     if(!prod)throw bad('Product not found — refresh the product list and try again');
+    if(prod.status!=='active'&&!(returnedBy[m.product_id]!==undefined
+      ||oldItems.some(x=>Number(x.product_id)===m.product_id)))
+     throw bad(`Product is inactive: ${prod.name} — activate it or remove it from this purchase`);
     if(m.qty<(returnedBy[m.product_id]||0)-0.0001)
      throw bad(`Quantity cannot be less than returned quantity for ${prod.name}`);
     const buy=m.it.buy_price!==undefined?Number(m.it.buy_price):Number(prod.buy_price);
@@ -209,10 +232,10 @@ module.exports=async app=>{
    for(const it of oldItems)
     if(Number(it.returned_qty||0)>0&&!merged.has(Number(it.product_id)))
      throw bad(`Returned product ${it.product_name} cannot be removed from this purchase`);
-   const discountC=Math.min(cents(b.discount!==undefined?b.discount:pur.discount),subtotalC);
-   const vatC=cents(b.vat!==undefined?b.vat:pur.vat);
-   const transportC=cents(b.transport!==undefined?b.transport:pur.transport);
-   const totalC=Math.max(0,subtotalC-discountC+vatC+transportC);
+   const {discountC,vatC,transportC}=purchaseMoneyC(b,pur);
+   if(discountC>subtotalC)
+    throw bad(`Discount cannot be more than the purchase total ${taka(subtotalC)}`);
+   const totalC=subtotalC-discountC+vatC+transportC;
    // Supplier payments allocated to this purchase (exact rows) stay.
    const spAlloc=await q(`SELECT COALESCE(SUM(amount),0) s FROM money_allocations
     WHERE target_type='purchase' AND target_id=? AND source_type='supplier_payment'`,
@@ -519,8 +542,19 @@ module.exports=async app=>{
    await assertDatesOpen(conn,{branchId,accountId:id(req.body.account_id),userId:req.user.id,label:'Supplier payment'},[date]);
    const s=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,[supplierId],conn);
    if(!s)throw notFound('Supplier not found');
-   const due=await supplierDue(supplierId,conn);
-   if(amountC>cents(due))throw bad(`Payment cannot exceed supplier due ${due}`);
+   assertEntityBranch(req,s.branch_id,'Supplier');
+   const selectedPurchaseId=id(req.body.purchase_id);
+   let capC;
+   if(selectedPurchaseId){
+    const pur=await one(`SELECT supplier_id,branch_id,status,due FROM purchases WHERE id=? FOR UPDATE`,[selectedPurchaseId],conn);
+    if(!pur||Number(pur.supplier_id)!==supplierId)
+     throw bad('Selected purchase does not belong to this supplier');
+    if(Number(pur.branch_id)!==Number(branchId))
+     throw bad('Selected purchase belongs to another branch — pay it from that branch');
+    if(pur.status!=='completed')throw bad('Selected purchase is not completed');
+    capC=cents(pur.due);
+   }else capC=await supplierBranchDueC(conn,supplierId,branchId);
+   if(amountC>capC)throw bad(`Payment cannot exceed ${selectedPurchaseId?'selected purchase':'supplier'} due ${taka(capC)}`);
    const accountId=await resolveAccountId(conn,req.body.account_id,branchId);
    const r=await q(`INSERT INTO supplier_payments(supplier_id,branch_id,account_id,purchase_id,
      amount,payment_date,note,expense_category,supplier_group,created_by)
@@ -531,11 +565,11 @@ module.exports=async app=>{
    // Selected invoice allocation is respected exactly; no selection =
    // opening due then oldest. Allocation rows make edit/delete exact.
    const allocations=await allocateSupplier(conn,{supplierId,amountC,
-    selectedPurchaseId:id(req.body.purchase_id),
+    selectedPurchaseId,branchId,
     sourceType:'supplier_payment',sourceId:r.insertId});
    await ledger(conn,{accountId,branchId,type:'supplier_payment',amount:-taka(amountC),
     refType:'supplier_payment',refId:r.insertId,date,userId:req.user.id});
-   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:await supplierDue(supplierId,conn)};
+   const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:req.user.role==='admin'?await supplierDue(supplierId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,r.insertId);return result;});
   if(!out.idempotent_replay)await audit(req,'Supplier Payment',String(supplierId),branchId);reply.code(201);return out;});
  app.get('/supplier-payments',{preHandler:requirePerm('supplierpayment','view')},async req=>{
@@ -575,6 +609,9 @@ module.exports=async app=>{
     label:'Supplier payment edit'},[date,dhakaToday()]);
    const selectedPurchaseId=b.purchase_id!==undefined?id(b.purchase_id)
     :(sp.purchase_id?Number(sp.purchase_id):null);
+   const supRow=await one(`SELECT branch_id FROM suppliers WHERE id=? FOR UPDATE`,[supplierId],conn);
+   if(!supRow)throw notFound('Supplier not found');
+   assertEntityBranch(req,supRow.branch_id,'Supplier');
    const reversed=await reverseAllocations(conn,'supplier_payment',spid);
    if(reversed===null){
     // Legacy payment without allocation rows: total-exact reversal
@@ -590,8 +627,17 @@ module.exports=async app=>{
     if(left>0)await q(`UPDATE suppliers SET opening_due=opening_due+? WHERE id=?`,
      [taka(left),sp.supplier_id],conn);
    }
-   const due=await supplierDue(supplierId,conn);
-   if(amountC>cents(due))throw bad(`Payment cannot exceed supplier due ${due}`);
+   let capC;
+   if(selectedPurchaseId){
+    const pur=await one(`SELECT supplier_id,branch_id,status,due FROM purchases WHERE id=? FOR UPDATE`,[selectedPurchaseId],conn);
+    if(!pur||Number(pur.supplier_id)!==supplierId)
+     throw bad('Selected purchase does not belong to this supplier');
+    if(Number(pur.branch_id)!==Number(branchId))
+     throw bad('Selected purchase belongs to another branch — pay it from that branch');
+    if(pur.status!=='completed')throw bad('Selected purchase is not completed');
+    capC=cents(pur.due);
+   }else capC=await supplierBranchDueC(conn,supplierId,branchId);
+   if(amountC>capC)throw bad(`Payment cannot exceed ${selectedPurchaseId?'selected purchase':'supplier'} due ${taka(capC)}`);
    await q(`UPDATE supplier_payments SET supplier_id=?,branch_id=?,
      account_id=?,purchase_id=?,amount=?,payment_date=?,note=?,
      expense_category=?,supplier_group=? WHERE id=?`,
@@ -601,7 +647,7 @@ module.exports=async app=>{
      b.supplier_group!==undefined?clean(b.supplier_group,80):sp.supplier_group,
      spid],conn);
    const allocations=await allocateSupplier(conn,{supplierId,amountC,
-    selectedPurchaseId,sourceType:'supplier_payment',sourceId:spid});
+    selectedPurchaseId,branchId,sourceType:'supplier_payment',sourceId:spid});
    const led=await q(`SELECT id FROM cash_ledger WHERE ref_type='supplier_payment'
     AND ref_id=? AND type='supplier_payment' ORDER BY id FOR UPDATE`,[spid],conn);
    if(led.length){
@@ -614,7 +660,7 @@ module.exports=async app=>{
     userId:req.user.id});
    const result={ok:true,id:spid,supplier_id:supplierId,branch_id:branchId,
     purchase_id:selectedPurchaseId,amount:taka(amountC),date,allocations,
-    current_due:await supplierDue(supplierId,conn)};
+    current_due:req.user.role==='admin'?await supplierDue(supplierId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,spid);return result;});
   if(!out.idempotent_replay)await audit(req,'Supplier Payment Edit',String(spid),out.branch_id);
   return out;});

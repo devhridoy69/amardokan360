@@ -39,6 +39,7 @@ async function addWarehouseStock(conn,warehouseId,branchId,productId,delta){
    leaves (send/transfer/damage/delete of a warehouse purchase), so
    rack qty never exceeds the warehouse balance. Largest first. */
 async function capRackAssignments(conn,warehouseId,productId){
+ const cuts=[];
  const wh=await warehouseQty(conn,warehouseId,productId);
  const rows=await q(`SELECT id,qty FROM product_rack_assignments
   WHERE warehouse_id=? AND product_id=? AND qty>0
@@ -49,7 +50,18 @@ async function capRackAssignments(conn,warehouseId,productId){
   const cut=Math.min(Number(r.qty),assigned-wh);
   await q(`UPDATE product_rack_assignments SET qty=qty-? WHERE id=?`,
    [cut,r.id],conn);
+  cuts.push({id:Number(r.id),qty:cut});
   assigned-=cut;
+ }
+ return cuts;
+}
+/* Undo capRackAssignments cuts exactly (transfer cancel restock), so
+   rack allocation never leaks away on dispatch+cancel. */
+async function restoreRackAssignments(conn,cuts){
+ for(const c of cuts||[]){
+  if(!c||!(Number(c.qty)>0))continue;
+  await q(`UPDATE product_rack_assignments SET qty=qty+? WHERE id=?`,
+   [Number(c.qty),Number(c.id)],conn);
  }
 }
 /* Move stock out of a warehouse into a branch (direct send): warehouse
@@ -63,12 +75,19 @@ async function sendWarehouseToBranch(conn,{warehouse,branchId,items}){
     {product_id:it.product_id,product_name:it.product_name,
      available:avail,requested:Number(it.qty)});
  }
+ const snaps={};
  for(const it of items){
+  const srcBefore=await warehouseQty(conn,warehouse.id,it.product_id);
+  const dstBefore=await branchQty(conn,branchId,it.product_id);
   await addWarehouseStock(conn,warehouse.id,warehouse.branch_id,
    it.product_id,-Number(it.qty));
   await addBranchStock(conn,branchId,it.product_id,Number(it.qty));
-  await capRackAssignments(conn,warehouse.id,it.product_id);
+  const cuts=await capRackAssignments(conn,warehouse.id,it.product_id);
+  snaps[it.product_id]={source_before:srcBefore,
+   source_after:srcBefore-Number(it.qty),dest_before:dstBefore,
+   dest_after:dstBefore+Number(it.qty),rack_restore:cuts};
  }
+ return snaps;
 }
 module.exports={branchQty,warehouseQty,addBranchStock,addWarehouseStock,
- capRackAssignments,sendWarehouseToBranch};
+ capRackAssignments,restoreRackAssignments,sendWarehouseToBranch};

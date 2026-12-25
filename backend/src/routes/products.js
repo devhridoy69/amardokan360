@@ -126,9 +126,12 @@ module.exports=async app=>{
      VALUES(?,?,?,?,?,?,?,?)`,[reqStr(b.name,'Product name',180),reqStr(b.barcode,'Barcode',64),
      clean(b.group_name,80)||'General',clean(b.unit,40)||'Pcs',clean(b.description),
      b.buy_price||0,b.sell_price||0,b.alert_qty||0],conn);
-   for(const s of stocks)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
+   for(const s of stocks){await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
      VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE qty=VALUES(qty),discount=VALUES(discount)`,
      [s.branch_id,r.insertId,s.qty||0,s.discount||0],conn);
+    if(Number(s.qty||0))await q(`INSERT INTO stock_updates
+     (branch_id,product_id,qty_added,new_stock,created_by) VALUES(?,?,?,?,?)`,
+     [s.branch_id,r.insertId,Number(s.qty||0),Number(s.qty||0),req.user.id],conn);}
    const res={id:r.insertId};
    await idemComplete(conn,idem,res,r.insertId);return res;});
    if(!created.idempotent_replay)await audit(req,'Product Create',b.name);
@@ -394,15 +397,28 @@ module.exports=async app=>{
   [['barcode','print'],['manualbarcode','print'],
    ['chalanbarcode','print'],['barcodecustom','print']])},async(req,reply)=>{
   const items=Array.isArray(req.body.items)?req.body.items:[req.body];
+  // History belongs to the printing branch; label price data is stored
+  // so Reprint after refresh rebuilds the exact labels (not blank).
+  const branchId=resolveBranch(req,req.body.branch_id
+   ||(items[0]&&items[0].branch_id),{required:req.user.role!=='admin'});
   for(const it of items.slice(0,200))
-   await q(`INSERT INTO barcode_history(product_id,product_name,code,qty,size,type,created_by)
-    VALUES(?,?,?,?,?,?,?)`,[id(it.product_id),clean(it.product_name,180),clean(it.code,64),
-    Math.min(10000,Math.max(1,Number(it.qty)||1)),clean(it.size,20),clean(it.type,20),req.user.id]);
+   await q(`INSERT INTO barcode_history(product_id,branch_id,product_name,code,qty,size,type,price,discount,original_price,created_by)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`,[id(it.product_id),branchId||null,
+    clean(it.product_name,180),clean(it.code,64),
+    Math.min(10000,Math.max(1,Number(it.qty)||1)),clean(it.size,20),
+    clean(it.type,20),
+    it.price==null?null:taka(Math.max(0,cents(it.price))),
+    taka(Math.max(0,cents(it.discount||0))),
+    it.original_price==null?null:taka(Math.max(0,cents(it.original_price))),
+    req.user.id]);
   reply.code(201);return{ok:true};});
  app.get('/barcode-history',{preHandler:requirePerm('barcode','view')},async req=>{
+  resolveBranch(req,req.query.branch_id);
+  const scope=branchScope(req,'bh.branch_id');
   const p=paging(req.query);
   const rows=await q(`SELECT bh.*,u.full_name printed_by FROM barcode_history bh
-   LEFT JOIN users u ON u.id=bh.created_by ORDER BY bh.id DESC LIMIT ? OFFSET ?`,[p.limit,p.offset]);
+   LEFT JOIN users u ON u.id=bh.created_by WHERE ${scope.sql}
+   ORDER BY bh.id DESC LIMIT ? OFFSET ?`,[...scope.params,p.limit,p.offset]);
   return{data:rows};});
  // Datewise/userwise stock & discount update reports
  for(const [route,table,page]of[['reports/stock-updates','stock_updates','multishopstock'],

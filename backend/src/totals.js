@@ -251,6 +251,57 @@ function totalsQueries(sc){
    WHERE p.status='completed' AND ${S('p.branch_id').sql}
    GROUP BY p.purchase_date,p.branch_id,pi.product_name,pr.barcode,
     p.supplier_name`,S('p.branch_id').params],
+  /* Income Report: every cash-in source from the single ledger, signed
+     so refunds/reversals net against their own head — a collection is
+     counted once (ledger), never again via invoice payment. Advance
+     booking cash is isolated and excluded; transfers/opening are not
+     income. Category = income head shown in the report filter. */
+  income:[`SELECT ${D('l.entry_date')} date,l.branch_id,
+    CASE l.type WHEN 'sale' THEN 'Sale'
+     WHEN 'collection' THEN 'Due Collection'
+     WHEN 'collection_delete' THEN 'Due Collection'
+     WHEN 'invoice_delete' THEN 'Sale'
+     WHEN 'exchange_payment' THEN 'Exchange'
+     WHEN 'exchange_refund' THEN 'Exchange'
+     WHEN 'sale_return' THEN 'Sales Return Refund'
+     WHEN 'sale_return_delete' THEN 'Sales Return Refund'
+     WHEN 'purchase_return' THEN 'Purchase Return'
+     ELSE l.type END category,
+    COALESCE(a.name,'Cash') account,COUNT(*) count,
+    COALESCE(SUM(l.amount),0) amount
+   FROM cash_ledger l LEFT JOIN accounts a ON a.id=l.account_id
+   WHERE l.type IN ('sale','collection','collection_delete',
+     'invoice_delete','exchange_payment','exchange_refund','sale_return',
+     'sale_return_delete','purchase_return')
+    AND (l.branch_id IS NULL OR ${S('l.branch_id').sql})
+   GROUP BY l.entry_date,l.branch_id,category,a.name`,S('l.branch_id').params],
+  /* Stock movements the purchase/sale legs miss: transfer in (received
+     qty at destination branch), transfer out (dispatched qty from
+     source branch; warehouse legs are not branch stock) and manual
+     stock update delta (signed). Opening + in - out = Closing. */
+  stock_movements:[`SELECT date,branch_id,product,kind,
+    COALESCE(SUM(qty),0) qty FROM (
+    SELECT COALESCE(t.transfer_date,DATE(t.created_at)) date,
+     t.to_branch_id branch_id,p.name product,'transfer_in' kind,
+     COALESCE(i.received_qty,i.qty) qty
+    FROM stock_transfer_items i JOIN stock_transfers t ON t.id=i.transfer_id
+    JOIN products p ON p.id=i.product_id
+    WHERE t.status IN ('received','completed') AND t.to_warehouse_id IS NULL
+     AND ${S('t.to_branch_id').sql}
+    UNION ALL
+    SELECT COALESCE(t.transfer_date,DATE(t.created_at)),
+     t.from_branch_id,p.name,'transfer_out',i.qty
+    FROM stock_transfer_items i JOIN stock_transfers t ON t.id=i.transfer_id
+    JOIN products p ON p.id=i.product_id
+    WHERE t.status IN ('in_transit','received','completed')
+     AND t.from_warehouse_id IS NULL AND ${S('t.from_branch_id').sql}
+    UNION ALL
+    SELECT DATE(su.created_at),su.branch_id,p.name,'manual',su.qty_added
+    FROM stock_updates su JOIN products p ON p.id=su.product_id
+    WHERE ${S('su.branch_id').sql}
+   ) m GROUP BY date,branch_id,product,kind`,
+   [...S('t.to_branch_id').params,...S('t.from_branch_id').params,
+    ...S('su.branch_id').params]],
   /* Outstanding due over ALL completed invoices/purchases, per party
      and branch; opening due is global and travels on the party row. */
   customer_due:[`SELECT i.customer_id,i.customer_name customer,i.branch_id,

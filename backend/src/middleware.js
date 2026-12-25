@@ -32,9 +32,9 @@ async function requireAuth(request,reply){
  // effective for a non-admin just because it sits in the DB.
  const storedPerms=Object.fromEntries(Object.entries(parse(user.perms)||{})
   .map(([page,acts])=>[page,typeof acts==='string'?parse(acts):acts]));
+ // Role is a name only — manually ticked user_permissions rule.
  user.permissions=['admin','superadmin'].includes(user.role)?preset('all')
-  :(user.role_id&&!user.role_is_system&&rolePerms
-    ?sanitizePerms(rolePerms,user.role):sanitizePerms(storedPerms,user.role));
+  :sanitizePerms(storedPerms,user.role);
  delete user.perms;delete user.role_permissions;request.user=user;}
 function requirePerm(page,action){return async(request,reply)=>{
  if(!can(request.user,page,action))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}

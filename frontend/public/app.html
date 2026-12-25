@@ -3421,6 +3421,15 @@ function supplierSearchHtml(context,name,value,placeholder){
   ' oninput="App.supplierSearch('+jsArg(context)+',this.value,false)" onkeydown="App.supplierKey(event,this,'+jsArg(context)+')"'+
   ' onchange="App.supplierChange('+jsArg(context)+',this.value)" onblur="App.supplierBlur('+jsArg(context)+')">'+
   '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="'+esc(listId)+'" role="listbox" hidden></div></div>'}
+/* POS customer search: type name or mobile number, Enter/click selects.
+   Empty / nothing selected = Walk-in Customer sale by default. */
+function customerSearchHtml(value){
+ return '<div class="ddwrap" style="flex:1;min-width:0"><input class="in" id="inv-party"'+
+  ' value="'+esc(value||"")+'" placeholder="Search customer" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="ddlist-customer-pos"'+
+  ' onfocus="App.customerSearch(this.value,true)" onclick="App.customerSearch(this.value,true)"'+
+  ' oninput="App.customerSearch(this.value,false)" onkeydown="App.customerKey(event,this)"'+
+  ' onblur="App.customerBlur()">'+
+  '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-customer-pos" role="listbox" hidden></div></div>'}
 function fieldHtml(f,val){
  var v=val!=null?val:(f.def!=null?f.def:"");var req=f.req?" required":"";var star=f.req?"*":"";
  var inner="";
@@ -5652,7 +5661,7 @@ REPORTS.staffattendancereport={title:"Staff Attendance Report",icon:"cal",report
 
 /* ================= invoice / purchase form ================= */
 var DRAFT=null;
-function newDraft(kind){var _dc=kind==="purchase"?null:(S.customers||[]).filter(function(x){return x.name===S.defaultCustomer})[0];
+function newDraft(kind){var _dc=kind==="purchase"?null:(S.customers||[]).filter(function(x){return x.name===S.defaultCustomer&&!isWalkInCustomer(x.name)})[0];
  return{kind:kind,shopId:operatingShopId(),items:[],editId:null,party:kind==="purchase"?"":S.defaultCustomer,
  partyId:_dc?_dc.id:"",warehouseId:"",date:today(),
  account:S.defaultAccount,category:kind==="purchase"?"":"sale",group:"",walkName:"",walkMobile:"",walkAddress:"",discount:0,discUnit:"৳",transport:0,transUnit:"৳",vat:0,vatUnit:"%",payment:kind==="purchase"?"":0,receive:0,paymentManual:kind==="purchase",paymentAuto:false,receiveManual:false,note:"",dueDate:"",challan:kind==="purchase"?nextChallanNo():"",point:0,pointYN:"No"}}
@@ -5765,13 +5774,9 @@ function renderInvForm(kind){
   (sale?"":'<span>Receive into:</span><select id="inv-warehouse" aria-label="Purchase destination" onchange="DRAFT.warehouseId=this.value"><option value="">Branch Stock</option>'+(S.warehouses||[]).filter(function(w){return String(w.shopId)===String(d.shopId)&&w.status!=="Inactive"}).map(function(w){return '<option value="'+esc(w.id)+'"'+(String(d.warehouseId)===String(w.id)?" selected":"")+'>Warehouse: '+esc(w.name)+'</option>'}).join("")+'</select>')+
   '<span class="sp"></span><span>'+(sale?"Stock, discount and invoice apply to this branch":"Warehouse stock stays separate until sent to a branch")+'</span></div>';
  var partyCol='<div class="grow inv-col inv-party-col"><label class="fl">'+(sale?"Customer":"Supplier")+'</label>'+
-  (sale?'<div class="withplus"><select class="in" id="inv-party" onchange="App.partyChange('+jsArg(kind)+',this.value)"><option value="">Walk-in Customer</option>'+opts(parties.filter(function(x){return !isWalkInCustomer(x.name)}).map(function(x){return{value:x.id,label:x.name+(x.mobile?" ("+x.mobile+")":"")}}),d.partyId)+'</select>':'<div class="withplus">'+supplierSearchHtml("purchase","",d.party,"Search supplier"))+
+  (sale?'<div class="withplus">'+customerSearchHtml(d.partyId&&!isWalkInCustomer(party.name)?party.name:""):'<div class="withplus">'+supplierSearchHtml("purchase","",d.party,"Search supplier"))+
   '<button type="button" class="plusbtn" aria-label="Add '+(sale?"Customer":"Supplier")+'" title="Add '+(sale?"Customer":"Supplier")+'" onclick="'+(sale?"App.addCustomerModal()":"App.addSupplierModal()")+'">'+ic("plus")+'</button></div>'+
-  (sale&&!d.partyId?'<div class="formgrid" style="margin-top:8px">'
-   +'<div class="field"><label class="fl">Walking Customer Name</label><input class="in" id="inv-walk-name" placeholder="Customer Name" value="'+esc(d.walkName||"")+'" oninput="DRAFT.walkName=this.value"></div>'
-   +'<div class="field"><label class="fl">Mobile</label><input class="in" id="inv-walk-mobile" placeholder="Mobile" value="'+esc(d.walkMobile||"")+'" oninput="DRAFT.walkMobile=this.value"></div>'
-   +'<div class="field"><label class="fl">Address</label><input class="in" id="inv-walk-address" placeholder="Address" value="'+esc(d.walkAddress||"")+'" oninput="DRAFT.walkAddress=this.value"></div></div>':"")+
-  '<div class="meta" id="inv-party-meta"><span>'+ic("msg")+' '+esc(party.mobile||"—")+'</span><span>'+ic("home")+' '+esc(party.address||"—")+'</span>'+(due>0?'<span class="duewarn">⚠ Due Warning: '+(sale&&!isWalkInCustomer(d.party)?"Previous Due":"Due")+' ৳'+money(due)+'</span>':'<span>Due ৳'+money(due)+'</span>')+'</div></div>';
+  '<div class="meta" id="inv-party-meta">'+(sale&&(!d.partyId||isWalkInCustomer(d.party))?'<span>'+ic("user")+' Walk-in Customer</span>':'<span>'+ic("msg")+' '+esc(party.mobile||"—")+'</span><span>'+ic("home")+' '+esc(party.address||"—")+'</span>')+(due>0?'<span class="duewarn">⚠ Due Warning: '+(sale&&!isWalkInCustomer(d.party)?"Previous Due":"Due")+' ৳'+money(due)+'</span>':'<span>Due ৳'+money(due)+'</span>')+'</div></div>';
  var challanCol=sale?"":'<div class="grow inv-col"><label class="fl">Challan Number</label><input class="in" id="inv-challan" value="'+esc(d.challan||nextChallanNo())+'" placeholder="Challan Number"></div>';
  var invoiceCol='<div class="grow inv-col"><label class="fl">'+(sale?"ID":"Invoice Number")+'</label><input class="in" readonly value="'+(d.editId?esc((S[sale?"invoices":"purchases"].filter(function(r){return r.id===d.editId})[0]||{}).no||"Editing"):nextDocNo(kind,sale?"invoices":"purchases"))+'"></div>';
  var dateCol='<div class="grow inv-col"><label class="fl">Date</label>'+(sale?'<input class="in" readonly value="'+fmtDate(today())+'">':'<input class="in" id="inv-date" type="date" value="'+esc(d.date||today())+'" onchange="DRAFT.date=this.value">')+'</div>';
@@ -6289,6 +6294,7 @@ function renderUsers(){
   if(f.status&&r.status!==f.status)return false;
   return true});
  var head='<div class="toolbar">'+(can("users","create")?'<button type="button" class="btn sm" onclick="App.userModal()">'+ic("plus")+' Add User</button>':"")+
+  (["Admin","Super Admin"].includes(currentUser().role)?'<button type="button" class="btn sm" onclick="App.addRoleNameModal()">'+ic("plus")+' Add Role</button>':"")+
   '<span class="helper">'+(["Admin","Super Admin"].includes(currentUser().role)?"Admin: can manage all users.":"You can only manage users you created, and cannot grant anything beyond your own permissions or branches.")+'</span></div>'+
   '<div class="admin-filters no-print">'+
   '<div class="field"><label class="fl">Search User</label><input class="in" placeholder="Search user" value="'+esc(u.q)+'" oninput="App.setQ(\'users\',this.value)"></div>'+
@@ -8579,6 +8585,88 @@ var App={
   setTimeout(function(){
    var list=document.getElementById(supplierListId(context)),input=document.getElementById(supplierInputId(context));
    if(list&&document.activeElement!==input){list.hidden=true;if(input)input.setAttribute("aria-expanded","false")}},160)},
+ customerRows:function(q,showAll){
+  q=String(q||"").trim().toLowerCase();
+  var digits=q.replace(/\D/g,"");
+  var pool=S.customers.filter(function(x){return !isWalkInCustomer(x.name)});
+  var exactName=q?pool.filter(function(x){return String(x.name||"").trim().toLowerCase()===q})[0]:null;
+  var rows=(showAll&&(!q||exactName))?pool.slice():pool.filter(function(x){
+   var hay=[x.name,x.mobile,x.email,x.address,x.group,x.id].join(" ").toLowerCase();
+   var mob=String(x.mobile||"").replace(/\D/g,"");
+   return q.split(/\s+/).filter(Boolean).every(function(t){
+    var td=t.replace(/\D/g,"");
+    return hay.indexOf(t)>=0||(td&&mob.indexOf(td)>=0)})});
+  rows.sort(function(a,b){
+   function rank(x){
+    if(digits&&(String(x.mobile||"").replace(/\D/g,"")===digits||String(x.id)===digits))return 0;
+    if(q&&String(x.name||"").toLowerCase().indexOf(q)===0)return 1;
+    if(digits&&String(x.mobile||"").replace(/\D/g,"").indexOf(digits)>=0)return 2;
+    return 3}
+   return rank(a)-rank(b)||String(a.name||"").localeCompare(String(b.name||""))});
+  return q?rows:rows.slice(0,50)},
+ customerSearch:function(q,showAll){
+  var list=document.getElementById("ddlist-customer-pos");if(!list)return;
+  var input=document.getElementById("inv-party");
+  if(showAll&&dropdownSuppressed("customer:pos")){closeDropdownList(list);if(input)input.setAttribute("aria-expanded","false");return}
+  if(!showAll)clearDropdownSuppress("customer:pos");
+  if(input)input.setAttribute("aria-expanded","true");
+  var rows=App.customerRows(q,showAll);
+  var walkSelected=!DRAFT||!DRAFT.partyId;
+  list.innerHTML='<button type="button" class="dditem'+(walkSelected?" active":"")+'" role="option" aria-selected="'+(walkSelected?"true":"false")+'" data-customer-id="" onmousedown="event.preventDefault();App.customerPick(\'\')">'+
+   '<span class="dd-ic">'+ic("user")+'</span><span class="dd-main"><b>Walk-in Customer</b><small>Default — no customer selected</small></span>'+
+   (walkSelected?'<span class="dd-right"><span class="dd-check">'+ic("check")+'</span></span>':"")+'</button>'+
+   (rows.length?rows.map(function(x){
+    var sub=[x.mobile,x.group,x.address].filter(Boolean).join(" · ")||"Customer";
+    var due=0;try{due=Math.max(0,customerDue(x.name,null,x.id))}catch(e){}
+    var selected=!!(DRAFT&&String(DRAFT.partyId)===String(x.id));
+    return '<button type="button" class="dditem'+(selected?" active":"")+'" role="option" aria-selected="'+(selected?"true":"false")+'" data-customer-id="'+esc(x.id)+'" onmousedown="event.preventDefault();App.customerPick('+jsArg(x.id)+')">'+
+     '<span class="dd-ic">'+ic("user")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>'+esc(sub)+'</small></span>'+
+     '<span class="dd-right"><span class="dd-due'+(due>0.004?"":" none")+'">'+(due>0.004?"Due ৳"+money(due):"No due")+'</span>'+(selected?'<span class="dd-check">'+ic("check")+'</span>':"")+'</span></button>'}).join("")
+   :'<div class="dd-empty">No customer found — sale will stay Walk-in Customer, or add the customer with the + button.</div>');
+  list.hidden=false},
+ customerPick:function(id){
+  suppressDropdown("customer:pos");
+  closeDropdownList(document.getElementById("ddlist-customer-pos"));
+  var _c=S.customers.filter(function(x){return String(x.id)===String(id)})[0];
+  var _inp=document.getElementById("inv-party");
+  if(_inp)_inp.value=_c&&!isWalkInCustomer(_c.name)?_c.name:"";
+  App.partyChange("sale",id||"");
+  setTimeout(function(){if(typeof focusScan==="function")focusScan(true)},60)},
+ customerEnter:function(value){
+  var v=String(value||"").trim();
+  if(!v){App.customerPick("");return}
+  var rows=App.customerRows(v,false);
+  if(rows.length){App.customerPick(rows[0].id);return}
+  toast("Customer not found: "+v+" — Walk-in Customer selected");
+  App.customerPick("")},
+ customerKey:function(e,input){
+  var list=document.getElementById("ddlist-customer-pos");
+  if(e.key==="Escape"){if(list)closeDropdownList(list);input.setAttribute("aria-expanded","false");return}
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"||e.key==="PageDown"||e.key==="PageUp"){
+   if(!list||list.hidden){clearDropdownSuppress("customer:pos");App.customerSearch(input.value,true)}
+   ddKeyNav(e,"ddlist-customer-pos");return}
+  if(e.key!=="Enter")return;
+  e.preventDefault();
+  var _act=list?list.querySelector(".dditem.active[data-customer-id]"):null;
+  if(String(input.value||"").trim()&&_act&&!_act.getAttribute("data-customer-id")){
+   App.customerEnter(input.value);return}
+  if(ddKeyNav(e,"ddlist-customer-pos"))return;
+  App.customerEnter(input.value)},
+ customerBlur:function(){
+  setTimeout(function(){
+   var list=document.getElementById("ddlist-customer-pos"),input=document.getElementById("inv-party");
+   if(list&&document.activeElement!==input){closeDropdownList(list);if(input)input.setAttribute("aria-expanded","false")}},160)},
+ customerResolveForSave:function(){
+  if(!DRAFT||DRAFT.kind!=="sale")return;
+  var input=document.getElementById("inv-party");if(!input)return;
+  var v=String(input.value||"").trim();
+  if(!v){DRAFT.partyId="";DRAFT.party="Walk-in Customer";return}
+  var sel=DRAFT.partyId?S.customers.filter(function(x){return String(x.id)===String(DRAFT.partyId)})[0]:null;
+  if(sel&&String(sel.name||"").trim().toLowerCase()===v.toLowerCase())return;
+  var rows=App.customerRows(v,false);
+  if(rows.length){DRAFT.partyId=rows[0].id;DRAFT.party=rows[0].name}
+  else{DRAFT.partyId="";DRAFT.party="Walk-in Customer";
+   toast("Customer not found: "+v+" — sale saved as Walk-in Customer")}},
  supplierKey:function(e,input,context){
   var list=document.getElementById(supplierListId(context));
   if(e.key==="Escape"){if(list)list.hidden=true;input.setAttribute("aria-expanded","false");return}
@@ -8914,7 +9002,8 @@ var App={
  /* invoice form */
  partyChange:function(kind,v,id){
   if(kind==="sale"){var c=S.customers.filter(function(x){return String(x.id)===String(v)})[0];
-   DRAFT.partyId=c?c.id:"";DRAFT.party=c?c.name:"Walk-in Customer"}
+   DRAFT.partyId=c&&!isWalkInCustomer(c.name)?c.id:"";DRAFT.party=c&&!isWalkInCustomer(c.name)?c.name:"Walk-in Customer";
+   DRAFT.walkName="";DRAFT.walkMobile="";DRAFT.walkAddress=""}
   else{DRAFT.party=v;DRAFT.partyId=id||""}
   render(false);
   var _due=draftPrevDue();if(_due>0)toast("Due Warning: "+DRAFT.party+" has previous due ৳"+money(_due))},
@@ -9208,7 +9297,7 @@ var App={
   var ch=document.getElementById("inv-change");if(ch)ch.value=money(t.change)},
 
  setPaperSize:function(z){if(["58mm","80mm","A5","A4","Letter","Legal"].indexOf(z)<0)return;if(!can("newinvoice","view")&&!can("purchase","view"))return denyPerm("newinvoice","view");S.business.paperSize=z;persistDemo();if(window.AD360&&AD360.syncPreferences)AD360.syncPreferences();toast("Paper size: "+z+" — used for receipt preview; browser print auto-fits any paper")},
- saveInvoice:function(kind,mode){syncDraft();var d=DRAFT;
+ saveInvoice:function(kind,mode){if(kind==="sale")App.customerResolveForSave();syncDraft();var d=DRAFT;
   var _fr=kind==="purchase"?"purchase":"newinvoice",_lr=kind==="purchase"?"purchaseinvoicelist":"invoicelist";
   if(d.editId){if(!can(_fr,"edit")&&!can(_lr,"edit"))return denyPerm(_lr,"edit")}
   else if(!can(_fr,"create"))return denyPerm(_fr,"create");
@@ -9321,7 +9410,7 @@ var App={
    var log=S.editLog.filter(function(x){return x.no===rec.no})[0];
    if(log){log.times++;log.when=fmtDate(today())+" "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}else S.editLog.push({no:rec.no,when:fmtDate(today()),by:currentUser().name,times:1});
   }else{rec={id:uid("inv"),shopId:d.shopId,no:nextDocNo(kind,store),date:kind==="purchase"?(d.date||today()):today(),group:(kind==="purchase"?(d.group||party.group||""):party.group||"General"),user:currentUser().name,userId:currentUser().userId};S[store].unshift(rec)}
-  Object.assign(rec,{user:currentUser().name,userId:currentUser().userId,shopId:d.shopId,customer:(kind==="sale"&&!d.partyId&&String(d.walkName||"").trim())?String(d.walkName).trim():d.party,supplier:d.party,customerId:kind==="sale"?(d.partyId||""):rec.customerId,supplierId:kind==="purchase"?(d.partyId||""):rec.supplierId,warehouseId:kind==="purchase"?(d.warehouseId||""):(rec.warehouseId||""),initialPayment:kind==="purchase"?t.payment:rec.initialPayment,contact:(kind==="sale"&&!d.partyId)?String(d.walkMobile||"").trim():(party.mobile||""),address:(kind==="sale"&&!d.partyId)?String(d.walkAddress||"").trim():(party.address||""),
+  Object.assign(rec,{user:currentUser().name,userId:currentUser().userId,shopId:d.shopId,customer:d.party,supplier:d.party,customerId:kind==="sale"?(d.partyId||""):rec.customerId,supplierId:kind==="purchase"?(d.partyId||""):rec.supplierId,warehouseId:kind==="purchase"?(d.warehouseId||""):(rec.warehouseId||""),initialPayment:kind==="purchase"?t.payment:rec.initialPayment,contact:party.mobile||"",address:party.address||"",
    time:new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase(),
    receive:t.receive,change:t.change,
    items:JSON.parse(JSON.stringify(d.items)),
@@ -10196,9 +10285,10 @@ var App={
   if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create");
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
   var _effRole=r&&r.roleId?roleById(r.roleId):null;
-  var perms=r?(["Admin","Super Admin"].includes(r.role)?allPerms()
-   :(_effRole&&!_effRole.isSystem&&_effRole.permissions?_effRole.permissions:(r.permissions||{})))
-   :presetPerms("staff");
+  /* Role is a name only: permissions are ticked manually per user.
+     New user starts with nothing selected; edit shows that user's
+     own saved ticks (never the role's). */
+  var perms=r?(["Admin","Super Admin"].includes(r.role)?allPerms():(r.permissions||{})):{};
   var matrix=MODULES.map(function(m){
    var pages=(PERM_PAGES[m.key]||[]).map(function(pg){
     var route=pg[0],acts=pg[2].split("").map(function(c){return PERM_CODE[c]});
@@ -10230,11 +10320,8 @@ var App={
      var sel=r?(_known?String(x.id)===String(r.roleId):(x.isSystem&&v===r.role)):v==="Staff";
      return '<option value="'+esc(v)+'"'+(sel?" selected":"")+">"+esc(x.name)+(x.isSystem?"":" (Custom Role)")+"</option>"}).join("")+
     (r&&r.role==="Super Admin"?'<option value="Super Admin" selected disabled>Super Admin</option>':"")+
-    (["Admin","Super Admin"].includes(currentUser().role)?'<option value="__new_custom__">+ Create Custom Role</option>':"")+
-    '</select><div id="uf-custom-role" style="display:none;margin-top:8px">'+
-    '<input class="in" id="uf-custom-role-name" aria-label="Custom Role Name" maxlength="80" placeholder="Role Name e.g. Security">'+
-    '<select class="in" id="uf-custom-role-base" aria-label="Custom Role Base"><option>Staff</option><option>Manager</option></select></div>'+
-    '<div class="helper">Select a saved custom role, or choose + Create Custom Role and type any role name (e.g. Security). The permissions ticked below will be saved with that role.</div></div>'+
+    '</select>'+
+    '<div class="helper">Select a role only. Permissions are not auto-selected — tick them manually below. New role name? Add it from User &amp; Permission Access &gt; Add Role.</div></div>'+
    '<div class="field"><label class="fl">Branch Access*</label><div class="branch-access" id="uf-branch-access">'+
     (["Admin","Super Admin"].includes(currentUser().role)?'<label><input type="checkbox" id="uf-all-branches" onchange="App.userAllBranchesToggle(this)"'+(r&&userAllBranches(r)?" checked":"")+'> All Branches</label>':"")+
     S.shops.filter(function(sh){return ["Admin","Super Admin"].includes(currentUser().role)||userCanBranch(currentUser(),sh.id)}).map(function(sh){var checked=r?userCanBranch(r,sh.id):sh.id===operatingShopId();
@@ -10316,22 +10403,31 @@ var App={
   if(help)help.textContent=pw?("Password strength: "+st.label+". Use any password you like. Passwords are never shown or saved.")
    :"Use any password you like. Passwords are never shown or saved."},
  userRoleChange:function(role){
-  var customBox=document.getElementById("uf-custom-role");
-  if(customBox){customBox.style.display=role==="__new_custom__"?"grid":"none";customBox.style.gap="8px";
-   if(role==="__new_custom__"){var customName=document.getElementById("uf-custom-role-name");if(customName)customName.focus()}}
   var all=document.getElementById("uf-all-branches");
-  if(["Admin","Super Admin"].includes(role)){if(all){all.checked=true;App.userAllBranchesToggle(all)}App.permPreset("admin")}
-  else{
-   document.querySelectorAll(".uf-branch").forEach(function(x){x.disabled=false});
-   if(role==="Manager")App.permPreset("manager");
-   else if(role==="Staff")App.permPreset("staff");
-   else if(String(role).indexOf("role:")===0){var cr=roleById(String(role).slice(5));
-    if(cr&&cr.permissions){document.querySelectorAll(".perm-act").forEach(function(cb){
-     var acts=cr.permissions[cb.getAttribute("data-route")]||[];
-     cb.checked=acts.indexOf(cb.getAttribute("data-action"))>=0});
-     App.permChanged();toast("Custom role applied: "+cr.name)}}
-   /* Custom (system) value is distinct from Staff: keep the current
-      manual permission ticks, never apply the Staff preset over them. */}},
+  if(["Admin","Super Admin"].includes(role)){if(all){all.checked=true;App.userAllBranchesToggle(all)}App.permPreset("admin");return}
+  document.querySelectorAll(".uf-branch").forEach(function(x){x.disabled=false});
+  /* Selecting Manager / Staff / a saved custom role never auto-ticks
+     permissions — clear them so Admin ticks manually for this user. */
+  document.querySelectorAll(".perm-act").forEach(function(cb){cb.checked=false});
+  App.permChanged()},
+ addRoleNameModal:function(){
+  if(!requireAdmin("Add Role"))return;
+  openModal("Add Role",
+   '<form onsubmit="return App.saveRoleName(event)">'+
+   '<div class="field"><label class="fl">Role Name*</label>'+
+   '<input class="in" id="arn-name" aria-label="Role Name" required maxlength="80" placeholder="Role Name e.g. Security">'+
+   '<div class="helper">Only the role name is saved here. It will appear in the Role dropdown when adding a user; permissions are ticked manually for each user.</div></div>'+
+   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
+   '<button type="submit" class="btn">Save Role</button></div></form>')},
+ saveRoleName:function(e){e.preventDefault();
+  if(!requireAdmin("Add Role"))return false;
+  var name=sanitizeText(val("arn-name"),80);
+  if(!name){toast("Enter a role name");return false}
+  if(roleList().some(function(x){return x.name.toLowerCase()===name.toLowerCase()})){
+   toast("A role with this name already exists");return false}
+  var r={id:uid("role"),slug:"custom-"+Date.now(),name:name,baseRole:"Staff",isSystem:false,permissions:{}};
+  roleList().push(r);adminAudit("Create","Role added: "+name);
+  toast("Role added: "+name);closeModal();render(false);return false},
  roleModal:function(id){
   if(!requireAdmin("Role Management"))return;
   var r=id?roleById(id):null;
@@ -10404,14 +10500,7 @@ var App={
   var userId=sanitizeText(val("uf-userid"),64),name=sanitizeText(val("uf-name"),200),mobile=sanitizeText(val("uf-contact"),40),email=sanitizeText(val("uf-email"),200),contact=mobile||email,
       role=val("uf-role"),password=val("uf-password"),status=val("uf-status");
   var roleId=null,roleName=null,customRoleName=null,customRoleBase=null;
-  if(role==="__new_custom__"){
-   customRoleName=sanitizeText(val("uf-custom-role-name"),80);
-   customRoleBase=val("uf-custom-role-base")==="Manager"?"Manager":"Staff";
-   if(!customRoleName){toast("Enter a custom role name");return false}
-   if(roleList().some(function(x){return x.name.toLowerCase()===customRoleName.toLowerCase()})){
-    toast("This role already exists — select it from the Role dropdown");return false}
-   role=customRoleBase;roleName=customRoleName}
-  else if(String(role).indexOf("role:")===0){var _cr=roleById(String(role).slice(5));
+  if(String(role).indexOf("role:")===0){var _cr=roleById(String(role).slice(5));
    if(!_cr){toast("Selected role was not found");return false}
    roleId=_cr.id;roleName=_cr.name;role=_cr.baseRole}
   else{var _sys=systemRole(String(role).toLowerCase().replace(/\s+/g,""));
@@ -10479,11 +10568,6 @@ var App={
  applyUser:function(data){
   if(!requireUserManager(data.id?"Edit User":"Add User"))return false;
   var id=data.id,permissions=data.permissions,role=data.role;
-  if(data.customRoleName&&!roleList().some(function(x){return x.name.toLowerCase()===data.customRoleName.toLowerCase()})){
-   var _newRole={id:uid("role"),slug:"custom-"+Date.now(),name:data.customRoleName,
-    baseRole:data.customRoleBase||role,isSystem:false,
-    permissions:JSON.parse(JSON.stringify(permissions))};
-   roleList().push(_newRole);data.roleId=_newRole.id;data.roleName=_newRole.name}
   var modules=modulesFromPerms(permissions);
   var detail=permDetailText(permissions,role);
   var count=Object.keys(permissions).reduce(function(a,k){return a+permissions[k].length},0);
@@ -10651,8 +10735,17 @@ var App={
 function val(id){var el=document.getElementById(id);return el?el.value:""}
 function setText(id,t){var el=document.getElementById(id);if(el)el.textContent=t}
 function syncDraft(){if(!DRAFT||!document.getElementById("inv-party"))return;
- if(DRAFT.kind==="sale"){var _c=S.customers.filter(function(x){return String(x.id)===String(val("inv-party"))})[0];
-  DRAFT.partyId=_c?_c.id:"";DRAFT.party=_c?_c.name:"Walk-in Customer"}
+ if(DRAFT.kind==="sale"){var _v=String(val("inv-party")||"").trim();
+  if(!_v){DRAFT.partyId="";DRAFT.party="Walk-in Customer"}
+  else{var _sel=DRAFT.partyId?S.customers.filter(function(x){return String(x.id)===String(DRAFT.partyId)})[0]:null;
+   if(!_sel||String(_sel.name||"").trim().toLowerCase()!==_v.toLowerCase()){
+    var _digits=_v.replace(/\D/g,"");
+    var _exact=S.customers.filter(function(x){return !isWalkInCustomer(x.name)&&
+     (String(x.name||"").trim().toLowerCase()===_v.toLowerCase()||
+      (_digits&&String(x.mobile||"").replace(/\D/g,"")===_digits)||
+      String(x.id)===_v)})[0];
+    if(_exact){DRAFT.partyId=_exact.id;DRAFT.party=_exact.name}}}
+  DRAFT.walkName="";DRAFT.walkMobile="";DRAFT.walkAddress=""}
  else{var _pv=val("inv-party");if(_pv!==DRAFT.party)DRAFT.partyId="";DRAFT.party=_pv}
  if(document.getElementById("inv-warehouse"))DRAFT.warehouseId=val("inv-warehouse");
  DRAFT.account=val("inv-account");DRAFT.category=val("inv-category");
@@ -10666,9 +10759,6 @@ function syncDraft(){if(!DRAFT||!document.getElementById("inv-party"))return;
  if(document.getElementById("inv-note"))DRAFT.note=val("inv-note");
  if(document.getElementById("inv-duedate"))DRAFT.dueDate=val("inv-duedate");if(document.getElementById("inv-date"))DRAFT.date=val("inv-date")||today();
  if(document.getElementById("inv-challan"))DRAFT.challan=val("inv-challan");
- if(document.getElementById("inv-walk-name"))DRAFT.walkName=val("inv-walk-name");
- if(document.getElementById("inv-walk-mobile"))DRAFT.walkMobile=val("inv-walk-mobile");
- if(document.getElementById("inv-walk-address"))DRAFT.walkAddress=val("inv-walk-address");
 }
 function calcDraft(){if(!DRAFT)return null;syncDraftLight();
  var line=DRAFT.items.reduce(function(a,i){return a+i.price*i.qty},0);

@@ -84,10 +84,7 @@ async function storedPerms(userId,role){
 // full set live; otherwise the stored user_permissions (sanitized).
 async function effectivePerms(target){
  if(['admin','superadmin'].includes(target.role))return preset('all');
- if(target.role_id){
-  const rr=await one(`SELECT is_system,permissions FROM roles WHERE id=?`,
-   [target.role_id]).catch(()=>null);
-  if(rr&&!rr.is_system)return sanitizePerms(parsePerms(rr.permissions),target.role);}
+ // Role is a name only; the user's manually ticked permissions rule.
  return storedPerms(target.id,target.role);}
 async function targetBranchIds(target){
  const rows=await q(`SELECT branch_id FROM user_branches WHERE user_id=?`,[target.id]);
@@ -184,8 +181,17 @@ module.exports=async app=>{
      :sanitizePerms(parsePerms(row.permissions),base);
     await q(`UPDATE roles SET name=?,base_role=?,permissions=? WHERE id=?`,
      [name,base,JSON.stringify(perms),rid]);
-    // Assigned users follow the role live; keep base role in sync.
-    await q(`UPDATE users SET role=? WHERE role_id=? AND role NOT IN ('admin','superadmin')`,[base,rid]);}}
+    // Keep base role in sync. Permissions are per-user manual ticks,
+    // so a Role Management permission edit is written into each
+    // assigned user's stored ticks (existing live behaviour).
+    await q(`UPDATE users SET role=? WHERE role_id=? AND role NOT IN ('admin','superadmin')`,[base,rid]);
+    if(b.permissions||b.preset){
+     const assigned=await q(`SELECT id FROM users WHERE role_id=? AND role NOT IN ('admin','superadmin')`,[rid]);
+     for(const au of assigned){
+      await q(`DELETE FROM user_permissions WHERE user_id=?`,[au.id]);
+      for(const [page,acts]of Object.entries(perms))
+       await q(`INSERT INTO user_permissions(user_id,page,actions) VALUES(?,?,?)`,
+        [au.id,page,JSON.stringify(acts)]);}}}}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('A role with this name already exists');throw e;}
   await audit(req,'Role Update',name);
   return{role:shapeRole(await one(
@@ -224,9 +230,7 @@ module.exports=async app=>{
   const permissions={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    permissions[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;
-  let eff=permissions;
-  if(u.role_id){const rr=await one(`SELECT is_system,permissions FROM roles WHERE id=?`,[u.role_id]).catch(()=>null);
-   if(rr&&!rr.is_system&&rr.permissions)eff=sanitizePerms(parsePerms(rr.permissions),u.role);}
+  let eff=sanitizePerms(permissions,u.role);
   return{user:{...shape(u),permissions:['admin','superadmin'].includes(u.role)?preset('all'):eff}};});
  const body={type:'object',additionalProperties:true,properties:{
   username:{type:'string',minLength:3,maxLength:60},password:{type:'string',minLength:1,maxLength:128},can_create_users:{type:'boolean'},
@@ -254,11 +258,12 @@ module.exports=async app=>{
   const branchIds=await parseAccess(b,role);
   const rolePerms=resolved.roleRow&&!resolved.roleRow.is_system
    ?sanitizePerms(parsePerms(resolved.roleRow.permissions),role):null;
-  // A custom role grants its FULL permission set live (middleware reads the
-  // role, not user_permissions), so a small b.permissions subset must not
-  // hide it from the delegated-grant check.
-  const grantPerms=rolePerms
-   ||sanitizePerms(b.permissions||preset(b.preset||(role==='manager'?'manager':'staff')),role);
+  // Manual ticks win: selecting a role never auto-grants its stored
+  // permissions. Role perms are only an API fallback when the caller
+  // sends no permissions at all.
+  const grantPerms=b.permissions
+   ?sanitizePerms(b.permissions,role)
+   :(rolePerms||sanitizePerms(preset(b.preset||(role==='manager'?'manager':'staff')),role));
   enforceGrant(req,role,branchIds,grantPerms,!!b.can_create_users);
   if(custom)assertRolePermsView(grantPerms);
   const hash=await hashPassword(b.password);
@@ -332,7 +337,7 @@ module.exports=async app=>{
    ?sanitizePerms(parsePerms(roleRow.permissions),role):null;
   const explicitPerms=(b.permissions||b.preset)
    ?sanitizePerms(b.permissions||preset(b.preset),role):null;
-  const resultingPerms=rolePerms||explicitPerms
+  const resultingPerms=explicitPerms||rolePerms
    ||await storedPerms(uid,role);
   const accessChanging=roleChanging||!!b.permissions||!!b.preset
    ||branchSupplied;

@@ -26,7 +26,9 @@ const BOOTSTRAP = {
   products: [{ id: 1, name: "Test Rice", barcode: "1001", group_name: "Snacks",
     unit: "Pcs", buy_price: 50, sell_price: 80,
     stock: [{ branch_id: 1, qty: 20, reserved_qty: 0, discount: 0 }] }],
-  customers: [{ id: 1, name: "Walk-in Customer", branch_id: null, opening_due: 0, points: 0 }],
+  customers: [{ id: 1, name: "Walk-in Customer", branch_id: null, opening_due: 0, points: 0 },
+    { id: 2, name: "Ashrafuzzaman", branch_id: 1, mobile: "01712345678",
+      address: "Main Road", opening_due: 500, previous_due: 500, points: 0 }],
   suppliers: [],
   accounts: [{ id: 1, name: "Cash", branch_id: 1, balance: 1000, type: "Cash" }],
   invoices: [{ id: 9, branch_id: 1, invoice_no: "INV-1046", sale_date: "2026-12-25",
@@ -131,24 +133,73 @@ test("render smoke: dashboard, every route, POS search, receipt",
       search.dispatchEvent(new w.Event("input", { bubbles: true }));
       await new Promise((res) => setTimeout(res, 250));
       assert.ok(d.body.textContent.includes("Test Rice"), "POS search finds product");
+      // POS customer: no walking name/mobile/address fields; empty
+      // search = Walk-in Customer default; name/number + Enter selects.
+      assert.ok(!d.getElementById("inv-walk-name"), "no walking name field");
+      assert.ok(!d.getElementById("inv-walk-mobile"), "no walking mobile field");
+      assert.ok(!d.getElementById("inv-walk-address"), "no walking address field");
+      const custSearch = d.getElementById("inv-party");
+      assert.ok(custSearch && custSearch.tagName === "INPUT", "customer search input");
+      assert.equal(custSearch.value, "", "customer search starts empty (walk-in)");
+      assert.ok(d.body.textContent.includes("Walk-in Customer"), "walk-in default shown");
+      custSearch.focus(); custSearch.value = "0171234";
+      custSearch.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.body.textContent.includes("Ashrafuzzaman"), "mobile search finds customer");
+      custSearch.dispatchEvent(new w.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      await new Promise((res) => setTimeout(res, 200));
+      assert.equal(d.getElementById("inv-party").value, "Ashrafuzzaman",
+        "Enter selects customer by mobile number");
+      assert.ok(d.body.textContent.includes("01712345678"), "selected customer mobile in meta");
+      // Clear selection -> back to Walk-in Customer default.
+      const cust2 = d.getElementById("inv-party");
+      cust2.value = "";
+      cust2.dispatchEvent(new w.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      await new Promise((res) => setTimeout(res, 200));
+      assert.equal(d.getElementById("inv-party").value, "", "empty = walk-in again");
+      // Name search + Enter also selects.
+      const cust3 = d.getElementById("inv-party");
+      cust3.focus(); cust3.value = "Ashra";
+      cust3.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((res) => setTimeout(res, 150));
+      cust3.dispatchEvent(new w.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      await new Promise((res) => setTimeout(res, 200));
+      assert.equal(d.getElementById("inv-party").value, "Ashrafuzzaman",
+        "Enter selects customer by name");
       const receipt = w.App.collectionPosHtml(
         { id: "col1", shopId: "1", customer: "Walk-in Customer",
           date: "2026-12-25", amount: 100, remainingDue: 0, prevDue: 100 }, true);
       assert.ok(receipt.includes("Due Collection Receipt"), "receipt renders");
       assert.ok(receipt.includes("AmarDokan360- 01780960370"), "receipt brand line");
-      // Add User: saved custom role selectable, typed new role flow,
-      // and no selectable Super Admin (only the existing admin ID).
+      // User & Permission page: Add Role (name only) beside Add User.
+      w.location.hash = "#/users";
+      await new Promise((res) => setTimeout(res, 200));
+      assert.ok(d.body.textContent.includes("Add Role"), "Add Role button on users page");
+      w.App.addRoleNameModal();
+      assert.ok(d.getElementById("arn-name"), "role name input");
+      w.App.closeModal();
+      // Add User: select-only role dropdown (no create option, no
+      // Super Admin), and permissions never auto-selected.
       w.App.userModal();
       const roleSel = d.getElementById("uf-role");
       assert.ok(roleSel, "role dropdown renders");
       const labels = [...roleSel.options].map((o) => o.textContent);
       assert.ok(labels.includes("Cashier (Custom Role)"), "custom role name in dropdown");
-      assert.ok(labels.includes("+ Create Custom Role"), "create custom role option");
+      assert.ok(!labels.some((x) => x.includes("Create Custom Role")), "no create-custom option");
       assert.ok(!labels.includes("Super Admin"), "no Super Admin option for new user");
-      roleSel.value = "__new_custom__";
-      w.App.userRoleChange("__new_custom__");
-      assert.equal(d.getElementById("uf-custom-role").style.display, "grid");
-      assert.ok(d.getElementById("uf-custom-role-name"), "custom role name input");
+      assert.equal(d.querySelectorAll(".perm-act:checked").length, 0,
+        "new user starts with no auto permissions");
+      const cashierOpt = [...roleSel.options].find((o) => o.textContent.includes("Cashier"));
+      roleSel.value = cashierOpt.value;
+      w.App.userRoleChange(cashierOpt.value);
+      assert.equal(d.querySelectorAll(".perm-act:checked").length, 0,
+        "selecting a saved role does not auto-tick permissions");
+      w.App.userRoleChange("Manager");
+      assert.equal(d.querySelectorAll(".perm-act:checked").length, 0,
+        "selecting Manager does not auto-tick permissions");
       w.App.closeModal();
       // Invoice view: POS Print beside A4 Print (not only purchase).
       w.location.hash = "#/invoicelist";

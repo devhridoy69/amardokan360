@@ -1537,9 +1537,7 @@
     if (!walkIn && !customerId) throw unmatchedError("Customer", d.party);
     return { branch_id: Number(d.shopId), customer_id: customerId,
       walking_customer: walkIn ? true : undefined,
-      customer_name: walkIn ? (String(d.walkName || "").trim() || "Walk-in Customer") : undefined,
-      customer_mobile: walkIn ? (String(d.walkMobile || "").trim() || undefined) : undefined,
-      customer_address: walkIn ? (String(d.walkAddress || "").trim() || undefined) : undefined,
+      customer_name: walkIn ? "Walk-in Customer" : undefined,
       account_id: accountIdOf(d.account, d.accountId),
       status: mode === "draft" ? "draft" : "completed",
       sale_date: dhakaToday(),
@@ -1778,9 +1776,6 @@
         ids.forEach(function (x) {
           if (/^\d+$/.test(x) && !seen[x]) { seen[x] = 1; out.push(Number(x)); } });
         return out; })(),
-      custom_role_name: r.customRoleName || undefined,
-      custom_role_base_role: r.customRoleName
-        ? String(r.customRoleBase || r.role || "Staff").toLowerCase() : undefined,
       permissions: r.permissions || {}, can_create_users: !!r.canCreateUsers }; },
     products: function (r) { return { name: r.name, barcode: r.code, group_name: r.group,
       unit: r.unit, description: r.desc, buy_price: num(r.buy), sell_price: num(r.sell),
@@ -2819,6 +2814,23 @@
     } catch (err) { saveErrorPopup("Role", err); }
     return false;
   };
+  /* Add Role (User & Permission page): save the role NAME only.
+     Permissions stay empty on the role; each user is ticked manually. */
+  App.saveRoleName = async function (e) {
+    e.preventDefault();
+    if (guardDown()) return false;
+    var nameEl = document.getElementById("arn-name");
+    var name = nameEl ? nameEl.value.trim() : "";
+    if (!name) { toast("Enter a role name"); return false; }
+    try {
+      await api("/api/roles", { method: "POST", body: {
+        name: name, base_role: "staff", permissions: {} } });
+      toast("Role added: " + name);
+      if (window.closeModal) closeModal();
+      await refresh(true, true);
+    } catch (err) { saveErrorPopup("Role", err); }
+    return false;
+  };
   App.delRole = function (id) {
     if (guardDown()) return;
     var r = (S.roles || []).filter(function (x) { return String(x.id) === String(id); })[0];
@@ -2876,7 +2888,7 @@
     "delBranchConfirm",
     "userModal", "saveUser", "applyUser", "toggleUser", "delUser",
     "resetPasswordModal", "resetPassword", "changePasswordModal", "changePassword",
-    "roleModal", "saveRole", "delRole",
+    "roleModal", "saveRole", "delRole", "addRoleNameModal", "saveRoleName",
     // settings / misc writes
     "saveBusiness", "saveLoyalty", "logoPick", "logoReset",
     "sendSupport",

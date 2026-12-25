@@ -19,7 +19,7 @@ function reset(){state={
   [2,{id:2,username:'staff1',full_name:'Staff One',role:'staff',role_id:null,
    branch_id:1,status:'active',token_version:0,can_create_users:0,
    created_by:1}]]),
- insertedRoles:[],insertedUsers:[],nextRoleId:50,nextUserId:99};}
+ insertedRoles:[],insertedUsers:[],userPerms:[],nextRoleId:50,nextUserId:99};}
 reset();
 function handler(sql,params=[]){
  const s=sql.replace(/\s+/g,' ').trim();
@@ -57,6 +57,9 @@ function handler(sql,params=[]){
   const u=state.users.get(params[8]);if(!u)return{affectedRows:0};
   [u.full_name,u.email,u.mobile,u.role,u.role_id,u.branch_id,u.status,
    u.can_create_users]=params.slice(0,8);return{affectedRows:1};}
+ if(s.startsWith('INSERT INTO user_permissions')){
+  state.userPerms.push({user_id:params[0],page:params[1],
+   actions:JSON.parse(params[2])});return{insertId:1,affectedRows:1};}
  if(/^(INSERT|UPDATE|DELETE)/.test(s))return{insertId:1,affectedRows:1};
  return[];}
 const fakeDb={pool:{end:async()=>{}},pingDb:async()=>true,
@@ -112,14 +115,39 @@ test('nobody can create or promote another Super Admin',async()=>{
  assert.equal(state.users.get(2).role,'staff');
  await app.close();});
 
-test('add user UI: create-custom option, name input, no Super Admin option',()=>{
+test('Add Role saves role name only, permissions empty',async()=>{
+ reset();const app=buildApp({logger:false});
+ const r=await app.inject({method:'POST',url:'/api/roles',
+  payload:{name:'Security',base_role:'staff',permissions:{}},
+  headers:{authorization:`Bearer ${tok(1)}`}});
+ assert.equal(r.statusCode,201,r.body);
+ assert.equal(state.insertedRoles.length,1);
+ assert.equal(state.insertedRoles[0].name,'Security');
+ assert.deepEqual(state.insertedRoles[0].permissions,{});
+ await app.close();});
+
+test('selecting saved role: manual ticks only, role perms not auto-granted',async()=>{
+ reset();const app=buildApp({logger:false});
+ // Cashier role (id 5) carries home:view; manual tick is newinvoice only.
+ const r=await post(app,1,{username:'counter3',full_name:'Counter Three',
+  password:'counter-pass',role:'staff',role_id:5,branch_ids:[1],
+  permissions:{newinvoice:['view','create']}});
+ assert.equal(r.statusCode,201,r.body);
+ assert.deepEqual(state.userPerms.map(x=>x.page),['newinvoice']);
+ assert.deepEqual(state.userPerms[0].actions,['view','create']);
+ await app.close();});
+
+test('add user UI: Add Role on users page, select-only dropdown, manual ticks',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../../index.html'),'utf8');
  const appHtml=fs.readFileSync(
   path.join(__dirname,'../../frontend/public/app.html'),'utf8');
  assert.equal(html,appHtml);
- assert.match(html,/value="__new_custom__">\+ Create Custom Role/);
- assert.match(html,/id="uf-custom-role-name"/);
+ assert.ok(!html.includes('__new_custom__'));
+ assert.ok(!html.includes('+ Create Custom Role'));
+ assert.match(html,/App\.addRoleNameModal\(\)[^<]*Add Role/);
+ assert.match(html,/id="arn-name"/);
  assert.match(html,/placeholder="Role Name e\.g\. Security"/);
+ assert.match(html,/Permissions are not auto-selected/);
  assert.ok(!/permPreset\(\'(admin|manager|staff|custom|view)\'\)">/.test(html));
  assert.ok(html.includes("Select All</button>"));
  assert.ok(html.includes("Select None</button>"));
@@ -127,5 +155,7 @@ test('add user UI: create-custom option, name input, no Super Admin option',()=>
  assert.match(html,/esc\(x\.name\)\+\(x\.isSystem\?"":" \(Custom Role\)"\)/);
  const client=fs.readFileSync(
   path.join(__dirname,'../../frontend/public/api-client.js'),'utf8');
- assert.match(client,/custom_role_name: r\.customRoleName/);
+ assert.ok(!client.includes('custom_role_name'));
+ assert.match(client,/App\.saveRoleName/);
+ assert.match(client,/permissions: \{\}/);
  assert.match(client,/Array\.isArray\(b\.roles\)/);});

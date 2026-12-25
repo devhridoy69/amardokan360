@@ -941,12 +941,9 @@ module.exports=async app=>{
   for(const s of cashierShifts)s.live_expected_cash=
    taka(cents(s.opening_cash)+cents(s.ledger_total));
   for(const usr of users)usr.branch_ids=asArray(usr.branch_ids).map(Number);
-  // Effective permissions: a custom-role user's permissions come from the
-  // role (live), not stale user_permissions rows.
+  // Role is a name only: each user's manually ticked permissions rule.
   for(const usr of users){
-   usr.permissions=parseJson(usr.permissions)||{};
-   if(usr.role_id&&!usr.role_is_system&&usr.role_permissions)
-    usr.permissions=sanitizePerms(parseJson(usr.role_permissions),usr.role);
+   usr.permissions=sanitizePerms(parseJson(usr.permissions)||{},usr.role);
    delete usr.role_permissions;delete usr.role_is_system;}
   // Employee private fields are permission-split, never sent just
   // because Attendance is visible: NID/guarantor need Employees view;

@@ -118,13 +118,15 @@ test('branch code / user email / previous due cause payloads',()=>{
  assert.match(html,/Adjustment Cause/);
 });
 
-test('receipt exact server + offline reconcile + walking info',()=>{
+test('receipt exact server + offline reconcile + walk-in default',()=>{
  assert.match(api,/function serverRecord\(res, kind\)/);
  assert.match(api,/printServerRecord\(exact, kind, mode, origPrintHtml\)/);
  assert.match(api,/server no " \+/);
  assert.match(api,/walking_customer: walkIn \? true : undefined/);
- assert.match(api,/customer_mobile: walkIn/);
- assert.match(html,/walkName\/walkMobile|walkName/);
+ assert.match(api,/customer_name: walkIn \? "Walk-in Customer"/);
+ assert.doesNotMatch(html,/Walking Customer Name|inv-walk-/);
+ assert.match(html,/customerSearchHtml/);
+ assert.match(html,/customerEnter:function/);
 });
 
 test('counter list, exchanges, anchors mapped; return delete endpoint',()=>{

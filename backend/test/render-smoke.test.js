@@ -29,8 +29,20 @@ const BOOTSTRAP = {
   customers: [{ id: 1, name: "Walk-in Customer", branch_id: null, opening_due: 0, points: 0 }],
   suppliers: [],
   accounts: [{ id: 1, name: "Cash", branch_id: 1, balance: 1000, type: "Cash" }],
-  invoices: [], purchases: [], collections: [], expenses: [],
+  invoices: [{ id: 9, branch_id: 1, invoice_no: "INV-1046", sale_date: "2026-12-25",
+    customer_name: "Walking Customer", status: "completed", subtotal: 30,
+    total_bill: 30, payment: 30, due: 0, total_due: 0,
+    items: [{ product_id: 1, product_name: "Ace", price: 30, rate: 30, qty: 1 }] }],
+  purchases: [], collections: [], expenses: [],
   supplier_payments: [], transfers: [], drafts: [], dashboard: {},
+  roles: [
+    { id: 1, slug: "superadmin", name: "Super Admin", base_role: "superadmin", is_system: 1, permissions: null, user_count: 1 },
+    { id: 2, slug: "admin", name: "Admin", base_role: "admin", is_system: 1, permissions: null, user_count: 0 },
+    { id: 3, slug: "manager", name: "Manager", base_role: "manager", is_system: 1, permissions: null, user_count: 0 },
+    { id: 4, slug: "staff", name: "Staff", base_role: "staff", is_system: 1, permissions: null, user_count: 0 },
+    { id: 5, slug: "custom", name: "Custom", base_role: "staff", is_system: 1, permissions: null, user_count: 0 },
+    { id: 6, slug: "role-cashier", name: "Cashier", base_role: "staff", is_system: 0,
+      permissions: { home: ["view"], newinvoice: ["view", "create"] }, user_count: 0 }],
   pos_today_sales: [{ branch_id: 1, total: 0 }], section_errors: {}
 };
 
@@ -124,6 +136,30 @@ test("render smoke: dashboard, every route, POS search, receipt",
           date: "2026-12-25", amount: 100, remainingDue: 0, prevDue: 100 }, true);
       assert.ok(receipt.includes("Due Collection Receipt"), "receipt renders");
       assert.ok(receipt.includes("AmarDokan360- 01780960370"), "receipt brand line");
+      // Add User: saved custom role selectable, typed new role flow,
+      // and no selectable Super Admin (only the existing admin ID).
+      w.App.userModal();
+      const roleSel = d.getElementById("uf-role");
+      assert.ok(roleSel, "role dropdown renders");
+      const labels = [...roleSel.options].map((o) => o.textContent);
+      assert.ok(labels.includes("Cashier (Custom Role)"), "custom role name in dropdown");
+      assert.ok(labels.includes("+ Create Custom Role"), "create custom role option");
+      assert.ok(!labels.includes("Super Admin"), "no Super Admin option for new user");
+      roleSel.value = "__new_custom__";
+      w.App.userRoleChange("__new_custom__");
+      assert.equal(d.getElementById("uf-custom-role").style.display, "grid");
+      assert.ok(d.getElementById("uf-custom-role-name"), "custom role name input");
+      w.App.closeModal();
+      // Invoice view: POS Print beside A4 Print (not only purchase).
+      w.location.hash = "#/invoicelist";
+      await new Promise((res) => setTimeout(res, 200));
+      assert.ok(d.body.innerHTML.includes("invPrintPos"), "invoice list POS print");
+      w.App.invView("invoices", "9", false);
+      const modalBtns = [...d.querySelectorAll("#modalBody button")]
+        .map((b) => b.textContent.replace(/\s+/g, " ").trim());
+      assert.ok(modalBtns.some((t) => t.includes("POS Print")), "invoice view POS Print button");
+      assert.ok(modalBtns.some((t) => t === "Print" || t.endsWith(" Print")), "invoice view A4 Print button");
+      w.App.closeModal();
       assert.deepStrictEqual(errors, []);
     } finally { dom.window.close(); }
   });

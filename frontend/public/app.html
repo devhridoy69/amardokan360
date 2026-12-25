@@ -9392,7 +9392,7 @@ var App={
   var _canEditPur=_isPur&&(can("purchaseinvoicelist","edit")||can("purchase","edit")||can(currentRoute(),"edit"));
   var _canPrint=can(currentRoute(),"print")||can(_lr,"print");
   var _editBtn=_canEditPur?'<button type="button" class="btn" onclick="App.closeModal();App.invEdit('+jsArg(store)+','+jsArg(id)+')">'+ic("edit")+' Edit</button>':"";
-  var _posBtn=(_isPur&&_canPrint)?'<button type="button" class="btn" onclick="App.invPrintPos('+jsArg(store)+','+jsArg(id)+')">'+ic("print")+' POS Print</button>':"";
+  var _posBtn=(_canPrint&&!pos)?'<button type="button" class="btn" onclick="App.invPrintPos('+jsArg(store)+','+jsArg(id)+')">'+ic("print")+' POS Print</button>':"";
   var printBar='<div class="inv-printbar no-print" style="display:flex;gap:10px;justify-content:flex-end;margin-bottom:14px;flex-wrap:wrap">'+_editBtn+
    '<button type="button" class="btn green" onclick="App.printModal()">'+ic("print")+' Print</button>'+_posBtn+
    '<button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>';
@@ -9407,7 +9407,8 @@ var App={
   var browserPrint=function(){App.invView(store,id,false,true);
    setTimeout(function(){printHtml(invoiceHtml(r),true)},350)};
   browserPrint()},
- invPrintPos:function(store,id){if(!can(currentRoute(),"print")&&!can("invoicelist","print"))return denyPerm(currentRoute(),"print");
+ invPrintPos:function(store,id){var _lr=store==="purchases"?"purchaseinvoicelist":store==="returns"?"returnlist":store==="recycle"?"recyclebin":"invoicelist";
+  if(!can(currentRoute(),"print")&&!can(_lr,"print"))return denyPerm(_lr,"print");
   var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   if(store==="returns"){printHtml(returnReceiptHtml(r),true);return}
   printHtml(store==="purchases"?purchasePosHtml(r):posHtml(r,null,null,"fluid"),true)},
@@ -9435,6 +9436,7 @@ var App={
    tableHtml(["Date","Account","Amount"],hist.map(function(h){return{cells:[fmtDate(h.date),esc(h.account||"Cash"),money(h.amount)]}}))+
    '<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
    (r.due>0.004&&can(currentRoute(),"edit")?'<button type="button" class="btn" onclick="App.payModal('+jsArg(store)+','+jsArg(id)+')">Pay Due</button>':"")+
+   ((can(currentRoute(),"print")||can(_lr,"print"))?'<button type="button" class="btn" onclick="App.invPrintPos('+jsArg(store)+','+jsArg(id)+')">'+ic("print")+' POS Print</button>':"")+
    '<button type="button" class="btn green" onclick="App.invPrint('+jsArg(store)+','+jsArg(id)+')">'+ic("print")+' Print</button></div>',true)},
  payModal:function(store,id){if(store!=="invoices"&&store!=="purchases"){toast("Returned / deleted invoice cannot be paid");return}if(!can(currentRoute(),"edit"))return denyPerm(currentRoute(),"edit");var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   openModal("Pay — "+r.no,'<form onsubmit="return App.doPay(event,'+jsArg(store)+','+jsArg(id)+')">'+
@@ -10220,13 +10222,19 @@ var App={
    '<div class="field"><label class="fl">Mobile</label><input class="in" id="uf-contact" aria-label="Mobile" placeholder="Mobile" value="'+esc(r?(r.mobile!=null?r.mobile:(String(r.contact||"").indexOf("@")>=0?"":r.contact||"")):"")+'"></div>'+
    '<div class="field"><label class="fl">Email</label><input class="in" id="uf-email" aria-label="Email" placeholder="Email" value="'+esc(r?(r.email||(String(r.contact||"").indexOf("@")>=0?r.contact:"")):"")+'"></div>'+
    '<div class="field"><label class="fl">Role*</label><select class="in" id="uf-role" aria-label="Role" onchange="App.userRoleChange(this.value)">'+
-    roleList().filter(function(x){return x.slug!=="custom"&&(currentUser().role==="Super Admin"||x.slug!=="superadmin")&&(["Admin","Super Admin"].includes(currentUser().role)||x.slug!=="admin")}).map(function(x){
+    roleList().filter(function(x){return x.slug!=="custom"&&x.slug!=="superadmin"&&(["Admin","Super Admin"].includes(currentUser().role)||x.slug!=="admin")}).map(function(x){
      var v=roleOptionValue(x);
      var _known=r&&r.roleId&&roleList().some(function(y){return String(y.id)===String(r.roleId)});
      /* System role_id from the API is numeric: match the role row itself
         (baseRole match), never fall through to the first option (Admin). */
      var sel=r?(_known?String(x.id)===String(r.roleId):(x.isSystem&&v===r.role)):v==="Staff";
-     return '<option value="'+esc(v)+'"'+(sel?" selected":"")+">"+esc(x.name)+(x.isSystem?"":" (Custom Role)")+"</option>"}).join("")+'</select><div class="helper">System roles apply a preset. Custom roles apply their saved permissions. Admin gets everything automatically. Manage roles in Admin Panel &gt; Role Management.</div></div>'+
+     return '<option value="'+esc(v)+'"'+(sel?" selected":"")+">"+esc(x.name)+(x.isSystem?"":" (Custom Role)")+"</option>"}).join("")+
+    (r&&r.role==="Super Admin"?'<option value="Super Admin" selected disabled>Super Admin</option>':"")+
+    (["Admin","Super Admin"].includes(currentUser().role)?'<option value="__new_custom__">+ Create Custom Role</option>':"")+
+    '</select><div id="uf-custom-role" style="display:none;margin-top:8px">'+
+    '<input class="in" id="uf-custom-role-name" aria-label="Custom Role Name" maxlength="80" placeholder="Custom Role Name">'+
+    '<select class="in" id="uf-custom-role-base" aria-label="Custom Role Base"><option>Staff</option><option>Manager</option></select></div>'+
+    '<div class="helper">Select a saved custom role, or choose + Create Custom Role and type a new role name. The permissions ticked below will be saved with that role.</div></div>'+
    '<div class="field"><label class="fl">Branch Access*</label><div class="branch-access" id="uf-branch-access">'+
     (["Admin","Super Admin"].includes(currentUser().role)?'<label><input type="checkbox" id="uf-all-branches" onchange="App.userAllBranchesToggle(this)"'+(r&&userAllBranches(r)?" checked":"")+'> All Branches</label>':"")+
     S.shops.filter(function(sh){return ["Admin","Super Admin"].includes(currentUser().role)||userCanBranch(currentUser(),sh.id)}).map(function(sh){var checked=r?userCanBranch(r,sh.id):sh.id===operatingShopId();
@@ -10313,6 +10321,9 @@ var App={
   if(help)help.textContent=pw?("Password strength: "+st.label+". Use any password you like. Passwords are never shown or saved.")
    :"Use any password you like. Passwords are never shown or saved."},
  userRoleChange:function(role){
+  var customBox=document.getElementById("uf-custom-role");
+  if(customBox){customBox.style.display=role==="__new_custom__"?"grid":"none";customBox.style.gap="8px";
+   if(role==="__new_custom__"){var customName=document.getElementById("uf-custom-role-name");if(customName)customName.focus()}}
   var all=document.getElementById("uf-all-branches");
   if(["Admin","Super Admin"].includes(role)){if(all){all.checked=true;App.userAllBranchesToggle(all)}App.permPreset("admin")}
   else{
@@ -10397,8 +10408,15 @@ var App={
   if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create"),false;
   var userId=sanitizeText(val("uf-userid"),64),name=sanitizeText(val("uf-name"),200),mobile=sanitizeText(val("uf-contact"),40),email=sanitizeText(val("uf-email"),200),contact=mobile||email,
       role=val("uf-role"),password=val("uf-password"),status=val("uf-status");
-  var roleId=null,roleName=null;
-  if(String(role).indexOf("role:")===0){var _cr=roleById(String(role).slice(5));
+  var roleId=null,roleName=null,customRoleName=null,customRoleBase=null;
+  if(role==="__new_custom__"){
+   customRoleName=sanitizeText(val("uf-custom-role-name"),80);
+   customRoleBase=val("uf-custom-role-base")==="Manager"?"Manager":"Staff";
+   if(!customRoleName){toast("Enter a custom role name");return false}
+   if(roleList().some(function(x){return x.name.toLowerCase()===customRoleName.toLowerCase()})){
+    toast("This role already exists — select it from the Role dropdown");return false}
+   role=customRoleBase;roleName=customRoleName}
+  else if(String(role).indexOf("role:")===0){var _cr=roleById(String(role).slice(5));
    if(!_cr){toast("Selected role was not found");return false}
    roleId=_cr.id;roleName=_cr.name;role=_cr.baseRole}
   else{var _sys=systemRole(String(role).toLowerCase().replace(/\s+/g,""));
@@ -10446,7 +10464,7 @@ var App={
   if(r&&["Admin","Super Admin"].includes(r.role)&&(!["Admin","Super Admin"].includes(role)||status!=="Active")&&
      S.users.filter(function(u){return ["Admin","Super Admin"].includes(u.role)&&u.status==="Active"}).length<=1){
    toast("The last active Admin cannot be demoted or deactivated");return false}
-  var data={id:id,userId:userId,name:name,contact:contact,mobile:mobile,email:email,role:role,roleId:roleId,roleName:roleName,password:password,
+  var data={id:id,userId:userId,name:name,contact:contact,mobile:mobile,email:email,role:role,roleId:roleId,roleName:roleName,customRoleName:customRoleName,customRoleBase:customRoleBase,password:password,
    status:status,shopId:shopId,shopIds:shopIds,permissions:permissions,canCreateUsers:["Admin","Super Admin"].includes(role)?false:canCreateUsers};
   var permChanged=r&&JSON.stringify(r.permissions||{})!==JSON.stringify(permissions);
   var branchChanged=r&&JSON.stringify(userShopIds(r))!==JSON.stringify(shopIds);
@@ -10455,7 +10473,7 @@ var App={
   if(sensitive){
    App._pendingUser=data;
    var branchLabel=allBranches?"All Branches":shopIds.map(shopName).join(", ");
-   confirmModal((r?"Update":"Create")+" user "+userId+" ("+name+") — Role: "+role+
+   confirmModal((r?"Update":"Create")+" user "+userId+" ("+name+") — Role: "+(roleName||role)+
     ", Branch Access: "+branchLabel+", Status: "+status+
     (permChanged?", permissions will change and apply immediately":"")+
     (password?", password will be reset":"")+". Continue?",
@@ -10466,13 +10484,18 @@ var App={
  applyUser:function(data){
   if(!requireUserManager(data.id?"Edit User":"Add User"))return false;
   var id=data.id,permissions=data.permissions,role=data.role;
+  if(data.customRoleName&&!roleList().some(function(x){return x.name.toLowerCase()===data.customRoleName.toLowerCase()})){
+   var _newRole={id:uid("role"),slug:"custom-"+Date.now(),name:data.customRoleName,
+    baseRole:data.customRoleBase||role,isSystem:false,
+    permissions:JSON.parse(JSON.stringify(permissions))};
+   roleList().push(_newRole);data.roleId=_newRole.id;data.roleName=_newRole.name}
   var modules=modulesFromPerms(permissions);
   var detail=permDetailText(permissions,role);
   var count=Object.keys(permissions).reduce(function(a,k){return a+permissions[k].length},0);
   var branchLabel=data.shopIds.indexOf("all")>=0?"All Branches":data.shopIds.map(shopName).join(", ");
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
   if(r){var oldPerms=JSON.stringify(r.permissions||{}),oldRole=r.role,oldStatus=r.status;
-   r.name=data.name;r.contact=data.contact;r.mobile=data.mobile;r.email=data.email;r.role=role;r.roleId=data.roleId;r.roleName=data.roleName;r.shopId=data.shopId;r.shopIds=data.shopIds;
+   r.name=data.name;r.contact=data.contact;r.mobile=data.mobile;r.email=data.email;r.role=role;r.roleId=data.roleId;r.roleName=data.roleName;r.customRoleName=data.customRoleName||null;r.customRoleBase=data.customRoleBase||null;r.shopId=data.shopId;r.shopIds=data.shopIds;
    r.status=data.status;r.permissions=permissions;r.modules=modules;r.canCreateUsers=!!data.canCreateUsers;if(data.password)r.passwordSet=true;
    adminAudit(oldPerms!==JSON.stringify(permissions)?"Access Change":"Update",
     "User "+r.userId+" ("+data.name+") updated — Role: "+oldRole+" → "+role+
@@ -10480,7 +10503,7 @@ var App={
     (data.password?", Password reset":"")+", Permissions: "+count+" permissions, "+modules.length+
     " modules. Details: "+detail);
    toast("User updated: "+r.userId+" — "+branchLabel)}
-  else{r={id:data.userId,userId:data.userId,name:data.name,contact:data.contact,mobile:data.mobile,email:data.email,role:role,roleId:data.roleId,roleName:data.roleName,
+  else{r={id:data.userId,userId:data.userId,name:data.name,contact:data.contact,mobile:data.mobile,email:data.email,role:role,roleId:data.roleId,roleName:data.roleName,customRoleName:data.customRoleName||null,customRoleBase:data.customRoleBase||null,
     shopId:data.shopId,shopIds:data.shopIds,status:data.status,passwordSet:true,
     permissions:permissions,modules:modules,canCreateUsers:!!data.canCreateUsers};
    S.users.push(r);

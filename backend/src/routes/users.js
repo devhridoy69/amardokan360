@@ -113,6 +113,38 @@ module.exports=async app=>{
   permissions:r.is_system?preset((r.slug==='admin'||r.slug==='superadmin')?'all':r.slug==='custom'?'clear':r.slug)
    :sanitizePerms(parsePerms(r.permissions),r.base_role),
   user_count:Number(r.user_count||0)});
+ const roleSlug=name=>'role-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-')
+  .replace(/^-|-$/g,'').slice(0,40)+'-'+Date.now().toString(36);
+ // Typed in Add/Edit User: "+ Create Custom Role" + own role name.
+ // Admin/Super Admin only (same as Role Management); the role row and
+ // the user are inserted in ONE transaction by the caller, so a failed
+ // user save never leaves an orphan role behind.
+ function customRoleRequest(b,req){
+  if(b.custom_role_name===undefined||b.custom_role_name===null
+   ||String(b.custom_role_name).trim()==='')return null;
+  if(!isAdmin(req))throw forbidden('Only Admin can create a custom role');
+  if(id(b.role_id))throw bad('Select an existing role or type a new custom role name, not both');
+  const base=b.custom_role_base_role==='manager'?'manager'
+   :b.custom_role_base_role==='staff'||!b.custom_role_base_role?'staff':null;
+  if(!base)throw bad('Custom role base must be Staff or Manager');
+  if(b.role&&b.role!==base)throw bad('Custom role base does not match the selected role');
+  return{name:reqStr(b.custom_role_name,'Custom role name',80),base};}
+ async function assertCustomRoleNameFree(custom){
+  if(!custom)return;
+  const existing=await one(`SELECT id FROM roles WHERE name=?`,[custom.name])
+   .catch(()=>null);
+  if(existing)throw conflict(
+   'This role already exists — select it from the Role dropdown');}
+ async function insertCustomRole(conn,req,custom,permissions){
+  try{const r=await q(`INSERT INTO roles(slug,name,base_role,is_system,permissions,created_by)
+    VALUES(?,?,?,?,?,?)`,[roleSlug(custom.name),custom.name,custom.base,0,
+    JSON.stringify(sanitizePerms(permissions||{},custom.base)),req.user.id],conn);
+   return r.insertId;}
+  catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict(
+   'This role already exists — select it from the Role dropdown');throw e;}}
+ function assertRolePermsView(perms){
+  if(!Object.values(perms||{}).some(a=>Array.isArray(a)&&a.includes('view')))
+   throw bad('Allow View permission for at least one page for the custom role');}
  async function resolveRole(b,req){
   const rid=id(b.role_id);if(!rid)return{role:b.role||'staff',roleId:null,roleRow:null};
   const row=await one(`SELECT * FROM roles WHERE id=?`,[rid]);
@@ -132,7 +164,7 @@ module.exports=async app=>{
   const b=req.body,name=reqStr(b.name,'Role name',80);
   const base=b.base_role==='manager'?'manager':'staff';
   const perms=sanitizePerms(b.permissions||preset(b.preset||base),base);
-  const slug='role-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+'-'+Date.now().toString(36);
+  const slug=roleSlug(name);
   try{const r=await q(`INSERT INTO roles(slug,name,base_role,is_system,permissions,created_by)
    VALUES(?,?,?,?,?,?)`,[slug,name,base,0,JSON.stringify(perms),req.user.id]);
    await audit(req,'Role Create',name);reply.code(201);
@@ -201,13 +233,22 @@ module.exports=async app=>{
   full_name:{type:'string',minLength:1,maxLength:120},
   email:{type:['string','null'],maxLength:160},mobile:{type:['string','null'],maxLength:30},
   role:{type:'string',enum:['superadmin','admin','manager','staff']},role_id:{type:['integer','null']},
+  custom_role_name:{type:['string','null'],maxLength:80},
+  custom_role_base_role:{type:'string',enum:['manager','staff']},
   branch_id:{type:['integer','null']},branch_ids:{type:'array',items:{type:'integer'}},
   status:{type:'string',enum:['active','inactive']},preset:{type:'string'},
   permissions:{type:'object'}}};
  app.post('/users',{schema:{body}},async(req,reply)=>{
   if(!canCreate(req))throw forbidden('User creation is not allowed for your account — ask Admin');
-  const b=req.body;const resolved=await resolveRole(b,req);
+  const b=req.body;const custom=customRoleRequest(b,req);
+  const resolved=custom?{role:custom.base,roleId:null,roleRow:null}
+   :await resolveRole(b,req);
   const role=resolved.role;
+  // Exactly one Super Admin exists: the seeded admin ID. Nobody —
+  // not even Super Admin — can create another one.
+  if(role==='superadmin')throw forbidden(
+   'Super Admin already exists — another Super Admin cannot be created');
+  await assertCustomRoleNameFree(custom);
   if(!b.password)throw bad('Password is required');
   const pwErr=passwordError(b.password,b.username);if(pwErr)throw bad(pwErr);
   const branchIds=await parseAccess(b,role);
@@ -219,16 +260,21 @@ module.exports=async app=>{
   const grantPerms=rolePerms
    ||sanitizePerms(b.permissions||preset(b.preset||(role==='manager'?'manager':'staff')),role);
   enforceGrant(req,role,branchIds,grantPerms,!!b.can_create_users);
+  if(custom)assertRolePermsView(grantPerms);
   const hash=await hashPassword(b.password);
-  try{const uid=await tx(async conn=>{
+  try{const created=await tx(async conn=>{
+   const roleId=custom?await insertCustomRole(conn,req,custom,grantPerms)
+    :resolved.roleId;
    const r=await q(`INSERT INTO users(username,password_hash,full_name,email,mobile,role,role_id,branch_id,status,can_create_users,created_by)
      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,[reqStr(b.username,'Username',60).toLowerCase(),hash,
-     reqStr(b.full_name,'Full name',120),clean(b.email,160),clean(b.mobile,30),role,resolved.roleId,
+     reqStr(b.full_name,'Full name',120),clean(b.email,160),clean(b.mobile,30),role,roleId,
      ['admin','superadmin'].includes(role)?null:branchIds[0],b.status||'active',
      ['admin','superadmin'].includes(role)?0:(b.can_create_users?1:0),req.user.id],conn);
    await saveAccess(conn,r.insertId,role,branchIds,grantPerms);
-   return r.insertId;});
-   await audit(req,'User Create',b.username);reply.code(201);return{id:uid};}
+   return{id:r.insertId,roleId};});
+   if(custom)await audit(req,'Role Create',custom.name);
+   await audit(req,'User Create',b.username);reply.code(201);
+   return{id:created.id,role_id:created.roleId};}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Username already exists');throw e;}});
  app.put('/users/:id',{schema:{body}},async req=>{
   const uid=reqId(req.params.id,'User');const b=req.body;
@@ -241,11 +287,18 @@ module.exports=async app=>{
   // alone keeps the custom role when it matches the target's current
   // base role and clears it when the base role actually changes;
   // neither supplied preserves both.
-  const resolved=id(b.role_id)?await resolveRole(b,req)
+  const custom=customRoleRequest(b,req);
+  const resolved=custom?{role:custom.base,roleId:null,roleRow:null}
+   :id(b.role_id)?await resolveRole(b,req)
    :b.role_id!==undefined?{role:b.role||target.role,roleId:null,roleRow:null}
    :b.role?{role:b.role,roleId:b.role===target.role?target.role_id:null,roleRow:null}
    :{role:target.role,roleId:target.role_id,roleRow:null};
   const role=resolved.role;
+  // The existing admin ID keeps Super Admin; nobody else can be
+  // promoted into it.
+  if(role==='superadmin'&&target.role!=='superadmin')throw forbidden(
+   'Super Admin already exists — another Super Admin cannot be created');
+  await assertCustomRoleNameFree(custom);
   if(uid===req.user.id&&((['admin','superadmin'].includes(target.role)&&role!==target.role)||b.status==='inactive'))
    throw bad('You cannot demote or deactivate your own Admin account');
   if(['admin','superadmin'].includes(target.role)&&!['admin','superadmin'].includes(role)){
@@ -272,7 +325,7 @@ module.exports=async app=>{
   // Only an actual role/role_id change counts: re-sending the same base
   // role (custom role preserved above) must not rewrite access or hide
   // the custom role's full permission set from the grant check.
-  const roleChanging=role!==target.role||resolved.roleId!==target.role_id;
+  const roleChanging=!!custom||role!==target.role||resolved.roleId!==target.role_id;
   if(!roleRow&&!roleChanging&&target.role_id)
    roleRow=await one(`SELECT * FROM roles WHERE id=?`,[target.role_id]).catch(()=>null);
   const rolePerms=roleRow&&!roleRow.is_system
@@ -285,14 +338,18 @@ module.exports=async app=>{
    ||branchSupplied;
   enforceGrant(req,role,branchIds,accessChanging?resultingPerms:{},
    !!b.can_create_users);
+  if(custom)assertRolePermsView(resultingPerms);
+  let createdRoleId=null;
   await tx(async conn=>{
+   if(custom)createdRoleId=await insertCustomRole(conn,req,custom,resultingPerms);
    // Partial update: omitted email/mobile/full_name preserve the
    // current value; explicit null/empty clears email/mobile.
    await q(`UPDATE users SET full_name=?,email=?,mobile=?,role=?,role_id=?,branch_id=?,status=?,
      can_create_users=?,token_version=token_version+1 WHERE id=?`,
     [clean(b.full_name,120)||target.full_name,
      b.email!==undefined?clean(b.email,160):target.email,
-     b.mobile!==undefined?clean(b.mobile,30):target.mobile,role,resolved.roleId,
+     b.mobile!==undefined?clean(b.mobile,30):target.mobile,role,
+     custom?createdRoleId:resolved.roleId,
      ['admin','superadmin'].includes(role)?null:branchIds[0],b.status||target.status,
      ['admin','superadmin'].includes(role)?0:(b.can_create_users!==undefined?(b.can_create_users?1:0):target.can_create_users),uid],conn);
    if(b.password){await q(`UPDATE users SET password_hash=? WHERE id=?`,
@@ -300,7 +357,9 @@ module.exports=async app=>{
     await revokeAllSessions(uid,'password',conn);}
    if(accessChanging)
     await saveAccess(conn,uid,role,branchIds,resultingPerms);});
-  await audit(req,'User Update',target.username);return{ok:true};});
+  if(custom)await audit(req,'Role Create',custom.name);
+  await audit(req,'User Update',target.username);
+  return{ok:true,role_id:custom?createdRoleId:resolved.roleId};});
  app.post('/users/:id/reset-password',{config:{rateLimit:{max:20,timeWindow:'15 minutes'}},
   schema:{body:{type:'object',required:['password'],additionalProperties:false,
    properties:{password:{type:'string',minLength:1,maxLength:128}}}}},async req=>{

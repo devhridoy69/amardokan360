@@ -879,7 +879,7 @@
         cause: d.cause || "", userName: d.deleted_by_name || "",
         userId: d.deleted_by_username || "",
         ts: Date.parse(d.deleted_at) || Date.now() }; });
-    if (b.roles && b.roles.length) S.roles = b.roles.map(function (r) {
+    if (Array.isArray(b.roles)) S.roles = b.roles.map(function (r) {
       var perms = r.permissions;
       if (typeof perms === "string") { try { perms = JSON.parse(perms); } catch (e) { perms = null; } }
       return { id: sid(r.id), slug: r.slug, name: r.name,
@@ -1778,6 +1778,9 @@
         ids.forEach(function (x) {
           if (/^\d+$/.test(x) && !seen[x]) { seen[x] = 1; out.push(Number(x)); } });
         return out; })(),
+      custom_role_name: r.customRoleName || undefined,
+      custom_role_base_role: r.customRoleName
+        ? String(r.customRoleBase || r.role || "Staff").toLowerCase() : undefined,
       permissions: r.permissions || {}, can_create_users: !!r.canCreateUsers }; },
     products: function (r) { return { name: r.name, barcode: r.code, group_name: r.group,
       unit: r.unit, description: r.desc, buy_price: num(r.buy), sell_price: num(r.sell),

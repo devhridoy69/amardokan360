@@ -251,6 +251,16 @@ function totalsQueries(sc){
    WHERE p.status='completed' AND ${S('p.branch_id').sql}
    GROUP BY p.purchase_date,p.branch_id,pi.product_name,pr.barcode,
     p.supplier_name`,S('p.branch_id').params],
+  /* Deleted invoice amount by deletion date (initial invoice/due
+     invoice delete only; permanent delete of the same invoice is not
+     counted again). Dashboard card + Deleted Reports total. */
+  deleted_invoices:[`SELECT ${D('d.deleted_at')} date,d.branch_id,
+    COUNT(*) count,COALESCE(SUM(d.amount),0) amount,
+    COALESCE(SUM(d.due_amount),0) due
+   FROM deleted_reports d
+   WHERE d.record_type IN ('invoice','due_invoice')
+    AND ${S('d.branch_id').sql}
+   GROUP BY DATE(d.deleted_at),d.branch_id`,S('d.branch_id').params],
   /* Income Report: every cash-in source from the single ledger, signed
      so refunds/reversals net against their own head — a collection is
      counted once (ledger), never again via invoice payment. Advance

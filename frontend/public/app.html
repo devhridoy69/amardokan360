@@ -3022,7 +3022,7 @@ function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw||raw
 /* ================= modules / user access / activity logs ================= */
 var MODULES=[
  {key:"dashboard",label:"Dashboard",icon:"home",home:"home",pages:"Dashboard, Daily Closing summary, Top Customers / Products"},
- {key:"accounts",label:"Accounts",icon:"wallet",home:"expense",pages:"New Expense, New Account, Transfer, Statement, Income / Expense Report"},
+ {key:"accounts",label:"Accounts",icon:"wallet",home:"expense",pages:"New Expense, New Account, Transfer, Statement, Income / Expense Report, Deleted Reports"},
  {key:"invoice",label:"Invoice",icon:"file",home:"newinvoice",pages:"New Invoice, Invoice List, Exchange & Return, Recycle Bin, Return List, Sales / Profit Reports"},
  {key:"crm",label:"CRM",icon:"users",home:"newcustomer",pages:"New Customer, Customer Due, Today's Due, Supplier, Supplier Payment, Customer Category"},
  {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"New Product, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Category / Unit / Damage"},
@@ -3031,9 +3031,9 @@ var MODULES=[
  {key:"warehouse",label:"Warehouse",icon:"box",home:"warehouses",pages:"Warehouses, Stock Transfer, Rack Management"},
  {key:"hrm",label:"HRM",icon:"users",home:"employees",pages:"Employees, Attendance, Salary Payment"},
  {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check — scan by phone camera or USB scanner"},
- {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs, Deleted Reports — who deleted what and why"}];
+ {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what and when"}];
 var ROUTE_MODULE={home:"dashboard",
- expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",openingbalance:"accounts",closingbalance:"accounts",
+ expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",openingbalance:"accounts",closingbalance:"accounts",deletedreports:"accounts",
  newinvoice:"invoice",invoicelist:"invoice",exchangeproduct:"invoice",returninvoice:"invoice",exchangereturn:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",salesreturnreport:"invoice",draftlist:"invoice",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",stockupdate:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",costprice:"product",
@@ -3042,7 +3042,7 @@ var ROUTE_MODULE={home:"dashboard",
  warehouses:"warehouse",stocktransfer:"warehouse",rackmanagement:"warehouse",
  employees:"hrm",attendance:"hrm",salary:"hrm",cashiershift:"accounts",advancebooking:"invoice",preorderpayment:"invoice",
  stockcheck:"morefeatures",
- activitylogs:"logs",deletedreports:"logs"};
+ activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
 function routeModule(route){return ROUTE_MODULE[route]||"dashboard"}
 function currentUser(){return S.users.filter(function(u){return u.id===S.currentUserId})[0]||S.users[0]}
@@ -3050,7 +3050,7 @@ function currentUser(){return S.users.filter(function(u){return u.id===S.current
 var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"],["crossbranch","Cross-Branch Transfer"],["exchange","Exchange"],["return","Return"]];
 var PERM_PAGES={
  dashboard:[["home","Dashboard","vp"]],
- accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"],["openingbalance","Opening Balance","vcedp"],["closingbalance","Closing Balance","vcedp"]],
+ accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"],["openingbalance","Opening Balance","vcedp"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
  invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["exchangereturn","Exchange & Return","vcegtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Day Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"],["preorderpayment","Pre Order Payment","vp"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vcedp"],["todaysdue","Today's Due","vcep"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vced"],["customerlist","Customer List","vcep"],["supplierwisesales","Supplier Wise Sales Report","vp"]],
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"],["costprice","Buy / Cost Price","v"]],
@@ -3059,7 +3059,7 @@ var PERM_PAGES={
  warehouse:[["warehouses","Warehouses","vcedp"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vcedp"]],
  hrm:[["employees","Employees","vced"],["attendance","Attendance","vced"],["salary","Salary Payment","vcedp"]],
  morefeatures:[["stockcheck","Stock Check","v"]],
- logs:[["activitylogs","Activity Logs","vp"],["deletedreports","Deleted Reports","vp"]]};
+ logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print",x:"crossbranch",g:"exchange",t:"return"};
 function permPage(route){for(var k in PERM_PAGES){var f=PERM_PAGES[k].filter(function(p){return p[0]===route})[0];if(f)return{module:k,route:f[0],label:f[1],actions:f[2].split("").map(function(c){return PERM_CODE[c]})}}return null}
 function pageLabel(route){var p=permPage(route);return p?p.label:route}
@@ -3269,7 +3269,7 @@ function themePickerHtml(){return '<div class="themepick">'+COLOR_THEMES.map(fun
  return '<button type="button" class="themecard'+(t.id===COLOR_THEME?" on":"")+'" onclick="App.setColorTheme('+jsArg(t.id)+')"><span class="sw" style="background:'+t.sw+'"></span>'+esc(t.name)+(t.id===COLOR_THEME?" ✓":"")+'<small>'+esc(t.desc)+'</small></button>'}).join("")+'</div><div class="helper" style="margin-top:12px">Theme applies instantly and stays saved to your account on every device. Dark / Light mode button works with every theme.</div>'}
 /* ================= menus ================= */
 var TOP=[
- {label:"Accounts",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"]]},
+ {label:"Accounts",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
  {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Exchange & Return","exchangereturn"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Day Closing Report","dailyclosing"],["Sales Return Report","salesreturnreport"],["Draft List","draftlist"],["Advance Booking","advancebooking"],["Pre Order Payment","preorderpayment"]]},
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Category","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
@@ -3277,7 +3277,7 @@ var TOP=[
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
- {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Server Info","serverinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Deleted Reports","deletedreports"],["Sync Failed","syncfailed"],["Logout","logout"]]}
+ {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Server Info","serverinfo"],["Loyalty Point Settings","loyaltypoints"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Sync Failed","syncfailed"],["Logout","logout"]]}
 ];
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
@@ -3285,7 +3285,7 @@ var SIDE=[
  {label:"Product",icon:"box",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"]]},
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Category","newgroup"]]},
- {label:"Account",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Day Closing Report","dailyclosing"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"]]},
+ {label:"Account",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Day Closing Report","dailyclosing"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
@@ -3908,6 +3908,14 @@ function renderHome(){
  var qty=set.reduce(function(a,r){return a+r.items.reduce(function(x,i){return x+i.qty},0)},0)-_retSet.reduce(function(a,r){return a+(r.items||[]).reduce(function(x,i){return x+(+i.qty||0)},0)},0);
  var dueReceive=sum(scopedRows(S.collections).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&r.category!=="Advance Booking"&&r.category!=="Pre Order Payment"}),"amount");
  var advancePayment=r2(sum(scopedRows(modArr("advanceBookings")).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&r.status==="booked"}),"advance"));
+ var returnAmount=r2(sum(scopedRows(S.returns).filter(function(r){var d=r.returnDate||r.date;return d>=_pStart&&d<=_pEnd}),"totalBill"));
+ var _delSeen={},deletedInvoiceAmount=0;
+ scopedRows(S.deletedReports||[]).forEach(function(r){if(r.type!=="invoice"&&r.type!=="due_invoice")return;
+  _delSeen[String(r.recordId||r.recordNo||"")]=1;var d=iso(new Date(r.ts));
+  if(d>=_pStart&&d<=_pEnd)deletedInvoiceAmount+=+r.amount||0});
+ scopedRows(S.recycle||[]).forEach(function(r){if(_delSeen[String(r.id)]||_delSeen[String(r.no||"")])return;
+  var d=r.deletedDate||r.date;if(d>=_pStart&&d<=_pEnd)deletedInvoiceAmount+=+r.totalBill||0});
+ deletedInvoiceAmount=r2(deletedInvoiceAmount);
  /* Server full aggregates override every card total (lists are
     LIMIT 200). Receive/supplier/cash-flow from cash ledger actual
     dates: collection/supplier payment counted once, day paid. */
@@ -3928,6 +3936,9 @@ function renderHome(){
   dueReceive=aggSum("collections","amount",{start:_pStart,end:_pEnd})||0;
   advancePayment=aggSum("advance_bookings","advance",{start:_pStart,end:_pEnd,
    match:function(r){return r.status==="booked"}})||0;
+  returnAmount=aggSum("returns","total_bill",{start:_pStart,end:_pEnd})||0;
+  var _delAgg=aggSum("deleted_invoices","amount",{start:_pStart,end:_pEnd});
+  if(_delAgg!=null)deletedInvoiceAmount=_delAgg;
   invCount=aggSum("sales","count",{start:_pStart,end:_pEnd})||0;
   var _rcv=cashAgg(_pStart,_pEnd,undefined,CASH_RECEIVE_TYPES);
   if(_rcv!=null)receive=_rcv;
@@ -3942,7 +3953,7 @@ function renderHome(){
  else if(u.tab==="Stock Warning")cards=[["STOCK WARNING PRODUCT",num(warn.length),"c-pink","stockwarning","Open Stock Warning"],["TOTAL STOCK QUANTITY",num(stockQty),"c-blue","stock","Open Stock Report"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal","stock","Open Stock Report"],["TOTAL PRODUCT",num(S.products.length),"c-green","newproduct","Open Product List"]];
  else{var pre=_preset==="today"?"TODAY":_preset==="month"?"THIS MONTH":"TOTAL";
   cards=[[pre+" SALES","৳ "+money(sales),"c-teal","salesreport","Open Sales Report"],[pre+" PROFIT","৳ "+money(profit),"c-green","salesprofit","Open Sales Profit Report"],[pre+" PURCHASE","৳ "+money(totalPurchase),"c-blue","purchaseinvoicelist","Open Purchase Invoice List"],[pre+" RECEIVE","৳ "+money(receive),"c-orange","statement","Open Statement"],[pre+" EXPENSE","৳ "+money(expense),"c-pink","expense","Open Expense List"],[pre+" CASH FLOW","৳ "+money(cashFlow),"c-purple","statement","Open Statement"],
-  [pre+" INVOICE",num(invCount),"c-blue","invoicelist","Open Invoice List"],[pre+" SOLD QUANTITY",num(qty),"c-green","productwisesale","Open Product Wise Sales Report"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink","customerdue","Open Customer Due"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange","supplierpayment","Open Supplier Payment List"],[pre+" ADVANCE PAYMENT","৳ "+money(advancePayment),"c-teal","preorderpayment","Open Pre Order Payment"]];
+  [pre+" INVOICE",num(invCount),"c-blue","invoicelist","Open Invoice List"],[pre+" SOLD QUANTITY",num(qty),"c-green","productwisesale","Open Product Wise Sales Report"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink","customerdue","Open Customer Due"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange","supplierpayment","Open Supplier Payment List"],[pre+" ADVANCE PAYMENT","৳ "+money(advancePayment),"c-teal","preorderpayment","Open Pre Order Payment"],[pre+" RETURN AMOUNT","৳ "+money(returnAmount),"c-pink","salesreturnreport","Open Sales Return Report"],[pre+" DELETED INVOICE AMOUNT","৳ "+money(deletedInvoiceAmount),"c-purple","deletedreports","Open Deleted Reports"]];
   /* Opening/Closing Balance cards hidden in Dashboard Today view only;
      modules and other dashboard ranges remain unchanged. */
   if(_preset!=="today")cards.push(["OPENING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).opening),"c-blue",can("openingbalance","view")?"openingbalance":"statement","Open Opening Balance"],["CLOSING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).closing),"c-teal",can("closingbalance","view")?"closingbalance":"statement","Open Closing Balance"])}
@@ -6416,19 +6427,32 @@ var DEL_TYPES={invoice:"Invoice Delete",due_invoice:"Due Invoice Delete",invoice
 function renderDeletedReports(){
  var u=ui("deletedreports");
  var q=(u.q||"").toLowerCase(),ft=u.f.type||"",fs=u.f.start||"",fe=u.f.end||"";
- var rows=scopedRows(S.deletedReports||[]).filter(function(r){
+ var _delAll=scopedRows(S.deletedReports||[]).slice();
+ var _delSeen={};_delAll.forEach(function(r){if(r.type==="invoice"||r.type==="due_invoice"||r.type==="invoice_permanent"){
+  if(r.recordId!=null)_delSeen[String(r.recordId)]=1;if(r.recordNo)_delSeen[String(r.recordNo)]=1}});
+ scopedRows(S.recycle||[]).forEach(function(r){
+  if(_delSeen[String(r.id)]||_delSeen[String(r.no||"")])return;
+  _delAll.push({id:"recycle-"+r.id,shopId:r.shopId,type:+r.due>0?"due_invoice":"invoice",
+   recordId:r.id,recordNo:r.no||"",party:r.customer||"",amount:+r.totalBill||0,due:+r.due||0,
+   cause:"",detail:"Deleted invoice in Recycle Bin",userName:"",userId:"",
+   ts:Date.parse(r.deletedDate||r.date)||Date.now()})});
+ var rows=_delAll.filter(function(r){
   if(ft&&r.type!==ft)return false;
   var d=iso(new Date(r.ts));
   if(fs&&d<fs)return false;
   if(fe&&d>fe)return false;
   if(q&&((r.recordNo||"")+" "+(r.party||"")+" "+(r.cause||"")+" "+(r.userName||"")+" "+(r.userId||"")+" "+(r.detail||"")+" "+(DEL_TYPES[r.type]||r.type)).toLowerCase().indexOf(q)<0)return false;
   return true});
+ rows.sort(function(a,b){return b.ts-a.ts});
+ var _delInvRows=rows.filter(function(r){return r.type==="invoice"||r.type==="due_invoice"});
+ var _delInvTotal=r2(sum(_delInvRows,"amount")),_delTotal=r2(sum(rows,"amount")),_delDue=r2(sum(rows,"due"));
  var cols=["Deleted Date & Time","Type","Record","Party","Amount","Due","Deleted By","Cause of Delete","Detail"];
  var raw=rows.map(function(r){return[fmtDateTime(r.ts),DEL_TYPES[r.type]||r.type,r.recordNo||"",r.party||"",money(r.amount),money(r.due),(r.userName||"")+(r.userId?" ("+r.userId+")":""),r.cause||"",r.detail||""]});
  regTable("deletedreports",cols,raw);
  LAST_REPORT.deletedreports={title:"Deleted Reports",range:(fs||fe)?("Date: "+(fs?fmtDate(fs):"Beginning")+" to "+(fe?fmtDate(fe):fmtDate(today()))):"",
-  sub:generatedByText(),cols:cols,raw:raw,
-  rows:raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),footer:null};
+  sub:"Deleted Invoice Amount: ৳"+money(_delInvTotal)+" | "+generatedByText(),cols:cols,raw:raw,
+  rows:raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),
+  footer:["","","","Total","৳"+money(_delTotal),"৳"+money(_delDue),"","","Deleted Invoice: ৳"+money(_delInvTotal)]};
  var filters='<div class="logfilters no-print">'+
   '<div class="field wide"><label class="fl">Search</label><input class="in" data-q="deletedreports" placeholder="Search record, party, user, cause" value="'+esc(u.q)+'" oninput="App.setQ(\'deletedreports\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">Type</label><select class="in" onchange="App.setDelFilter(\'type\',this.value)"><option value="">All Types</option>'+
@@ -6436,10 +6460,11 @@ function renderDeletedReports(){
   '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(fs)+'" onchange="App.setDelFilter(\'start\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(fe)+'" onchange="App.setDelFilter(\'end\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearDelFilters()">Clear Filter</button></div></div>';
- var body='<p class="helper" style="margin-top:0">Every deleted invoice, due invoice, purchase, expense, due collection and opening/closing balance — who deleted it, when, and the Cause of Delete. Total '+rows.length+' entries found.</p>'+
+ var body='<p class="helper" style="margin-top:0">Every deleted invoice, due invoice, purchase, expense, due collection and opening/closing balance — who deleted it, when, and the Cause of Delete. Total '+rows.length+' entries found. <b>Deleted Invoice Amount: ৳'+money(_delInvTotal)+'</b> ('+_delInvRows.length+' invoice'+(_delInvRows.length===1?"":"s")+').</p>'+
   filters+'<div class="toolbar no-print">'+(can("deletedreports","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'deletedreports\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'deletedreports\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'deletedreports\')">Download Excel</button><button type="button" onclick="App.copyTable(\'deletedreports\')">Copy</button></div>':"")+'</div>'+
   '<div class="logwrap">'+tableHtml(cols,pageSlice("deletedreports",rows).map(function(r){
-   return{cells:[esc(fmtDateTime(r.ts)),esc(DEL_TYPES[r.type]||r.type),esc(r.recordNo||""),esc(r.party||""),"৳"+money(r.amount),"৳"+money(r.due),esc((r.userName||"")+(r.userId?" ("+r.userId+")":"")),esc(r.cause||""),esc(r.detail||"")]}}))+"</div>"+
+   return{cells:[esc(fmtDateTime(r.ts)),esc(DEL_TYPES[r.type]||r.type),esc(r.recordNo||""),esc(r.party||""),"৳"+money(r.amount),"৳"+money(r.due),esc((r.userName||"")+(r.userId?" ("+r.userId+")":"")),esc(r.cause||""),esc(r.detail||"")]}}),
+   ["","","","Total","৳"+money(_delTotal),"৳"+money(_delDue),"","","Deleted Invoice: ৳"+money(_delInvTotal)])+"</div>"+
   pagerHtml("deletedreports",rows.length,u);
  return card("Deleted Reports","trash",body);
 }

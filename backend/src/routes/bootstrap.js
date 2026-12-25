@@ -1018,6 +1018,7 @@ module.exports=async app=>{
    stock_movements:dash||view('stock'),
    customer_due:dash||canCustomers,supplier_due:dash||canSuppliers,
    advance_bookings:dash||anyView(['advancebooking','preorderpayment']),
+   deleted_invoices:dash||view('deletedreports'),
    employees:anyView(['employees','attendance','salary']),
    attendance:anyView(['attendance','salary']),
    salary_payments:view('salary'),payrolls:view('salary'),

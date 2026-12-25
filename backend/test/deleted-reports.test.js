@@ -5,7 +5,8 @@ const test=require('node:test');const assert=require('node:assert');
 const {after}=require('node:test');
 after(async()=>{await require('../src/db').pool.end();});
 const {deleteCause}=require('../src/helpers');
-const {ALL,can,sanitizePerms}=require('../src/permissions');
+const {ALL,PAGES,can,sanitizePerms}=require('../src/permissions');
+const {totalsQueries}=require('../src/totals');
 
 test('delete without cause is blocked',()=>{
  assert.throws(()=>deleteCause({body:{}}),/Cause of Delete is required/);
@@ -21,3 +22,13 @@ test('deletedreports permission page exists (view/print)',()=>{
   'deletedreports','view'),true);
  assert.deepEqual(sanitizePerms({deletedreports:['view','delete']},'staff'),
   {deletedreports:['view']});});
+
+test('deleted reports is under Account category',()=>{
+ assert.equal(PAGES.accounts.deletedreports,'vp');
+ assert.equal(PAGES.logs.deletedreports,undefined);});
+test('deleted invoice aggregate counts initial delete only',()=>{
+ const sc=col=>({sql:'1=1',params:[]});
+ const [sql]=totalsQueries(sc).deleted_invoices;
+ assert.match(sql,/record_type IN \('invoice','due_invoice'\)/);
+ assert.doesNotMatch(sql,/invoice_permanent/);
+ assert.match(sql,/SUM\(d\.amount\)/);});

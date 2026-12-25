@@ -15,6 +15,7 @@ let JSDOM = null;
 try { ({ JSDOM } = require("jsdom")); } catch (e) { /* optional */ }
 
 const ROOT = path.join(__dirname, "..", "..");
+const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 const BOOTSTRAP = {
   user: { id: 1, username: "admin", full_name: "Admin", role: "admin",
     status: "active", branch_id: 1, branches: [{ id: 1, name: "Main Branch" }],
@@ -34,7 +35,10 @@ const BOOTSTRAP = {
   invoices: [{ id: 9, branch_id: 1, invoice_no: "INV-1046", sale_date: "2026-12-25",
     customer_name: "Walking Customer", status: "completed", subtotal: 30,
     total_bill: 30, payment: 30, due: 0, total_due: 0,
-    items: [{ product_id: 1, product_name: "Ace", price: 30, rate: 30, qty: 1 }] }],
+    items: [{ product_id: 1, product_name: "Ace", price: 30, rate: 30, qty: 1 }] },
+    { id: 10, branch_id: 1, invoice_no: "INV-1047", sale_date: TODAY,
+      customer_name: "Walk-in Customer", status: "deleted", subtotal: 30,
+      total_bill: 30, payment: 30, due: 0, total_due: 0, items: [] }],
   purchases: [], collections: [], expenses: [],
   supplier_payments: [], transfers: [], drafts: [], dashboard: {},
   roles: [
@@ -45,6 +49,15 @@ const BOOTSTRAP = {
     { id: 5, slug: "custom", name: "Custom", base_role: "staff", is_system: 1, permissions: null, user_count: 0 },
     { id: 6, slug: "role-cashier", name: "Cashier", base_role: "staff", is_system: 0,
       permissions: { home: ["view"], newinvoice: ["view", "create"] }, user_count: 0 }],
+  deleted_reports: [{ id: 1, branch_id: 1, record_type: "invoice", record_id: 10,
+    record_no: "INV-1047", party_name: "Walk-in Customer", amount: 30,
+    due_amount: 0, cause: "Wrong entry", detail: "Deleted invoice",
+    deleted_by_name: "Admin", deleted_by_username: "admin",
+    deleted_at: new Date().toISOString() }],
+  totals: { sales: [], returns: [{ date: TODAY, branch_id: 1, total_bill: 800, profit: 0, qty: 1, count: 1 }],
+    exchanges: [], purchases: [], expenses: [], collections: [], supplier_payments: [],
+    damages: [], cash: [], advance_bookings: [], customer_due: [], supplier_due: [],
+    deleted_invoices: [{ date: TODAY, branch_id: 1, amount: 30, due: 0, count: 1 }] },
   pos_today_sales: [{ branch_id: 1, total: 0 }], section_errors: {}
 };
 
@@ -211,6 +224,22 @@ test("render smoke: dashboard, every route, POS search, receipt",
       assert.ok(modalBtns.some((t) => t.includes("POS Print")), "invoice view POS Print button");
       assert.ok(modalBtns.some((t) => t === "Print" || t.endsWith(" Print")), "invoice view A4 Print button");
       w.App.closeModal();
+      // Dashboard: today return + deleted invoice amount cards.
+      w.location.hash = "#/home";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("TODAY RETURN AMOUNT"), "today return card");
+      assert.ok(d.body.textContent.includes("800.00"), "today return amount value");
+      assert.ok(d.body.textContent.includes("TODAY DELETED INVOICE AMOUNT"), "deleted invoice card");
+      assert.ok(d.body.textContent.includes("30.00"), "deleted invoice amount value");
+      // Deleted Reports lives under Account category, lists the deleted
+      // invoice, and offers report print.
+      assert.ok(d.querySelector('a[href="#/deletedreports"]'), "Deleted Reports menu link");
+      w.location.hash = "#/deletedreports";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("INV-1047"), "deleted invoice in Deleted Reports");
+      assert.ok(d.body.textContent.includes("Deleted Invoice Amount"), "deleted invoice total");
+      assert.ok(d.body.textContent.includes("Print PDF (A4)"), "deleted report A4 print");
+      assert.ok(d.body.textContent.includes("POS Print (80mm)"), "deleted report POS print");
       assert.deepStrictEqual(errors, []);
     } finally { dom.window.close(); }
   });

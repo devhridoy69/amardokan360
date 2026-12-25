@@ -229,6 +229,19 @@ test("render smoke: dashboard, every route, POS search, receipt",
       await new Promise((res) => setTimeout(res, 250));
       assert.ok(d.body.textContent.includes("TODAY RETURN AMOUNT"), "today return card");
       assert.ok(d.body.textContent.includes("800.00"), "today return amount value");
+      // Dashboard heading follows Self/Branch switch.
+      assert.ok(d.body.textContent.includes("Branch Dashboard — Main Branch"),
+        "branch dashboard heading shows branch name");
+      w.App.setDashMode("self");
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.body.textContent.includes("Self Dashboard — Admin"),
+        "self dashboard heading shows own name");
+      assert.ok(!d.body.textContent.includes("Branch Dashboard — Main Branch"),
+        "branch heading gone in self mode");
+      w.App.setDashMode("branch");
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.body.textContent.includes("Branch Dashboard — Main Branch"),
+        "branch heading returns after switch back");
       assert.ok(d.body.textContent.includes("TODAY DELETED INVOICE AMOUNT"), "deleted invoice card");
       assert.ok(d.body.textContent.includes("30.00"), "deleted invoice amount value");
       // Deleted Reports lives under Account category, lists the deleted

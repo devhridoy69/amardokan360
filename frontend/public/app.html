@@ -4168,7 +4168,8 @@ function renderHome(){
      '<div class="toolbar" style="margin:0"><button type="button" class="btn sm" onclick="App.openBranch('+jsArg(sh.id)+',\'home\')">View Branch</button>'+
      '<button type="button" class="btn sm green" onclick="App.openBranch('+jsArg(sh.id)+',\'newinvoice\')">'+ic("camera")+' POS Sale</button></div></div>'}).join("")+'</div>');
  }
- return card("Dashboard — "+shopName(activeShopId()),"home",body)+counterTodayHtml()+branchSummary+card("","chart",lower)+recentLogsHtml();
+ var _dashTitle=_dashMode==="self"?"Self Dashboard — "+(_cu.name||_cu.username||""):"Branch Dashboard — "+shopName(activeShopId());
+ return card(_dashTitle,"home",body)+counterTodayHtml()+branchSummary+card("","chart",lower)+recentLogsHtml();
 }
 
 function logRowCells(l){return{cells:[esc(fmtDateTime(l.ts)),"<b>"+esc(l.userId)+"</b>",esc(l.userName),

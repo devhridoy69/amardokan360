@@ -10,6 +10,23 @@ function buildApp(opts={}){
   trustProxy:cfg.trustProxy,bodyLimit:3*1024*1024, // logo data-url headroom
   connectionTimeout:30000,keepAliveTimeout:65000,requestTimeout:30000,
   ajv:{customOptions:{removeAdditional:false,coerceTypes:'array'}}});
+ // HTTP -> HTTPS: only when the proxy/Apache explicitly says the
+ // original request was http (x-forwarded-proto). Behind Passenger the
+ // socket is always local http, so req.protocol alone would loop.
+ // The docroot .htaccess block installed by deploy/cpanel-deploy.sh is
+ // the primary redirect; this covers proxies that pass the header.
+ // AutoSSL challenges (/.well-known/) and localhost stay untouched.
+ app.addHook('onRequest',async(req,reply)=>{
+  if(process.env.FORCE_HTTPS==='0')return;
+  const proto=String(req.headers['x-forwarded-proto']||'').split(',')[0].trim().toLowerCase();
+  if(proto!=='http')return;
+  const host=String(req.headers.host||'').trim();
+  if(!/^[a-z0-9.-]+(:\d+)?$/i.test(host))return;
+  if(/^(localhost|127\.|::1|\[::1\])/i.test(host))return;
+  if(req.url.startsWith('/.well-known/'))return;
+  const target='https://'+host.replace(/:80$/i,'')+req.url;
+  return reply.code(req.method==='GET'||req.method==='HEAD'?301:308)
+   .header('Location',target).send();});
  // Browsers send Content-Type: application/json even on body-less DELETEs;
  // Fastify's default parser rejects the empty body (FST_ERR_CTP_EMPTY_JSON_BODY)
  // and the client saw a generic "Something went wrong". Treat empty as {}.

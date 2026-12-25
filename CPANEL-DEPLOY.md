@@ -38,6 +38,14 @@ restart. `.env` and `node_modules` in the app root are never touched.
 6. **SSL/DNS**: issue a Let's Encrypt certificate and make sure
    hridoyislam.me DNS points at this server, otherwise the live URL
    will not reach the app.
+7. **HTTPS redirect**: deploy appends one managed mod_rewrite block to
+   the domain document-root `.htaccess` whose `PassengerAppRoot`
+   points at this app (Passenger lines preserved, one-time
+   `.bak-amardokan360` backup, `/.well-known/` exempt for AutoSSL).
+   HTTP then 301-redirects to HTTPS. If no matching docroot is found,
+   enable cPanel → Domains → **Force HTTPS Redirect** manually.
+   The app also redirects when `x-forwarded-proto: http` is present
+   (`FORCE_HTTPS=0` disables only that app-level layer).
 
 ## Every update after that
 

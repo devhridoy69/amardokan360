@@ -3444,16 +3444,36 @@ function menuCleanLayout(layout){
     if(active===0)seen[route][2]=0;return}
    var item=[String(label2||known[route]).trim().slice(0,80)||known[route],route,active];
    seen[route]=item;items.push(item)});
+  var direct=String(c.direct||c.directRoute||"");
+  if(!items.some(function(it){return it[1]===direct&&it[2]!==0}))direct="";
   cats.push({id:String(c.id||("cat"+i)).slice(0,40),label:label,
-   icon:MENU_ICONS.indexOf(c.icon)>=0?c.icon:"grid",items:items})});
+   icon:MENU_ICONS.indexOf(c.icon)>=0?c.icon:"grid",items:items,
+   direct:direct||null})});
  if(!cats.length)return null;
+ var directModules=[],directSeen={};
+ (Array.isArray(layout.directModules)?layout.directModules:[]).slice(0,50).forEach(function(dm){
+  if(!dm||typeof dm!=="object")return;
+  var route=String(dm.route||dm.key||dm.id||"");
+  if(!known[route]||deletedSet[route]||directSeen[route])return;
+  if(inactiveSet[route]&&!MENU_PROTECTED[route])return;
+  directSeen[route]=1;
+  var found=null;
+  cats.forEach(function(c){c.items.forEach(function(it){if(it[1]===route)found=it})});
+  directModules.push({route:route,
+   label:String(dm.label||(found&&found[0])||known[route]).trim().slice(0,80)||known[route],
+   icon:MENU_ICONS.indexOf(dm.icon)>=0?dm.icon:"grid",
+   from:String(dm.from||"").slice(0,60)});
+  seen[route]=found||[known[route],route,1]});
+ if(directModules.length)cats.forEach(function(c){
+  c.items=c.items.filter(function(it){return !directSeen[it[1]]});
+  if(c.direct&&directSeen[c.direct])c.direct=null});
  /* A module added after the layout was saved must never vanish:
     append anything missing to Settings (or the last category). */
  var missing=Object.keys(known).filter(function(r){return !seen[r]&&!deletedSet[r]});
  if(missing.length){
   var target=cats.filter(function(c){return c.label.toLowerCase()==="settings"})[0]||cats[cats.length-1];
   missing.forEach(function(r){target.items.push([known[r],r,(inactiveSet[r]&&!MENU_PROTECTED[r])?0:1])})}
- return{categories:cats,deleted:Object.keys(deletedSet)}}
+ return{categories:cats,deleted:Object.keys(deletedSet),directModules:directModules}}
 function defaultMenuLayout(){
  var cats=[],byLabel={},seen={};
  function cat(label,icon){var key=label.toLowerCase();
@@ -3481,11 +3501,21 @@ function applyMenuLayout(layout){
   if(it[2]===0&&!MENU_PROTECTED[it[1]])MENU_INACTIVE[it[1]]=1})});
  function liveItems(c){return c.items.filter(function(it){return it[2]!==0})
   .map(function(it){return[it[0],it[1]]})}
- TOP=cats.map(function(c){return{label:c.label,icon:c.icon,items:liveItems(c)}});
+ TOP=cats.map(function(c){return{label:c.label,icon:c.icon,items:liveItems(c),
+  route:c.direct||null}});
  SIDE=cats.map(function(c){var items=liveItems(c);
+  if(c.direct)return{label:c.label,icon:c.icon,route:c.direct,items:items};
   if(items.length===1&&(items[0][1]==="home"||items[0][1]==="activitylogs"))
    return{label:c.label,icon:c.icon,route:items[0][1]};
   return{label:c.label,icon:c.icon,items:items}});
+ var directEntries=(MENU_LAYOUT.directModules||[]).map(function(dm){
+  return{label:dm.label,icon:dm.icon,route:dm.route,items:[[dm.label,dm.route]]}});
+ if(directEntries.length){
+  var at=0;
+  for(var _i=0;_i<cats.length;_i++)
+   if(cats[_i].items.some(function(it){return it[1]==="home"})){at=_i+1;break}
+  TOP.splice.apply(TOP,[at,0].concat(directEntries));
+  SIDE.splice.apply(SIDE,[at,0].concat(JSON.parse(JSON.stringify(directEntries))))}
  SIDE_OPEN=null;SIDE_ROUTE=null;
  return MENU_LAYOUT}
 function menuDraft(){if(!MENU_DRAFT)
@@ -3495,7 +3525,7 @@ function renderMenuLayout(){
  if(!can("menulayout","view"))
   return card("Menu Category Layout","grid",'<div class="empty">'+ic("lock")+' Menu layout permission required — ask Admin to grant it.</div>');
  var d=menuDraft(),edit=can("menulayout","edit");
- var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, tick/untick a module to show/hide it, or create a new category. Unticked modules are hidden for every user and their page cannot be opened until ticked again. <b>Save Layout</b> asks for your password, then applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
+ var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, tick/untick a module to show/hide it, set a category to Direct Open a module (like Dashboard, no submenu), promote any module to Direct Sidebar with its own icon, or create a new category. Unticked modules are hidden for every user and their page cannot be opened until ticked again. <b>Save Layout</b> asks for your password, then applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
   '<div class="toolbar no-print menu-tools">'+
   (edit?'<input class="in" id="menu-new-cat" placeholder="New category name" style="max-width:240px">'+
    '<select class="in" id="menu-new-icon" style="max-width:150px">'+MENU_ICONS.map(function(i){return '<option value="'+i+'">'+i+'</option>'}).join("")+'</select>'+
@@ -3505,7 +3535,16 @@ function renderMenuLayout(){
    '<button type="button" class="btn sm gray" onclick="App.menuResetDefault()">Reset to Default</button>'+
    '<button type="button" class="btn" onclick="App.menuSave()">'+ic("check")+' Save Layout</button>'
   :'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</div>';
- var body='<div class="menu-grid">'+d.categories.map(function(c,ci){
+ var directHtml='<section class="menu-cat" style="margin-bottom:14px"'+(edit?' ondragover="App.menuDragOver(event)" ondrop="App.menuDropDirect(event)"':"")+'>'+
+  '<header class="menu-cat-head"><span class="menu-cat-ic">'+ic("grid")+'</span><b>Direct Sidebar</b><span class="badge">'+((d.directModules||[]).length)+'</span></header>'+
+  '<p class="helper" style="padding:8px 10px 0">Modules here sit at the top level of the left sidebar like Dashboard — click opens the module directly, no submenu. Drag a module here or use its ↑ button, choose its icon, then Save Layout. Remove returns it to its category.</p>'+
+  '<div class="menu-items">'+(((d.directModules||[]).length)?d.directModules.map(function(dm,di){
+   return '<div class="menu-chip"><span class="menu-cat-ic">'+ic(dm.icon)+'</span>'+
+    '<span class="menu-chip-label" style="flex:1">'+esc(dm.label)+'</span>'+
+    (edit?'<select class="menu-move" title="Sidebar icon" aria-label="Icon for '+esc(dm.label)+'" onchange="App.menuDirectIcon('+di+',this.value)">'+MENU_ICONS.map(function(i){return '<option value="'+i+'"'+(dm.icon===i?" selected":"")+'>'+i+'</option>'}).join("")+'</select>'+
+     '<button type="button" class="iconbtn" title="Remove from Direct Sidebar (returns to category)" aria-label="Remove '+esc(dm.label)+' from Direct Sidebar" onclick="App.menuRemoveDirect('+di+')">✕</button>':"")+
+    '</div>'}).join(""):'<div class="menu-empty">No direct sidebar module yet — drag a module here</div>')+'</div></section>';
+ var body=directHtml+'<div class="menu-grid">'+d.categories.map(function(c,ci){
   return '<section class="menu-cat" data-cat="'+ci+'"'+(edit?' ondragover="App.menuDragOver(event)" ondrop="App.menuDrop(event,'+ci+')"':"")+'>'+
    '<header class="menu-cat-head"'+(edit?' draggable="true" ondragstart="App.menuCatDragStart(event,'+ci+')" title="Drag to reorder category"':"")+'>'+
    '<span class="menu-cat-ic">'+ic(c.icon)+'</span>'+
@@ -3515,7 +3554,10 @@ function renderMenuLayout(){
    (edit?'<button type="button" class="iconbtn" title="Move category left" onclick="App.menuCatMove('+ci+',-1)">‹</button>'+
          '<button type="button" class="iconbtn" title="Move category right" onclick="App.menuCatMove('+ci+',1)">›</button>'+
          '<button type="button" class="iconbtn" title="Delete category" onclick="App.menuDelCategory('+ci+')">'+ic("trash")+'</button>':"")+
-   '</header><div class="menu-items">'+
+   '</header>'+
+   (edit?'<div class="menu-direct" style="display:flex;align-items:center;gap:8px;padding:8px 10px 0"><label style="font-size:12px;font-weight:600;white-space:nowrap">Direct Open</label><select class="in" style="flex:1;min-width:0" title="Category click opens this module directly, no submenu" aria-label="Direct Open module for '+esc(c.label)+'" onchange="App.menuDirectOpen('+ci+',this.value)"><option value="">Submenu (default)</option>'+c.items.filter(function(it){return it[2]!==0}).map(function(it){return '<option value="'+esc(it[1])+'"'+(c.direct===it[1]?" selected":"")+'>'+esc(it[0])+'</option>'}).join("")+'</select></div>'
+        :(c.direct?'<div class="helper" style="padding:8px 10px 0">Direct Open: '+esc((c.items.filter(function(it){return it[1]===c.direct})[0]||[])[0]||c.direct)+'</div>':""))+
+   '<div class="menu-items">'+
    (c.items.length?c.items.map(function(it,ii){
      var off=it[2]===0,prot=!!MENU_PROTECTED[it[1]];
      return '<div class="menu-chip'+(off?" off":"")+'"'+(edit?' draggable="true" ondragstart="App.menuDragStart(event,'+ci+','+ii+')" ondragover="App.menuDragOver(event)" ondrop="App.menuDrop(event,'+ci+','+ii+')" title="Drag to move module"':"")+'>'+
@@ -3524,6 +3566,7 @@ function renderMenuLayout(){
            :'<input type="checkbox" class="menu-check" disabled '+(off?"":"checked ")+'aria-label="'+esc(it[0])+(off?" hidden":" shown")+'">')+
       (edit?'<input class="in menu-chip-name" value="'+esc(it[0])+'" aria-label="Module name" title="Rename module" onchange="App.menuRenameModule('+ci+','+ii+',this.value)">'
            :'<span class="menu-chip-label">'+esc(it[0])+'</span>')+
+      (edit&&!off?'<button type="button" class="iconbtn" title="Make Direct Sidebar module" aria-label="Make '+esc(it[0])+' a Direct Sidebar module" onclick="App.menuPromoteDirect('+ci+','+ii+')">↑</button>':"")+
       (edit&&["Admin","Super Admin"].includes(currentUser().role)&&!prot?'<button type="button" class="iconbtn" title="Delete module" aria-label="Delete module '+esc(it[0])+'" onclick="App.menuDeleteModule('+ci+','+ii+')">'+ic("trash")+'</button>':"")+
       (edit?'<select class="menu-move" title="Move to category" aria-label="Move '+esc(it[0])+' to category" onchange="App.menuMoveTo('+ci+','+ii+',this.value)">'+
         d.categories.map(function(t,ti){return '<option value="'+ti+'"'+(ti===ci?" selected":"")+'>'+esc(t.label)+'</option>'}).join("")+'</select>':"")+
@@ -3579,6 +3622,8 @@ function renderShell(){
  if(window.App&&App.topClose)App.topClose();
  document.getElementById("topnav").innerHTML=TOP.map(function(m,i){
   var items=m.items.filter(function(it){return canAccessRoute(it[1])});
+  if(m.route&&canAccessRoute(m.route))
+   return '<div class="tnav" data-tnav="'+i+'"><button type="button" title="'+esc(m.label)+'" onclick="App.sideGo('+jsArg(m.route)+')">'+ic(m.icon)+esc(m.label)+'</button></div>';
   if(!items.length||(items.length===1&&items[0][1]==="logout"))return "";
   return '<div class="tnav" data-tnav="'+i+'"><button type="button" aria-haspopup="true" aria-expanded="false" onclick="App.topToggle(event,'+i+')" onmouseenter="App.topHover('+i+',this)">'+ic(m.icon)+esc(m.label)+((m.badge==="lowstock"?lowStockCount():m.badge)?' <span class="badge">'+(m.badge==="lowstock"?lowStockCount():m.badge)+'</span>':"")+'</button></div>'}).join("");
  if(window.App&&App.topNavSync)setTimeout(function(){App.topNavSync()},30);
@@ -3588,8 +3633,9 @@ function renderShell(){
  _sideEl.innerHTML=
   '<div class="side-head"><div class="side-logo">'+logoHtml("logo-side")+logoMarkHtml()+'</div><div class="side-meta"><span class="side-admin">'+esc(cu.name)+' ('+esc(cu.userId)+') · '+esc(shopName(activeShopId()))+'</span></div></div>'+
   '<div class="side-menu">'+SIDE.map(function(m,i){
-   if(!m.items){if(!canAccessRoute(m.route))return "";
+   if(m.route&&canAccessRoute(m.route)){
     return '<div class="sitem'+(cur===m.route?" active":"")+'"><button type="button" title="'+esc(m.label)+'" onclick="App.sideGo('+jsArg(m.route)+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span></button></div>'}
+   if(!m.items)return "";
    var items=m.items.filter(function(it){return canAccessRoute(it[1])});
    if(!items.length)return "";
    var has=items.some(function(it){return it[1]===cur});
@@ -10397,7 +10443,40 @@ var App={
   render(false)},
  menuMoveTo:function(ci,ii,ti){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
   ti=parseInt(ti,10);var d=menuDraft();if(!d.categories[ti]||ti===ci)return;
-  var item=d.categories[ci].items.splice(ii,1)[0];if(item)d.categories[ti].items.push(item);render(false)},
+  var item=d.categories[ci].items.splice(ii,1)[0];
+  if(item){if(d.categories[ci].direct===item[1])d.categories[ci].direct=null;
+   d.categories[ti].items.push(item)}render(false)},
+ menuPromoteDirect:function(ci,ii){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var d=menuDraft(),c=d.categories[ci],item=c&&c.items[ii];if(!item)return;
+  if(item[2]===0)return toast("Unticked module cannot be Direct Sidebar — tick it first","err");
+  c.items.splice(ii,1);if(c.direct===item[1])c.direct=null;
+  if(!d.directModules)d.directModules=[];
+  if(!d.directModules.some(function(x){return x.route===item[1]}))
+   d.directModules.push({route:item[1],label:item[0],icon:c.icon||"grid",from:c.label});
+  render(false);toast(item[0]+" is now Direct Sidebar — choose its icon, then Save Layout")},
+ menuDropDirect:function(e){e.preventDefault();e.stopPropagation();
+  document.querySelectorAll(".menu-cat.drop-ok").forEach(function(el){el.classList.remove("drop-ok")});
+  if(!can("menulayout","edit")||!MENU_DRAG||MENU_DRAG.kind!=="item")return;
+  var ci=MENU_DRAG.ci,ii=MENU_DRAG.ii;MENU_DRAG=null;App.menuPromoteDirect(ci,ii)},
+ menuRemoveDirect:function(di){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var d=menuDraft(),dm=(d.directModules||[])[di];if(!dm)return;
+  d.directModules.splice(di,1);
+  var target=d.categories.filter(function(c){return c.label===dm.from})[0]||d.categories[0];
+  if(target&&!target.items.some(function(it){return it[1]===dm.route}))
+   target.items.push([dm.label,dm.route,1]);
+  render(false);toast(dm.label+" returned to "+(target?target.label:"category")+" — Save Layout to apply")},
+ menuDirectIcon:function(di,icon){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var d=menuDraft(),dm=(d.directModules||[])[di];if(!dm)return;
+  if(MENU_ICONS.indexOf(icon)<0)return;
+  dm.icon=icon;render(false);toast(dm.label+" icon: "+icon+" — Save Layout to apply")},
+ menuDirectOpen:function(ci,route){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var d=menuDraft(),c=d.categories[ci];if(!c)return;
+  route=String(route||"");
+  if(route&&!c.items.some(function(it){return it[1]===route&&it[2]!==0}))
+   return toast("Direct Open module must be an active module in this category","err");
+  c.direct=route||null;render(false);
+  toast(route?(c.label+" will open "+((c.items.filter(function(it){return it[1]===route})[0]||[])[0]||route)+" directly — Save Layout to apply for all users")
+            :(c.label+" will show its submenu again — Save Layout to apply for all users"))},
  menuRename:function(ci,name){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
   name=String(name||"").trim().slice(0,60);var d=menuDraft();
   if(!name){toast("Category name is required");render(false);return}
@@ -10412,7 +10491,9 @@ var App={
  menuToggleModule:function(ci,ii){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
   var d=menuDraft(),item=d.categories[ci]&&d.categories[ci].items[ii];if(!item)return;
   if(MENU_PROTECTED[item[1]])return toast("This module cannot be switched off");
-  item[2]=item[2]===0?1:0;render(false);
+  item[2]=item[2]===0?1:0;
+  if(item[2]===0&&d.categories[ci].direct===item[1])d.categories[ci].direct=null;
+  render(false);
   toast(item[0]+" is now "+(item[2]===0?"Inactive":"Active")+" — Save Layout to apply for all users")},
  menuAddCategory:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
   var input=document.getElementById("menu-new-cat"),icon=document.getElementById("menu-new-icon");

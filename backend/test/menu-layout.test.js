@@ -69,3 +69,24 @@ test("menu layout: every Save Layout asks password, wrong/no password no save",(
  assert.ok(!api2.includes('MENU_DRAFT = null;\n      if (window.render) render(false);\n      if (window.toast) toast("Menu layout was not saved'));
  assert.ok(html.includes("menuSaveWithPassword(pw,before)"));
 });
+
+test("menu layout: category Direct Open module, unset returns submenu",()=>{
+ for(const s of ["menuDirectOpen","Direct Open","Submenu (default)",
+  "direct:direct||null","route:c.direct||null",
+  "will show its submenu again"])assert.ok(html.includes(s),s);
+ // sidebar + topnav direct click, permission fallback to submenu
+ assert.ok(html.includes("if(m.route&&canAccessRoute(m.route))"));
+ const rep=fs.readFileSync(path.join(ROOT,"backend/src/routes/reports.js"),"utf8");
+ assert.ok(rep.includes("Invalid direct open module"));
+ // save still password-gated (existing flow covers direct changes)
+ assert.ok(html.includes('App.menuPasswordModal("Save Menu Layout"'));
+});
+
+test("menu layout: Direct Sidebar promote/icon/remove returns category",()=>{
+ for(const s of ["menuPromoteDirect","menuRemoveDirect","menuDirectIcon",
+  "menuDropDirect","Direct Sidebar","Make Direct Sidebar module",
+  "Remove from Direct Sidebar (returns to category)","Sidebar icon",
+  "directModules:directModules"])assert.ok(html.includes(s),s);
+ const rep=fs.readFileSync(path.join(ROOT,"backend/src/routes/reports.js"),"utf8");
+ assert.ok(rep.includes("Invalid direct sidebar module"));
+});

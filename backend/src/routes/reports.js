@@ -919,6 +919,15 @@ module.exports=async app=>{
       &&['home','menulayout','logout'].includes(String(it[1])))
       throw bad('This module cannot be switched off');}}
    if(itemCount>400)throw bad('Menu layout is too large');
+   // Direct Open: category click opens the target module directly
+   // (no submenu). Target must be an active item of that category;
+   // null/absent = normal submenu.
+   for(const c of v.categories){
+    if(c.direct==null||c.direct==='')continue;
+    if(!/^[a-z0-9_-]{1,60}$/i.test(String(c.direct))
+     ||!c.items.some(it=>String(it[1])===String(c.direct)
+       &&it[2]!==0&&it[2]!==false&&it[2]!=='0'))
+     throw bad('Invalid direct open module');}
    // Deleted modules: Admin/Super Admin only, password re-entry,
    // protected modules can never be deleted. Data is preserved —
    // only the menu entry/route is hidden; deleted stays deleted.
@@ -935,6 +944,20 @@ module.exports=async app=>{
    // (restore) is rejected for everyone, Admin included.
    if(curDeleted.some(r=>!deleted.includes(r)))
     throw bad('Deleted modules cannot be restored');
+   // Direct Sidebar modules: top-level sidebar entry with chosen
+   // icon. Route must be valid and not deleted; label/icon bounded.
+   const directModules=Array.isArray(v.directModules)?v.directModules:[];
+   if(directModules.length>50)throw bad('Invalid direct sidebar module');
+   const _dmSeen=new Set();
+   for(const dm of directModules){
+    if(!dm||typeof dm!=='object'
+     ||!/^[a-z0-9_-]{1,60}$/i.test(String(dm.route||''))
+     ||deleted.includes(String(dm.route))||_dmSeen.has(String(dm.route))
+     ||!clean(dm.label,80)
+     ||!['home','file','box','cart','users','user','wallet','gear',
+        'grid','history','shield','truck','store','chart'].includes(dm.icon))
+     throw bad('Invalid direct sidebar module');
+    _dmSeen.add(String(dm.route));}
    const changed=deleted.some(r=>!curDeleted.includes(r));
    if(changed&&!['admin','superadmin'].includes(req.user.role))
     throw forbidden('Only Admin can delete a module');

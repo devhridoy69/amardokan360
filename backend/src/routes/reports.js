@@ -413,12 +413,13 @@ module.exports=async app=>{
    [from,to,from,to,from,to,from,to,from,to,from,to,from,to,from,to,
     from,to,to,to,to,to,to,...args,p.limit,p.offset]);
   /* Opening + Purchase - PurchaseReturn - Sale + Return + TransferIn
-     - TransferOut + ManualUpdate - Damage = Closing (all movements). */
+     - TransferOut + ManualUpdate - Damage = Stock Left (all movements). */
   for(const r of rows){
-   // Closing as of `to`, not today's stock for a past range.
+   // Stock Left as of `to`, not today's stock for a past range.
    r.current_stock=Number(r.closing_stock);
    r.closing_stock=Number(r.closing_stock)-Number(r.after_net_qty||0);
    r.branch_qty=r.closing_stock;
+   r.stock_left=r.closing_stock;
    r.total_qty=r.closing_stock+Number(r.warehouse_qty||0);
    r.opening_stock=Number(r.closing_stock)-Number(r.purchase_qty)
     +Number(r.purchase_return_qty)+Number(r.sale_qty)-Number(r.return_qty)

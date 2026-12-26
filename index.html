@@ -4400,7 +4400,7 @@ function invoiceProfit(r){var cost=(r.items||[]).reduce(function(a,i){var p=S.pr
   return a+((i.buy!=null&&i.buy!==""?+i.buy||0:(p?+p.buy||0:0))*(+i.qty||0))},0);
  return r2((+r.totalBill||0)-cost)}
 function catName(g){g=String(g==null?"":g).trim();return g||"Uncategorized"}
-function prodGroupOptions(){var o=(S.prodGroups||[]).slice();if(S.products.some(function(p){return catName(p.group)==="Uncategorized"})&&!o.some(function(g){return (g.name||g)==="Uncategorized"}))o.push({name:"Uncategorized"});return o}
+function prodGroupOptions(){var o=(S.prodGroups||[]).slice();(S.products||[]).forEach(function(p){var n=catName(p.group);if(n&&!o.some(function(g){return (g.name||g)===n}))o.push({name:n})});return o}
 function r2(n){return Math.round((+n||0)*100)/100}
 function payHist(r){return (r.payments&&r.payments.length)?r.payments:((+r.payment||0)>0.004?[{date:r.date,account:r.account||"Cash",amount:+r.payment}]:[])}
 function reversePayments(r,store){payHist(r).forEach(function(h){adjAccount(h.account||r.account||"Cash",store==="purchases"?+(+h.amount||0):-(+h.amount||0))})}
@@ -5710,7 +5710,10 @@ function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart
    var pur=aggQty("purchase_items","qty",p,function(x){return !x.warehouse_id});
    if(pur==null)pur=localItems("purchases",p,null,function(r){return !r.warehouseId});
    var sale=aggQty("sale_items","gross_qty",p);
-   if(sale==null)sale=localItems("invoices",p)+localItems("returns",p,function(r){return r.date});
+   if(sale!=null&&!sale){var _n=aggQty("sale_items","qty",p),_rt=aggQty("sale_items","returned_qty",p);
+     if(_n!=null)sale=q3(_n+(_rt||0))}
+   var saleLocal=localItems("invoices",p)+localItems("returns",p,function(r){return r.date});
+   if(sale==null||saleLocal>sale)sale=saleLocal;
    var exNew=exchAgg(p,"new"),exNewInv=exchAgg(p,"new","invoice_date");
    if(exNew==null){exNew=exchLocal(p,"newItems");exNewInv=exchLocal(p,"newItems","invoiceDate")}
    /* Exchange new items sit on the original invoice (sale date) in
@@ -5907,16 +5910,16 @@ function stockBranchOptions(){return userAllowedShops().map(function(sh){return{
 function stockBranchDefault(){var a=userAllowedShops();return a.length>1?"":((a[0]||{}).id||"")}
 function stockBranchShort(name){var s=String(name||"").replace(/\b(super\s*shop|supershop|shop)\b/gi," ").replace(/\s+/g," ").trim();return s||String(name||"Branch")}
 REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",paginate:true,per:20,fit:true,printOpts:true,noBanner:true,biz:false,compactBar:true,dateRange:true,defaultQuick:"Today",
- note:"Movements are for the selected date range (default today). Opening is period-start stock (never negative). Opening + Purchase - Purchase Return - Sale + Return + Transfer In - Transfer Out + Manual Update - Damage = Closing. Closing Stock is the current stock.",
+ note:"Movements are for the selected date range (default today). Opening is period-start stock (never negative). Opening + Purchase - Purchase Return - Sale + Return + Transfer In - Transfer Out + Manual Update - Damage = Stock Left. Stock Left is the current stock.",
  subHead:function(f){var shops=stockReportShops(f);return "Branch: "+((f&&f.branch&&shops.length===1)?shops[0].name:(shops.length>1?"All Branch":shops.map(function(sh){return sh.name}).join(", ")))},
  filters:dateFilters().concat([
   {k:"qstock",label:"Search Stock",type:"text",live:true,ph:"Search product"},
   {k:"group",label:"Category Name",type:"catsearch",ph:"Search category",allLabel:"All Categories",options:function(){return prodGroupOptions()}},
   {k:"branch",label:"Branch",type:"select",ph:"All Branch",def:stockBranchDefault,
    noPh:function(){return userAllowedShops().length<=1},options:stockBranchOptions}]),
- cols:function(){var shops=stockReportShops(ui("stock").f);return ["SL","Product","Category","Unit","Opening","Purchase","Purchase Return","Sale","Return","Transfer In","Transfer Out","Manual Update","Damage","Closing"].concat(shops.map(function(sh){return stockBranchShort(sh.name)+" Stock"})).concat(["Discount","Alert Qty"].concat(canSeeCost()?["Purchase Price","Stock Value"]:[]).concat(["Last User"]))},
+ cols:function(){var shops=stockReportShops(ui("stock").f);return ["SL","Product","Category","Unit","Opening","Purchase","Purchase Return","Sale","Return","Transfer In","Transfer Out","Manual Update","Damage","Stock Left"].concat(shops.map(function(sh){return stockBranchShort(sh.name)+" Stock"})).concat(["Discount","Alert Qty"].concat(canSeeCost()?["Purchase Price","Stock Value"]:[]).concat(["Last User"]))},
  colMeta:function(){var shops=stockReportShops(ui("stock").f);
-  var base=[{w:38,cls:"c-num"},{w:150,cls:"c-prod"},{w:92},{w:52,cls:"c-unit"},{w:74,cls:"c-num",title:"Opening Stock"},{w:74,cls:"c-num",title:"Purchase Quantity"},{w:84,cls:"c-num",title:"Purchase Return Quantity"},{w:62,cls:"c-num",title:"Sale Quantity"},{w:62,cls:"c-num",title:"Return Quantity"},{w:76,cls:"c-num",title:"Transfer In Quantity"},{w:80,cls:"c-num",title:"Transfer Out Quantity"},{w:84,cls:"c-num",title:"Manual Stock Update Quantity"},{w:68,cls:"c-num",title:"Damage Quantity"},{w:80,cls:"c-num c-close",title:"Closing Stock"}];
+  var base=[{w:38,cls:"c-num"},{w:150,cls:"c-prod"},{w:92},{w:52,cls:"c-unit"},{w:74,cls:"c-num",title:"Opening Stock"},{w:74,cls:"c-num",title:"Purchase Quantity"},{w:84,cls:"c-num",title:"Purchase Return Quantity"},{w:62,cls:"c-num",title:"Sale Quantity"},{w:62,cls:"c-num",title:"Return Quantity"},{w:76,cls:"c-num",title:"Transfer In Quantity"},{w:80,cls:"c-num",title:"Transfer Out Quantity"},{w:84,cls:"c-num",title:"Manual Stock Update Quantity"},{w:68,cls:"c-num",title:"Damage Quantity"},{w:80,cls:"c-num c-close",title:"Stock Left"}];
   return base.concat(shops.map(function(sh){return{w:96,cls:"c-num",title:sh.name+" Stock"}}))
    .concat([{w:190,cls:"c-disc"},{w:64,cls:"c-num",title:"Alert Quantity"}].concat(canSeeCost()?[{w:88,cls:"c-money"},{w:100,cls:"c-money"}]:[]).concat([{w:110,cls:"c-user"}]))},
  tableMinWidth:function(){return 1628+96*stockReportShops(ui("stock").f).length},
@@ -5929,7 +5932,7 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
    if(toks.length){var hay=(p.name+" "+(p.code||"")+" "+(p.barcode||"")+" "+(p.group||"")).toLowerCase();
     if(!toks.every(function(t){return hay.indexOf(t)>=0}))return false}
    return true});
-  function match(i,p){return (i.code&&p.code)?i.code===p.code:i.name===p.name}
+  function match(i,p){return (i.productId&&String(i.productId)===String(p.id))||((i.code&&p.code)?i.code===p.code:i.name===p.name)}
   function qtyIn(store,p){return scoped(store)
     .reduce(function(a,r){return a+(r.items||[]).filter(function(i){return match(i,p)}).reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
   function exchQty(p,key){return scoped("exchanges")
@@ -5946,8 +5949,8 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
    scoped("damages").forEach(function(r){if(r.product===p.name)consider(r.date,r.user,null)});
    return best}
   function shopCells(p){return shops.map(function(sh){var e=shopEntry(p,sh.id);
-   if(!e)return '<span class="na" title="Not available in '+esc(sh.name)+'">—</span>';
-   return num(e.qty)+(+e.qty<=0?'<div class="stock-out">Stock out</div>':"")})}
+   var q=e?+e.qty||0:0;
+   return num(q)+(q<=0?'<div class="stock-out">Stock out</div>':"")})}
   function discCell(p){var parts=shops.map(function(sh){var e=shopEntry(p,sh.id);
     return e&&discountAmount(p,e)>0?{sh:sh,txt:discountText(p,e)}:null}).filter(Boolean);
    if(!parts.length)return '<span class="na">—</span>';
@@ -5974,7 +5977,7 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
        .reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
    var _sb=f.branch?String(f.branch):"";
    function aggQ(key,field,extra,dateField){
-     if(!aggRows(key))return null;
+     if(!aggRows(key)||!aggRows(key).length)return null;
      return aggSum(key,field,{start:range.start,end:range.end,branch:_sb,
        dateField:dateField||undefined,
        match:function(x){return aggMatch(x)&&(!extra||extra(x))}})||0}
@@ -5990,7 +5993,10 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
       items move from the original invoice date to the exchange date
       (they already sit on the invoice, so never add them twice). */
    var sale=aggQ("sale_items","gross_qty");
-   if(sale==null)sale=localQty("invoices")+localQty("returns",function(r){return r.date});
+   if(sale!=null&&!sale){var _net=aggQ("sale_items","qty"),_rtn=aggQ("sale_items","returned_qty");
+     if(_net!=null)sale=q3(_net+(_rtn||0))}
+   var saleLocal=localQty("invoices")+localQty("returns",function(r){return r.date});
+   if(sale==null||saleLocal>sale)sale=saleLocal;
    var exNew=aggQ("exchange_items","qty",function(x){return x.kind==="new"});
    var exNewInv=aggQ("exchange_items","qty",function(x){return x.kind==="new"},"invoice_date");
    if(exNew==null){exNew=exchLocal("newItems");exNewInv=exchLocal("newItems","invoiceDate")}
@@ -6029,7 +6035,7 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
    pur=q3(pur);pret=q3(pret);dmg=q3(dmg);tin=q3(tin);tout=q3(tout);man=q3(man);
    var close=q3(shops.reduce(function(a,sh){return a+branchStockQty(p,sh.id)},0));
    /* Opening + Purchase - PurchaseReturn - Sale + Return + TransferIn
-      - TransferOut + ManualUpdate - Damage = Closing. Opening is the
+      - TransferOut + ManualUpdate - Damage = Stock Left. Opening is the
       real period-start stock; it is never negative — a negative plug
       means stock left through an unrecorded outflow, netted into
       Manual Update so the equation and totals stay synchronized. */
@@ -6045,7 +6051,7 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
      .concat([discCell(p),p.alert].concat(canSeeCost()?[money(p.buy),money(x.close*(+p.buy||0))]:[])
       .concat([x.lu?esc(x.lu.user)+'<div class="meta">'+fmtDate(x.lu.date)+"</div>":"—"]))}}),
    raw:data.map(function(x,i){var p=x.p;return[i+1,p.name+(p.code?" ("+p.code+")":""),catName(p.group),p.unit,x.open,x.pur,x.pret,x.sale,x.ret,x.tin,x.tout,x.man,x.dmg,x.close]
-     .concat(shops.map(function(sh){var e=shopEntry(p,sh.id);return e?e.qty:"Not available"}))
+     .concat(shops.map(function(sh){var e=shopEntry(p,sh.id);return e?+e.qty||0:0}))
      .concat([shops.map(function(sh){var e=shopEntry(p,sh.id);return e?sh.name+": "+discountText(p,e):""}).join("; "),
       p.alert].concat(canSeeCost()?[p.buy,x.close*(+p.buy||0)]:[]).concat([x.lu?x.lu.user+" ("+x.lu.date+")":""]))}),
    footer:["","Total","","",num(t.open),num(t.pur),num(t.pret),num(t.sale),num(t.ret),num(t.tin),num(t.tout),num(t.man),num(t.dmg),num(t.close)]

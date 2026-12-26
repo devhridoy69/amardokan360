@@ -105,7 +105,7 @@ test('A11/A14 product + stock report legs',()=>{
  assert.match(reports,/LEFT JOIN products p ON p\.id=ii\.product_id/);
  assert.match(reports,/exchange_return_qty/);
  assert.match(reports,/warehouse_qty/);
- assert.match(reports,/Closing as of/);
+ assert.match(reports,/Stock Left as of/);
  const tq=totalsQueries(c=>({sql:`${c} IN (?)`,params:[1]}));
  assert.match(tq.sale_items[0],/SUM\(ii\.qty-ii\.returned_qty\)/);
 });

@@ -123,7 +123,7 @@ function jsonRes(obj, status) {
     json: async () => obj, text: async () => JSON.stringify(obj) };
 }
 
-async function load(mode) {
+async function load(mode, boot) {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const apiClient = fs.readFileSync(
     path.join(ROOT, "frontend", "public", "api-client.js"), "utf8");
@@ -137,7 +137,7 @@ async function load(mode) {
         if (url.includes("/api/auth/refresh"))
           return mode === "loggedin" ? jsonRes({ token: "t", csrf: "c" }) : jsonRes({ error: "no" }, 401);
         if (url.includes("/api/auth/login")) return jsonRes({ token: "t", csrf: "c", user: BOOTSTRAP.user });
-        if (url.includes("/api/bootstrap")) return jsonRes(BOOTSTRAP);
+        if (url.includes("/api/bootstrap")) return jsonRes(boot || BOOTSTRAP);
         return jsonRes({ ok: true });
       };
       window.addEventListener("error", (e) =>
@@ -675,6 +675,106 @@ test("render smoke: dashboard, every route, POS search, receipt",
       assert.ok(d.body.textContent.includes("Deleted Invoice Amount"), "deleted invoice total");
       assert.ok(d.body.textContent.includes("Print PDF (A4)"), "deleted report A4 print");
       assert.ok(d.body.textContent.includes("POS Print (80mm)"), "deleted report POS print");
+      assert.deepStrictEqual(errors, []);
+    } finally { dom.window.close(); }
+  });
+
+test("stock report live scenario: real Sale, Manual 0, Stock Left",
+  { skip: !JSDOM && "jsdom not installed" }, async () => {
+    const boot = JSON.parse(JSON.stringify(BOOTSTRAP));
+    boot.branches = [{ id: 1, name: "Main Branch", status: "active" },
+      { id: 2, name: "Konabar Branch", status: "active" },
+      { id: 3, name: "Polli bydut Branch", status: "active" }];
+    boot.user.branches = boot.branches;
+    const P = (id, name, group, stock, buy, sell) => ({ id, name,
+      barcode: "BC" + id, group_name: group, unit: "Pcs",
+      buy_price: buy, sell_price: sell, alert_qty: 5,
+      stock: stock.map(([b, q]) => ({ branch_id: b, qty: q,
+        reserved_qty: 0, discount: 0 })) });
+    boot.products = [
+      P(1, "Gorur Mangsho", "Meat", [[1, 46.8]], 600, 750),
+      P(2, "Ace", "Grocery", [[1, 26], [2, 20]], 20, 30),
+      P(3, "Roll", "Grocery", [[1, 304]], 25, 50),
+      P(4, "Volt Battery", "Grocery", [[1, 79]], 15, 25),
+      P(5, "Water", "Grocery", [[1, 206]], 9.5, 20),
+      P(6, "Murgi", "Meat", [[1, 50]], 90, 150),
+      P(7, "op", "Grocery", [[1, 30]], 10, 30),
+      P(8, "Super Glue", "Grocery", [[1, 330]], 15, 55)];
+    boot.product_groups = [];
+    const inv = (id, items) => ({ id, branch_id: 1,
+      invoice_no: "INV-" + id, sale_date: TODAY,
+      customer_name: "Walk-in Customer", status: "completed",
+      subtotal: 0, total_bill: 0, payment: 0, due: 0, total_due: 0,
+      items: items.map(([pid, name, qty]) => ({ product_id: pid,
+        product_name: name, price: 1, rate: 1, qty })) });
+    boot.invoices = [inv(1055, [[3, "join roll", 1], [2, "Ace", 2]]),
+      inv(1056, [[1, "Gorur Mangsho", 3.2]]),
+      inv(1057, [[4, "Volt Battery", 1], [5, "Water", 2], [5, "Water", 1]]),
+      inv(1058, [[5, "Water", 2]])];
+    boot.purchases = []; boot.damages = [];
+    // Older-backend totals shape: sale_items WITHOUT gross_qty
+    // (qty is net of returned_qty) — Sale must still be real gross.
+    boot.totals = { sales: [], returns: [], exchanges: [], purchases: [],
+      expenses: [], collections: [], supplier_payments: [], damages: [],
+      sale_items: [[1, "Gorur Mangsho", 3.2, 0], [2, "Ace", 2, 0],
+        [3, "Roll", 1, 0], [4, "Volt Battery", 1, 0],
+        [5, "Water", 4, 1]].map(([pid, name, qty, rtn]) =>
+        ({ date: TODAY, branch_id: 1, product_id: pid, product: name,
+          code: "BC" + pid, group_name: "Grocery", qty,
+          returned_qty: rtn, net_qty: qty, line_net: 0, buy_total: 0 })),
+      return_items: [],
+      purchase_items: [[1, "Gorur Mangsho", 50], [6, "Murgi", 50],
+        [7, "op", 30], [4, "Volt Battery", 80], [5, "Water", 210]]
+        .map(([pid, name, qty]) => ({ date: TODAY, branch_id: 1,
+          product_id: pid, product: name, code: "BC" + pid,
+          supplier_id: 1, supplier: "Test Supplier",
+          warehouse_id: null, qty, returned_qty: 0,
+          buy_total: 0, sell_total: 0 })),
+      purchase_return_items: [],
+      exchange_items: [
+        { date: TODAY, invoice_date: TODAY, branch_id: 1, product_id: 5,
+          product: "Water", kind: "returned", qty: 1 },
+        { date: TODAY, invoice_date: TODAY, branch_id: 1, product_id: 5,
+          product: "Water", kind: "new", qty: 1 }],
+      stock_movements: [], cash: [], advance_bookings: [],
+      customer_due: [], supplier_due: [], deleted_invoices: [] };
+    const { dom, errors } = await load("loggedin", boot);
+    const w = dom.window, d = w.document;
+    try {
+      w.location.hash = "#/stock";
+      await new Promise((res) => setTimeout(res, 400));
+      const heads = [...d.querySelectorAll("main thead th")]
+        .map((x) => x.textContent.replace(/\s+/g, " ").trim());
+      assert.ok(heads.includes("Stock Left"), "Stock Left header: " + heads);
+      assert.ok(!heads.includes("Closing"), "no Closing header");
+      const row = (name) => [...d.querySelectorAll("main tbody tr")]
+        .find((tr) => tr.textContent.includes(name));
+      const cells = (name) => [...row(name).querySelectorAll("td")]
+        .map((x) => x.textContent.replace(/\s+/g, " ").trim());
+      // Opening,Purchase,PReturn,Sale,Return,TIn,TOut,Manual,Damage,StockLeft
+      assert.deepStrictEqual(cells("Gorur Mangsho").slice(4, 14),
+        ["0", "50", "0", "3.2", "0", "0", "0", "0", "0", "46.8"],
+        "Gorur sale in Sale column, Manual 0");
+      assert.equal(cells("Ace")[7], "2", "Ace Sale 2");
+      assert.equal(cells("Ace")[4], "48", "Ace Opening 48");
+      assert.equal(cells("Roll")[7], "1", "Roll Sale 1");
+      assert.equal(cells("Volt Battery")[7], "1", "Volt Sale 1");
+      assert.deepStrictEqual(cells("Water").slice(4, 14),
+        ["0", "210", "0", "5", "1", "0", "0", "0", "0", "206"],
+        "Water Sale 5 Return 1 Manual 0 Stock Left 206");
+      assert.ok(cells("Gorur Mangsho").some((c) => /^0\s*Stock out$/.test(c)),
+        "zero branch shows 0 Stock out consistently");
+      const foot = [...d.querySelectorAll("main tfoot td")]
+        .map((x) => x.textContent.replace(/\s+/g, " ").trim());
+      // Total row: Opening 683 Purchase 420 Sale 12.2 Return 1
+      // Manual 0 Stock Left 1,091.8 (683+420-12.2+1=1091.8)
+      assert.deepStrictEqual(foot.slice(4, 14),
+        ["683", "420", "0", "12.2", "1", "0", "0", "0", "0", "1,091.8"],
+        "footer equation/totals sync: " + foot.join("|"));
+      const catOpts = [...d.querySelectorAll("main .catsearch-item")]
+        .map((o) => o.textContent.trim());
+      assert.ok(catOpts.includes("Meat") && catOpts.includes("Grocery"),
+        "category filter options from products: " + catOpts.join(","));
       assert.deepStrictEqual(errors, []);
     } finally { dom.window.close(); }
   });

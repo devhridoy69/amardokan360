@@ -223,6 +223,7 @@ test("render smoke: dashboard, every route, POS search, receipt",
       layout.categories.forEach((c) => c.items.forEach((it) => {
         if (it[1] === "quotationbill") it[0] = "Estimate Bill";
         if (it[1] === "stockcheck") it[2] = 0;
+        if (["costprice","selfdashboard","branchdashboard","openingdue","manualbarcode","barcodecustom"].includes(it[1])) it[2] = 0;
       }));
       w.applyMenuLayout(layout); w.render(false);
       await new Promise((res) => setTimeout(res, 150));
@@ -524,12 +525,17 @@ test("render smoke: dashboard, every route, POS search, receipt",
       lay.categories.forEach((c) => c.items.forEach((it) => {
         if (it[1] === "newinvoice") it[0] = "POS Sale X";
         if (it[1] === "stockcheck") it[2] = 0;
+        if (["costprice","selfdashboard","branchdashboard","openingdue","manualbarcode","barcodecustom"].includes(it[1])) it[2] = 0;
         if (it[1] === "menulayout") it[2] = 0; // protected: must stay on
       }));
       w.applyMenuLayout(lay); w.App.rerender();
       await new Promise((res) => setTimeout(res, 150));
       assert.ok(d.body.textContent.includes("POS Sale X"), "renamed module in nav");
       assert.ok(!d.querySelector('a[href="#/stockcheck"]'), "inactive module hidden from nav");
+      for (const r of ["costprice","selfdashboard","branchdashboard","openingdue","manualbarcode","barcodecustom"]) {
+        const el = d.querySelector('a[href="#/' + r + '"]');
+        assert.ok(!el, "inactive " + r + " hidden from sidebar/topnav: " + (el && el.parentElement.parentElement.outerHTML.slice(0,300)));
+      }
       w.location.hash = "#/stockcheck";
       await new Promise((res) => setTimeout(res, 250));
       assert.ok(d.body.textContent.includes("Module Inactive"), "inactive route blocked safely");

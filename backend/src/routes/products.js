@@ -92,7 +92,7 @@ async function createOpeningPurchases(conn,req,{product,stocks,buy,sell,opening}
  return out;}
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
- app.get('/products',{preHandler:requirePerm('newproduct','view')},async req=>{
+ app.get('/products',{preHandler:requireAnyPerm([['newproduct','view'],['productlist','view']])},async req=>{
   resolveBranch(req,req.query.branch_id);const p=paging(req.query);
   const where=[`p.status='active'`];const args=[];
   if(req.query.search){where.push('(p.name LIKE ? OR p.barcode LIKE ?)');
@@ -130,7 +130,7 @@ module.exports=async app=>{
    WHERE p.barcode=? AND p.status='active'`,[branchId,branchId,branchId,clean(req.params.code,64)]);
   if(!product)throw notFound('No product exist with this barcode');
   return{product:maskProduct(req,product)};});
- app.get('/products/:id',{preHandler:requirePerm('newproduct','view')},async req=>{
+ app.get('/products/:id',{preHandler:requireAnyPerm([['newproduct','view'],['productlist','view']])},async req=>{
   resolveBranch(req,req.query.branch_id);
   const product=await one(`SELECT * FROM products WHERE id=?`,[reqId(req.params.id,'Product')]);
   if(!product)throw notFound('Product not found');
@@ -166,7 +166,7 @@ module.exports=async app=>{
    // Merge master-field change (price/group/unit/description/alert)
    // needs newproduct:edit. A create-only user only adds stock; the
    // existing master data and branch discount stay untouched.
-   const canEdit=can(req.user,'newproduct','edit');
+   const canEdit=can(req.user,'newproduct','edit')||can(req.user,'productlist','edit');
    const buy=canEdit?(b.buy_price??exist.buy_price):exist.buy_price;
    const sell=canEdit?(b.sell_price??exist.sell_price):exist.sell_price;
    checkPrices(buy,sell);
@@ -222,7 +222,7 @@ module.exports=async app=>{
    if(!created.idempotent_replay)await audit(req,'Product Create',b.name,null,null,{record:b.name,opening_purchases:created.opening_purchases||[]});
    reply.code(201);return created;}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Barcode already exists');throw e;}});
- app.put('/products/:id',{preHandler:requirePerm('newproduct','edit'),schema:{body}},async req=>{
+ app.put('/products/:id',{preHandler:requireAnyPerm([['newproduct','edit'],['productlist','edit']]),schema:{body}},async req=>{
   const pid=reqId(req.params.id,'Product');const b=req.body;
   const cur=await one(`SELECT * FROM products WHERE id=?`,[pid]);
   if(!cur)throw notFound('Product not found');
@@ -286,7 +286,7 @@ module.exports=async app=>{
    before:{name:cur.name,buy_price:Number(cur.buy_price),sell_price:Number(cur.sell_price)},
    after:{name:clean(b.name,180)||cur.name,buy_price:Number(buy),sell_price:Number(sell)}});
   return{ok:true};});
- app.delete('/products/:id',{preHandler:requirePerm('newproduct','delete')},async req=>{
+ app.delete('/products/:id',{preHandler:requireAnyPerm([['newproduct','delete'],['productlist','delete']])},async req=>{
   const pid=reqId(req.params.id,'Product');
   const cur=await one(`SELECT id FROM products WHERE id=?`,[pid]);
   if(!cur)throw notFound('Product not found');

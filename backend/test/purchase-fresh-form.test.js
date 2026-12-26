@@ -36,8 +36,8 @@ test('purchase save/print reset cannot restore old supplier/amounts',()=>{
  assert.match(html,/var _formReset=FORM_RESET_PENDING;/);
  assert.match(html,/scroll!==true&&!_formReset\)\{/);
  // group/category show empty placeholder, no supplier-group fallback
- assert.match(html,/opts\(S\.supplierGroups,d\.group\|\|""\)/);
- assert.match(html,/opts\(S\.expenseCats,d\.category,"Select Category"\)/);
+ assert.match(html,/catTypeHtml\("inv-group",d\.group\|\|"","Search group","supplierGroups"\)/);
+ assert.match(html,/catTypeHtml\("inv-category",d\.category,"Search category","expenseCats"\)/);
  assert.doesNotMatch(html,/party:kind==="purchase"\?\(\(S\.suppliers\[0\]/);
  assert.equal(html,appHtml,'index.html = frontend/public/app.html');
 });

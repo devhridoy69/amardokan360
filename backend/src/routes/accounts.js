@@ -65,8 +65,7 @@ module.exports=async app=>{
     if(!supplier)throw bad('Supplier not found');
     if(supplier.status!=='active')
      throw bad('Selected supplier is inactive — activate the supplier or select another supplier');
-    if(supplier.branch_id&&Number(supplier.branch_id)!==Number(branchId))
-     throw bad('Selected supplier belongs to another branch');}
+}
    let subtotalC=0;const lines=[];
    for(const it of b.items){const pid=reqId(it.product_id,'Product');
     const qty=Number(it.qty);if(!(qty>0))throw bad('Invalid quantity');
@@ -208,8 +207,7 @@ module.exports=async app=>{
    let supplier=null;
    if(supplierId){supplier=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,
      [supplierId],conn);if(!supplier)throw bad('Supplier not found');
-    if(supplier.branch_id&&Number(supplier.branch_id)!==Number(branchId))
-     throw bad('Selected supplier belongs to another branch');
+
     if(supplier.status!=='active'&&Number(supplierId)!==Number(pur.supplier_id))
      throw bad('Selected supplier is inactive — activate the supplier or select another supplier');}
    const oldItems=await q(`SELECT * FROM purchase_items WHERE purchase_id=? FOR UPDATE`,

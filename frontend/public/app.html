@@ -2499,7 +2499,7 @@ body.login-page .loginwrap{min-height:100dvh;padding:28px 20px;box-sizing:border
 
 /* Add Product inline message: stays beside/under the form heading until
    the problem is fixed, the form is saved/cancelled, or it is dismissed. */
-.product-form-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.product-form-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px}.product-form-full form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:0 18px}.product-form-full form>.product-form-head,.product-form-full form>.btn{grid-column:1/-1}
 .product-form-head h2.sec{margin:9px 0 0;flex:0 0 auto}
 .product-form-message{flex:1 1 300px;min-width:min(300px,100%);display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border:1px solid;border-radius:14px;font-size:13.5px;line-height:1.45;font-weight:650;box-shadow:0 8px 22px rgba(15,60,55,.08)}
 .product-form-message .pfm-ic{flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:rgba(255,255,255,.72)}
@@ -3111,7 +3111,7 @@ var MODULES=[
  {key:"accounts",label:"Accounts",icon:"wallet",home:"expense",pages:"New Expense, New Account, Transfer, Statement, Income / Expense Report, Deleted Reports"},
  {key:"invoice",label:"Invoice",icon:"file",home:"newinvoice",pages:"New Invoice, Invoice List, Exchange & Return, Recycle Bin, Return List, Sales / Profit Reports"},
  {key:"crm",label:"CRM",icon:"users",home:"newcustomer",pages:"New Customer, Customer Due, Today's Due, Supplier, Supplier Payment, Customer Category"},
- {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"New Product, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Category / Unit / Damage"},
+ {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"Add Product, Product List, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Category / Unit / Damage"},
  {key:"purchase",label:"Purchase",icon:"cart",home:"purchase",pages:"Product Purchase, Purchase Invoice List, Supplier Statement"},
  {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, Server Info, User, Income / Expense Head"},
  {key:"warehouse",label:"Warehouse",icon:"box",home:"warehouses",pages:"Warehouses, Stock, Stock Transfer, Rack Management"},
@@ -3122,7 +3122,7 @@ var ROUTE_MODULE={home:"dashboard",
  expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",openingbalance:"accounts",closingbalance:"accounts",deletedreports:"accounts",
  newinvoice:"invoice",invoicelist:"invoice",exchangeproduct:"invoice",returninvoice:"invoice",exchangereturn:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",salesreturnreport:"invoice",draftlist:"invoice",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
- newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",stockupdate:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",costprice:"product",
+ newproduct:"product",productlist:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",stockupdate:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",costprice:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
  businessinfo:"settings",serverinfo:"settings",syncfailed:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",logout:"settings",
  warehouses:"warehouse",warehousestock:"warehouse",stocktransfer:"warehouse",rackmanagement:"warehouse",
@@ -3139,7 +3139,7 @@ var PERM_PAGES={
  accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"],["openingbalance","Opening Balance","vcedp"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
  invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["exchangereturn","Exchange & Return","vcegtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Day Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"],["preorderpayment","Pre Order Payment","vp"],["bookingcash","Booking Cash Report","vp"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vcedp"],["todaysdue","Today's Due","vcep"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vced"],["customerlist","Customer List","vcep"],["supplierwisesales","Supplier Wise Sales Report","vp"],["supplierrefund","Supplier Refund / Advance","vcedp"],["openingdue","Opening Due","ve"]],
- product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"],["costprice","Buy / Cost Price","v"]],
+ product:[["newproduct","Add Product","vcedp"],["productlist","Product List","vedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"],["costprice","Buy / Cost Price","v"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"],["purchaserequisition","Purchase Requisition / Order","vcedp"],["purchasereturnlist","Purchase Return List","vcedp"]],
  settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["syncfailed","Sync Failed","vced"],["backup","Database Backup","vce"],["menulayout","Menu Category Layout","ve"]],
  warehouse:[["warehouses","Warehouses","vcedp"],["warehousestock","Stock","vp"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vcedp"]],
@@ -3164,7 +3164,7 @@ function presetPerms(name){
   m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],newinvoice:["view","create"],invoicelist:["view","print"],
-  newcustomer:["view","create"],customerdue:["view","create","print"],customerlist:["view","create","print"],newproduct:["view"],stock:["view"],
+  newcustomer:["view","create"],customerdue:["view","create","print"],customerlist:["view","create","print"],newproduct:["view"],productlist:["view"],stock:["view"],
   barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],stockcheck:["view"],quotationbill:["view","create","print"],cashiershift:["view","create"],openingbalance:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],preorderpayment:["view","print"],draftlist:["view","edit","delete"],syncfailed:["view","edit"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
 function roleList(){if(!Array.isArray(S.roles)||!S.roles.length)S.roles=[
@@ -3218,6 +3218,8 @@ function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user|
  if(route==="users"&&u.canCreateUsers&&(action==="view"||action==="create"||action==="edit"))return true;
  if(isAdminOnlyAction(route,action))return false;
  var p=(u.permissions||{})[route];if(p&&p.indexOf(action)>=0)return true;
+ if(route==="productlist"&&!(u.permissions&&Object.prototype.hasOwnProperty.call(u.permissions,"productlist"))){
+  var lp=(u.permissions||{}).newproduct;if(lp&&lp.indexOf(action)>=0)return true}
  if(route==="exchangereturn"||route==="exchangeproduct"||route==="returninvoice"){
   if(action==="exchange")return canExchangeReturn("exchange",u);
   if(action==="return")return canExchangeReturn("return",u);
@@ -3342,7 +3344,7 @@ var TOP=[
  {label:"Accounts",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
  {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Exchange & Return","exchangereturn"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Day Closing Report","dailyclosing"],["Sales Return Report","salesreturnreport"],["Draft List","draftlist"],["Advance Booking","advancebooking"],["Pre Order Payment","preorderpayment"],["Booking Cash Report","bookingcash"]]},
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
- {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Category","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
+ {label:"Product",icon:"box",badge:"lowstock",items:[["Add Product","newproduct"],["Product List","productlist"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Category","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Purchase Requisition / Order","purchaserequisition"],["Purchase Return List","purchasereturnlist"],["Supplier Statement","supplierstatement"]]},
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock","warehousestock"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
@@ -3352,7 +3354,7 @@ var TOP=[
 var SIDE=[
  {label:"Home",icon:"home",route:"home"},
  {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Exchange & Return","exchangereturn"],["Sales Report","salesreport"],["Product Wise Sales Report","productwisesale"],["Category Wise Sales Report","groupwisesales"],["Sales Return Report","salesreturnreport"],["Return List","returnlist"],["Draft List","draftlist"],["Advance Booking","advancebooking"],["Pre Order Payment","preorderpayment"],["Booking Cash Report","bookingcash"]]},
- {label:"Product",icon:"box",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"],["Purchase Requisition / Order","purchaserequisition"],["Purchase Return List","purchasereturnlist"]]},
+ {label:"Product",icon:"box",items:[["Add Product","newproduct"],["Product List","productlist"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Challan Wise Barcode","chalanbarcode"],["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Stock Warning","stockwarning"],["Purchase Requisition / Order","purchaserequisition"],["Purchase Return List","purchasereturnlist"]]},
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Refund / Advance","supplierrefund"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Category","newgroup"]]},
  {label:"Account",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Day Closing Report","dailyclosing"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
@@ -3379,16 +3381,28 @@ function menuKnownRoutes(){var o={logout:"Logout"};
 function menuCleanLayout(layout){
  if(!layout||!Array.isArray(layout.categories))return null;
  var known=menuKnownRoutes(),seen={},cats=[];
+ /* Saved layouts from older builds may carry an inactive list or
+    object items; an unticked module must stay hidden either way. */
+ var inactiveSet={};
+ [layout.inactive,layout.disabled,layout.hidden].forEach(function(list){
+  (Array.isArray(list)?list:[]).forEach(function(r){inactiveSet[String(r)]=1})});
  layout.categories.slice(0,40).forEach(function(c,i){
   if(!c||typeof c!=="object")return;
-  var label=String(c.label||"").trim().slice(0,60);if(!label)return;
+  var label=String(c.label||c.name||"").trim().slice(0,60);if(!label)return;
   var items=[];
   (Array.isArray(c.items)?c.items:[]).slice(0,200).forEach(function(it){
-   if(!Array.isArray(it))return;var route=String(it[1]||"");
-   if(!known[route]||seen[route])return;seen[route]=1;
-   var active=(it[2]===0||it[2]===false||it[2]==="0")?0:1;
+   var route,label2,flag;
+   if(Array.isArray(it)){label2=it[0];route=String(it[1]||"");flag=it[2]}
+   else if(it&&typeof it==="object"){label2=it.label||it.name;route=String(it.route||it.key||it.id||"");
+    flag=it.active!=null?it.active:(it.enabled!=null?it.enabled:(it.inactive||it.hidden||it.disabled?0:1))}
+   else return;
+   if(!known[route])return;
+   var active=(flag===0||flag===false||flag==="0"||inactiveSet[route])?0:1;
    if(MENU_PROTECTED[route])active=1;
-   items.push([String(it[0]||known[route]).trim().slice(0,80)||known[route],route,active])});
+   if(seen[route]){/* duplicate across categories: untick wins */
+    if(active===0)seen[route][2]=0;return}
+   var item=[String(label2||known[route]).trim().slice(0,80)||known[route],route,active];
+   seen[route]=item;items.push(item)});
   cats.push({id:String(c.id||("cat"+i)).slice(0,40),label:label,
    icon:MENU_ICONS.indexOf(c.icon)>=0?c.icon:"grid",items:items})});
  if(!cats.length)return null;
@@ -3397,7 +3411,7 @@ function menuCleanLayout(layout){
  var missing=Object.keys(known).filter(function(r){return !seen[r]});
  if(missing.length){
   var target=cats.filter(function(c){return c.label.toLowerCase()==="settings"})[0]||cats[cats.length-1];
-  missing.forEach(function(r){target.items.push([known[r],r,1])})}
+  missing.forEach(function(r){target.items.push([known[r],r,(inactiveSet[r]&&!MENU_PROTECTED[r])?0:1])})}
  return{categories:cats}}
 function defaultMenuLayout(){
  var cats=[],byLabel={},seen={};
@@ -3611,6 +3625,9 @@ function customerSearchHtml(value){
   ' oninput="App.customerSearch(this.value,false)" onkeydown="App.customerKey(event,this)"'+
   ' onblur="App.customerBlur()">'+
   '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-customer-pos" role="listbox" hidden></div></div>'}
+function catTypeHtml(name,value,placeholder,source){
+ var id=String(name).indexOf("inv-")===0?String(name):"cat-type-"+String(name).replace(/[^a-z0-9]+/gi,"-");
+ return '<div class="ddwrap" style="flex:1;min-width:0"><input class="in" id="'+esc(id)+'" name="'+esc(name)+'" value="'+esc(value||"")+'" placeholder="'+esc(placeholder||"Search category")+'" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" data-cat-source="'+esc(source||"prodGroups")+'" onfocus="App.catTypeSearch(this,true)" onclick="App.catTypeSearch(this,true)" oninput="App.catTypeSearch(this,false)" onkeydown="App.catTypeKey(event,this)" onblur="App.catTypeBlur(this)"><span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-'+esc(id)+'" role="listbox" hidden></div></div>'}
 function fieldHtml(f,val){
  var v=val!=null?val:(f.def!=null?f.def:"");var req=f.req?" required":"";var star=f.req?"*":"";
  var inner="";
@@ -3619,6 +3636,7 @@ function fieldHtml(f,val){
   inner='<select class="in" name="'+esc(f.k)+'"'+req+(lockBranch?" disabled":"")+'>'+shops.map(function(sh){return '<option value="'+esc(sh.id)+'"'+(sh.id===v?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select>'+(lockBranch?'<input type="hidden" name="'+f.k+'" value="'+esc(v)+'">':"")}
  else if(f.type==="shopmulti"){return shopMultiFieldHtml(f)}
  else if(f.type==="supplier"){inner=supplierSearchHtml(f.context||"product",f.k,v,f.ph||"Search supplier")}
+ else if(f.type==="category"){inner=catTypeHtml(f.k,v,f.ph||"Search category",f.source||"prodGroups")}
  else if(f.type==="code"){inner='<div class="withplus"><div class="ddwrap" style="flex:1"><input class="in" id="product-code-search" name="'+esc(f.k)+'" value="'+esc(v)+'" placeholder="Product Code" autocomplete="off" maxlength="120" onfocus="App.productCodeSearch(this.value)" onclick="App.productCodeSearch(this.value)" oninput="App.productCodeSearch(this.value,true)" onkeydown="App.productCodeKey(event,this)">'+
   '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-product-code" hidden></div></div>'+
   '<button type="button" class="plusbtn" title="QR / Barcode Scan" aria-label="QR / Barcode Scan" onclick="App.scanProductCode()">'+ic("camera")+'</button></div><div class="helper">Click to see products. Type an existing code and press Enter to load it for update.</div>'}
@@ -3641,7 +3659,7 @@ function tableHtml(cols,rows,footer,opts){
   rows.map(function(r){return '<tr'+(r.cls?' class="'+esc(r.cls)+'"':"")+(r.search?' data-search="'+esc(r.search)+'"':"")+(r.onclick?' style="cursor:pointer" title="Click to continue" onclick="'+r.onclick+'"':"")+'>'+r.cells.map(td).join("")+"</tr>"}).join("")+'</tbody>'+
   (footer?'<tfoot><tr>'+footer.map(td).join("")+"</tr></tfoot>":"")+'</table></div>';
 }
-function emptyActionHtml(){var r=currentRoute();var map={newproduct:["newproduct","Add Product"],stock:["newproduct","Add Product"],stockwarning:["multishopstock","Restock"],newcustomer:["newcustomer","Add Customer"],customerlist:["newcustomer","Add Customer"],customerdue:["newcustomer","Add Customer"],supplier:["supplier","Add Supplier"],invoicelist:["newinvoice","New Invoice"],draftlist:["newinvoice","New Invoice"],expense:["expense","New Expense"],newaccount:["newaccount","Add Account"]};
+function emptyActionHtml(){var r=currentRoute();var map={newproduct:["newproduct","Add Product"],productlist:["newproduct","Add Product"],stock:["newproduct","Add Product"],stockwarning:["multishopstock","Restock"],newcustomer:["newcustomer","Add Customer"],customerlist:["newcustomer","Add Customer"],customerdue:["newcustomer","Add Customer"],supplier:["supplier","Add Supplier"],invoicelist:["newinvoice","New Invoice"],draftlist:["newinvoice","New Invoice"],expense:["expense","New Expense"],newaccount:["newaccount","Add Account"]};
  var m=map[r];if(!m||!can(m[0],"create"))return "";
  return '<div class="emptyact no-print"><a class="btn sm" href="#/'+m[0]+'">'+ic("plus")+" "+m[1]+"</a></div>"}
 function exportRow(route){if(!can(route,"print"))return "";var isRep=!!REPORTS[route];
@@ -3783,21 +3801,23 @@ function renderCrud(route){
  var c=CRUD[route],u=ui(route),baseRows=BRANCH_STORES.indexOf(c.store)>=0?scopedRows(S[c.store]):S[c.store].slice(),rows=applyFilters(route,baseRows,c.filters);
  var editRow=u.editId?S[c.store].filter(function(r){return r.id===u.editId})[0]:null;
  var canForm=editRow?can(route,"edit"):can(route,"create");
- var form=!canForm?((route==="newproduct"?'<div class="product-form-head"><h2 class="sec">Add Product'+(editRow?" (Editing)":"")+'</h2>'+productFormMessageHtml()+'</div>':"")+'<div class="empty">'+ic("lock")+' '+(editRow?"Edit":"Create / Add")+' permission required — you can only view the list. Ask Admin for '+esc(pageLabel(route))+' '+(editRow?"Edit":"Create")+' access.</div>')
+ var form=!canForm?((route==="newproduct"?'<div class="product-form-head"><h2 class="sec">Add Product'+(editRow?" (Editing)":"")+'</h2>'+productFormMessageHtml()+'</div>':"")+'<div class="empty">'+ic("lock")+' '+(editRow?"Edit":"Create / Add")+' permission required — you can only view the Product List. Ask Admin for '+esc(pageLabel(route))+' '+(editRow?"Edit":"Create")+' access.</div>')
   :'<form data-preserve-form="crud:'+esc(route)+'"'+(route==="newproduct"?' novalidate':"")+' onsubmit="return App.submitCrud(event,'+jsArg(route)+')">'+(route==="newproduct"?'<div class="product-form-head"><h2 class="sec">Add Product'+(editRow?" (Editing)":"")+'</h2>'+productFormMessageHtml()+'</div>':(c.formTitle?'<h2 class="sec">'+esc(c.formTitle)+(editRow?" (Editing)":"")+'</h2>':""))+
   crudFields(route,c,editRow).map(function(f){return fieldHtml(f,editRow?editRow[f.k]:(route==="supplier"&&SUP_DRAFT?SUP_DRAFT[f.k]:(route==="newcustomer"&&CUS_DRAFT?CUS_DRAFT[f.k]:undefined)))}) .join("")+
   '<button type="submit" class="btn wide">'+esc(editRow?"Update":(c.submit||"Save"))+'</button>'+
   (editRow?'<button type="button" class="btn gray wide" style="margin-top:9px" onclick="App.cancelEdit('+jsArg(route)+')">Cancel Edit</button>':"")+'</form>';
  var shown=pageSlice(route,rows);
- var cols=(route==="newproduct"&&!canSeeCost())?c.cols.filter(function(x){return x.label!=="Purchase Price"}):c.cols;
+ var cols=((route==="newproduct"||route==="productlist")&&!canSeeCost())?c.cols.filter(function(x){return x.label!=="Purchase Price"}):c.cols;
  var raw=rows.map(function(r,i){return c.raw?c.raw(r,i):cols.map(function(col){return col.raw?col.raw(r):""})});
  regTable(route,cols.map(function(x){return x.label}),raw);
  if(route==="supplier")SUP_PRINT.rows=rows;
  if(route==="newcustomer")CUS_PRINT.rows=rows;
- var list=(c.listTitle?'<h2 class="sec">'+esc(c.listTitle)+'</h2>':"")+filterHtml(route,c.filters)+paginateBtns(route,u)+
+ var list=(c.listTitle?'<h2 class="sec">'+esc(c.listTitle)+'</h2>':"")+(route==="productlist"&&can("newproduct","create")?'<div class="toolbar no-print"><a class="btn" href="#/newproduct">'+ic("plus")+' Add Product</a></div>':"")+filterHtml(route,c.filters)+paginateBtns(route,u)+
   '<div class="toolbar no-print">'+(c.customerPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.customerPrint()">Print PDF (A4)</button><button type="button" onclick="App.downloadCsv(\'newcustomer\')">Download Excel</button><button type="button" onclick="App.copyTable(\'newcustomer\')">Copy</button></div>':c.supplierPrint&&can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.supplierPrint(\'pdf\')">Print</button><button type="button" onclick="App.supplierPrint(\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'supplier\')">Download Excel</button><button type="button" onclick="App.copyTable(\'supplier\')">Copy</button></div>':c.export?exportRow(route):"")+'<div class="sp"></div><input class="in" data-q="'+route+'" style="width:min(300px,100%);max-width:300px;flex:1 1 220px;min-width:min(220px,100%)" placeholder="'+esc(c.searchPh||"Search...")+'" value="'+esc(u.q)+'" oninput="App.setQ('+jsArg(route)+',this.value)"><button type="button" class="btn gray sm" onclick="App.clearFilters('+jsArg(route)+')">Clear Filter</button></div>'+
  tableHtml(cols.map(function(x){return x.label}),shown.map(function(r,i){return{cells:cols.map(function(col){return col.get(r,(u.viewAll?0:(u.page-1)*(u.per||10))+i)})}}),c.footer?c.footer(rows):null)+
   pagerHtml(route,rows.length,u);
+ if(c.formOnly)return card(c.title,c.icon,'<div class="product-form-full">'+form+'</div>');
+ if(c.listOnly)return card(c.title,c.icon,list);
  if(!canForm)return card(c.title,c.icon,'<div style="margin-bottom:14px">'+form+'</div><div>'+list+'</div>');
  if(c.layout==="stack")return card(c.title,c.icon,form)+card(c.listTitle||"List","clip",list.replace(/<h2 class="sec">[^<]*<\/h2>/,""));
  return card(c.title,c.icon,'<div class="grid2"><div>'+form+'</div><div>'+list+'</div></div>');
@@ -4178,8 +4198,8 @@ function renderHome(){
  var stockQty=S.products.reduce(function(a,p){return a+visibleStockQty(p)},0),stockVal=S.products.reduce(function(a,p){return a+visibleStockQty(p)*p.buy},0);
  var warn=S.products.filter(function(p){return visibleStockQty(p)<=p.alert});
  var cards;
- if(u.tab==="Total Stock")cards=[["TOTAL STOCK QUANTITY",num(stockQty),"c-blue","stock","Open Stock Report"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal","stock","Open Stock Report"],["TOTAL PRODUCT",num(S.products.length),"c-green","newproduct","Open Product List"],["STOCK WARNING",num(warn.length),"c-pink","stockwarning","Open Stock Warning"]];
- else if(u.tab==="Stock Warning")cards=[["STOCK WARNING PRODUCT",num(warn.length),"c-pink","stockwarning","Open Stock Warning"],["TOTAL STOCK QUANTITY",num(stockQty),"c-blue","stock","Open Stock Report"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal","stock","Open Stock Report"],["TOTAL PRODUCT",num(S.products.length),"c-green","newproduct","Open Product List"]];
+ if(u.tab==="Total Stock")cards=[["TOTAL STOCK QUANTITY",num(stockQty),"c-blue","stock","Open Stock Report"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal","stock","Open Stock Report"],["TOTAL PRODUCT",num(S.products.length),"c-green","productlist","Open Product List"],["STOCK WARNING",num(warn.length),"c-pink","stockwarning","Open Stock Warning"]];
+ else if(u.tab==="Stock Warning")cards=[["STOCK WARNING PRODUCT",num(warn.length),"c-pink","stockwarning","Open Stock Warning"],["TOTAL STOCK QUANTITY",num(stockQty),"c-blue","stock","Open Stock Report"],["TOTAL STOCK VALUE","৳ "+money(stockVal),"c-teal","stock","Open Stock Report"],["TOTAL PRODUCT",num(S.products.length),"c-green","productlist","Open Product List"]];
  else{var pre=_preset==="today"?"TODAY":_preset==="month"?"THIS MONTH":"TOTAL";
   cards=[[pre+" SALES","৳ "+money(sales),"c-teal","salesreport","Open Sales Report"],[pre+" PROFIT","৳ "+money(profit),"c-green","salesprofit","Open Sales Profit Report"],[pre+" PURCHASE","৳ "+money(totalPurchase),"c-blue","purchaseinvoicelist","Open Purchase Invoice List"],[pre+" RECEIVE","৳ "+money(receive),"c-orange","statement","Open Statement"],[pre+" EXPENSE","৳ "+money(expense),"c-pink","expense","Open Expense List"],[pre+" CASH FLOW","৳ "+money(cashFlow),"c-purple","statement","Open Statement"],
   [pre+" INVOICE",num(invCount),"c-blue","invoicelist","Open Invoice List"],[pre+" SOLD QUANTITY",num(qty),"c-green","productwisesale","Open Product Wise Sales Report"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink","customerdue","Open Customer Due"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange","supplierpayment","Open Supplier Payment List"],[pre+" ADVANCE PAYMENT","৳ "+money(advancePayment),"c-teal","preorderpayment","Open Pre Order Payment"],[pre+" RETURN AMOUNT","৳ "+money(returnAmount),"c-pink","salesreturnreport","Open Sales Return Report"],[pre+" DELETED INVOICE AMOUNT","৳ "+money(deletedInvoiceAmount),"c-purple","deletedreports","Open Deleted Reports"]];
@@ -4549,8 +4569,8 @@ function renderSupplierPayment(){
   pagerHtml(route,rows.length,u);
  return card(c.title,c.icon,'<div class="grid2"><div>'+form+'</div><div>'+list+'</div></div>');
 }
-CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add Product",listTitle:"Product List",submit:"Save",export:true,
- fields:[{k:"name",label:"Product Name",req:1},{k:"code",label:"Product Code"},{k:"group",label:"Product Category",type:"select",ph:"Select Category",options:function(){return S.prodGroups},plus:"App.addProdGroupModal()"},{k:"supplier",label:"Supplier",type:"supplier",context:"product",ph:"Search supplier",plus:"App.addSupplierModal()"},{k:"unit",label:"Unit",type:"select",ph:"Select Unit",options:function(){return S.units},plus:"App.addUnitModal()"},{k:"alert",label:"Stock Alert",type:"number",def:0},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"buy",label:"Purchase Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"sell",label:"Sales Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"desc",label:"Description"},{k:"variantType",label:"Variant Type",ph:"e.g. Size"},{k:"variant",label:"Variation",ph:"e.g. L"},{k:"discountAmount",label:"Discount Amount",type:"number",min:0,step:"any",ph:"Discount Amount",oninput:"App.prodFinalPrice()",after:'<div class="helper" id="final-price-preview"></div>'},{k:"openingPayment",label:"Opening Payment (Optional)",type:"number",min:0,step:"any",ph:"Opening Payment",helper:"Opening stock creates a Product Purchase invoice (Opening Purchase). With a supplier, the unpaid part is supplier due; without a supplier, no due is created."},{k:"openingAccount",label:"Payment Account (Optional)",type:"select",ph:"Select Account",options:function(){return S.accounts.map(function(a){return a.name})}}],
+CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add Product",listTitle:"Product List",submit:"Save",export:true,formOnly:true,
+ fields:[{k:"name",label:"Product Name",req:1},{k:"code",label:"Product Code"},{k:"group",label:"Product Category",type:"category",ph:"Search category",plus:"App.addProdGroupModal()"},{k:"supplier",label:"Supplier",type:"supplier",context:"product",ph:"Search supplier",plus:"App.addSupplierModal()"},{k:"unit",label:"Unit",type:"select",ph:"Select Unit",options:function(){return S.units},plus:"App.addUnitModal()"},{k:"alert",label:"Stock Alert",type:"number",def:0},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"buy",label:"Purchase Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"sell",label:"Sales Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"desc",label:"Description"},{k:"variantType",label:"Variant Type",ph:"e.g. Size"},{k:"variant",label:"Variation",ph:"e.g. L"},{k:"discountAmount",label:"Discount Amount",type:"number",min:0,step:"any",ph:"Discount Amount",oninput:"App.prodFinalPrice()",after:'<div class="helper" id="final-price-preview"></div>'},{k:"openingPayment",label:"Opening Payment (Optional)",type:"number",min:0,step:"any",ph:"Opening Payment",helper:"Opening stock creates a Product Purchase invoice (Opening Purchase). With a supplier, the unpaid part is supplier due; without a supplier, no due is created."},{k:"openingAccount",label:"Payment Account (Optional)",type:"select",ph:"Select Account",options:function(){return S.accounts.map(function(a){return a.name})}}],
  cols:[{label:"ID",get:function(r){return esc(r.code)},raw:function(r){return r.code}},col("Product Name","name"),col("Category","group"),
   {label:"Image",get:function(r){return productImageHtml(r)},raw:function(){return""}},
   col("Supplier","supplier"),col("Unit","unit"),
@@ -4558,7 +4578,7 @@ CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add 
   amtCol("Purchase Price","buy"),
   {label:"Sales Price",get:function(r){var bp=bestPrice(r);return bp<(+r.sell||0)?'<span class="oldprice">৳'+money(r.sell)+'</span><br><span class="newprice">৳'+money(bp)+'</span>':money(r.sell)},raw:function(r){return bestPrice(r)}},
   {label:"Discount",get:function(r){var parts=visibleShops().map(function(sh){var e=shopEntry(r,sh.id);return e&&discountAmount(r,e)>0?'<span class="stockpill disc">'+esc(sh.name)+": "+esc(discountText(r,e))+"</span>":null}).filter(Boolean);return parts.length?parts.join("<br>"):"—"},raw:function(r){return visibleShops().map(function(sh){var e=shopEntry(r,sh.id);return e?sh.name+": "+discountText(r,e):""}).join("; ")}},
-  {label:"Action",get:function(r){return actBtns("newproduct",r.id,'<button type="button" class="act" title="POS SALE" aria-label="POS Sale" onclick="App.posSellProduct('+jsArg(r.id)+')">'+ic("cart")+'</button><button type="button" class="act" title="VIEW" onclick="App.productView('+jsArg(r.id)+')">'+ic("eye")+'</button>'+(canAny("stockupdate",["create","edit"])?'<button type="button" class="pillbtn" title="Stock Update" onclick="App.stockUpdateModal('+jsArg(r.id)+')">Stock Update</button>':""))},raw:function(){return""}}],
+  {label:"Action",get:function(r){return actBtns("productlist",r.id,'<button type="button" class="act" title="POS SALE" aria-label="POS Sale" onclick="App.posSellProduct('+jsArg(r.id)+')">'+ic("cart")+'</button><button type="button" class="act" title="VIEW" onclick="App.productView('+jsArg(r.id)+')">'+ic("eye")+'</button>'+(canAny("stockupdate",["create","edit"])?'<button type="button" class="pillbtn" title="Stock Update" onclick="App.stockUpdateModal('+jsArg(r.id)+')">Stock Update</button>':""))},raw:function(){return""}}],
  onSave:function(r,isNew,old){
   var selected=(r.shopIds&&r.shopIds.length?r.shopIds:[operatingShopId()]).filter(function(id){return shopById(id)});
   var qtys=r.shopQtys||{};delete r.shopIds;delete r.shopQtys;
@@ -4613,6 +4633,8 @@ CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add 
   /* Product Code field stays empty in the form; only if left blank (or duplicate) at save time is a unique code assigned silently for POS scan. */
   if(!r.code||S.products.some(function(x){return x!==r&&String(x.code)===String(r.code)})){var mx=1000;S.products.forEach(function(x){var n=parseInt(x.code)||0;if(n>mx)mx=n});r.code=String(mx+1)}
  }};
+CRUD.productlist={store:"products",title:"Product List",icon:"box",listTitle:"Product List",export:true,listOnly:true,searchPh:"Search product",
+ fields:[],cols:CRUD.newproduct.cols};
 CRUD.productdamage={store:"damages",title:"Damage Add",icon:"box",formTitle:"Damage Add",listTitle:"Damage List",submit:"Add Damage",export:true,
  fields:[{k:"product",label:"Product",type:"select",ph:"Select Product",options:prodOpts},{k:"date",label:"Date",type:"date",req:1,def:today()},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"desc",label:"Description"}],
  filters:[{k:"product",label:"Product",type:"select",ph:"Select Product",options:prodOpts}].concat(dateFilters()),
@@ -6268,8 +6290,8 @@ function renderInvForm(kind){
   '<div class="field"><label class="fl">Customer Due Collection Date</label><input class="in" id="inv-duedate" type="date" value="'+esc(d.dueDate)+'"></div>')
  :('<div class="field"><label class="fl">Discount</label><div class="withplus"><input class="in" id="inv-discount" type="number" min="0" step="any" value="'+(d.discount||"")+'" placeholder="Discount" oninput="App.recalc()"><select class="in" id="inv-discunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select></div></div>'+
   '<div class="field"><label class="fl">Select Account</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
-  '<div class="field"><label class="fl">Category</label><div class="withplus"><select class="in" id="inv-category">'+opts(S.expenseCats,d.category,"Select Category")+'</select><button type="button" class="plusbtn" aria-label="Add Category" onclick="App.addExpenseCatModal()">'+ic("plus")+'</button></div></div>'+
-  '<div class="field"><label class="fl">Group</label><div class="withplus"><select class="in" id="inv-group"><option value="">Select Group</option>'+opts(S.supplierGroups,d.group||"")+'</select><button type="button" class="plusbtn" aria-label="Add Group" onclick="App.addSupplierGroupModal()">'+ic("plus")+'</button></div></div>'+
+  '<div class="field"><label class="fl">Category</label><div class="withplus">'+catTypeHtml("inv-category",d.category,"Search category","expenseCats")+'<button type="button" class="plusbtn" aria-label="Add Category" onclick="App.addExpenseCatModal()">'+ic("plus")+'</button></div></div>'+
+  '<div class="field"><label class="fl">Group</label><div class="withplus">'+catTypeHtml("inv-group",d.group||"","Search group","supplierGroups")+'<button type="button" class="plusbtn" aria-label="Add Group" onclick="App.addSupplierGroupModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Payment</label><div class="withplus"><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+(d.payment===""||d.payment==null?"":d.payment)+'" placeholder="Payment" oninput="App.paymentInput(this.value)"><button type="button" class="btn gray sm" title="Auto payment = Total" onclick="App.paymentAuto()">Auto</button></div></div>');
  var summary=sale?('<div class="summary">'+
   '<div class="sumrow"><span class="k">Line Total :</span><span class="v" id="sum-line">0.00</span></div>'+
@@ -7088,11 +7110,11 @@ function shopSelectHtml(cfg){
 }
 function shopMultiFieldHtml(f){
  var admin=["Admin","Super Admin"].includes(currentUser().role),prod=f.product||null;
- var shops=admin?S.shops.filter(function(sh){return sh.status!=="Inactive"||(prod&&shopEntry(prod,sh.id))}):visibleShops();
+ var shops=userAllowedShops().filter(function(sh){return sh.status!=="Inactive"||(prod&&shopEntry(prod,sh.id))});
  var items=shops.map(function(sh){
   var entry=prod?shopEntry(prod,sh.id):null;
   var checked=prod?!!entry:(admin?false:true);
-  return{shop:sh,checked:checked,disabled:!admin,
+  return{shop:sh,checked:checked,disabled:shops.length<=1,
    attrs:'name="shopIds" value="'+esc(sh.id)+'" onchange="App.shopSelectCount(\'np-shops\')" aria-label="Select '+esc(sh.name)+'"',
    statusHtml:prod?shopStatusHtml(prod,sh):'<span class="stockpill '+(sh.status==="Inactive"?"out":"ok")+'">'+esc(sh.status||"Active")+'</span>',
    extraHtml:f.hideQty?"":'<label class="fl">'+(prod?"Stock Quantity":"Opening Stock (Optional)")+' — '+esc(sh.name)+'</label>'+
@@ -7100,10 +7122,10 @@ function shopMultiFieldHtml(f){
  });
  return '<div class="field">'+shopSelectHtml({id:"np-shops",
    title:prod?"Shops for This Product":"Select Shops for This Product",
-   subtitle:admin?"Select one shop, multiple shops, or All Shops":"You are locked to the "+shopName(userShopId())+" branch",
+   subtitle:shops.length>1?"Select any permitted branch — opening stock / purchase goes to the selected branch":"Branch: "+shopName(userShopId()),
    items:items,
-   allBtn:admin?"App.shopSelectAll('np-shops',true)":null,
-   clearBtn:admin?"App.shopSelectAll('np-shops',false)":null})+
+   allBtn:shops.length>1?"App.shopSelectAll('np-shops',true)":null,
+   clearBtn:shops.length>1?"App.shopSelectAll('np-shops',false)":null})+
   '</div>';
 }
 /* ================= multi-shop pages ================= */
@@ -8686,7 +8708,7 @@ var PAGES={
  todaysdue:function(){return renderReport("todaysdue")},supplier:function(){return renderCrud("supplier")},
  supplierpayment:function(){return renderSupplierPayment()},newgroup:function(){return renderSimple("newgroup")},
  supplierwisesales:function(){return renderReport("supplierwisesales")},
- newproduct:function(){return renderCrud("newproduct")},barcode:function(){return renderBarcode("barcode","product")},
+ newproduct:function(){return renderCrud("newproduct")},productlist:function(){return renderCrud("productlist")},barcode:function(){return renderBarcode("barcode","product")},
  manualbarcode:function(){return renderBarcode("manualbarcode","manual")},stock:function(){return renderReport("stock")},
  productgroup:function(){return renderSimple("productgroup")},productunit:function(){return renderSimple("productunit")},
  productdamage:function(){return renderCrud("productdamage")},
@@ -9315,6 +9337,31 @@ var App={
    var as=q&&an.indexOf(q)===0?0:1,bs=q&&bn.indexOf(q)===0?0:1;
    return as-bs||an.localeCompare(bn)});
   return rows.slice(0,10)},
+ catTypeSearch:function(input,showAll){
+  var list=document.getElementById("ddlist-"+input.id);if(!list)return;
+  if(showAll&&dropdownSuppressed("cat:"+input.id)){closeDropdownList(list);return}
+  if(!showAll)clearDropdownSuppress("cat:"+input.id);
+  var src=input.getAttribute("data-cat-source")||"prodGroups";
+  var pool=src==="expenseCats"?(S.expenseCats||[]):src==="supplierGroups"?(S.supplierGroups||[]):prodGroupOptions();
+  var names=[],seen={};pool.forEach(function(g){var n=typeof g==="object"?(g.name||""):g;n=String(n||"").trim();
+   if(n&&!seen[n.toLowerCase()]){seen[n.toLowerCase()]=1;names.push(n)}});
+  var q=String(input.value||"").trim().toLowerCase();
+  var rows=(showAll&&(!q||names.some(function(n){return n.toLowerCase()===q})))?names:names.filter(function(n){return n.toLowerCase().indexOf(q)>=0});
+  input.setAttribute("aria-expanded","true");
+  list.innerHTML=rows.length?rows.slice(0,12).map(function(n){
+   return '<button type="button" class="dditem" role="option" onmousedown="event.preventDefault();App.catTypePick('+jsArg(input.id)+','+jsArg(n)+')"><span class="dd-ic">'+ic("tag")+'</span><span class="dd-main"><b>'+esc(n)+'</b></span></button>'}).join("")
+   :'<div class="dd-empty">No category found — use the + button to add one</div>';
+  list.hidden=false},
+ catTypePick:function(id,value){suppressDropdown("cat:"+id);
+  var input=document.getElementById(id),list=document.getElementById("ddlist-"+id);
+  if(input){input.value=value;input.setAttribute("aria-expanded","false");input.focus()}
+  closeDropdownList(list)},
+ catTypeKey:function(ev,input){
+  if(ev.key==="Escape"){var l=document.getElementById("ddlist-"+input.id);if(l)l.hidden=true;return}
+  ddKeyNav(ev,"ddlist-"+input.id)},
+ catTypeBlur:function(input){setTimeout(function(){
+  var list=document.getElementById("ddlist-"+input.id);
+  if(list&&document.activeElement!==input){list.hidden=true;input.setAttribute("aria-expanded","false")}},160)},
  supplierSearch:function(context,q,showAll){
   var list=document.getElementById(supplierListId(context));if(!list)return;
   var input=document.getElementById(supplierInputId(context));
@@ -9587,16 +9634,16 @@ var App={
   if(route==="newcustomer")CUS_DRAFT=null;
   if(route==="newproduct")clearProductFormMessage();
   FORM_RESET_PENDING=true;render(false);return false},
- editRow:function(route,id){if(!can(route,"edit"))return denyPerm(route,"edit");if(route==="newproduct")clearProductFormMessage();ui(route).editId=id;if(currentRoute()!==route){location.hash="#/"+route}else{FORM_RESET_PENDING=true;render(false);window.scrollTo(0,0)}},
+ editRow:function(route,id){if(route==="productlist"){if(!can("productlist","edit")&&!can("newproduct","edit"))return denyPerm("productlist","edit");clearProductFormMessage();ui("newproduct").editId=id;location.hash="#/newproduct";return}if(!can(route,"edit"))return denyPerm(route,"edit");if(route==="newproduct")clearProductFormMessage();ui(route).editId=id;if(currentRoute()!==route){location.hash="#/"+route}else{FORM_RESET_PENDING=true;render(false);window.scrollTo(0,0)}},
  cancelEdit:function(route){if(route==="newproduct")clearProductFormMessage();ui(route).editId=null;FORM_RESET_PENDING=true;render(false)},
- delRow:function(route,id){if(!can(route,"delete"))return denyPerm(route,"delete");var c=CRUD[route];
+ delRow:function(route,id){if(!can(route,"delete")&&!(route==="productlist"&&can("newproduct","delete")))return denyPerm(route,"delete");var c=CRUD[route];
   var _row=S[c.store].filter(function(r){return r.id===id})[0];
-  if(_row&&route==="newproduct"&&(["invoices","purchases","returns","recycle"].some(function(k){return S[k].some(function(r){return (r.items||[]).some(function(i){return i.name===_row.name})})})||S.damages.some(function(r){return r.product===_row.name}))){toast("This product has transaction history — it cannot be deleted");return}
+  if(_row&&(route==="newproduct"||route==="productlist")&&(["invoices","purchases","returns","recycle"].some(function(k){return S[k].some(function(r){return (r.items||[]).some(function(i){return i.name===_row.name})})})||S.damages.some(function(r){return r.product===_row.name}))){toast("This product has transaction history — it cannot be deleted");return}
   if(_row&&route==="newcustomer"){var _cdue=customerDue(_row.name);
    if(_cdue>0.004){toast("Customer has due \u09f3"+money(_cdue)+" — collect the due first, then delete");return}}
   if(_row&&route==="supplier"){var _sdue=supplierDue(_row.name);
    if(_sdue>0.004){toast("Supplier has due \u09f3"+money(_sdue)+" — pay the due first, then delete");return}}
-  if(_row&&route==="newproduct"&&(+_row.qty||0)>0){toast("This product still has stock ("+num(_row.qty)+") — clear the stock first, then delete");return}
+  if(_row&&(route==="newproduct"||route==="productlist")&&(+_row.qty||0)>0){toast("This product still has stock ("+num(_row.qty)+") — clear the stock first, then delete");return}
   if(_row&&route==="newaccount"&&Math.abs(+_row.balance||0)>0.004){toast("This account has a balance of \u09f3"+money(_row.balance)+" — it cannot be deleted");return}
   var _needCause=["expense","transfer","supplierpayment"].indexOf(route)>=0;
   confirmModal("Delete "+c.title+" — "+recName(_row)+(_row&&_row.amount!=null?", ৳"+money(_row.amount):"")+"?",function(){
@@ -9609,7 +9656,7 @@ var App={
    var row=S[c.store].filter(function(r){return r.id===id})[0];
    S[c.store]=S[c.store].filter(function(r){return r.id!==id});
    logActivity(routeModule(route),"Delete",c.title+" deleted: "+recName(row));toast("Deleted");render(false)})},
- viewRow:function(store,id){var _vr={collections:"customerdue",customers:"newcustomer",suppliers:"supplier",accounts:"newaccount",products:"newproduct",staff:"newstaff"}[store]||currentRoute();
+ viewRow:function(store,id){var _vr={collections:"customerdue",customers:"newcustomer",suppliers:"supplier",accounts:"newaccount",products:"productlist",staff:"newstaff"}[store]||currentRoute();
   if(!can(_vr,"view")&&!can(currentRoute(),"view"))return denyPerm(_vr,"view");
   if(!Array.isArray(S[store]))return;var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   var rows=Object.keys(r).filter(function(k){return k!=="id"&&typeof r[k]!=="object"}).map(function(k){
@@ -9696,7 +9743,7 @@ var App={
    supplierwisesales:"supplier wise sales report",salesprofit:"profit report labh",
    salesreport:"sales report bikri",monthlysales:"monthly sales report",branchsales:"branch sales report",
    stock:"stock inventory godown",warehousestock:"warehouse stock godown",stocktransfer:"stock transfer pathano",
-   rackmanagement:"rack shelf bin warehouse",warehouses:"warehouse godown",newproduct:"add product item",
+   rackmanagement:"rack shelf bin warehouse",warehouses:"warehouse godown",newproduct:"add product item",productlist:"product list products item list",
    newcustomer:"add customer",supplier:"add supplier",customerlist:"customer list",newaccount:"account bank cash account",
    transfer:"account transfer taka transfer",incomehead:"income head category",expensehead:"expense head category",
    logout:"logout sign out"};
@@ -9740,7 +9787,7 @@ var App={
   if(canAccessRoute("customerdue")||canAccessRoute("customerlist"))group("Customers",S.customers.filter(function(c){return entityVisible(c)&&hit(c.name+" "+(c.mobile||"")+" "+(c.group||"")+" "+(c.address||"")+" "+(c.code||""))})
    .slice(0,5).map(function(c){return{kind:"customer",id:c.name,icon:"user",title:c.name,
     sub:"Customer · "+(c.mobile||"")+" · Due ৳"+money(customerDue(c.name))}}));
-  if(canAccessRoute("newproduct")||canAccessRoute("stock"))group("Products",S.products
+  if(canAccessRoute("productlist")||canAccessRoute("newproduct")||canAccessRoute("stock"))group("Products",S.products
    .filter(function(x){return hit(x.name+" "+(x.code||"")+" "+(x.group||"")+" "+(x.unit||""))})
    .sort(byScoreProduct).slice(0,5).map(function(x){var bp=bestPrice(x,operatingShopId());
     return{kind:"product",id:x.id,icon:"box",title:x.name,
@@ -9815,7 +9862,7 @@ var App={
   var useRange=SUP_RPT.name===name;
   var d=supplierReportData(name,useRange?SUP_RPT.start:"",useRange?SUP_RPT.end:"");if(!d)return;
   downloadRowsCsv("supplier-report-"+name.replace(/[^a-z0-9]+/gi,"-"),supReportExcelRows(d))},
- productView:function(id){if(!can("newproduct","view")&&!can("stock","view")&&!can("stockwarning","view"))return denyPerm("newproduct","view");var r=S.products.filter(function(x){return x.id===id})[0];if(!r)return;
+ productView:function(id){if(!can("productlist","view")&&!can("newproduct","view")&&!can("stock","view")&&!can("stockwarning","view"))return denyPerm("newproduct","view");var r=S.products.filter(function(x){return x.id===id})[0];if(!r)return;
   var branchRows=visibleShops().map(function(sh){var e=shopEntry(r,sh.id);
    return{cells:[esc(sh.name),e?num(e.qty):"Not available",e?esc(discountText(r,e)):"—",e?money(discountedPrice(r,e)):"—"]}});
   var info=[["Product",r.name],["Code",r.code||""],["Category",r.group||""],["Unit",r.unit||""],
@@ -10029,7 +10076,7 @@ var App={
    fieldHtml({k:"buy",label:"Purchase Price",type:"number",req:1,def:0},ex?ex.buy:0)+
    fieldHtml({k:"sell",label:"Sales Price",type:"number",req:1,def:0},ex?ex.sell:0)+
    fieldHtml({k:"qty",label:"Stock Qty — "+shopName(DRAFT.shopId),type:"number",req:1,def:10},stock)+
-   fieldHtml({k:"group",label:"Product Category",type:"select",options:function(){return S.prodGroups}},ex?ex.group:"")+
+   fieldHtml({k:"group",label:"Product Category",type:"category",ph:"Search category"},ex?ex.group:"")+
    '</div><p class="helper">'+(ex?"This product already exists — saving updates it, no duplicate will be created. It will then be added to the cart.":"Saving adds the product to the catalog, "+esc(shopName(DRAFT.shopId))+" branch stock will be set, and it will be added to the cart.")+'</p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button><button type="submit" class="btn">'+(ex?"Update + Add to Cart":"Save + Add to Cart")+'</button></div></form>')},
  quickCodeSearch:function(q,kind){var list=document.getElementById("ddlist-quick-code");if(!list)return;
@@ -11324,6 +11371,7 @@ var App={
      New user starts with nothing selected; edit shows that user's
      own saved ticks (never the role's). */
   var perms=r?(["Admin","Super Admin"].includes(r.role)?allPerms():(r.permissions||{})):{};
+  if(r&&perms&&!Object.prototype.hasOwnProperty.call(perms,"productlist")&&perms.newproduct)perms=Object.assign({},perms,{productlist:perms.newproduct.filter(function(x){return x!=="create"})});
   var matrix=MODULES.map(function(m){
    var pages=(PERM_PAGES[m.key]||[]).map(function(pg){
     var route=pg[0],acts=pg[2].split("").map(function(c){return PERM_CODE[c]});
@@ -11552,7 +11600,8 @@ var App={
    if(!permissions[route])permissions[route]=[];
    permissions[route].push(cb.getAttribute("data-action"))});
   if(["Admin","Super Admin"].includes(role))permissions=allPerms();
-  else{delete permissions.adminpanel;delete permissions.serverinfo}
+  else{delete permissions.adminpanel;delete permissions.serverinfo;
+   if(!permissions.productlist)permissions.productlist=[]}
   if(!userId){toast("Enter a User ID");return false}
   if(userId.length<3||userId.length>60){toast("User ID must be 3 to 60 characters");return false}
   if(!/^[A-Za-z0-9_.-]+$/.test(userId)){toast("User ID can only contain letters, numbers, _ . -");return false}

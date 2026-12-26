@@ -68,7 +68,7 @@ test('backend surfaces are entity-scoped',()=>{
  assert.match(customers,/branchScope\(req,'p\.branch_id'\)/);
  const boot=read('backend/src/routes/bootstrap.js');
  assert.match(boot,/custScope=entityScope\(req,'c\.branch_id'\)/);
- assert.match(boot,/supScope=entityScope\(req,'s\.branch_id'\)/);
+ assert.match(boot,/supScope=\(can\(u,'purchase','create'\)/); // any-branch supplier for purchase/product add
  assert.match(boot,/accScope=entityScope\(req,'a\.branch_id'\)/);
  const reports=read('backend/src/routes/reports.js');
  assert.match(reports,/canCust=can\(req\.user,'customerdue','view'\)/);
@@ -79,7 +79,7 @@ test('backend surfaces are entity-scoped',()=>{
  // sale/purchase/booking/opening reject another branch's party
  assert.match(read('backend/src/routes/sales.js'),
   /Selected customer belongs to another branch/);
- assert.match(accounts,/Selected supplier belongs to another branch/);
+ assert.doesNotMatch(accounts,/Selected supplier belongs to another branch/); // supplier any-branch usable in purchase
  assert.match(read('backend/src/routes/modules.js'),
   /Selected customer belongs to another branch/);
 });

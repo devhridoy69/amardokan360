@@ -6,7 +6,7 @@ const PAGES={
  accounts:{cashiershift:'vcep',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingclosing:'vp',openingbalance:'vcedp',closingbalance:'vcedp',deletedreports:'vp'},
  invoice:{advancebooking:'vcep',preorderpayment:'vp',bookingcash:'vp',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vcedp',openingdue:'ve',todaysdue:'vcep',supplier:'vcedp',supplierpayment:'vcedp',supplierrefund:'vcedp',newgroup:'vced',customerlist:'vcep',supplierwisesales:'vp'},
- product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp',costprice:'v'},
+ product:{newproduct:'vcedp',productlist:'vedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp',costprice:'v'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp',purchaserequisition:'vcedp',purchasereturnlist:'vcedp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',backup:'vce',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'vced',menulayout:'ve'},
  warehouse:{warehouses:'vcedp',warehousestock:'vp',stocktransfer:'vcepx',rackmanagement:'vcedp'},
@@ -28,7 +28,7 @@ function preset(name){
   m.businessinfo=['view'];m.branches=['view'];return m;}
  return{home:['view'],selfdashboard:['view'],purchaserequisition:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','create','print'],
-  newproduct:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
+  newproduct:['view'],productlist:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
   stockcheck:['view'],quotationbill:['view','create','print'],
   cashiershift:['view','create'],openingbalance:['view','create','edit','print'],
   closingbalance:['view','create','edit','print'],advancebooking:['view','create'],preorderpayment:['view','print'],draftlist:['view','edit','delete'],syncfailed:['view','edit']};}
@@ -42,13 +42,18 @@ function sanitizePerms(input,role){
   if(!Object.hasOwn(ALL,page)||!Array.isArray(acts))continue;
   if((page==='adminpanel'||page==='serverinfo')&&!['admin','superadmin'].includes(role))continue;
   const ok=[...new Set(acts.filter(a=>ALL[page].includes(a)))];
-  if(ok.length)out[page]=ok;}
+  if(ok.length||page==='productlist')out[page]=ok;}
  return out;}
 const hasTick=(user,page,action)=>Object.hasOwn(ALL,page)
  &&Array.isArray(user.permissions?.[page])
  &&user.permissions[page].includes(action);
 const can=(user,page,action)=>['admin','superadmin'].includes(user.role)
  ||hasTick(user,page,action)
+ // Legacy users ticked New Product before Product List split out:
+ // inherit its view/edit/delete/print until Product List is ticked
+ // explicitly (an explicit productlist entry, even empty-ish, wins).
+ ||(page==='productlist'&&!(user.permissions&&Object.hasOwn(user.permissions,'productlist'))
+  &&hasTick(user,'newproduct',action))
  // Legacy users ticked only Dashboard(home) before Self/Branch ticks
  // existed: staff keep their own-sales dashboard, managers the branch
  // one. Once either new tick is set explicitly, it alone decides.

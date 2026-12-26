@@ -76,10 +76,10 @@ module.exports=async app=>{
   const invScope=sc('i.branch_id'),plainScope=sc('branch_id');
   // Master entities: own branch + global only, never another branch.
   const custScope=entityScope(req,'c.branch_id');
-  const supScope=entityScope(req,'s.branch_id');
+  const supScope=(can(u,'purchase','create')||can(u,'purchase','edit')||can(u,'newproduct','create')||can(u,'newproduct','edit'))?{sql:'1=1',params:[]}:entityScope(req,'s.branch_id');
   const accScope=entityScope(req,'a.branch_id');
   const ledScope=sc('l.branch_id');
-  const canProducts=view('newproduct')||view('newinvoice');
+  const canProducts=view('newproduct')||view('productlist')||view('newinvoice');
   const crossTransfer=can(u,'stocktransfer','crossbranch');
   const canTransferProducts=canProducts||view('stocktransfer')
    ||view('stock')||view('stockcheck')||view('multishopstock')
@@ -97,7 +97,7 @@ module.exports=async app=>{
    ||view('closingbalance')||view('statement');
   const canCustomers=view('customerlist')||view('newcustomer')
    ||view('customerdue')||view('todaysdue')||view('newinvoice');
-  const canSuppliers=view('supplier')||view('purchase')||view('supplierpayment');
+  const canSuppliers=view('supplier')||view('purchase')||view('supplierpayment')||can(u,'newproduct','create')||can(u,'newproduct','edit');
   // Account balance/opening only with New Account or Statement view;
   // other account pickers (POS, due payment, expense, ...) get minimal
   // id/name/branch rows with no balance.

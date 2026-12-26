@@ -39,7 +39,8 @@ const BOOTSTRAP = {
   customers: [{ id: 1, name: "Walk-in Customer", branch_id: null, opening_due: 0, points: 0 },
     { id: 2, name: "Ashrafuzzaman", branch_id: 1, mobile: "01712345678",
       address: "Main Road", opening_due: 500, previous_due: 500, points: 0 }],
-  suppliers: [],
+  suppliers: [{ id: 1, company_name: "Test Supplier", branch_id: 1,
+    opening_due: 0, total_due: 0 }],
   accounts: [{ id: 1, name: "Cash", branch_id: 1, balance: 1000, type: "Cash" }],
   invoices: [{ id: 9, branch_id: 1, invoice_no: "INV-1046", sale_date: PAST,
     customer_name: "Walking Customer", status: "completed", subtotal: 70,
@@ -52,7 +53,15 @@ const BOOTSTRAP = {
     { id: 10, branch_id: 1, invoice_no: "INV-1047", sale_date: TODAY,
       customer_name: "Walk-in Customer", status: "deleted", subtotal: 30,
       total_bill: 30, payment: 30, due: 0, total_due: 0, items: [] }],
-  purchases: [], collections: [], expenses: [],
+  purchases: [{ id: 1, branch_id: 1, purchase_no: "PUR-1001",
+    purchase_date: TODAY, return_date: TODAY, supplier_id: 1,
+    supplier_name: "Test Supplier", status: "completed", subtotal: 250,
+    total_amount: 250, payment: 250, due: 0,
+    items: [{ product_id: 1, product_name: "Test Rice", barcode: "1001",
+      buy_price: 50, sell_price: 80, qty: 5, returned_qty: 1 }] }],
+  damages: [{ id: 1, branch_id: 1, product_id: 1,
+    product_name: "Test Rice", damage_date: TODAY, qty: 1, loss_amount: 50 }],
+  collections: [], expenses: [],
   supplier_payments: [], transfers: [], drafts: [], dashboard: {},
   roles: [
     { id: 1, slug: "superadmin", name: "Super Admin", base_role: "superadmin", is_system: 1, permissions: null, user_count: 1 },
@@ -70,7 +79,23 @@ const BOOTSTRAP = {
   totals: { sales: [{ date: TODAY, branch_id: 1, line_total: 30, total_bill: 30, payment: 30, due: 0, profit: 0, qty: 1, count: 1 },
       { date: PAST, branch_id: 1, line_total: 70, total_bill: 70, payment: 70, due: 0, profit: 0, qty: 1, count: 1 }], returns: [{ date: TODAY, branch_id: 1, total_bill: 800, profit: 0, qty: 1, count: 1 }],
     exchanges: [], purchases: [], expenses: [], collections: [], supplier_payments: [],
-    damages: [], cash: [], advance_bookings: [], customer_due: [], supplier_due: [],
+    damages: [{ date: TODAY, branch_id: 1, product_id: 1,
+      product: "Test Rice", qty: 1, loss: 50 }],
+    sale_items: [{ date: TODAY, branch_id: 1, product_id: 1,
+      product: "Ace", code: "1001", group_name: "Snacks", qty: 1,
+      gross_qty: 1, returned_qty: 0, net_qty: 1, line_net: 30,
+      buy_total: 50 }],
+    return_items: [],
+    purchase_items: [{ date: TODAY, branch_id: 1, product_id: 1,
+      product: "Test Rice", code: "1001", group_name: "Snacks",
+      unit: "Pcs", supplier_id: 1, supplier: "Test Supplier",
+      warehouse_id: null, qty: 5, returned_qty: 1, buy_total: 250,
+      sell_total: 400 }],
+    purchase_return_items: [{ date: TODAY, branch_id: 1, product_id: 1,
+      product: "Test Rice", code: "1001", supplier_id: 1,
+      supplier: "Test Supplier", warehouse_id: null, qty: 1 }],
+    exchange_items: [],
+    cash: [], advance_bookings: [], customer_due: [], supplier_due: [],
     deleted_invoices: [{ date: TODAY, branch_id: 1, amount: 30, due: 0, count: 1 }] },
   quotations: [{ id: 7, quotation_no: "QT-1007", branch_id: 1,
     customer_name: "Ashrafuzzaman", customer_id: 2, phone: "01712345678",
@@ -417,6 +442,74 @@ test("render smoke: dashboard, every route, POS search, receipt",
       assert.ok(!d.body.textContent.includes("POS Sale X"), "reset restores default name");
       w.location.hash = "#/home";
       await new Promise((res) => setTimeout(res, 250));
+      // Product Wise Sales: defaults to current day, date changeable,
+      // footer Total Buy/Sell/Profit = exact row sums.
+      w.location.hash = "#/productwisesale";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("INV-1048"), "product wise today row");
+      assert.ok(!d.querySelector("main").textContent.includes("INV-1046"), "product wise past hidden by default");
+      let pwDates = [...d.querySelectorAll('main input[type="date"]')].map((i) => i.value);
+      assert.deepStrictEqual(pwDates.slice(0, 2), [TODAY, TODAY],
+        "product wise dates default to today");
+      assert.ok([...d.querySelectorAll("main select")].some((x) => x.value === "Today"),
+        "product wise quick range Today");
+      let pwFoot = [...d.querySelectorAll("main tfoot td")].map((x) => x.textContent.trim());
+      assert.ok(pwFoot.includes("50.00") && pwFoot.includes("30.00")
+        && pwFoot.includes("-20.00"),
+        "product wise footer buy/sell/profit = row sums: " + pwFoot.join("|"));
+      w.App.setFilter("productwisesale", "__start", PAST);
+      w.App.setFilter("productwisesale", "__end", PAST);
+      await new Promise((res) => setTimeout(res, 200));
+      assert.ok(d.body.textContent.includes("INV-1046"), "product wise selected day row");
+      assert.ok(!d.querySelector("main").textContent.includes("INV-1048"), "product wise today hidden on past day");
+      pwFoot = [...d.querySelectorAll("main tfoot td")].map((x) => x.textContent.trim());
+      assert.ok(pwFoot.includes("50.00") && pwFoot.includes("70.00")
+        && pwFoot.includes("20.00"),
+        "product wise past footer = row sums: " + pwFoot.join("|"));
+      w.App.clearFilters("productwisesale");
+      await new Promise((res) => setTimeout(res, 200));
+      assert.ok(d.body.textContent.includes("INV-1048"), "product wise clear returns to today");
+      pwDates = [...d.querySelectorAll('main input[type="date"]')].map((i) => i.value);
+      assert.deepStrictEqual(pwDates.slice(0, 2), [TODAY, TODAY],
+        "product wise clear resets dates to today");
+      // Supplier Wise Sales: exact columns, period quantities,
+      // Opening+Purchase-Sales+SalesReturn-PurchaseReturn-Damage=Stock,
+      // totals = row sums, supplier filter selects purchased products.
+      w.location.hash = "#/supplierwisesales";
+      await new Promise((res) => setTimeout(res, 250));
+      const swHeads = [...d.querySelectorAll("main thead th")]
+        .map((x) => x.textContent.trim());
+      assert.deepStrictEqual(swHeads,
+        ["Serial Number","Product","Group","Purchase","Sales","Sales Return",
+         "Purchase Return","Damage","Opening Stock","Stock","Unit",
+         "Buy Price","Total Buy Price","Sales Price","Total Sales Price"],
+        "supplier wise exact columns");
+      const swRow = [...d.querySelectorAll("main tbody tr")]
+        .find((tr) => tr.textContent.includes("Test Rice"));
+      assert.ok(swRow, "supplier wise Test Rice row");
+      const swCells = [...swRow.querySelectorAll("td")]
+        .map((x) => x.textContent.replace(/\s+/g, " ").trim());
+      assert.deepStrictEqual(swCells.slice(2),
+        ["Snacks","5","1","0","1","1","18","20","Pcs","50.00","1,000.00","80.00","1,600.00"],
+        "supplier wise row calculation: " + swCells.join("|"));
+      const swFoot = [...d.querySelectorAll("main tfoot td")]
+        .map((x) => x.textContent.trim());
+      assert.ok(swFoot.includes("1,030.00") && swFoot.includes("1,645.00"),
+        "supplier wise footer amounts = row sums: " + swFoot.join("|"));
+      w.App.setFilter("supplierwisesales", "supplier", "Test Supplier");
+      await new Promise((res) => setTimeout(res, 200));
+      assert.ok(d.body.textContent.includes("Test Rice"),
+        "supplier filter keeps purchased product");
+      assert.ok(!d.querySelector("main").textContent.includes("Zero Stock Item"),
+        "supplier filter hides other supplier products");
+      w.App.clearFilters("supplierwisesales");
+      await new Promise((res) => setTimeout(res, 200));
+      assert.ok(d.querySelector("main").textContent.includes("Zero Stock Item"),
+        "supplier wise clear restores all products");
+      const swDates = [...d.querySelectorAll('main input[type="date"]')].map((i) => i.value);
+      assert.equal(swDates[1], TODAY, "supplier wise default end today");
+      assert.ok([...d.querySelectorAll("main select")].some((x) => x.value === "This Month"),
+        "supplier wise quick range This Month");
       // Deleted Reports lives under Account category, lists the deleted
       // invoice, and offers report print.
       assert.ok(d.querySelector('a[href="#/deletedreports"]'), "Deleted Reports menu link");

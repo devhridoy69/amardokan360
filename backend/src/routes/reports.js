@@ -246,17 +246,17 @@ module.exports=async app=>{
     ${catExpr} group_name,
     SUM(ii.qty-ii.returned_qty) qty,
     SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}) sales,
-    SUM(ii.buy_price*(ii.qty-ii.returned_qty)) cost,
+    SUM(COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)*(ii.qty-ii.returned_qty)) cost,
     SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}
-      -ii.buy_price*(ii.qty-ii.returned_qty)) profit
+      -COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)*(ii.qty-ii.returned_qty)) profit
    ${base} GROUP BY p.id,ii.product_name ORDER BY sales DESC
    ${pg?'LIMIT ? OFFSET ?':''}`,pg?[...args,pg.limit,pg.offset]:args);
   const totals=await one(`SELECT COUNT(DISTINCT COALESCE(p.id,ii.product_name)) products,
     COALESCE(SUM(ii.qty-ii.returned_qty),0) qty,
     COALESCE(SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}),0) sales,
-    COALESCE(SUM(ii.buy_price*(ii.qty-ii.returned_qty)),0) cost,
+    COALESCE(SUM(COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)*(ii.qty-ii.returned_qty)),0) cost,
     COALESCE(SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}
-      -ii.buy_price*(ii.qty-ii.returned_qty)),0) profit ${base}`,args);
+      -COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)*(ii.qty-ii.returned_qty)),0) profit ${base}`,args);
   const dmg=await damageBy(req,from,to,false);
   let dmgTotal=0;for(const v of dmg.values())dmgTotal+=v;
   for(const r of rows){r.damage_loss=dmg.get(String(r.product_id))||0;
@@ -272,9 +272,9 @@ module.exports=async app=>{
   const rows=await q(`SELECT ${catExpr} group_name,
     SUM(ii.qty-ii.returned_qty) qty,
     SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}) sales,
-    SUM(ii.buy_price*(ii.qty-ii.returned_qty)) cost,
+    SUM(COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)*(ii.qty-ii.returned_qty)) cost,
     SUM(ii.price*(ii.qty-ii.returned_qty)+${allocExpr}
-      -ii.buy_price*(ii.qty-ii.returned_qty)) profit
+      -COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)*(ii.qty-ii.returned_qty)) profit
    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
    LEFT JOIN products p ON p.id=ii.product_id
    WHERE ${where.replace(`i.status='completed'`,
@@ -501,26 +501,129 @@ module.exports=async app=>{
   maskCost(req,rows,['profit']);
   return{from,to,data:rows};});
  app.get('/reports/supplier-wise',{preHandler:requirePerm('supplierwisesales','view')},async req=>{
-  resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'bs.branch_id');
+  resolveBranch(req,req.query.branch_id);
   const pg=pageParams(req);
-  const rows=await q(`SELECT p.id product_id,p.name product,bs.qty stock,
-    p.buy_price,p.sell_price,bs.qty*p.buy_price total_buy_price,
-    bs.qty*p.sell_price total_sales_price
-   FROM branch_stock bs JOIN products p ON p.id=bs.product_id
-   WHERE p.status='active' AND ${scope.sql} ORDER BY p.name
-   ${pg?'LIMIT ? OFFSET ?':''}`,
-   pg?[...scope.params,pg.limit,pg.offset]:scope.params);
-  const totals=await one(`SELECT COUNT(*) rows_count,
-    COALESCE(SUM(bs.qty),0) stock,
-    COALESCE(SUM(bs.qty*p.buy_price),0) total_buy_price,
-    COALESCE(SUM(bs.qty*p.sell_price),0) total_sales_price
-   FROM branch_stock bs JOIN products p ON p.id=bs.product_id
-   WHERE p.status='active' AND ${scope.sql}`,scope.params);
+  let from=req.query.from||req.query.start||null;
+  let to=req.query.to||req.query.end||null;
+  if(!from&&!to){to=dhakaToday();from=to.slice(0,8)+'01';}
+  else{const r=dateRange(req.query);from=r.from;to=r.to;}
+  const supplierId=id(req.query.supplier_id);
+  const supplierName=clean(req.query.supplier||'',200);
+  // Branch scope fragments per table alias.
+  const bs=branchScope(req,'bs.branch_id');
+  const ps=branchScope(req,'pu2.branch_id');
+  const is=branchScope(req,'i.branch_id');
+  const ds=branchScope(req,'d.branch_id');
+  const supWhere=supplierId?' AND pu2.supplier_id=?'
+    :supplierName?' AND pu2.supplier_name=?':'';
+  const supArgs=supplierId?[supplierId]:supplierName?[supplierName]:[];
+  const rows=await q(`SELECT p.id product_id,p.name product,
+    COALESCE(p.group_name,'General') \`group\`,COALESCE(p.unit,'Pcs') unit,
+    p.buy_price,p.sell_price,
+    COALESCE((SELECT SUM(bs.qty) FROM branch_stock bs
+      WHERE bs.product_id=p.id AND ${bs.sql}),0) stock,
+    COALESCE((SELECT SUM(pi.qty) FROM purchase_items pi
+      JOIN purchases pu ON pu.id=pi.purchase_id
+      WHERE pi.product_id=p.id AND pu.status IN ('completed','returned')
+       AND pu.warehouse_id IS NULL AND pu.purchase_date BETWEEN ? AND ?
+       AND ${branchScope(req,'pu.branch_id').sql}),0) purchase,
+    COALESCE((SELECT SUM(ii.qty) FROM invoice_items ii
+      JOIN invoices i ON i.id=ii.invoice_id
+      WHERE ii.product_id=p.id AND i.status IN ('completed','returned')
+       AND i.sale_date BETWEEN ? AND ? AND ${is.sql}),0) sales,
+    COALESCE((SELECT SUM(ii.qty) FROM invoice_items ii
+      JOIN invoices i ON i.id=ii.invoice_id
+      WHERE ii.product_id=p.id AND i.status='returned'
+       AND i.return_date BETWEEN ? AND ? AND ${is.sql}),0) sales_return,
+    COALESCE((SELECT SUM(pi.returned_qty) FROM purchase_items pi
+      JOIN purchases pu ON pu.id=pi.purchase_id
+      WHERE pi.product_id=p.id AND pu.status IN ('completed','returned')
+       AND pu.warehouse_id IS NULL AND pu.return_date BETWEEN ? AND ?
+       AND ${branchScope(req,'pu.branch_id').sql}),0) purchase_return,
+    COALESCE((SELECT SUM(d.qty) FROM product_damage d
+      WHERE d.product_id=p.id AND d.damage_date BETWEEN ? AND ?
+       AND ${ds.sql}),0) damage
+   FROM products p
+   WHERE p.status='active'
+   ${(supplierId||supplierName)?`AND EXISTS (SELECT 1 FROM purchase_items pi2
+      JOIN purchases pu2 ON pu2.id=pi2.purchase_id
+      WHERE pi2.product_id=p.id AND pu2.status IN ('completed','returned')
+       AND ${ps.sql}${supWhere})`:''}
+   ORDER BY p.name`,
+   [...bs.params,
+    from,to,...branchScope(req,'pu.branch_id').params,
+    from,to,...is.params,
+    from,to,...is.params,
+    from,to,...branchScope(req,'pu.branch_id').params,
+    from,to,...ds.params,
+    ...((supplierId||supplierName)?[...ps.params,...supArgs]:[])]);
+  // Exchange legs by actual exchange date; new items move out of
+  // gross sales on the original sale date into the exchange date.
+  const ls=branchScope(req,'l.branch_id');
+  let exch=[];
+  try{exch=await q(`SELECT product_id,kind,
+     COALESCE(SUM(CASE WHEN date BETWEEN ? AND ? THEN qty ELSE 0 END),0) qty_period,
+     COALESCE(SUM(CASE WHEN invoice_date BETWEEN ? AND ? THEN qty ELSE 0 END),0) qty_invoice_period
+    FROM (
+     SELECT JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')) date,
+      JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.sale_date')) invoice_date,
+      CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_id')) AS UNSIGNED) product_id,
+      'returned' kind,
+      CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.qty')) AS DECIMAL(14,3)) qty
+     FROM activity_logs l
+     JOIN JSON_TABLE(l.meta,'$.returned_items[*]' COLUMNS(item JSON PATH '$')) jt
+     JOIN invoices inv ON inv.id=
+      CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+      AND inv.status IN ('completed','returned')
+     WHERE l.action='Exchange' AND l.meta IS NOT NULL AND ${ls.sql}
+     UNION ALL
+     SELECT JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')),
+      JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.sale_date')),
+      CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_id')) AS UNSIGNED),
+      'new',
+      CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.qty')) AS DECIMAL(14,3))
+     FROM activity_logs l
+     JOIN JSON_TABLE(l.meta,'$.new_items[*]' COLUMNS(item JSON PATH '$')) jt
+     JOIN invoices inv ON inv.id=
+      CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+      AND inv.status IN ('completed','returned')
+     WHERE l.action='Exchange' AND l.meta IS NOT NULL AND ${ls.sql}
+    ) e GROUP BY product_id,kind`,
+    [from,to,from,to,...ls.params,...ls.params]);}catch{exch=[];}
+  const exMap=new Map();
+  for(const e of exch)exMap.set(`${e.product_id}:${e.kind}`,e);
+  const q3=n=>Math.round((Number(n)||0)*1000)/1000;
+  const r2=n=>Math.round((Number(n)||0)*100)/100;
+  rows.forEach((r,i)=>{
+   const exNew=exMap.get(`${r.product_id}:new`)||{};
+   const exRet=exMap.get(`${r.product_id}:returned`)||{};
+   r.serial_number=i+1;
+   r.purchase=q3(r.purchase);
+   r.sales=q3(Number(r.sales)-Number(exNew.qty_invoice_period||0)
+     +Number(exNew.qty_period||0));
+   r.sales_return=q3(Number(r.sales_return)+Number(exRet.qty_period||0));
+   r.purchase_return=q3(r.purchase_return);
+   r.damage=q3(r.damage);
+   r.stock=q3(r.stock);
+   // Opening + Purchase - Sales + Sales Return - Purchase Return
+   // - Damage = Stock
+   r.opening_stock=q3(r.stock-r.purchase+r.sales-r.sales_return
+     +r.purchase_return+r.damage);
+   r.buy_price=Number(r.buy_price)||0;
+   r.sell_price=Number(r.sell_price)||0;
+   r.total_buy_price=r2(r.stock*r.buy_price);
+   r.total_sales_price=r2(r.stock*r.sell_price);});
+  const totals={rows_count:rows.length,purchase:0,sales:0,sales_return:0,
+   purchase_return:0,damage:0,opening_stock:0,stock:0,
+   total_buy_price:0,total_sales_price:0};
+  for(const r of rows)for(const k of Object.keys(totals))
+   if(k!=='rows_count')totals[k]=k.startsWith('total_')
+     ?r2(totals[k]+r[k]):q3(totals[k]+r[k]);
   maskCost(req,rows,['buy_price','total_buy_price']);
   maskCost(req,totals,['total_buy_price']);
-  return{data:rows,totals,
-   ...(pg?pageOut(rows,Number(totals.rows_count),pg)
-     :{total:Number(totals.rows_count)})};});
+  const pageRows=pg?rows.slice(pg.offset,pg.offset+pg.limit):rows;
+  return{from,to,data:pageRows,totals,
+   ...(pg?pageOut(pageRows,rows.length,pg):{total:rows.length})};});
  app.get('/reports/daily-closing',{preHandler:requirePerm('dailyclosing','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'branch_id');
   const date=req.query.date||dhakaToday();

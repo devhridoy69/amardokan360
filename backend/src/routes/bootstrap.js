@@ -1046,11 +1046,13 @@ module.exports=async app=>{
    collections:dash||anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing']),
    expenses:dash||anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement']),
    supplier_payments:dash||anyView(['supplierpayment','supplier','dailyclosing','statement','newstatement']),
-   damages:dash||anyView(['productdamage','salesprofit','branchsales']),
+   damages:dash||anyView(['productdamage','salesprofit','branchsales','supplierwisesales']),
    cash:dash||anyView(['statement','newstatement','dailyclosing','openingclosing','openingbalance','closingbalance']),
    sale_items:dash||anyView(['productreport','productwisesale','groupwisesales','supplierwisesales','stock','salesreport']),
    return_items:dash||anyView(['salesreturnreport','supplierwisesales','stock']),
    purchase_items:dash||anyView(['purchaseinvoicelist','supplierwisesales','stock']),
+   purchase_return_items:dash||anyView(['purchaseinvoicelist','supplierwisesales','stock']),
+   exchange_items:dash||anyView(['supplierwisesales','stock','salesreturnreport']),
    income:dash||view('incomereport'),
    stock_movements:dash||view('stock'),
    customer_due:dash||canCustomers,supplier_due:dash||canSuppliers,
@@ -1070,7 +1072,7 @@ module.exports=async app=>{
    const o={};for(const [key,v] of Object.entries(r))
     o[key]=v!=null&&typeof v!=='string'?Number(v)
      :v!=null&&/^-?\d+(\.\d+)?$/.test(v)
-      &&!['date','sale_date','customer','user','supplier','product','code',
+      &&!['date','sale_date','invoice_date','customer','user','supplier','product','code',
        'group_name','category','subcategory','account','employee','month',
        'cycle','status','type','department'].includes(key)?Number(v):v;
    if(o.date instanceof Date)o.date=o.date.toISOString().slice(0,10);

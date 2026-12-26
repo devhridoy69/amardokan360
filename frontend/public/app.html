@@ -3813,8 +3813,12 @@ var REPORTS={};var LAST_REPORT={};
 function renderReport(route){
  var c=REPORTS[route],u=ui(route);
  if(c.per&&!u.perTouched)u.per=c.per;
+ if(c.defaultQuick&&u.f.__quick==null&&u.f.__start==null&&u.f.__end==null){
+  u.f.__quick=c.defaultQuick;
+  var _dq={"Today":"today","Last 7 Days":"7","Last 30 Days":"30","This Month":"month","All":"all"}[c.defaultQuick];
+  if(_dq){var _dr=dashRangeDates(_dq,u.f);u.f.__start=_dr[0];u.f.__end=_dr[1]}}
  var data=c.rows(u.f);var rows=data.rows;var cols=typeof c.cols==="function"?c.cols():c.cols;
- if(!canSeeCost()){var _hide={};cols.forEach(function(cl,i){if(/purchase|total buy|^cost$/i.test(cl))_hide[i]=1});
+ if(!canSeeCost()){var _hide={};cols.forEach(function(cl,i){if(/^(buy price|purchase price|total buy price|total purchase price|cost|purchase cost)$/i.test(cl))_hide[i]=1});
   if(Object.keys(_hide).length){cols=cols.filter(function(cl,i){return !_hide[i]});
    rows=rows.map(function(r){return{cells:r.cells.filter(function(x,i){return !_hide[i]})}});
    if(data.raw)data.raw=data.raw.map(function(r){return r.filter(function(x,i){return !_hide[i]})});
@@ -5401,7 +5405,7 @@ REPORTS.productreport={title:"Product Report",icon:"box",reportTitle:"Sales Repo
   var tdisc=keys.reduce(function(a,k){return a+map[k].disc},0);
   return{rows:keys.map(function(k){return{cells:[esc(k),num(map[k].qty),money(map[k].price),money(map[k].disc),money(map[k].sales)]}}),
    raw:keys.map(function(k){return[k,map[k].qty,map[k].price,map[k].disc,map[k].sales]}),footer:["Total Sales","","",money(tdisc),money(total)]}}};
-function prodWiseCfg(title,supplierWise,groupWise){return{title:title,icon:"chart",reportTitle:title,paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:!supplierWise,
+function prodWiseCfg(title,supplierWise,groupWise){return{title:title,icon:"chart",reportTitle:title,paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:!supplierWise,defaultQuick:(!supplierWise&&!groupWise)?"Today":undefined,
  filters:dateFilters().concat(supplierWise?[{k:"supplier",label:"Supplier",type:"suppliersearch",ph:"Search supplier"}]
   :groupWise?[{k:"group",label:"Category",type:"catsearch",ph:"Search category",allLabel:"All Categories",options:function(){return prodGroupOptions()}}]
   :[{k:"product",label:"Product",type:"select",ph:"All Products",options:prodOpts},
@@ -5410,9 +5414,9 @@ function prodWiseCfg(title,supplierWise,groupWise){return{title:title,icon:"char
  note:"Total Sell Price and Gross Profit include invoice-level discount/transport/VAT allocated by line value, so totals match Total Bill. Gross Profit is before damage loss; net profit after damage is in Sales Profit Report.",
   cols:groupWise?["Date","Customer","Invoice ID","Product","Category","Sales Quantity","Return Quantity","Total Sell Qty","Buy Price","Sell Price","Total Buy Price","Total Sell Price","Gross Profit"]
   :["Date","Customer","Invoice ID","Product","Sales Quantity","Return Quantity","Total Sell Qty","Buy Price","Sell Price","Total Buy Price","Total Sell Price","Gross Profit"],
- rows:function(f){var out=[],raw=[],tb=0,ts=0;
+ rows:function(f){var out=[],raw=[],tb=0,ts=0,tp=0;
   scopedRows(S.invoices).filter(function(r){return inRange(r,f)}).forEach(function(r){r.items.forEach(function(i){
-   var p=S.products.filter(function(x){return x.name===i.name})[0];
+   var p=S.products.filter(function(x){return (i.productId&&String(x.id)===String(i.productId))||(i.code&&x.code&&x.code===i.code)||x.name===i.name})[0];
    var grp=catName((p&&p.group)||i.group);
    if(f.group&&grp!==f.group)return;
    if(f.product&&i.name!==f.product)return;
@@ -5420,28 +5424,20 @@ function prodWiseCfg(title,supplierWise,groupWise){return{title:title,icon:"char
     if(!f.psearch.toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0}))return}
    if(supplierWise&&f.supplier&&(!p||p.supplier!==f.supplier))return;
    var buy=(+i.buy||(p?+p.buy||0:0));
-   var retQ=0; /* returned invoices leave S.invoices; see Sales Return Report */
+   var retQ=Math.min(+i.qty||0,+i.returnedQty||0);
    var netQ=Math.max(0,(+i.qty||0)-retQ);
    var _lineNet=(+i.price||0)*netQ,_invLine=(r.items||[]).reduce(function(a,x){return a+(+x.price||0)*(+x.qty||0)},0);
    var _alloc=_invLine>0?(-(+r.discount||0)+(+r.transport||0)+(+r.vat||0))*(_lineNet/_invLine):0;
-   tb+=buy*netQ;ts+=_lineNet+_alloc;
+   var _rowBuy=r2(buy*netQ),_rowSell=r2(_lineNet+_alloc),_rowProfit=r2((i.price-buy)*netQ+_alloc);
+   tb=r2(tb+_rowBuy);ts=r2(ts+_rowSell);tp=r2(tp+_rowProfit);
    var cells=[fmtDate(r.date),"<b>"+esc(r.customer)+"</b>"+(r.contact?'<div class="meta">'+esc(r.contact)+"</div>":""),esc(r.no),esc(i.name)+" : : "+esc(i.desc||"")];
    var rawRow=[r.date,r.customer,r.no,i.name];
    if(groupWise){cells.push(esc(grp));rawRow.push(grp)}
-   out.push({cells:cells.concat([num(i.qty),num(retQ),num(netQ),money(buy),money(i.price),money(buy*netQ),money(i.price*netQ+_alloc),money((i.price-buy)*netQ+_alloc)])});
-   raw.push(rawRow.concat([+i.qty||0,retQ,netQ,buy,+i.price||0,buy*netQ,(+i.price||0)*netQ+_alloc,((+i.price||0)-buy)*netQ+_alloc]))})});
-  var _r=aggRange(f);
-  var _im=function(x){return (!f.group||catName(x.group_name)===f.group)
-   &&(!f.product||x.product===f.product)
-   &&(!f.psearch||(x.product+" "+(x.code||"")).toLowerCase()
-     .indexOf(f.psearch.toLowerCase())>=0)};
-  var _tb=aggSum("sale_items","buy_total",{start:_r.start,end:_r.end,match:_im});
-  if(_tb!=null&&!supplierWise){tb=_tb;
-   var _line=aggSum("sale_items","line_net",{start:_r.start,end:_r.end,match:_im})||0;
-   var _bill=(!f.group&&!f.product&&!f.psearch)
-    ?aggSum("sales","total_bill",{start:_r.start,end:_r.end}):null;
-   ts=_bill!=null?_bill:_line}
-  return{rows:out,raw:raw,footer:groupWise?["","","","Total","","","","","","",money(tb),money(ts),money(ts-tb)]:["","","","Total","","","","","",money(tb),money(ts),money(ts-tb)]}}}}
+   out.push({cells:cells.concat([num(i.qty),num(retQ),num(netQ),money(buy),money(i.price),money(_rowBuy),money(_rowSell),money(_rowProfit)])});
+   raw.push(rawRow.concat([+i.qty||0,retQ,netQ,buy,+i.price||0,_rowBuy,_rowSell,_rowProfit]))})});
+  /* Footer is exactly the sum of the report rows above (rounded
+     per row), never a separate aggregate that can disagree. */
+  return{rows:out,raw:raw,footer:groupWise?["","","","Total","","","","","","",money(tb),money(ts),money(tp)]:["","","","Total","","","","","",money(tb),money(ts),money(tp)]}}}}
 REPORTS.productwisesale=prodWiseCfg("Product Wise Sales Report",false);
 REPORTS.groupwisesales=prodWiseCfg("Category Wise Sales Report",false,true);
 function returnedByName(r){return r.returnUser||r.returnedBy||r.user||""}
@@ -5579,48 +5575,96 @@ REPORTS.branchsales={title:"Branch Sales Report",icon:"chart",reportTitle:"Branc
    raw.push([sh.name,m.inv,m.qty,m.sales,m.disc,m.ret,m.net,m.pur,m.profit,m.dueR,m.dueP])});
   return{rows:out,raw:raw,footer:["Total",num(t.inv),num(t.qty),money(t.sales),money(t.disc),money(t.ret),money(t.net),money(t.pur),money(t.profit),money(t.dueR),money(t.dueP)]}}};
 
-function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart",reportTitle:"Supplier Wise Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,pdfOnly:true,wide:true,noBanner:true,
+function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart",reportTitle:"Supplier Wise Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,pdfOnly:true,wide:true,noBanner:true,defaultQuick:"This Month",
  subHead:function(f){return "Supplier: "+(f.supplier||"All Suppliers")},
  filters:dateFilters().concat([{k:"supplier",label:"Supplier",type:"suppliersearch",ph:"All Suppliers"},
   {k:"ssearch",label:"Search Supplier",type:"text",live:true,ph:"Search supplier name"}]),
- cols:["#","Product","Purchase","Sales","Sales Return","Purchase Return","Opening Stock","Stock","Carton","Buy Price","Total Buy Price","Sales Price","Total Sales Price"],
+ note:"Purchase, Sales, Sales Return, Purchase Return and Damage are quantities in the selected date range. Opening Stock + Purchase - Sales + Sales Return - Purchase Return - Damage = Stock. Total Buy Price = Stock x Buy Price; Total Sales Price = Stock x Sales Price.",
+ cols:["Serial Number","Product","Group","Purchase","Sales","Sales Return","Purchase Return","Damage","Opening Stock","Stock","Unit","Buy Price","Total Buy Price","Sales Price","Total Sales Price"],
  rows:function(f){
-  /* Per product of the selected supplier. Purchase/Sales/Returns are quantities inside the
-     selected date range. Opening Stock is back-calculated: Stock - Purchase + Sales
-     + Purchase Return - Sales Return (best effort from demo data).
-     Total Buy Price = Stock x Buy Price and Total Sales Price = Stock x Sales Price,
-     matching the sample report math. */
-  function qtyIn(store,p,extra){return scopedRows(S[store]).filter(function(r){return inRange(store==="returns"?{date:r.returnDate||r.date}:r,f)&&(!extra||extra(r))})
-   .reduce(function(a,r){return a+(r.items||[]).filter(function(i){return (i.code&&p.code)?i.code===p.code:i.name===p.name})
-    .reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
+  var range=aggRange(f);
+  function q3(n){return Math.round((+n||0)*1000)/1000}
+  function itemMatch(i,p){return (i.productId&&String(i.productId)===String(p.id))
+   ||(i.code&&p.code&&i.code===p.code)||i.name===p.name}
+  function aggMatch(x,p){return (x.product_id!=null&&x.product_id!==""
+    ?String(x.product_id)===String(p.id)
+    :(x.code&&p.code)?x.code===p.code:x.product===p.name)}
+  function aggQty(key,field,p,extra,dateField){
+   var rows=aggRows(key);if(!rows||!rows.length)return null;
+   return aggSum(key,field,{start:range.start,end:range.end,
+    dateField:dateField||undefined,
+    match:function(x){return aggMatch(x,p)&&(!extra||extra(x))}})}
+  function localItems(store,p,dateFn,extra){
+   return scopedRows(S[store]||[]).filter(function(r){
+     var d=dateFn?dateFn(r):r.date;
+     return d>=range.start&&d<=range.end&&(!extra||extra(r))})
+    .reduce(function(a,r){return a+(r.items||[])
+      .filter(function(i){return itemMatch(i,p)})
+      .reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
+  function exchLocal(p,key,dateKey){
+   return scopedRows(S.exchanges||[]).filter(function(r){
+     var d=dateKey==="invoiceDate"?(r.invoiceDate||r.date):r.date;
+     return d>=range.start&&d<=range.end})
+    .reduce(function(a,r){return a+(r[key]||[])
+      .filter(function(i){return itemMatch(i,p)})
+      .reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
+  function exchAgg(p,kind,dateField){
+   return aggQty("exchange_items","qty",p,function(x){return x.kind===kind},dateField)}
+  function suppliersOf(p){
+   var seen={},out=[];
+   function add(name){name=String(name||"").trim();
+    if(name&&!seen[name.toLowerCase()]){seen[name.toLowerCase()]=1;out.push(name)}}
+   add(p.supplier);
+   (aggRows("purchase_items")||[]).forEach(function(x){
+     if(aggMatch(x,p))add(x.supplier)});
+   scopedRows(S.purchases||[]).forEach(function(r){
+     if((r.items||[]).some(function(i){return itemMatch(i,p)}))add(r.supplier)});
+   return out}
   var prods=S.products.filter(function(p){
-   if(f.supplier&&p.supplier!==f.supplier)return false;
-   if(f.ssearch){var hay=((p.supplier||"")+" "+p.name+" "+(p.code||"")).toLowerCase();
-    if(!f.ssearch.toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0}))return false}
+   var sups=suppliersOf(p);
+   if(f.supplier&&sups.indexOf(f.supplier)<0)return false;
+   if(f.ssearch){var hay=(sups.join(" ")+" "+p.name+" "+(p.code||"")+" "+catName(p.group)).toLowerCase();
+    if(!f.ssearch.toLowerCase().split(/\s+/).filter(Boolean)
+      .every(function(t){return hay.indexOf(t)>=0}))return false}
    return true});
-  var out=[],raw=[],t={pur:0,sale:0,sret:0,pret:0,open:0,stock:0,tbuy:0,tsell:0};
+  var out=[],raw=[],t={pur:0,sale:0,sret:0,pret:0,dmg:0,open:0,stock:0,tbuy:0,tsell:0};
   prods.forEach(function(p,i){
-   var pur=qtyIn("purchases",p,function(r){return !p.supplier||!r.supplier||r.supplier===p.supplier});
-   var sale=qtyIn("invoices",p);
-   var sret=qtyIn("returns",p);
-   var pret=qtyIn("purchases",p,function(r){return r.type==="return"||r.isReturn});
-   var stock=visibleStockQty(p);
-   var dmg=scopedRows(S.damages).filter(function(r){return inRange(r,f)&&r.product===p.name}).reduce(function(a,r){return a+(+r.qty||0)},0);
-   var _r=aggRange(f),_pm=function(x){return x.product===p.name};
-   var _pq=aggSum("purchase_items","qty",{start:_r.start,end:_r.end,match:function(x){
-     return x.product===p.name&&(!p.supplier||!x.supplier||x.supplier===p.supplier)}});
-   if(_pq!=null){pur=_pq;
-    sale=aggSum("sale_items","qty",{start:_r.start,end:_r.end,match:_pm})||0;
-    sret=aggSum("return_items","qty",{start:_r.start,end:_r.end,match:_pm})||0;
-    pret=aggSum("purchase_items","returned_qty",{start:_r.start,end:_r.end,match:_pm})||0;
-    dmg=aggSum("damages","qty",{start:_r.start,end:_r.end,match:_pm})||0}
-   var open=stock-pur+sale-sret+pret+dmg; /* Opening+Purchase-Sales+SalesReturn-PurchaseReturn-Damage=Stock */
-   var carton=(+p.carton||+p.packSize||0);
-   var buy=+p.buy||0,sell=+p.sell||0,tbuy=stock*buy,tsell=stock*sell;
-   t.pur+=pur;t.sale+=sale;t.sret+=sret;t.pret+=pret;t.open+=open;t.stock+=stock;t.tbuy+=tbuy;t.tsell+=tsell;
-   out.push({cells:[i+1,esc(p.name)+(p.code?'<div class="meta">'+esc(p.code)+"</div>":""),num(pur),num(sale),num(sret),num(pret),num(open),num(stock),num(carton)+" C",money(buy),money(tbuy),money(sell),money(tsell)]});
-   raw.push([i+1,p.name+(p.code?" ("+p.code+")":""),pur,sale,sret,pret,open,stock,carton+" C",buy,tbuy,sell,tsell])});
-  return{rows:out,raw:raw,footer:["","Total",num(t.pur),num(t.sale),num(t.sret),num(t.pret),num(t.open),num(t.stock),"","",money(t.tbuy),"",money(t.tsell)]}}}}
+   var pur=aggQty("purchase_items","qty",p,function(x){return !x.warehouse_id});
+   if(pur==null)pur=localItems("purchases",p,null,function(r){return !r.warehouseId});
+   var sale=aggQty("sale_items","gross_qty",p);
+   if(sale==null)sale=localItems("invoices",p)+localItems("returns",p,function(r){return r.date});
+   var exNew=exchAgg(p,"new"),exNewInv=exchAgg(p,"new","invoice_date");
+   if(exNew==null){exNew=exchLocal(p,"newItems");exNewInv=exchLocal(p,"newItems","invoiceDate")}
+   /* Exchange new items sit on the original invoice (sale date) in
+      sale_items; move them to the actual exchange date. */
+   sale=q3(sale-(exNewInv||0)+(exNew||0));
+   var sret=aggQty("return_items","qty",p);
+   if(sret==null)sret=localItems("returns",p,function(r){return r.returnDate||r.date});
+   var exRet=exchAgg(p,"returned");
+   if(exRet==null)exRet=exchLocal(p,"returnedItems");
+   sret=q3(sret+(exRet||0));
+   var pret=aggQty("purchase_return_items","qty",p,function(x){return !x.warehouse_id});
+   if(pret==null)pret=scopedRows(S.purchases||[])
+     .filter(function(r){var d=r.returnDate||"";return !r.warehouseId&&d>=range.start&&d<=range.end})
+     .reduce(function(a,r){return a+(r.items||[])
+       .filter(function(x){return itemMatch(x,p)})
+       .reduce(function(b,x){return b+(+x.returnedQty||0)},0)},0);
+   var dmg=aggQty("damages","qty",p);
+   if(dmg==null)dmg=scopedRows(S.damages||[])
+     .filter(function(r){return inRange(r,f)&&(String(r.productId||"")===String(p.id)||r.product===p.name)})
+     .reduce(function(a,r){return a+(+r.qty||0)},0);
+   pur=q3(pur);sale=q3(sale);pret=q3(pret);dmg=q3(dmg);
+   var stock=q3(visibleStockQty(p));
+   var open=q3(stock-pur+sale-sret+pret+dmg);
+   var buy=+p.buy||0,sell=+p.sell||0,tbuy=r2(stock*buy),tsell=r2(stock*sell);
+   t.pur=q3(t.pur+pur);t.sale=q3(t.sale+sale);t.sret=q3(t.sret+sret);
+   t.pret=q3(t.pret+pret);t.dmg=q3(t.dmg+dmg);t.open=q3(t.open+open);
+   t.stock=q3(t.stock+stock);t.tbuy=r2(t.tbuy+tbuy);t.tsell=r2(t.tsell+tsell);
+   out.push({cells:[i+1,esc(p.name)+(p.code?'<div class="meta">'+esc(p.code)+"</div>":""),
+     esc(catName(p.group)),num(pur),num(sale),num(sret),num(pret),num(dmg),
+     num(open),num(stock),esc(p.unit||"Pcs"),money(buy),money(tbuy),money(sell),money(tsell)]});
+   raw.push([i+1,p.name+(p.code?" ("+p.code+")":""),catName(p.group),pur,sale,sret,pret,dmg,open,stock,p.unit||"Pcs",buy,tbuy,sell,tsell])});
+  return{rows:out,raw:raw,footer:["","Total","",num(t.pur),num(t.sale),num(t.sret),num(t.pret),num(t.dmg),num(t.open),num(t.stock),"","",money(t.tbuy),"",money(t.tsell)]}}}}
 REPORTS.supplierwisesales=supplierWiseCfg();
 REPORTS.dailyclosing={title:"Day Closing Report",icon:"cal",reportTitle:"Day Closing Report",
  printOpts:true,

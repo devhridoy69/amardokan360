@@ -196,12 +196,12 @@ function totalsQueries(sc){
    WHERE ${S('sp.branch_id').sql}
    GROUP BY sp.payment_date,sp.branch_id,sp.supplier_id,s.company_name,a.name`,
    S('sp.branch_id').params],
-  damages:[`SELECT ${D('d.damage_date')} date,d.branch_id,
+  damages:[`SELECT ${D('d.damage_date')} date,d.branch_id,d.product_id,
     p.name product,COUNT(*) count,COALESCE(SUM(d.qty),0) qty,
     COALESCE(SUM(d.loss_amount),0) loss
    FROM product_damage d JOIN products p ON p.id=d.product_id
    WHERE ${S('d.branch_id').sql}
-   GROUP BY d.damage_date,d.branch_id,p.name`,S('d.branch_id').params],
+   GROUP BY d.damage_date,d.branch_id,d.product_id,p.name`,S('d.branch_id').params],
   /* One row per day/branch/account/ledger-type over ALL ledger rows.
      Global (branch_id NULL) rows included like dashboard ledger_daily. */
   cash:[`SELECT ${D('l.entry_date')} date,l.branch_id,
@@ -213,9 +213,9 @@ function totalsQueries(sc){
    WHERE l.type NOT IN ('advance_booking','advance_refund')
     AND (l.branch_id IS NULL OR ${S('l.branch_id').sql})
    GROUP BY l.entry_date,l.branch_id,a.name,l.type`,S('l.branch_id').params],
-  sale_items:[`SELECT ${D('i.sale_date')} date,i.branch_id,
+  sale_items:[`SELECT ${D('i.sale_date')} date,i.branch_id,ii.product_id,
     ii.product_name product,COALESCE(p.barcode,'') code,
-    COALESCE(p.group_name,'General') group_name,
+    COALESCE(p.group_name,'General') group_name,COALESCE(p.unit,'Pcs') unit,
     i.customer_name customer,COUNT(DISTINCT i.id) invoices,
     COALESCE(SUM(ii.qty-ii.returned_qty),0) qty,
     COALESCE(SUM(ii.qty),0) gross_qty,
@@ -223,28 +223,32 @@ function totalsQueries(sc){
     COALESCE(SUM(ii.qty-ii.returned_qty),0) net_qty,
     COALESCE(SUM(ii.price*(ii.qty-ii.returned_qty)),0) line_net,
     COALESCE(SUM(ii.discount*(ii.qty-ii.returned_qty)),0) item_discount,
-    COALESCE(SUM(ii.buy_price*(ii.qty-ii.returned_qty)),0) buy_total,
+    COALESCE(SUM(COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)
+      *(ii.qty-ii.returned_qty)),0) buy_total,
+    COALESCE(SUM(ii.price*ii.qty),0) gross_line_net,
     COALESCE(SUM(ii.rate),0) rate_sum,COUNT(*) lines
    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
    LEFT JOIN products p ON p.id=ii.product_id
    WHERE i.status IN ('completed','returned') AND ${S('i.branch_id').sql}
-   GROUP BY i.sale_date,i.branch_id,ii.product_name,p.barcode,
-    p.group_name,i.customer_name`,S('i.branch_id').params],
-  return_items:[`SELECT ${D('i.return_date')} date,i.branch_id,
+   GROUP BY i.sale_date,i.branch_id,ii.product_id,ii.product_name,p.barcode,
+    p.group_name,p.unit,i.customer_name`,S('i.branch_id').params],
+  return_items:[`SELECT ${D('i.return_date')} date,i.branch_id,ii.product_id,
     ii.product_name product,COALESCE(p.barcode,'') code,
-    COALESCE(p.group_name,'General') group_name,
+    COALESCE(p.group_name,'General') group_name,COALESCE(p.unit,'Pcs') unit,
     i.returned_by user_id,
     i.customer_name customer,COUNT(DISTINCT i.id) invoices,
     COALESCE(SUM(ii.qty),0) qty,
     COALESCE(SUM(ii.price*ii.qty),0) line_net,
-    COALESCE(SUM(ii.buy_price*ii.qty),0) buy_total
+    COALESCE(SUM(COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)*ii.qty),0) buy_total
    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
    LEFT JOIN products p ON p.id=ii.product_id
    WHERE i.status='returned' AND ${S('i.branch_id').sql}
-   GROUP BY i.return_date,i.branch_id,ii.product_name,p.barcode,
-    p.group_name,i.returned_by,i.customer_name`,S('i.branch_id').params],
+   GROUP BY i.return_date,i.branch_id,ii.product_id,ii.product_name,p.barcode,
+    p.group_name,p.unit,i.returned_by,i.customer_name`,S('i.branch_id').params],
   purchase_items:[`SELECT ${D('p.purchase_date')} date,p.branch_id,
-    pi.product_name product,COALESCE(pr.barcode,'') code,
+    pi.product_id,pi.product_name product,COALESCE(pr.barcode,'') code,
+    COALESCE(pr.group_name,'General') group_name,
+    COALESCE(pr.unit,'Pcs') unit,p.supplier_id,p.warehouse_id,
     COALESCE(p.supplier_name,'') supplier,COUNT(DISTINCT p.id) invoices,
     COALESCE(SUM(pi.qty),0) qty,
     COALESCE(SUM(pi.returned_qty),0) returned_qty,
@@ -252,9 +256,60 @@ function totalsQueries(sc){
     COALESCE(SUM(pi.sell_price*pi.qty),0) sell_total
    FROM purchase_items pi JOIN purchases p ON p.id=pi.purchase_id
    LEFT JOIN products pr ON pr.id=pi.product_id
-   WHERE p.status='completed' AND ${S('p.branch_id').sql}
-   GROUP BY p.purchase_date,p.branch_id,pi.product_name,pr.barcode,
+   WHERE p.status IN ('completed','returned') AND ${S('p.branch_id').sql}
+   GROUP BY p.purchase_date,p.branch_id,pi.product_id,pi.product_name,pr.barcode,
+    pr.group_name,pr.unit,p.supplier_id,p.warehouse_id,
     p.supplier_name`,S('p.branch_id').params],
+  /* Purchase returns by actual return date (cumulative returned_qty
+     on the purchase line; latest return date carries the total). */
+  purchase_return_items:[`SELECT ${D('p.return_date')} date,p.branch_id,
+    pi.product_id,pi.product_name product,COALESCE(pr.barcode,'') code,
+    p.supplier_id,p.warehouse_id,COALESCE(p.supplier_name,'') supplier,
+    COUNT(DISTINCT p.id) invoices,
+    COALESCE(SUM(pi.returned_qty),0) qty
+   FROM purchase_items pi JOIN purchases p ON p.id=pi.purchase_id
+   LEFT JOIN products pr ON pr.id=pi.product_id
+   WHERE p.status IN ('completed','returned') AND p.return_date IS NOT NULL
+    AND pi.returned_qty>0 AND ${S('p.branch_id').sql}
+   GROUP BY p.return_date,p.branch_id,pi.product_id,pi.product_name,pr.barcode,
+    p.supplier_id,p.warehouse_id,p.supplier_name`,S('p.branch_id').params],
+  /* Exchange item legs by actual exchange date; invoice_date lets the
+     UI move new items out of gross sales on the original sale date. */
+  exchange_items:[`SELECT date,invoice_date,branch_id,product_id,product,
+    kind,COALESCE(SUM(qty),0) qty FROM (
+    SELECT JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')) date,
+     JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.sale_date')) invoice_date,
+     l.branch_id,
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_id')) AS UNSIGNED) product_id,
+     JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_name')) product,
+     'returned' kind,
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.qty')) AS DECIMAL(14,3)) qty
+    FROM activity_logs l
+    JOIN JSON_TABLE(l.meta,'$.returned_items[*]'
+      COLUMNS(item JSON PATH '$')) jt
+    JOIN invoices inv ON inv.id=
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+     AND inv.status IN ('completed','returned')
+    WHERE l.action='Exchange' AND l.meta IS NOT NULL
+     AND ${S('l.branch_id').sql}
+    UNION ALL
+    SELECT JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')),
+     JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.sale_date')),
+     l.branch_id,
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_id')) AS UNSIGNED),
+     JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_name')),
+     'new',
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.qty')) AS DECIMAL(14,3))
+    FROM activity_logs l
+    JOIN JSON_TABLE(l.meta,'$.new_items[*]'
+      COLUMNS(item JSON PATH '$')) jt
+    JOIN invoices inv ON inv.id=
+     CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
+     AND inv.status IN ('completed','returned')
+    WHERE l.action='Exchange' AND l.meta IS NOT NULL
+     AND ${S('l.branch_id').sql}
+   ) e GROUP BY date,invoice_date,branch_id,product_id,product,kind`,
+   [...S('l.branch_id').params,...S('l.branch_id').params]],
   /* Deleted invoice amount by deletion date (initial invoice/due
      invoice delete only; permanent delete of the same invoice is not
      counted again). Dashboard card + Deleted Reports total. */

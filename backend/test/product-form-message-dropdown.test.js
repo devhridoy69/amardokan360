@@ -80,3 +80,16 @@ test('purchase buttons short, no Paper Size, print opens immediately after save'
  assert.match(html,/else if\(mode==="print"\|\|mode==="printpos"\)\{\s*FOCUS_SCAN=true;render\(false\);printHtml\(mode==="printpos"\?purchasePosHtml\(rec\):invoiceHtml\(rec\),true\)/);
  assert.match(html,/if\(auto\)\{\s*window\.print\(\);/);
 });
+
+test('Add Product full-screen balanced grid alignment',()=>{
+ assert.equal(html,appHtml);
+ assert.match(html,/\.product-form-full form\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(html,/\.product-form-full \.field-wide\{grid-column:1\/-1\}/);
+ assert.match(html,/class="field field-wide"/);
+ assert.match(html,/\.product-form-full input\.in,\.product-form-full select\.in\{height:46px/);
+ assert.match(html,/\.product-form-full \.shopchip\{display:flex;flex-direction:column;height:100%\}/);
+ assert.match(html,/\.product-form-full \.shopchip \.shop-extra\{margin-top:auto/);
+ assert.match(html,/@media\(max-width:1150px\)\{\.product-form-full form\{grid-template-columns:repeat\(2/);
+ assert.match(html,/@media\(max-width:680px\)\{\.product-form-full form\{grid-template-columns:minmax\(0,1fr\)\}/);
+ assert.match(html,/cls:"field-span2",label:"Opening Payment \(Optional\)"/);
+});

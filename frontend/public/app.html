@@ -2499,7 +2499,29 @@ body.login-page .loginwrap{min-height:100dvh;padding:28px 20px;box-sizing:border
 
 /* Add Product inline message: stays beside/under the form heading until
    the problem is fixed, the form is saved/cancelled, or it is dismissed. */
-.product-form-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px}.product-form-full form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:0 18px}.product-form-full form>.product-form-head,.product-form-full form>.btn{grid-column:1/-1}
+.product-form-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+/* Add Product full-screen: balanced 3-col grid, branch cards full
+   width, every field same height/baseline, no huge empty gaps. */
+.product-form-full form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 18px;align-items:start}
+.product-form-full form>.product-form-head,.product-form-full form>.btn,.product-form-full .field-wide{grid-column:1/-1}
+.product-form-full .field-span2{grid-column:span 2}
+.product-form-full .field{display:flex;flex-direction:column;margin-bottom:12px;min-width:0}
+.product-form-full label.fl{min-height:19px;margin-bottom:6px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.product-form-full input.in,.product-form-full select.in{height:46px;min-height:46px}
+.product-form-full .withplus{align-items:stretch}
+.product-form-full .withplus .ddwrap{flex:1;min-width:0}
+.product-form-full .plusbtn{height:46px;min-height:46px;flex:0 0 46px}
+.product-form-full .helper{margin-top:6px;line-height:1.45}
+.product-form-full .shopselect{margin:2px 0 4px;padding:16px 16px 14px}
+.product-form-full .shopchips{grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));align-items:stretch}
+.product-form-full .shopchip{display:flex;flex-direction:column;height:100%}
+.product-form-full .shopchip .shop-extra{margin-top:auto;padding-top:12px}
+.product-form-full .shopchip .shop-extra label.fl{white-space:normal}
+.product-form-full form>.btn{height:50px;margin-top:6px;font-size:15px}
+@media(max-width:1150px){.product-form-full form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.product-form-full form{grid-template-columns:minmax(0,1fr)}
+ .product-form-full .field-span2{grid-column:1/-1}
+ .product-form-full .shopselect{padding:13px}}
 .product-form-head h2.sec{margin:9px 0 0;flex:0 0 auto}
 .product-form-message{flex:1 1 300px;min-width:min(300px,100%);display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border:1px solid;border-radius:14px;font-size:13.5px;line-height:1.45;font-weight:650;box-shadow:0 8px 22px rgba(15,60,55,.08)}
 .product-form-message .pfm-ic{flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:rgba(255,255,255,.72)}
@@ -3664,7 +3686,7 @@ function fieldHtml(f,val){
  else{var _ft=["text","number","date","email","tel","password","search","url"].indexOf(f.type)>=0?f.type:"text";inner='<input class="in" type="'+_ft+'" name="'+esc(f.k)+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" autocomplete="off"'+(f.step?' step="'+esc(f.step)+'"':"")+(f.min!=null?' min="'+esc(f.min)+'"':"")+(f.oninput?' oninput="'+f.oninput+'"':"")+(f.readonly?' readonly style="background:var(--mint);opacity:.75"':"")+req+'>'}
  var _plus=f.plus&&plusAllowed(f.plus)?f.plus:"",_minus=f.minus&&plusAllowed(f.minus)?f.minus:"";
  if(_plus||_minus)inner='<div class="withplus">'+inner+(_plus?'<button type="button" class="plusbtn" aria-label="Add" title="Add Category" onclick="'+_plus+'">'+ic("plus")+'</button>':"")+(_minus?'<button type="button" class="plusbtn" aria-label="Delete Category" title="Delete Category" style="background:#d32f2f" onclick="'+_minus+'">'+ic("trash")+'</button>':"")+'</div>';
- return '<div class="field"><label class="fl">'+esc(f.label)+star+'</label>'+inner+(f.after||"")+(f.helper?'<div class="helper">'+esc(f.helper)+'</div>':"")+'</div>';
+ return '<div class="field'+(f.cls?" "+esc(f.cls):"")+'"><label class="fl">'+esc(f.label)+star+'</label>'+inner+(f.after||"")+(f.helper?'<div class="helper">'+esc(f.helper)+'</div>':"")+'</div>';
 }
 function tableHtml(cols,rows,footer,opts){
  var meta=(opts&&opts.colMeta)||[];
@@ -4624,7 +4646,7 @@ function renderSupplierPayment(){
  return card(c.title,c.icon,'<div class="grid2"><div>'+form+'</div><div>'+list+'</div></div>');
 }
 CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add Product",listTitle:"Product List",submit:"Save",export:true,formOnly:true,
- fields:[{k:"name",label:"Product Name",req:1},{k:"code",label:"Product Code"},{k:"group",label:"Product Category",type:"category",ph:"Search category",plus:"App.addProdGroupModal()"},{k:"supplier",label:"Supplier",type:"supplier",context:"product",ph:"Search supplier",plus:"App.addSupplierModal()"},{k:"unit",label:"Unit",type:"select",ph:"Select Unit",options:function(){return S.units},plus:"App.addUnitModal()"},{k:"alert",label:"Stock Alert",type:"number",def:0},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"buy",label:"Purchase Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"sell",label:"Sales Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"desc",label:"Description"},{k:"variantType",label:"Variant Type",ph:"e.g. Size"},{k:"variant",label:"Variation",ph:"e.g. L"},{k:"discountAmount",label:"Discount Amount",type:"number",min:0,step:"any",ph:"Discount Amount",oninput:"App.prodFinalPrice()",after:'<div class="helper" id="final-price-preview"></div>'},{k:"openingPayment",label:"Opening Payment (Optional)",type:"number",min:0,step:"any",ph:"Opening Payment",helper:"Opening stock creates a Product Purchase invoice (Opening Purchase). With a supplier, the unpaid part is supplier due; without a supplier, no due is created."},{k:"openingAccount",label:"Payment Account (Optional)",type:"select",ph:"Select Account",options:function(){return S.accounts.map(function(a){return a.name})}}],
+ fields:[{k:"name",label:"Product Name",req:1},{k:"code",label:"Product Code"},{k:"group",label:"Product Category",type:"category",ph:"Search category",plus:"App.addProdGroupModal()"},{k:"supplier",label:"Supplier",type:"supplier",context:"product",ph:"Search supplier",plus:"App.addSupplierModal()"},{k:"unit",label:"Unit",type:"select",ph:"Select Unit",options:function(){return S.units},plus:"App.addUnitModal()"},{k:"alert",label:"Stock Alert",type:"number",def:0},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"buy",label:"Purchase Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"sell",label:"Sales Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"desc",label:"Description"},{k:"variantType",label:"Variant Type",ph:"e.g. Size"},{k:"variant",label:"Variation",ph:"e.g. L"},{k:"discountAmount",label:"Discount Amount",type:"number",min:0,step:"any",ph:"Discount Amount",oninput:"App.prodFinalPrice()",after:'<div class="helper" id="final-price-preview"></div>'},{k:"openingPayment",cls:"field-span2",label:"Opening Payment (Optional)",type:"number",min:0,step:"any",ph:"Opening Payment",helper:"Opening stock creates a Product Purchase invoice (Opening Purchase). With a supplier, the unpaid part is supplier due; without a supplier, no due is created."},{k:"openingAccount",label:"Payment Account (Optional)",type:"select",ph:"Select Account",options:function(){return S.accounts.map(function(a){return a.name})}}],
  cols:[{label:"ID",get:function(r){return esc(r.code)},raw:function(r){return r.code}},col("Product Name","name"),col("Category","group"),
   {label:"Image",get:function(r){return productImageHtml(r)},raw:function(){return""}},
   col("Supplier","supplier"),col("Unit","unit"),
@@ -7174,7 +7196,7 @@ function shopMultiFieldHtml(f){
    extraHtml:f.hideQty?"":'<label class="fl">'+(prod?"Stock Quantity":"Opening Stock (Optional)")+' — '+esc(sh.name)+'</label>'+
     '<input class="in" type="number" min="0" step="any" name="shopQty_'+esc(sh.id)+'" value="'+(entry?num(entry.qty):"")+'" placeholder="'+(prod?"Stock Quantity":"Opening Stock")+'" oninput="App.npQtySync()"'+(checked?"":" disabled")+'>'};
  });
- return '<div class="field">'+shopSelectHtml({id:"np-shops",
+ return '<div class="field field-wide">'+shopSelectHtml({id:"np-shops",
    title:prod?"Shops for This Product":"Select Shops for This Product",
    subtitle:shops.length>1?"Select any permitted branch — opening stock / purchase goes to the selected branch":"Branch: "+shopName(userShopId()),
    items:items,

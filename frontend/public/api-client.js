@@ -1828,8 +1828,57 @@
     }
     if (window.syncDraft) try { syncDraft(); } catch (e) {}
     var d = window.DRAFT ? JSON.parse(JSON.stringify(DRAFT)) : null;
+    if (mode === "draft" && kind === "sale" && d && (d.items || []).length) {
+      // POS draft MUST persist on the server DB (invoices status=draft),
+      // otherwise hard refresh / relogin / another device loses it.
+      if (!online || !token) { apiDownError(); return false; }
+      var draftItems;
+      try { draftItems = draftItemsPayload(d, kind); }
+      catch (e) { saveErrorPopup("Draft", e); return false; }
+      var draftBody;
+      try { draftBody = saleBody(d, draftItems, mode); }
+      catch (e) { saveErrorPopup("Draft", e); return false; }
+      var snapDraftS = JSON.stringify(S);
+      var outDraft = origSaveInvoice(kind, mode);
+      var localDraft = (S.drafts || [])[0];
+      if (!localDraft) return outDraft; // validation toast already shown
+      var localDraftId = localDraft.id;
+      var existingId = /^\d+$/.test(String(d.draftId || ""))
+        ? Number(d.draftId) : null;
+      draftBody.idempotency_key = newIdemKey();
+      syncing++; badge();
+      (async function () {
+        try {
+          var res = existingId
+            ? await api("/api/drafts/" + existingId,
+                { method: "PUT", body: draftBody, timeout: 15000 })
+            : await api("/api/sales",
+                { method: "POST", body: draftBody, timeout: 15000 });
+          var row = res && (res.invoice || res.data || res);
+          if (row && row.id != null) {
+            var rec = (S.drafts || []).filter(function (x) {
+              return String(x.id) === String(localDraftId); })[0];
+            if (rec) { rec.id = String(row.id);
+              if (row.invoice_no) rec.no = row.invoice_no; }
+          }
+          refreshSoon(); // bootstrap reloads drafts from DB (count/list)
+        } catch (e) {
+          var back = JSON.parse(snapDraftS);
+          Object.keys(S).forEach(function (k) { delete S[k]; });
+          Object.assign(S, back);
+          if (window.DRAFT) {
+            Object.keys(window.DRAFT).forEach(function (k) {
+              delete window.DRAFT[k]; });
+            Object.assign(window.DRAFT, JSON.parse(JSON.stringify(d)));
+          }
+          if (window.render) render(false);
+          if (isOffline(e)) apiDownError();
+          else saveErrorPopup("Draft", e);
+        } finally { syncing--; badge(); }
+      })();
+      return outDraft;
+    }
     if (!d || !(d.items || []).length || mode === "draft") {
-      // Draft save stays online-only; completed sale/purchase queue offline.
       if (mode === "draft" && (!online || !token)) { apiDownError(); return false; }
       return origSaveInvoice(kind, mode);
     }

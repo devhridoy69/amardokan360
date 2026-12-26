@@ -3413,7 +3413,12 @@ function menuKnownRoutes(){var o={logout:"Logout"};
  Object.keys(PERM_PAGES).forEach(function(k){PERM_PAGES[k].forEach(function(p){o[p[0]]=p[1]})});
  return o}
 function menuCleanLayout(layout){
- if(!layout||!Array.isArray(layout.categories))return null;
+ if(!layout)return null;
+ if(!Array.isArray(layout.categories)||!layout.categories.length){
+  if(Array.isArray(layout.deleted)&&layout.deleted.length){
+   var _d=defaultMenuLayout();_d.deleted=layout.deleted.slice();
+   return menuCleanLayout(_d)}
+  return null}
  var known=menuKnownRoutes(),seen={},cats=[];
  /* Saved layouts from older builds may carry an inactive list or
     object items; an unticked module must stay hidden either way. */
@@ -3525,8 +3530,8 @@ function renderMenuLayout(){
       '</div>'}).join("")
     :'<div class="menu-empty">Drop modules here</div>')+
    '</div></section>'}).join("")+'</div>';
- var deletedHtml=(d.deleted&&d.deleted.length)?'<h2 class="sec" style="margin-top:18px">Deleted Modules</h2><p class="helper">Deleted modules are hidden for every user. Their data is preserved. Restore brings the module back.</p><div class="toolbar">'+d.deleted.map(function(r){
-   return '<span class="stockpill out">'+esc(pageLabel(r))+'</span>'+(["Admin","Super Admin"].includes(currentUser().role)?'<button type="button" class="btn sm gray" onclick="App.menuRestoreModule('+jsArg(r)+')">Restore '+esc(pageLabel(r))+'</button>':"")}).join("")+'</div>':"";
+ var deletedHtml=(d.deleted&&d.deleted.length)?'<h2 class="sec" style="margin-top:18px">Deleted Modules</h2><p class="helper">History only — deleted modules stay deleted for every user and cannot be restored. Their data is preserved.</p><div class="toolbar">'+d.deleted.map(function(r){
+   return '<span class="stockpill out">'+esc(pageLabel(r))+'</span>'}).join("")+'</div>':"";
  return card("Menu Category Layout","grid",head+body+deletedHtml)}
 /* sidebar accordion: exactly ONE category open at a time */
 var SIDE_OPEN=null,SIDE_ROUTE=null;
@@ -7046,7 +7051,7 @@ function renderAccessDenied(route){
  if(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[route])
   return '<section class="card denied"><div class="lockwrap">'+ic("lock")+'</div>'+
    '<h1 class="pagetitle">Module Inactive</h1>'+
-   '<p><b>'+esc(pageLabel(route))+'</b> '+(typeof MENU_DELETED!=="undefined"&&MENU_DELETED[route]?"was deleted by Admin. Its data is preserved — Admin can restore it from Settings &gt; Menu Category Layout.":"is switched off in Settings &gt; Menu Category Layout.")+'</p>'+
+   '<p><b>'+esc(pageLabel(route))+'</b> '+(typeof MENU_DELETED!=="undefined"&&MENU_DELETED[route]?"was deleted by Admin. Its data is preserved — Deleted modules cannot be restored.":"is switched off in Settings &gt; Menu Category Layout.")+'</p>'+
    '<p class="helper">Ask Admin to switch it back to Active, then Save Layout.</p>'+
    '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/home">Go to Dashboard</a></div></section>';
  var mod=moduleLabel(routeModule(route));
@@ -10432,27 +10437,17 @@ var App={
   return App.menuPasswordModal("Reset Menu Layout",
    "This resets the menu to default for every user. Enter your password to confirm.",
    function(pw){
-    if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(null,pw);
+    if(window.AD360&&AD360.saveMenuLayout){var _def=defaultMenuLayout();_def.deleted=((MENU_LAYOUT&&MENU_LAYOUT.deleted)||[]).slice();return AD360.saveMenuLayout(menuCleanLayout(_def),pw)}
     toast("Menu layout is available from the live server only")})},
  menuDeleteModule:function(ci,ii){
   if(!["Admin","Super Admin"].includes(currentUser().role))return toast("Only Admin can delete a module","err");
   var d=menuDraft(),item=d.categories[ci]&&d.categories[ci].items[ii];if(!item)return;
   if(MENU_PROTECTED[item[1]])return toast("This module cannot be deleted","err");
   App.menuPasswordModal("Delete module — "+item[0],
-   "This module will be hidden for every user. Its data will be preserved and Admin can restore it later. Enter your password to confirm.",
+   "This module will be hidden for every user. It cannot be restored. Its data will be preserved. Enter your password to confirm.",
    function(pw){var before=JSON.parse(JSON.stringify(menuDraft())),dd=menuDraft();
     dd.categories.forEach(function(c){c.items=c.items.filter(function(x){return x[1]!==item[1]})});
     dd.deleted=Array.from(new Set([].concat(dd.deleted||[],[item[1]])));
-    App.menuSaveWithPassword(pw,before)})},
- menuRestoreModule:function(route){
-  if(!["Admin","Super Admin"].includes(currentUser().role))return toast("Only Admin can restore a module","err");
-  App.menuPasswordModal("Restore module — "+pageLabel(route),
-   "This module will be shown again for every user. Enter your password to confirm.",
-   function(pw){var before=JSON.parse(JSON.stringify(menuDraft())),dd=menuDraft();
-    dd.deleted=(dd.deleted||[]).filter(function(r){return r!==route});
-    var target=dd.categories.filter(function(c){return c.label.toLowerCase()==="settings"})[0]||dd.categories[dd.categories.length-1];
-    if(target&&!dd.categories.some(function(c){return c.items.some(function(x){return x[1]===route})}))
-     target.items.push([pageLabel(route),route,1]);
     App.menuSaveWithPassword(pw,before)})},
  menuPasswordModal:function(title,text,onOk){
   openModal(title,'<p style="margin:0 0 10px">'+esc(text)+'</p>'+
@@ -10484,9 +10479,11 @@ var App={
   var clean=menuCleanLayout(menuDraft());
   if(!clean)return toast("Menu layout is invalid — nothing was saved");
   var cur=(MENU_LAYOUT&&MENU_LAYOUT.deleted)||[],next=clean.deleted||[];
-  var changed=cur.length!==next.length||cur.some(function(r){return next.indexOf(r)<0});
+  if(cur.some(function(r){return next.indexOf(r)<0}))
+   return toast("Deleted modules cannot be restored","err");
+  var changed=next.some(function(r){return cur.indexOf(r)<0});
   if(changed&&!["Admin","Super Admin"].includes(currentUser().role))
-   return toast("Only Admin can delete or restore a module","err");
+   return toast("Only Admin can delete a module","err");
   /* Every Save Layout (untick, rename, drag, delete, restore)
      requires the current user's password — no password, no save. */
   return App.menuPasswordModal("Save Menu Layout",

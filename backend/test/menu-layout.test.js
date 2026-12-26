@@ -35,20 +35,26 @@ test("menu layout: module rename + active/inactive",()=>{
  assert.ok(rep.includes("['home','menulayout','logout']"));
 });
 
-test("menu layout: admin delete module with password, protected, restore",()=>{
+test("menu layout: admin delete module with password, protected, no restore",()=>{
  const html2=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","..","index.html"),"utf8");
  const reports=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","src","routes","reports.js"),"utf8");
- for(const t of ["menuDeleteModule","menuRestoreModule","menuPasswordModal","Deleted Modules","MENU_DELETED"])
+ for(const t of ["menuDeleteModule","menuPasswordModal","Deleted Modules","MENU_DELETED","History only","cannot be restored"])
   assert.ok(html2.includes(t),t);
  assert.ok(reports.includes("Incorrect password — menu layout was not saved"));
  assert.ok(reports.includes("This module cannot be deleted"));
- assert.ok(reports.includes("Only Admin can delete or restore a module"));
+ assert.ok(reports.includes("Only Admin can delete a module"));
+ assert.ok(reports.includes("Deleted modules cannot be restored"));
+ assert.ok(!html2.includes("menuRestoreModule"),"no restore UI");
+ assert.ok(!html2.includes("Restore brings the module back"));
+ // reset preserves deleted history, never restores
+ assert.ok(html2.includes("_def.deleted=((MENU_LAYOUT&&MENU_LAYOUT.deleted)||[]).slice()"));
+ assert.ok(reports.includes("req.body.value={categories:[],deleted:curDeleted}"));
 });
 
 test("menu layout: every Save Layout asks password, wrong/no password no save",()=>{
  const api2=fs.readFileSync(path.join(ROOT,"frontend/public/api-client.js"),"utf8");
  const rep=fs.readFileSync(path.join(ROOT,"backend/src/routes/reports.js"),"utf8");
- // Save always opens password modal (untick/rename/drag/delete/restore)
+ // Save always opens password modal (untick/rename/drag/delete)
  assert.ok(html.includes('App.menuPasswordModal("Save Menu Layout"'));
  assert.ok(html.includes("Enter your password to save this menu layout for every user."));
  assert.ok(html.includes('App.menuPasswordModal("Reset Menu Layout"'));
@@ -59,7 +65,7 @@ test("menu layout: every Save Layout asks password, wrong/no password no save",(
  assert.ok(rep.includes("Password is required to save the menu layout"));
  assert.ok(rep.includes("Incorrect password — menu layout was not saved"));
  assert.ok((rep.match(/checkPassword\(pw,u\.password_hash\)/g)||[]).length>=2);
- // failed save keeps draft so untick is not lost; delete/restore roll back
+ // failed save keeps draft so untick is not lost; delete rolls back
  assert.ok(!api2.includes('MENU_DRAFT = null;\n      if (window.render) render(false);\n      if (window.toast) toast("Menu layout was not saved'));
  assert.ok(html.includes("menuSaveWithPassword(pw,before)"));
 });

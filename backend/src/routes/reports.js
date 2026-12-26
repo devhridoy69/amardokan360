@@ -921,7 +921,7 @@ module.exports=async app=>{
    if(itemCount>400)throw bad('Menu layout is too large');
    // Deleted modules: Admin/Super Admin only, password re-entry,
    // protected modules can never be deleted. Data is preserved —
-   // only the menu entry/route is hidden, restore is possible.
+   // only the menu entry/route is hidden; deleted stays deleted.
    const deleted=Array.isArray(v.deleted)?v.deleted.map(String):[];
    if(deleted.length>200||deleted.some(r=>!/^[a-z0-9_-]{1,60}$/i.test(r)))
     throw bad('Invalid deleted module list');
@@ -931,10 +931,17 @@ module.exports=async app=>{
    let curDeleted=[];
    try{const cv=curRow?JSON.parse(curRow.v):null;
     if(cv&&Array.isArray(cv.deleted))curDeleted=cv.deleted.map(String);}catch{}
-   const changed=curDeleted.length!==deleted.length
-    ||curDeleted.some(r=>!deleted.includes(r));
+   // Deleted stays deleted: removing a route from the deleted list
+   // (restore) is rejected for everyone, Admin included.
+   if(curDeleted.some(r=>!deleted.includes(r)))
+    throw bad('Deleted modules cannot be restored');
+   const changed=deleted.some(r=>!curDeleted.includes(r));
    if(changed&&!['admin','superadmin'].includes(req.user.role))
-    throw forbidden('Only Admin can delete or restore a module');
+    throw forbidden('Only Admin can delete a module');
+   // A deleted route can never re-enter the menu items either.
+   for(const c of v.categories)for(const it of c.items)
+    if(deleted.includes(String(it[1])))
+     throw bad('Deleted modules cannot be restored');
    // Every menu layout save (untick/rename/drag/delete/restore)
    // requires the current user's password — no password, no save.
    const pw=req.body&&req.body.password;
@@ -954,7 +961,10 @@ module.exports=async app=>{
    try{const cv=curRow?JSON.parse(curRow.v):null;
     if(cv&&Array.isArray(cv.deleted))curDeleted=cv.deleted;}catch{}
    if(curDeleted.length&&!['admin','superadmin'].includes(req.user.role))
-    throw forbidden('Only Admin can delete or restore a module');
+    throw forbidden('Only Admin can delete a module');
+   // Reset to Default must not restore deleted modules: keep the
+   // deleted history list in the stored layout.
+   if(curDeleted.length)req.body.value={categories:[],deleted:curDeleted};
    const pw=req.body&&req.body.password;
    if(!pw)throw bad('Password is required to save the menu layout');
    const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);

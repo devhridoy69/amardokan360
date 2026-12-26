@@ -187,7 +187,7 @@ module.exports=async app=>{
        WHERE a.status='active' AND ${accScope.sql} ORDER BY a.id`,
      canAccountBalance?[...ledScope.params,...accScope.params]
       :accScope.params)),
-   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist')||view('salesreturnreport')||view('returnlist')||view('exchangereturn'),()=>q(`SELECT i.*,b.name branch_name,
+   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist')||view('salesreturnreport')||view('returnlist')||view('exchangereturn')||view('salesreport')||view('monthlysales')||view('salesstatement'),()=>q(`SELECT i.*,b.name branch_name,
      i.payment-COALESCE((SELECT SUM(ip.amount) FROM invoice_payments ip WHERE ip.invoice_id=i.id),0) initial_payment,0 points_earned,0 points_used,
      DATE_FORMAT(i.sale_date,'%Y-%m-%d') sale_date_dhaka,
      DATE_FORMAT(i.return_date,'%Y-%m-%d') return_date_dhaka,
@@ -214,7 +214,7 @@ module.exports=async app=>{
          ORDER BY l.id DESC LIMIT 1),i.created_by)
      WHERE ${invScope.sql} AND i.status IN ${invStatuses}
      ORDER BY i.id DESC LIMIT 200`,invScope.params)),
-   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist')||view('salesreturnreport')||view('returnlist')||view('exchangereturn'),()=>q(`SELECT ii.* FROM invoice_items ii
+   P(view('invoicelist')||view('customerdue')||view('todaysdue')||view('customerlist')||view('salesreturnreport')||view('returnlist')||view('exchangereturn')||view('salesreport')||view('monthlysales')||view('salesstatement'),()=>q(`SELECT ii.* FROM invoice_items ii
      JOIN (SELECT id FROM invoices WHERE ${plainScope.sql}
        AND status IN ${invStatuses} ORDER BY id DESC LIMIT 200) recent
        ON recent.id=ii.invoice_id`,plainScope.params)),
@@ -285,7 +285,7 @@ module.exports=async app=>{
     ()=>q(`SELECT * FROM product_groups ORDER BY name`)),
    OPT('product_units',view('productunit')||canProducts||view('purchase'),
     ()=>q(`SELECT * FROM product_units ORDER BY name`)),
-   OPT('customer_groups',view('newgroup')||view('newcustomer')||view('customerlist'),
+   OPT('customer_groups',view('newgroup')||view('newcustomer')||view('customerlist')||view('salesreport')||view('monthlysales')||view('salesstatement'),
     ()=>q(`SELECT * FROM customer_groups ORDER BY name`)),
    OPT('supplier_groups',canSuppliers,()=>q(`SELECT DISTINCT group_name FROM suppliers s
      WHERE s.status='active' AND s.group_name IS NOT NULL AND s.group_name!=''
@@ -1043,11 +1043,11 @@ module.exports=async app=>{
    returns:dash||anyView(['invoicelist','salesreturnreport','returnlist','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
    exchanges:dash||anyView(['invoicelist','salesreturnreport','returnlist','exchangereturn','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
    purchases:dash||anyView(['purchaseinvoicelist','supplierpayment','supplier','branchsales','dailyclosing','supplierwisesales']),
-   collections:dash||anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing']),
-   expenses:dash||anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement']),
+   collections:dash||anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing','salesreport','monthlysales','salesstatement']),
+   expenses:dash||anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement','salesreport','monthlysales','salesstatement']),
    supplier_payments:dash||anyView(['supplierpayment','supplier','dailyclosing','statement','newstatement']),
    damages:dash||anyView(['productdamage','salesprofit','branchsales','supplierwisesales']),
-   cash:dash||anyView(['statement','newstatement','dailyclosing','openingclosing','openingbalance','closingbalance']),
+   cash:dash||anyView(['statement','newstatement','dailyclosing','openingclosing','openingbalance','closingbalance','salesreport','monthlysales','salesstatement']),
    sale_items:dash||anyView(['productreport','productwisesale','groupwisesales','supplierwisesales','stock','salesreport']),
    return_items:dash||anyView(['salesreturnreport','supplierwisesales','stock']),
    purchase_items:dash||anyView(['purchaseinvoicelist','supplierwisesales','stock']),

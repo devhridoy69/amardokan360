@@ -124,6 +124,8 @@ test("render smoke: fresh visit shows login, no JS errors",
         "login heading must welcome to Lokman Super Shop");
       assert.ok(!loginText.includes("Welcome back to AmarDokan360"),
         "login heading must not show AmarDokan360 branding");
+      for (const t of ["Powered by","AmarDokan360","Customer Support","Hridoy","+880 1780-960370","Shakil","+880 1811-752662","Support Hours","10:00 AM – 10:00 PM","Break Time","1:00 PM – 4:00 PM"])
+        assert.ok(loginText.includes(t), "login support block must show: "+t);
       assert.deepStrictEqual(errors, []);
     } finally { dom.window.close(); }
   });
@@ -251,6 +253,34 @@ test("render smoke: dashboard, every route, POS search, receipt",
         "branch heading returns after switch back");
       assert.ok(d.body.textContent.includes("TODAY DELETED INVOICE AMOUNT"), "deleted invoice card");
       assert.ok(d.body.textContent.includes("30.00"), "deleted invoice amount value");
+      // Menu layout: module rename + inactive hides nav + blocks route,
+      // reset (null layout) restores default names/active.
+      w.location.hash = "#/menulayout";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.querySelector(".menu-chip-name"), "module rename input");
+      assert.ok(d.querySelector(".menu-toggle"), "module active/inactive toggle");
+      const lay = w.defaultMenuLayout();
+      lay.categories.forEach((c) => c.items.forEach((it) => {
+        if (it[1] === "newinvoice") it[0] = "POS Sale X";
+        if (it[1] === "stockcheck") it[2] = 0;
+        if (it[1] === "menulayout") it[2] = 0; // protected: must stay on
+      }));
+      w.applyMenuLayout(lay); w.App.rerender();
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.body.textContent.includes("POS Sale X"), "renamed module in nav");
+      assert.ok(!d.querySelector('a[href="#/stockcheck"]'), "inactive module hidden from nav");
+      w.location.hash = "#/stockcheck";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("Module Inactive"), "inactive route blocked safely");
+      w.location.hash = "#/menulayout";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.querySelector(".menu-chip-name"), "menulayout protected from switch-off");
+      w.applyMenuLayout(null); w.App.rerender();
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.querySelector('a[href="#/stockcheck"]'), "reset restores inactive module");
+      assert.ok(!d.body.textContent.includes("POS Sale X"), "reset restores default name");
+      w.location.hash = "#/home";
+      await new Promise((res) => setTimeout(res, 250));
       // Deleted Reports lives under Account category, lists the deleted
       // invoice, and offers report print.
       assert.ok(d.querySelector('a[href="#/deletedreports"]'), "Deleted Reports menu link");

@@ -2365,6 +2365,18 @@ html[data-theme="dark"] .branch-access label{color:#f5f5f5}
 @media(max-width:480px){.logo-login-shop{font-size:32px}.logo-login-shop .logo-line2{font-size:38px}}
 .loginhero h1{position:relative;z-index:1;margin:0;font-size:clamp(30px,4vw,46px);line-height:1.08;letter-spacing:-.035em}
 .loginhero p{position:relative;z-index:1;margin:14px 0 0;max-width:420px;color:rgba(255,255,255,.86);font-size:16px;line-height:1.65}
+.loginsupport{position:relative;z-index:1;margin-top:30px;padding:18px 20px 16px;border:1px solid rgba(255,255,255,.22);border-radius:18px;background:rgba(255,255,255,.08);max-width:460px}
+.loginsupport .ls-powered{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.72)}
+.loginsupport .ls-powered b{color:#fff;letter-spacing:.04em}
+.loginsupport .ls-title{margin:10px 0 12px;font-size:17px;font-weight:800;letter-spacing:-.01em;color:#fff}
+.loginsupport .ls-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:7px 0;border-top:1px solid rgba(255,255,255,.14);font-size:14px;line-height:1.45}
+.loginsupport .ls-row:first-of-type{border-top:0}
+.loginsupport .ls-name{color:rgba(255,255,255,.82);font-weight:600;white-space:nowrap}
+.loginsupport .ls-val{color:#fff;font-weight:700;text-align:right;white-space:nowrap}
+.loginsupport a.ls-val{text-decoration:none}
+.loginsupport a.ls-val:hover{text-decoration:underline}
+.loginsupport .ls-hours{margin-top:6px}
+@media(max-width:480px){.loginsupport{margin-top:22px;padding:16px}.loginsupport .ls-row{font-size:13px;gap:10px}.loginsupport .ls-title{font-size:16px}}
 .logincard{width:auto;padding:46px 42px;text-align:left;box-shadow:none;border:0;border-radius:0;background:transparent}
 .logincard h2{margin:0;font-size:30px;letter-spacing:-.03em;color:var(--ink)}
 .logincard .loginsub{margin:8px 0 28px;color:var(--mut);line-height:1.55}
@@ -2583,6 +2595,11 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
 .menu-grip{opacity:.45;letter-spacing:-2px}
 .menu-chip-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .menu-move{max-width:118px;border:1px solid var(--line,#ddd);border-radius:8px;padding:4px;background:#fff;color:#111}
+.menu-chip.off{opacity:.55;background:transparent;border-style:dashed}
+.menu-chip-name{flex:1;min-width:0;font-weight:650;padding:5px 8px}
+.menu-toggle{flex:0 0 auto;border:1px solid var(--line,#ddd);border-radius:999px;padding:4px 10px;background:#dcfce7;color:#166534;font-weight:750;cursor:pointer}
+.menu-toggle.off{background:#fee2e2;color:#991b1b}
+.menu-toggle:disabled{opacity:.5;cursor:not-allowed}
 .menu-empty{border:1.5px dashed var(--line,#ccc);border-radius:11px;padding:14px;text-align:center;opacity:.65}
 @media(max-width:640px){.menu-grid{grid-template-columns:1fr}.menu-move{max-width:96px}}
 </style>
@@ -3269,9 +3286,9 @@ function permDetailText(perms,role){if(["Admin","Super Admin"].includes(role))re
  return parts.length?parts.join("; "):"No access"}
 function canAccessModule(key){var u=currentUser();if(!u)return false;if(["Admin","Super Admin"].includes(u.role))return true;
  return (PERM_PAGES[key]||[]).some(function(p){return can(p[0],"view")})}
-function canAccessRoute(route){if(route==="logout")return true;if(!SESSION_AUTH)return false;return can(route,"view")}
+function canAccessRoute(route){if(route==="logout")return true;if(!SESSION_AUTH)return false;if(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[route])return false;return can(route,"view")}
 function firstPermittedRoute(){for(var i=0;i<MODULES.length;i++){var pages=PERM_PAGES[MODULES[i].key]||[];
-  for(var j=0;j<pages.length;j++)if(can(pages[j][0],"view"))return pages[j][0]}return "logout"}
+  for(var j=0;j<pages.length;j++)if(can(pages[j][0],"view")&&!(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[pages[j][0]]))return pages[j][0]}return "logout"}
 function fmtDateTime(ts){var d=new Date(ts);try{return d.toLocaleDateString("en-GB",{timeZone:"Asia/Dhaka",day:"2-digit",month:"short",year:"numeric"})+" "+d.toLocaleTimeString("en-GB",{timeZone:"Asia/Dhaka",hour:"2-digit",minute:"2-digit"})}catch(e){return fmtDate(iso(d))}}
 function nextDocNo(kind,store){var pre=kind==="purchase"?"PUR-":"INV-";var max=1000;
  S[store].concat(S.recycle,S.returns).forEach(function(r){var n=parseInt(String(r.no||"").replace(/\D/g,""))||0;if(n>max)max=n});
@@ -3351,7 +3368,10 @@ var SIDE=[
    Layout only — no accounting/data logic is touched here. ===== */
 var DEFAULT_TOP=JSON.parse(JSON.stringify(TOP));
 var DEFAULT_SIDE=JSON.parse(JSON.stringify(SIDE));
-var MENU_LAYOUT=null,MENU_DRAFT=null,MENU_DRAG=null;
+var MENU_LAYOUT=null,MENU_DRAFT=null,MENU_DRAG=null,MENU_INACTIVE={};
+/* Core routes can never be switched off, or nobody could get back
+   in to re-enable modules (lockout protection). */
+var MENU_PROTECTED={home:1,menulayout:1,logout:1};
 var MENU_ICONS=["home","file","box","cart","users","user","wallet","gear","grid","history","shield","truck","store","chart"];
 function menuKnownRoutes(){var o={logout:"Logout"};
  Object.keys(PERM_PAGES).forEach(function(k){PERM_PAGES[k].forEach(function(p){o[p[0]]=p[1]})});
@@ -3366,7 +3386,9 @@ function menuCleanLayout(layout){
   (Array.isArray(c.items)?c.items:[]).slice(0,200).forEach(function(it){
    if(!Array.isArray(it))return;var route=String(it[1]||"");
    if(!known[route]||seen[route])return;seen[route]=1;
-   items.push([String(it[0]||known[route]).trim().slice(0,80)||known[route],route])});
+   var active=(it[2]===0||it[2]===false||it[2]==="0")?0:1;
+   if(MENU_PROTECTED[route])active=1;
+   items.push([String(it[0]||known[route]).trim().slice(0,80)||known[route],route,active])});
   cats.push({id:String(c.id||("cat"+i)).slice(0,40),label:label,
    icon:MENU_ICONS.indexOf(c.icon)>=0?c.icon:"grid",items:items})});
  if(!cats.length)return null;
@@ -3375,7 +3397,7 @@ function menuCleanLayout(layout){
  var missing=Object.keys(known).filter(function(r){return !seen[r]});
  if(missing.length){
   var target=cats.filter(function(c){return c.label.toLowerCase()==="settings"})[0]||cats[cats.length-1];
-  missing.forEach(function(r){target.items.push([known[r],r])})}
+  missing.forEach(function(r){target.items.push([known[r],r,1])})}
  return{categories:cats}}
 function defaultMenuLayout(){
  var cats=[],byLabel={},seen={};
@@ -3385,7 +3407,7 @@ function defaultMenuLayout(){
   return byLabel[key]}
  function add(label,icon,items){var c=cat(label,icon);
   (items||[]).forEach(function(it){if(seen[it[1]])return;seen[it[1]]=1;
-   c.items.push([it[0],it[1]])})}
+   c.items.push([it[0],it[1],1])})}
  DEFAULT_SIDE.forEach(function(m){
   if(m.items)add(m.label,m.icon,m.items);
   else add(m.label,m.icon,[[m.label==="Home"?"Dashboard":m.label,m.route]])});
@@ -3396,15 +3418,18 @@ function defaultMenuLayout(){
  return menuCleanLayout({categories:cats})}
 function applyMenuLayout(layout){
  MENU_LAYOUT=menuCleanLayout(layout);
- if(!MENU_LAYOUT){TOP=JSON.parse(JSON.stringify(DEFAULT_TOP));
+ if(!MENU_LAYOUT){MENU_INACTIVE={};TOP=JSON.parse(JSON.stringify(DEFAULT_TOP));
   SIDE=JSON.parse(JSON.stringify(DEFAULT_SIDE));return null}
- var cats=MENU_LAYOUT.categories;
- TOP=cats.map(function(c){return{label:c.label,icon:c.icon,
-  items:JSON.parse(JSON.stringify(c.items))}});
- SIDE=cats.map(function(c){
-  if(c.items.length===1&&(c.items[0][1]==="home"||c.items[0][1]==="activitylogs"))
-   return{label:c.label,icon:c.icon,route:c.items[0][1]};
-  return{label:c.label,icon:c.icon,items:JSON.parse(JSON.stringify(c.items))}});
+ var cats=MENU_LAYOUT.categories;MENU_INACTIVE={};
+ cats.forEach(function(c){c.items.forEach(function(it){
+  if(it[2]===0&&!MENU_PROTECTED[it[1]])MENU_INACTIVE[it[1]]=1})});
+ function liveItems(c){return c.items.filter(function(it){return it[2]!==0})
+  .map(function(it){return[it[0],it[1]]})}
+ TOP=cats.map(function(c){return{label:c.label,icon:c.icon,items:liveItems(c)}});
+ SIDE=cats.map(function(c){var items=liveItems(c);
+  if(items.length===1&&(items[0][1]==="home"||items[0][1]==="activitylogs"))
+   return{label:c.label,icon:c.icon,route:items[0][1]};
+  return{label:c.label,icon:c.icon,items:items}});
  SIDE_OPEN=null;SIDE_ROUTE=null;
  return MENU_LAYOUT}
 function menuDraft(){if(!MENU_DRAFT)
@@ -3414,7 +3439,7 @@ function renderMenuLayout(){
  if(!can("menulayout","view"))
   return card("Menu Category Layout","grid",'<div class="empty">'+ic("lock")+' Menu layout permission required — ask Admin to grant it.</div>');
  var d=menuDraft(),edit=can("menulayout","edit");
- var head='<p class="helper">Drag any module into another category, drag categories to reorder, or create a new category. <b>Save Layout</b> applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
+ var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, switch a module Active/Inactive, or create a new category. Inactive modules are hidden for every user and their page cannot be opened until switched back to Active. <b>Save Layout</b> applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
   '<div class="toolbar no-print menu-tools">'+
   (edit?'<input class="in" id="menu-new-cat" placeholder="New category name" style="max-width:240px">'+
    '<select class="in" id="menu-new-icon" style="max-width:150px">'+MENU_ICONS.map(function(i){return '<option value="'+i+'">'+i+'</option>'}).join("")+'</select>'+
@@ -3436,8 +3461,12 @@ function renderMenuLayout(){
          '<button type="button" class="iconbtn" title="Delete category" onclick="App.menuDelCategory('+ci+')">'+ic("trash")+'</button>':"")+
    '</header><div class="menu-items">'+
    (c.items.length?c.items.map(function(it,ii){
-     return '<div class="menu-chip"'+(edit?' draggable="true" ondragstart="App.menuDragStart(event,'+ci+','+ii+')" ondragover="App.menuDragOver(event)" ondrop="App.menuDrop(event,'+ci+','+ii+')" title="Drag to move module"':"")+'>'+
-      '<span class="menu-grip">⠿</span><span class="menu-chip-label">'+esc(it[0])+'</span>'+
+     var off=it[2]===0,prot=!!MENU_PROTECTED[it[1]];
+     return '<div class="menu-chip'+(off?" off":"")+'"'+(edit?' draggable="true" ondragstart="App.menuDragStart(event,'+ci+','+ii+')" ondragover="App.menuDragOver(event)" ondrop="App.menuDrop(event,'+ci+','+ii+')" title="Drag to move module"':"")+'>'+
+      '<span class="menu-grip">⠿</span>'+
+      (edit?'<input class="in menu-chip-name" value="'+esc(it[0])+'" aria-label="Module name" title="Rename module" onchange="App.menuRenameModule('+ci+','+ii+',this.value)">'
+           :'<span class="menu-chip-label">'+esc(it[0])+(off?' <span class="badge">Inactive</span>':"")+'</span>')+
+      (edit?'<button type="button" class="menu-toggle'+(off?" off":"")+'" '+(prot?'disabled title="This module cannot be switched off"':'title="Switch module '+(off?"active":"inactive")+'" onclick="App.menuToggleModule('+ci+','+ii+')"')+'>'+(off?"Inactive":"Active")+'</button>':"")+
       (edit?'<select class="menu-move" aria-label="Move '+esc(it[0])+' to category" onchange="App.menuMoveTo('+ci+','+ii+',this.value)">'+
         d.categories.map(function(t,ti){return '<option value="'+ti+'"'+(ti===ci?" selected":"")+'>'+esc(t.label)+'</option>'}).join("")+'</select>':"")+
       '</div>'}).join("")
@@ -6680,6 +6709,12 @@ function renderSyncFailed(){
 }
 
 function renderAccessDenied(route){
+ if(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[route])
+  return '<section class="card denied"><div class="lockwrap">'+ic("lock")+'</div>'+
+   '<h1 class="pagetitle">Module Inactive</h1>'+
+   '<p><b>'+esc(pageLabel(route))+'</b> is switched off in Settings &gt; Menu Category Layout.</p>'+
+   '<p class="helper">Ask Admin to switch it back to Active, then Save Layout.</p>'+
+   '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/home">Go to Dashboard</a></div></section>';
  var mod=moduleLabel(routeModule(route));
  return '<section class="card denied"><div class="lockwrap">'+ic("lock")+'</div>'+
   '<h1 class="pagetitle">Access Denied</h1>'+
@@ -6690,7 +6725,7 @@ function renderAccessDenied(route){
 }
 function renderLogout(){
  var expired=false;try{expired=sessionStorage.getItem("ad360-session-expired")==="1"}catch(e){}
- return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+loginLogoHtml()+'</div><h1>Welcome back to Lokman Super Shop</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p></div></section><section class="card logincard"><span class="loginsecure">'+ic("lock")+' Secure login</span><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
+ return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+loginLogoHtml()+'</div><h1>Welcome back to Lokman Super Shop</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p><div class="loginsupport"><div class="ls-powered">Powered by <b>AmarDokan360</b></div><div class="ls-title">Customer Support</div><div class="ls-row"><span class="ls-name">Hridoy</span><a class="ls-val" href="tel:+8801780960370">+880 1780-960370</a></div><div class="ls-row"><span class="ls-name">Shakil</span><a class="ls-val" href="tel:+8801811752662">+880 1811-752662</a></div><div class="ls-hours"><div class="ls-row"><span class="ls-name">Support Hours</span><span class="ls-val">10:00 AM – 10:00 PM</span></div><div class="ls-row"><span class="ls-name">Break Time</span><span class="ls-val">1:00 PM – 4:00 PM</span></div></div></div></div></section><section class="card logincard"><span class="loginsecure">'+ic("lock")+' Secure login</span><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
  (expired?'<p class="loginerror on" role="alert">Your session has expired. Please sign in again.</p>':'')+
  '<p class="loginerror" id="loginError" role="alert" aria-live="polite"></p>'+
  '<form data-auth-form="1" autocomplete="on" novalidate onsubmit="return App.login(event)"><div class="field"><label class="fl" for="loginUsername">User ID</label><div class="logininput"><input class="in" id="loginUsername" name="username" required maxlength="60" placeholder="User ID" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="loginError"></div></div>'+
@@ -9626,6 +9661,16 @@ var App={
   if(d.categories.some(function(c,i){return i!==ci&&c.label.toLowerCase()===name.toLowerCase()})){
    toast("A category with this name already exists");render(false);return}
   d.categories[ci].label=name;render(false)},
+ menuRenameModule:function(ci,ii,name){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  name=String(name||"").trim().slice(0,80);var d=menuDraft();
+  var item=d.categories[ci]&&d.categories[ci].items[ii];if(!item)return;
+  if(!name){toast("Module name is required");render(false);return}
+  item[0]=name;render(false);toast("Module renamed — Save Layout to apply for all users")},
+ menuToggleModule:function(ci,ii){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
+  var d=menuDraft(),item=d.categories[ci]&&d.categories[ci].items[ii];if(!item)return;
+  if(MENU_PROTECTED[item[1]])return toast("This module cannot be switched off");
+  item[2]=item[2]===0?1:0;render(false);
+  toast(item[0]+" is now "+(item[2]===0?"Inactive":"Active")+" — Save Layout to apply for all users")},
  menuAddCategory:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
   var input=document.getElementById("menu-new-cat"),icon=document.getElementById("menu-new-icon");
   var name=input?String(input.value||"").trim().slice(0,60):"",d=menuDraft();

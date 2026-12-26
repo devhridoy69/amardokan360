@@ -22,3 +22,15 @@ test("menu layout: backend permission + validation + all-user bootstrap",()=>{
  assert.ok(rep.includes("Invalid menu layout"));
  assert.ok(boot.includes("'menu_layout'"));
 });
+
+test("menu layout: module rename + active/inactive",()=>{
+ for(const s of ["menuRenameModule","menuToggleModule","MENU_INACTIVE",
+  "MENU_PROTECTED","Module Inactive","Rename module",
+  "This module cannot be switched off"])assert.ok(html.includes(s),s);
+ // inactive hidden from nav build + route blocked in canAccessRoute
+ assert.ok(html.includes("filter(function(it){return it[2]!==0})"));
+ assert.ok(html.includes("MENU_INACTIVE[route])return false"));
+ const rep=fs.readFileSync(path.join(ROOT,"backend/src/routes/reports.js"),"utf8");
+ assert.ok(rep.includes("Invalid menu item status"));
+ assert.ok(rep.includes("['home','menulayout','logout']"));
+});

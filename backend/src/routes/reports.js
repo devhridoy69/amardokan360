@@ -797,7 +797,14 @@ module.exports=async app=>{
      ||c.items.length>200)throw bad('Invalid menu category');
     for(const it of c.items){itemCount++;
      if(!Array.isArray(it)||!/^[a-z0-9_-]{1,60}$/i.test(String(it[1]||''))
-      ||!clean(it[0],80))throw bad('Invalid menu item');}}
+      ||!clean(it[0],80))throw bad('Invalid menu item');
+     // it[2] = active flag (1/0). Core routes can never be switched
+     // off, or nobody could re-enable modules (lockout protection).
+     if(it[2]!=null&&![0,1,true,false,'0','1'].includes(it[2]))
+      throw bad('Invalid menu item status');
+     if((it[2]===0||it[2]===false||it[2]==='0')
+      &&['home','menulayout','logout'].includes(String(it[1])))
+      throw bad('This module cannot be switched off');}}
    if(itemCount>400)throw bad('Menu layout is too large');}
   if(key==='logo'&&req.body?.value){
    const v=String(req.body.value);

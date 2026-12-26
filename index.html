@@ -2597,25 +2597,24 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
 }
 /* menu category layout manager */
 .menu-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 14px}
-.menu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;align-items:start}
-.menu-cat{border:1px solid var(--line,#e5e7eb);border-radius:16px;padding:12px;background:var(--card,#fff);box-shadow:0 8px 24px rgba(0,0,0,.06)}
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;align-items:start}
+.menu-cat{border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:10px;background:var(--card,#fff);box-shadow:0 8px 24px rgba(0,0,0,.06)}
 .menu-cat.drop-ok{outline:2px dashed var(--acc,#111);outline-offset:-6px}
-.menu-cat-head{display:flex;align-items:center;gap:7px;margin-bottom:10px;cursor:grab}
-.menu-cat-ic{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,var(--acc,#111),var(--acc2,#444));color:#fff;flex:0 0 auto}
+.menu-cat-head{display:flex;align-items:center;gap:6px;margin-bottom:8px;cursor:grab}
+.menu-cat-ic{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,var(--acc,#111),var(--acc2,#444));color:#fff;flex:0 0 auto}
 .menu-cat-name{flex:1;min-width:0;font-weight:800}
-.menu-items{display:flex;flex-direction:column;gap:7px;min-height:44px}
-.menu-chip{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line,#e5e7eb);border-radius:11px;background:var(--mint,#f6f7f8);cursor:grab;font-weight:650}
+.menu-items{display:flex;flex-direction:column;gap:5px;min-height:38px}
+.menu-chip{display:flex;align-items:center;gap:6px;padding:5px 7px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--mint,#f6f7f8);cursor:grab;font-weight:650}
 .menu-chip:active{cursor:grabbing}
-.menu-grip{opacity:.45;letter-spacing:-2px}
-.menu-chip-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.menu-move{max-width:118px;border:1px solid var(--line,#ddd);border-radius:8px;padding:4px;background:#fff;color:#111}
+.menu-grip{opacity:.45;letter-spacing:-2px;flex:0 0 auto;font-size:12px}
+.menu-chip-label{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.menu-move{flex:0 0 auto;width:34px;max-width:34px;border:1px solid var(--line,#ddd);border-radius:8px;padding:4px 2px;background:#fff;color:#111;cursor:pointer}
 .menu-chip.off{opacity:.55;background:transparent;border-style:dashed}
-.menu-chip-name{flex:1;min-width:0;font-weight:650;padding:5px 8px}
-.menu-toggle{flex:0 0 auto;border:1px solid var(--line,#ddd);border-radius:999px;padding:4px 10px;background:#dcfce7;color:#166534;font-weight:750;cursor:pointer}
-.menu-toggle.off{background:#fee2e2;color:#991b1b}
-.menu-toggle:disabled{opacity:.5;cursor:not-allowed}
+.menu-chip-name{flex:1 1 auto;min-width:0;width:100%;font-weight:650;font-size:13.5px;padding:4px 6px}
+.menu-check{flex:0 0 auto;width:18px;height:18px;margin:0;accent-color:#16a34a;cursor:pointer}
+.menu-check:disabled{cursor:not-allowed;opacity:.55}
 .menu-empty{border:1.5px dashed var(--line,#ccc);border-radius:11px;padding:14px;text-align:center;opacity:.65}
-@media(max-width:640px){.menu-grid{grid-template-columns:1fr}.menu-move{max-width:96px}}
+@media(max-width:640px){.menu-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -3311,26 +3310,10 @@ function nextChallanNo(){var max=1000;S.purchases.forEach(function(r){var n=pars
 function recName(r){if(!r)return "";return r.name||r.customer||r.supplier||r.product||r.staff||r.no||r.category||""}
 function logActivity(module,action,details,user){
  var u=user||currentUser();if(!u)return;
- S.logs.unshift({id:uid("log"),shopId:["Admin","Super Admin"].includes(u.role)?activeShopId():userShopId(u),ts:Date.now(),userId:u.userId||u.id,userName:u.name,module:module,action:action,details:String(details||"")});
+ S.logs.unshift({id:uid("log"),shopId:["Admin","Super Admin"].includes(u.role)?activeShopId():userShopId(u),ts:Date.now(),userId:u.userId||u.id,userName:u.name,role:u.role||"",module:module,action:action,details:String(details||"")});
  if(S.logs.length>500)S.logs.length=500;
 }
-(function seedLogs(){
- /* API bootstrap may persist fewer than 3 users (e.g. demo manager/staff
-    deleted, or staff sees only self): never assume S.users[1]/[2] exist —
-    a throw here kills the whole script and leaves a blank shell. */
- if(!Array.isArray(S.logs))S.logs=[];
- if(S.logs.length||!S.users.length)return;
- var now=Date.now(),admin=S.users[0],mgr=S.users[1]||admin,staff=S.users[2]||admin;
- function seed(user,minsAgo,module,action,details){if(!user)return;S.logs.push({id:uid("log"),ts:now-minsAgo*60000,userId:user.userId||user.id,userName:user.name,module:module,action:action,details:details})}
- seed(admin,180,"settings","Login","Admin (admin) logged in");
- seed(admin,165,"invoice","Save","Invoice INV-1001 saved for Demo Customer 1 — Total Bill ৳1,600.00");
- seed(mgr,120,"accounts","Create","Due collection added: Demo Customer 1 — ৳1,000.00 (Cash)");
- seed(staff,95,"product","Stock Update","Pran Chips stock updated: +10 in Shop A, +20 in Shop B");
- seed(admin,60,"product","Discount","Discount ৳2 applied on Pran Chips in Shop A, Shop B — new price ৳8.00");
- seed(mgr,35,"crm","Create","New Customer added: Demo Customer 3");
- seed(admin,15,"settings","Update","Business Information updated");
- S.logs.sort(function(a,b){return b.ts-a.ts});
-})();
+/* No demo/seed logs: Logs show real audit rows only. */
 /* theme (in-memory app state; first load follows device setting) */
 var THEME=(typeof document!=="undefined"&&document.documentElement.getAttribute("data-theme")==="dark")?"dark":"light";
 var COLOR_THEMES=[
@@ -3453,7 +3436,7 @@ function renderMenuLayout(){
  if(!can("menulayout","view"))
   return card("Menu Category Layout","grid",'<div class="empty">'+ic("lock")+' Menu layout permission required — ask Admin to grant it.</div>');
  var d=menuDraft(),edit=can("menulayout","edit");
- var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, switch a module Active/Inactive, or create a new category. Inactive modules are hidden for every user and their page cannot be opened until switched back to Active. <b>Save Layout</b> applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
+ var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, tick/untick a module to show/hide it, or create a new category. Unticked modules are hidden for every user and their page cannot be opened until ticked again. <b>Save Layout</b> applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
   '<div class="toolbar no-print menu-tools">'+
   (edit?'<input class="in" id="menu-new-cat" placeholder="New category name" style="max-width:240px">'+
    '<select class="in" id="menu-new-icon" style="max-width:150px">'+MENU_ICONS.map(function(i){return '<option value="'+i+'">'+i+'</option>'}).join("")+'</select>'+
@@ -3478,10 +3461,11 @@ function renderMenuLayout(){
      var off=it[2]===0,prot=!!MENU_PROTECTED[it[1]];
      return '<div class="menu-chip'+(off?" off":"")+'"'+(edit?' draggable="true" ondragstart="App.menuDragStart(event,'+ci+','+ii+')" ondragover="App.menuDragOver(event)" ondrop="App.menuDrop(event,'+ci+','+ii+')" title="Drag to move module"':"")+'>'+
       '<span class="menu-grip">⠿</span>'+
+      (edit?'<input type="checkbox" class="menu-check" '+(off?"":"checked ")+(prot?'disabled title="This module cannot be switched off"':'title="Tick = show module, untick = hide module" aria-label="Show '+esc(it[0])+'" onchange="App.menuToggleModule('+ci+','+ii+')"')+'>'
+           :'<input type="checkbox" class="menu-check" disabled '+(off?"":"checked ")+'aria-label="'+esc(it[0])+(off?" hidden":" shown")+'">')+
       (edit?'<input class="in menu-chip-name" value="'+esc(it[0])+'" aria-label="Module name" title="Rename module" onchange="App.menuRenameModule('+ci+','+ii+',this.value)">'
-           :'<span class="menu-chip-label">'+esc(it[0])+(off?' <span class="badge">Inactive</span>':"")+'</span>')+
-      (edit?'<button type="button" class="menu-toggle'+(off?" off":"")+'" '+(prot?'disabled title="This module cannot be switched off"':'title="Switch module '+(off?"active":"inactive")+'" onclick="App.menuToggleModule('+ci+','+ii+')"')+'>'+(off?"Inactive":"Active")+'</button>':"")+
-      (edit?'<select class="menu-move" aria-label="Move '+esc(it[0])+' to category" onchange="App.menuMoveTo('+ci+','+ii+',this.value)">'+
+           :'<span class="menu-chip-label">'+esc(it[0])+'</span>')+
+      (edit?'<select class="menu-move" title="Move to category" aria-label="Move '+esc(it[0])+' to category" onchange="App.menuMoveTo('+ci+','+ii+',this.value)">'+
         d.categories.map(function(t,ti){return '<option value="'+ti+'"'+(ti===ci?" selected":"")+'>'+esc(t.label)+'</option>'}).join("")+'</select>':"")+
       '</div>'}).join("")
     :'<div class="menu-empty">Drop modules here</div>')+
@@ -3662,7 +3646,7 @@ function exportRow(route){if(!can(route,"print"))return "";var isRep=!!REPORTS[r
   ?'<button type="button" onclick="App.reportPreview('+jsArg(route)+')">Print Preview</button><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pos\')">POS Print (80mm)</button>'
   :'<button type="button" onclick="App.printPage()">Print PDF (A4)</button>')
   +'<button type="button" onclick="App.downloadCsv('+jsArg(route)+')">Download Excel</button><button type="button" onclick="App.copyTable('+jsArg(route)+')">Copy</button></div>'}
-function dateRangeLabel(f){var a=(f&&f.__start)||monthStart(),b=(f&&f.__end)||today();if(a>b){var t=a;a=b;b=t}
+function dateRangeLabel(f){var a=(f&&f.__start)||today(),b=(f&&f.__end)||today();if(a>b){var t=a;a=b;b=t}
  return a===b?("Date: "+fmtDate(a)):("Date: "+fmtDate(a)+" to "+fmtDate(b))}
 function bizHead(title,rangeLabel,noBanner){var b=S.business;var now=new Date();
  return (noBanner?"":'<div class="bizhead"><div class="biz-logo">'+logoHtml("logo-report")+'</div><div><h3>'+esc(b.name)+'</h3><p>'+esc(b.address)+'</p><p>'+esc(b.email)+' &nbsp;|&nbsp; '+esc(b.mobile)+'</p></div></div>')+
@@ -3725,7 +3709,7 @@ function filterHtml(route,filters){
  var hasDates=filters.some(function(f){return f.k==="__start"})&&filters.some(function(f){return f.k==="__end"});
  var hasQuick=filters.some(function(f){return f.k==="__quick"});
  var quickHtml=(hasDates&&!hasQuick)?'<div class="field narrow"><label class="fl">Quick Range</label><select class="in" onchange="App.setFilter('+jsArg(route)+',\'__quick\',this.value)">'
-  +["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"].map(function(q){return '<option'+((u.f.__quick||"Custom")===q?" selected":"")+">"+q+"</option>"}).join("")+"</select></div>":"";
+  +["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"].map(function(q){return '<option'+((u.f.__quick||"Today")===q?" selected":"")+">"+q+"</option>"}).join("")+"</select></div>":"";
  return '<div class="filters no-print">'+quickHtml+filters.map(function(f){
   var v=u.f[f.k]!=null?u.f[f.k]:(typeof f.def==="function"?f.def():(f.def||""));
   var inner;
@@ -3903,8 +3887,10 @@ function reportPosHtml(d){var b=S.business;
  return '<style>@page{size:auto;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}.rep-pos{width:100%;max-width:100%;box-sizing:border-box;padding:2.5vw;margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:3.9vw;line-height:1.35;color:#000;background:#fff;overflow:hidden;overflow-wrap:anywhere}.rep-pos,.rep-pos *{box-sizing:border-box;max-width:100%}.rep-pos h3{text-align:center;margin:.5vw 0;font-size:5.2vw}.rep-pos .rp-sub{text-align:center;font-size:.92em;margin:.3vw 0}.rep-pos .rp-title{text-align:center;font-weight:900;border-top:1px dashed #000;border-bottom:1px dashed #000;padding:1vw 0;margin:1.5vw 0}.rp-row{border-bottom:1px dashed #999;padding:1vw 0}.rp-line{display:flex;justify-content:space-between;gap:3vw}.rp-line span{min-width:0;overflow-wrap:anywhere}.rp-line span:last-child{text-align:right;font-weight:700}.rp-foot{border-top:2px solid #000;font-weight:900}</style>'+
  '<div class="rep-pos"><h3>'+esc(b.name)+'</h3><div class="rp-sub">'+esc(b.address)+'</div><div class="rp-sub">'+esc(b.mobile)+'</div>'+
  '<div class="rp-title">'+esc(d.title)+'</div><div class="rp-sub">'+esc(d.range)+'</div>'+(d.sub?'<div class="rp-sub">'+esc(d.sub)+'</div>':"")+body+foot+((d.summary&&d.summary.length)?'<div class="rp-row rp-foot">'+d.summary.map(function(x){return line(x[0],money(x[1]))}).join("")+'</div>':"")+'</div>'}
-function dateFilters(){return[{k:"__start",label:"Start Date",type:"date",def:monthStart()},{k:"__end",label:"End Date",type:"date",def:today()}]}
-function inRange(r,f){var s=f.__start||monthStart(),e=f.__end||today();if(s>e){var t=s;s=e;e=t}return (r.date||"")>=s&&(r.date||"")<=e}
+/* Every Start/End filter defaults to the current day (Today);
+   change Quick Range or dates for history, Clear returns to Today. */
+function dateFilters(){return[{k:"__start",label:"Start Date",type:"date",def:today()},{k:"__end",label:"End Date",type:"date",def:today()}]}
+function inRange(r,f){var s=f.__start||today(),e=f.__end||today();if(s>e){var t=s;s=e;e=t}return (r.date||"")>=s&&(r.date||"")<=e}
 function sum(rows,k){return rows.reduce(function(a,r){return a+(+r[k]||0)},0)}
 /* ===== Server full aggregates (bootstrap totals) =====
    Detail lists are LIMIT 200 for display; totals must never derive
@@ -3930,7 +3916,7 @@ function aggSum(key,field,opt){var rows=aggRows(key);if(!rows)return null;opt=op
    return aggBranchOk(r,opt.branch)&&(!start||(d||"")>=start)&&(!end||(d||"")<=end)
     &&(!opt.match||opt.match(r))})
   .reduce(function(a,r){return a+(+r[field]||0)},0))}
-function aggRange(f){var a=(f&&f.__start)||monthStart(),b=(f&&f.__end)||today();
+function aggRange(f){var a=(f&&f.__start)||today(),b=(f&&f.__end)||today();
  if(a>b){var t=a;a=b;b=t}return{start:a,end:b}}
 /* Cash by ledger type on actual entry_date: collection / supplier
    payment are single ledger rows, counted once on the day paid. */
@@ -3949,10 +3935,9 @@ function renderInvList(route,kind){
  /* Invoice List opens on the current Dhaka day only; picking a
     day/range (or Quick Range) shows that period, Clear Filter
     returns to today. Other lists keep their own defaults. */
- var _invToday=route==="invoicelist"&&kind==="sale";
- if(_invToday&&u.f.__quick==null&&u.f.__start==null&&u.f.__end==null)u.f.__quick="Today";
- var _defStart=kind==="purchase"?monthStart():_invToday?today():"";
- var _defEnd=(kind==="purchase"||_invToday)?today():"";
+ if(u.f.__quick==null&&u.f.__start==null&&u.f.__end==null)u.f.__quick="Today";
+ var _defStart=today();
+ var _defEnd=today();
  var _effStart=u.f.__start!=null?u.f.__start:_defStart;
  var _effEnd=u.f.__end!=null?u.f.__end:_defEnd;
  var store=kind==="recycle"?"recycle":kind==="return"?"returns":kind==="purchase"?"purchases":"invoices";
@@ -4254,15 +4239,25 @@ function renderHome(){
  return card(_dashTitle,"home",body)+counterTodayHtml()+branchSummary+card("","chart",lower)+recentLogsHtml();
 }
 
-function logRowCells(l){return{cells:[esc(fmtDateTime(l.ts)),"<b>"+esc(l.userId)+"</b>",esc(l.userName),
- '<span class="chip">'+esc(shopName(l.shopId))+'</span>','<span class="chip">'+esc(moduleLabel(l.module))+'</span>','<span class="actionpill">'+esc(l.action)+"</span>",esc(l.details)]}}
+function logValText(v){if(v==null||v==="")return "—";
+ if(typeof v==="object")return Object.keys(v).map(function(k){
+  return k+": "+(v[k]!=null&&typeof v[k]==="object"?JSON.stringify(v[k]):v[k])}).join(", ");
+ return String(v)}
+function logRowCells(l){return{cells:[esc(fmtDateTime(l.ts)),
+ "<b>"+esc(l.userName||l.userId||"—")+"</b>"+(l.userId?'<div class="meta">'+esc(l.userId)+(l.role?" · "+esc(l.role):"")+"</div>":""),
+ '<span class="chip">'+esc(l.branchName||shopName(l.shopId)||"—")+'</span>',
+ '<span class="chip">'+esc(moduleLabel(l.module))+'</span>',
+ '<span class="actionpill">'+esc(l.action)+"</span>",
+ esc(l.record||l.details||"—"),
+ l.amount!=null?"৳ "+money(l.amount):"—",
+ '<button type="button" class="act" title="View log details" aria-label="View log details" onclick="App.logDetails('+jsArg(l.id)+')">'+ic("eye")+"</button>"]}}
 function recentLogsHtml(){
  if(!can("activitylogs","view"))return "";
  var rows=scopedRows(S.logs).slice(0,8);
  var body='<div class="recent-head"><h2 class="sec">'+ic("history")+' Recent Activity — Logs</h2><div style="flex:1"></div>'+
   '<a class="btn sm" href="#/activitylogs">'+ic("history")+' View All Logs</a></div>'+
   '<p class="helper" style="margin:-4px 0 12px">Latest activity — who changed what. Search by User ID to see the full history of one user.</p>'+
-  '<div class="logwrap">'+tableHtml(["Date & Time","User ID","User Name","Branch","Module","Action","Details"],rows.map(logRowCells))+"</div>";
+  '<div class="logwrap">'+tableHtml(["Date & Time","User","Branch","Module","Action","Record","Amount",""],rows.map(logRowCells))+"</div>";
  return card("","history",body);
 }
 /* ================= CRUD page configs ================= */
@@ -4645,7 +4640,7 @@ function txnRows(f,accountKey){
     + selected/null-branch ledger from the anchor date. */
  if(typeof window!=="undefined"&&Array.isArray(window.AD360_BALANCE)
   &&Array.isArray(window.AD360_BALANCE_ANCHORS)){
-  var start0=f.__start||monthStart(),end0=f.__end||today();
+  var start0=f.__start||today(),end0=f.__end||today();
   if(start0>end0){var _tx=start0;start0=end0;end0=_tx}
   var allowed=userAllowedShops(),selIds=allowed.map(function(sh){return String(sh.id)});
   var accs=S.accounts.filter(function(a){
@@ -4729,7 +4724,7 @@ function txnRows(f,accountKey){
  var accs=f.account?S.accounts.filter(function(x){return x.name===f.account}):S.accounts;
  var opening=r2(accs.reduce(function(a,x){return a+(+x.balance||0)},0)
   -all.reduce(function(a,r){return a+r.credit-r.debit},0));
- var start=f.__start||monthStart(),end=f.__end||today();if(start>end){var _t=start;start=end;end=_t}
+ var start=f.__start||today(),end=f.__end||today();if(start>end){var _t=start;start=end;end=_t}
  var bal=r2(opening+all.filter(function(r){return r.date<start}).reduce(function(a,r){return a+r.credit-r.debit},0));
  rows.forEach(function(r){bal=r2(bal+r.credit-r.debit);r.balance=bal});
  rows.opening=bal;return rows;
@@ -5485,7 +5480,7 @@ REPORTS.productreport={title:"Product Report",icon:"box",reportTitle:"Sales Repo
   var tdisc=keys.reduce(function(a,k){return a+map[k].disc},0);
   return{rows:keys.map(function(k){return{cells:[esc(k),num(map[k].qty),money(map[k].price),money(map[k].disc),money(map[k].sales)]}}),
    raw:keys.map(function(k){return[k,map[k].qty,map[k].price,map[k].disc,map[k].sales]}),footer:["Total Sales","","",money(tdisc),money(total)]}}};
-function prodWiseCfg(title,supplierWise,groupWise){return{title:title,icon:"chart",reportTitle:title,paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:!supplierWise,defaultQuick:(!supplierWise&&!groupWise)?"Today":undefined,
+function prodWiseCfg(title,supplierWise,groupWise){return{title:title,icon:"chart",reportTitle:title,paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:!supplierWise,defaultQuick:"Today",
  filters:dateFilters().concat(supplierWise?[{k:"supplier",label:"Supplier",type:"suppliersearch",ph:"Search supplier"}]
   :groupWise?[{k:"group",label:"Category",type:"catsearch",ph:"Search category",allLabel:"All Categories",options:function(){return prodGroupOptions()}}]
   :[{k:"product",label:"Product",type:"select",ph:"All Products",options:prodOpts},
@@ -5531,7 +5526,7 @@ REPORTS.salesreturnreport={title:"Sales Return Report",icon:"undo",reportTitle:"
   {k:"customer",label:"Customer",type:"select",ph:"Select Customer",options:custOpts},
   {k:"returnUser",label:"Returned By",type:"select",ph:"All Users",options:returnUserOpts}]),
  cols:["#","Return Date","Invoice Date","Invoice No","Type","Branch","Customer","Returned By","Product","Qty","Discount","VAT","Transport","Points","Total Bill","Payment (Refund)","Due"],
- rows:function(f){var s=f.__start||monthStart(),e=f.__end||today();if(s>e){var _x=s;s=e;e=_x}
+ rows:function(f){var s=f.__start||today(),e=f.__end||today();if(s>e){var _x=s;s=e;e=_x}
   var rs=scopedRows(S.returns).filter(function(r){var rd=r.returnDate||r.date;
    if(rd<s||rd>e)return false;
    if(f.customer&&r.customer!==f.customer)return false;
@@ -5593,7 +5588,7 @@ REPORTS.salesreturnreport={title:"Sales Return Report",icon:"undo",reportTitle:"
 REPORTS.branchsales={title:"Branch Sales Report",icon:"chart",reportTitle:"Branch Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,wide:true,noBanner:true,
  note:"Sales is gross (before discount). Return column shows returns in the range; Net Sales already excludes returned invoices. Due Receive / Due Pay are current branch invoice/purchase due; other columns follow the selected date range.",
  subHead:function(f){var u=currentUser();return "Generated by: "+(u?u.name:"")+" | Branch: "+(f.branch?shopName(f.branch):"All Branches")},
- filters:[{k:"__quick",label:"Quick Range",type:"select",ph:"Quick Range",def:"This Month",options:["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"]}].concat(dateFilters()).concat([
+ filters:[{k:"__quick",label:"Quick Range",type:"select",ph:"Quick Range",def:"Today",options:["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"]}].concat(dateFilters()).concat([
   {k:"branch",label:"Branch",type:"select",ph:"All Branches",options:function(){return visibleShops().map(function(sh){return{value:sh.id,label:sh.name}})}}]),
  cols:["Branch","Invoices","Qty","Sales","Discount","Return","Net Sales","Purchase","Profit","Due Receive","Due Pay"],
  rows:function(f){
@@ -5608,7 +5603,7 @@ REPORTS.branchsales={title:"Branch Sales Report",icon:"chart",reportTitle:"Branc
    var rets=branchRows(S.returns,sh.id).filter(function(r){return inRange({date:r.returnDate||r.date},f)});
    var exs=branchRows(S.exchanges||[],sh.id).filter(function(r){return inRange(r,f)});
    var ret=r2(sum(rets,"totalBill")+exs.reduce(function(a,r){return a+(+r.returnedValue||0)},0));
-   var _s=f.__start||monthStart();
+   var _s=f.__start||today();
    var retNet=r2(sum(rets.filter(function(r){return r.date<_s}),"totalBill"));
    var net=r2(sales-disc-retNet);
    var purs=branchRows(S.purchases,sh.id).filter(function(r){return inRange(r,f)});
@@ -5655,7 +5650,7 @@ REPORTS.branchsales={title:"Branch Sales Report",icon:"chart",reportTitle:"Branc
    raw.push([sh.name,m.inv,m.qty,m.sales,m.disc,m.ret,m.net,m.pur,m.profit,m.dueR,m.dueP])});
   return{rows:out,raw:raw,footer:["Total",num(t.inv),num(t.qty),money(t.sales),money(t.disc),money(t.ret),money(t.net),money(t.pur),money(t.profit),money(t.dueR),money(t.dueP)]}}};
 
-function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart",reportTitle:"Supplier Wise Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,pdfOnly:true,wide:true,noBanner:true,defaultQuick:"This Month",
+function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart",reportTitle:"Supplier Wise Sales Report",paginate:true,per:20,dateRange:true,printOpts:true,pdfOnly:true,wide:true,noBanner:true,defaultQuick:"Today",
  subHead:function(f){return "Supplier: "+(f.supplier||"All Suppliers")},
  filters:dateFilters().concat([{k:"supplier",label:"Supplier",type:"suppliersearch",ph:"All Suppliers"},
   {k:"ssearch",label:"Search Supplier",type:"text",live:true,ph:"Search supplier name"}]),
@@ -6693,7 +6688,7 @@ function renderUsers(){
 }
 function adminAuditRows(){
  return S.logs.filter(function(l){
-  return l.module==="settings"||/Admin Panel|User |Branch |Permission|Access Change/i.test(l.details||"")})}
+  return /^(User|Role|Branch|Settings|Menu|Database|Password|Permission|Access)/i.test(l.action||"")})}
 function renderRoles(){
  var rows=roleList().map(function(r){
   var cnt=roleUserCount(r.id);
@@ -6751,43 +6746,54 @@ function renderAdminPanel(){
 }
 function renderLogs(){
  var u=ui("activitylogs");
- var q=(u.q||"").toLowerCase(),fm=u.f.module||"",fa=u.f.action||"",fs=u.f.start||"",fe=u.f.end||"";
- var exactUser=S.users.filter(function(u){return u.userId.toLowerCase()===q||u.name.toLowerCase()===q})[0];
- var rows=scopedRows(S.logs).filter(function(l){
-  if(exactUser){if(l.userId!==exactUser.userId)return false}
-  else if(q&&(l.userId+" "+l.userName+" "+l.details+" "+moduleLabel(l.module)+" "+l.action).toLowerCase().indexOf(q)<0)return false;
+ var q=(u.q||"").toLowerCase(),fm=u.f.module||"",fa=u.f.action||"",
+  fb=u.f.branch||"",fs=u.f.start==null?today():u.f.start,fe=u.f.end==null?today():u.f.end;
+ var all=scopedRows(S.logs);
+ var rows=all.filter(function(l){
+  if(q){var hay=(l.userId+" "+l.userName+" "+(l.role||"")+" "+l.details+" "+
+    moduleLabel(l.module)+" "+l.action+" "+(l.record||"")+" "+(l.ip||"")+" "+
+    (l.device||"")+" "+(l.branchName||shopName(l.shopId))+" "+
+    (l.amount!=null?l.amount:"")).toLowerCase();
+   if(hay.indexOf(q)<0)return false}
   if(fm&&l.module!==fm)return false;
   if(fa&&l.action!==fa)return false;
+  if(fb&&String(l.shopId)!==String(fb))return false;
   var d=iso(new Date(l.ts));
   if(fs&&d<fs)return false;
   if(fe&&d>fe)return false;
   return true});
- var _logCols=["Date & Time","User ID","User Name","Branch","Module","Action","Details"];
- var _logRaw=rows.map(function(l){return[fmtDateTime(l.ts),l.userId,l.userName,shopName(l.shopId),moduleLabel(l.module),l.action,l.details]});
+ var _logCols=["Date & Time","User ID","User Name","Role","Branch","Module","Action","Record","Amount","IP","Device","Details"];
+ var _logRaw=rows.map(function(l){return[fmtDateTime(l.ts),l.userId,l.userName,l.role||"",
+  l.branchName||shopName(l.shopId),moduleLabel(l.module),l.action,l.record||"",
+  l.amount!=null?money(l.amount):"",l.ip||"",l.device||"",l.details]});
  regTable("activitylogs",_logCols,_logRaw);
  LAST_REPORT.activitylogs={title:"Activity Logs",range:(fs||fe)?("Date: "+(fs?fmtDate(fs):"Beginning")+" to "+(fe?fmtDate(fe):fmtDate(today()))):"",
   sub:generatedByText(),cols:_logCols,raw:_logRaw,
   rows:_logRaw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),footer:null};
- var actions=["Create","Update","Delete","Save","Login","Logout","Stock Update","Discount","Payment","Return","Print","Barcode","Settings","Access Change","Draft"];
+ var actions=[];all.forEach(function(l){if(l.action&&actions.indexOf(l.action)<0)actions.push(l.action)});
+ actions.sort();
  var filters='<div class="logfilters no-print">'+
-  '<div class="field wide"><label class="fl">Search by User ID / Name</label><input class="in" data-q="activitylogs" placeholder="User ID" value="'+esc(u.q)+'" oninput="App.setQ(\'activitylogs\',this.value)"></div>'+
+  '<div class="field wide"><label class="fl">Search</label><input class="in" data-q="activitylogs" placeholder="User, invoice, record, IP" value="'+esc(u.q)+'" oninput="App.setQ(\'activitylogs\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">Module</label><select class="in" onchange="App.setLogFilter(\'module\',this.value)"><option value="">All Modules</option>'+
    MODULES.map(function(m){return '<option value="'+m.key+'"'+(fm===m.key?" selected":"")+">"+esc(m.label)+"</option>"}).join("")+"</select></div>"+
   '<div class="field narrow"><label class="fl">Action</label><select class="in" onchange="App.setLogFilter(\'action\',this.value)"><option value="">All Actions</option>'+
-   actions.map(function(a){return '<option value="'+a+'"'+(fa===a?" selected":"")+">"+a+"</option>"}).join("")+"</select></div>"+
+   actions.map(function(a){return '<option value="'+esc(a)+'"'+(fa===a?" selected":"")+">"+esc(a)+"</option>"}).join("")+"</select></div>"+
+  '<div class="field narrow"><label class="fl">Branch</label><select class="in" onchange="App.setLogFilter(\'branch\',this.value)"><option value="">All Branches</option>'+
+   visibleShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(fb)===String(sh.id)?" selected":"")+">"+esc(sh.name)+"</option>"}).join("")+"</select></div>"+
   '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(fs)+'" onchange="App.setLogFilter(\'start\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(fe)+'" onchange="App.setLogFilter(\'end\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearLogFilters()">Clear Filter</button></div></div>';
- var body='<p class="helper" style="margin-top:0">Monitoring / history — who changed what and when. Search by User ID to see that user activity. Total '+rows.length+' entries found.</p>'+
+ var body='<p class="helper" style="margin-top:0">Monitoring / history — who did what, in which module and branch, with record, amount, IP and device. Total '+rows.length+' entries found.</p>'+
   filters+'<div class="toolbar no-print">'+(can("activitylogs","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'activitylogs\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'activitylogs\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'activitylogs\')">Download Excel</button><button type="button" onclick="App.copyTable(\'activitylogs\')">Copy</button></div>':"")+'</div>'+
-  '<div class="logwrap">'+tableHtml(["Date & Time","User ID","User Name","Branch","Module","Action","Details"],pageSlice("activitylogs",rows).map(logRowCells))+"</div>"+
+  '<div class="logwrap">'+tableHtml(["Date & Time","User","Branch","Module","Action","Record","Amount",""],pageSlice("activitylogs",rows).map(logRowCells))+"</div>"+
+  (rows.length?"":'<div class="empty">No log entry found for this filter.</div>')+
   pagerHtml("activitylogs",rows.length,u);
  return card("Activity Logs","history",body);
 }
 var DEL_TYPES={invoice:"Invoice Delete",due_invoice:"Due Invoice Delete",invoice_permanent:"Invoice Permanent Delete",purchase:"Purchase Delete",expense:"Expense Delete",due_collection:"Due Collection Delete",supplier_payment:"Supplier Payment Delete",transfer:"Transfer Delete",opening_balance:"Opening Balance Delete",closing_balance:"Closing Balance Delete",sale_return:"Sales Return Delete",salary_payment:"Salary Payment Delete"};
 function renderDeletedReports(){
  var u=ui("deletedreports");
- var q=(u.q||"").toLowerCase(),ft=u.f.type||"",fs=u.f.start||"",fe=u.f.end||"";
+ var q=(u.q||"").toLowerCase(),ft=u.f.type||"",fs=u.f.start==null?today():u.f.start,fe=u.f.end==null?today():u.f.end;
  var _delAll=scopedRows(S.deletedReports||[]).slice();
  var _delSeen={};_delAll.forEach(function(r){if(r.type==="invoice"||r.type==="due_invoice"||r.type==="invoice_permanent"){
   if(r.recordId!=null)_delSeen[String(r.recordId)]=1;if(r.recordNo)_delSeen[String(r.recordNo)]=1}});
@@ -7105,14 +7111,14 @@ function stockMatrixHtml(route){
  var title=kind==="discount"?"Discount Update Report":"Stock Update Report";
  var uiKey=kind+"updatereport";
  var u=ui(uiKey);var f=u.f||{};
- var start=f.__start||monthStart(),end=f.__end||today();
+ var start=f.__start||today(),end=f.__end||today();
  if(start>end){var _t=start;start=end;end=_t}
  var histAll=msUpdateHistory(kind);
  var visIds=visibleShops().map(function(sh){return sh.id});
  var hist=histAll.filter(function(r){
   return r.date>=start&&r.date<=end&&(!f.user||r.user===f.user)&&
    (!f.branch||r.shopId===f.branch)&&(!r.shopId||visIds.indexOf(r.shopId)>=0)});
- var filters=[{k:"__quick",label:"Quick Range",type:"select",ph:"Quick Range",def:"This Month",
+ var filters=[{k:"__quick",label:"Quick Range",type:"select",ph:"Quick Range",def:"Today",
    options:["Today","Last 7 Days","Last 30 Days","This Month","All","Custom"]}]
   .concat(dateFilters()).concat([
    {k:"branch",label:"Branch",type:"select",ph:"All Branches",
@@ -8495,6 +8501,7 @@ function renderPurchaseRequisition(){
   .sort(function(a,b){return String(b.date).localeCompare(String(a.date))||
    String(b.id).localeCompare(String(a.id))});
  var q=String(u.q||"").trim().toLowerCase();
+ if(u.start==null)u.start=today();if(u.end==null)u.end=today();
  var rows=all.filter(function(r){
   if(u.start&&r.date<u.start)return false;
   if(u.end&&r.date>u.end)return false;
@@ -8998,13 +9005,14 @@ var App={
   if(doPrint&&can(currentRoute(),"print"))setTimeout(function(){App.printRow("collections",row.id,"Collection Receipt")},350);
   return false},
  custView:function(name){if(!can("customerdue","view"))return denyPerm("customerdue","view");
-  if(CUST_RPT.name!==name)CUST_RPT={name:name,start:"",end:""};
+  if(CUST_RPT.name!==name)CUST_RPT={name:name,start:today(),end:today()};
   var d=customerReportData(name,CUST_RPT.start,CUST_RPT.end);
   if(!d){toast("Customer not found");return}
   var bar='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px">'+
    '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(CUST_RPT.start)+'" onchange="App.custRptDate(\'start\',this.value)"></div>'+
    '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(CUST_RPT.end)+'" onchange="App.custRptDate(\'end\',this.value)"></div>'+
-   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn sm gray" onclick="App.custRptDate(\'clear\',\'\')">All Dates</button></div></div>';
+   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn sm gray" onclick="App.custRptDate(\'clear\',\'\')">Clear Filter</button> '+
+   '<button type="button" class="btn sm gray" onclick="App.custRptDate(\'all\',\'\')">All Dates</button></div></div>';
   var foot='<div class="modalfoot">'+
    (can("customerdue","print")?'<button type="button" class="btn" onclick="App.custPrint('+jsArg(name)+',\'pdf\')">'+ic("print")+'Print PDF (A4)</button>'+
     '<button type="button" class="btn" onclick="App.custPrint('+jsArg(name)+',\'pos\')">POS Print (80mm)</button>'+
@@ -9012,7 +9020,7 @@ var App={
    (customerDue(name)>0.004&&canPayDue()?'<button type="button" class="btn green" onclick="App.custPayModal('+jsArg(name)+')">Pay Due</button>':(customerDue(name)<=0.004?'<span class="chip" title="No due remaining">Paid</span>':""))+
    '<button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>';
   openModal("Customer Report — "+name,bar+custReportHtml(d,false)+foot,true)},
- custRptDate:function(k,v){if(k==="clear"){CUST_RPT.start="";CUST_RPT.end=""}else CUST_RPT[k]=v;
+ custRptDate:function(k,v){if(k==="clear"){CUST_RPT.start=today();CUST_RPT.end=today()}else if(k==="all"){CUST_RPT.start="";CUST_RPT.end=""}else CUST_RPT[k]=v;
   if(CUST_RPT.name)App.custView(CUST_RPT.name)},
  invPdf:function(route){if(!can(route,"print"))return denyPerm(route,"print");var d=INV_PDF[route];if(!d||!d.rows.length){toast("No sales to show");return}
   var who=d.kind==="purchase"?"Supplier":"Customer";
@@ -9696,18 +9704,19 @@ var App={
   else if(kind==="supplier")App.supView(id);
   else if(kind==="account")App.accountView(id);
   else if(kind==="product")App.productView(id)},
- supView:function(name){if(!can("supplier","view"))return denyPerm("supplier","view");SUP_RPT={name:name,start:"",end:""};App.supRender()},
+ supView:function(name){if(!can("supplier","view"))return denyPerm("supplier","view");SUP_RPT={name:name,start:today(),end:today()};App.supRender()},
  supRender:function(){if(!can("supplier","view"))return denyPerm("supplier","view");var d=supplierReportData(SUP_RPT.name,SUP_RPT.start,SUP_RPT.end);if(!d){toast("Supplier not found");return}
   openModal("Supplier Report — "+d.sup.name,
    '<div class="filters no-print"><div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(SUP_RPT.start)+'" onchange="App.supRptDate(\'start\',this.value)"></div>'+
    '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(SUP_RPT.end)+'" onchange="App.supRptDate(\'end\',this.value)"></div>'+
-   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.supRptDate(\'clear\',\'\')">Clear Filter</button></div></div>'+
+   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.supRptDate(\'clear\',\'\')">Clear Filter</button> '+
+   '<button type="button" class="btn gray sm" onclick="App.supRptDate(\'all\',\'\')">All Dates</button></div></div>'+
    supReportHtml(d,false)+
    '<div class="modalfoot no-print"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
    (can("supplier","print")?'<button type="button" class="btn" onclick="App.supPrint('+jsArg(d.sup.name)+',\'pdf\')">'+ic("print")+' Print PDF</button>'+
    '<button type="button" class="btn" onclick="App.supPrint('+jsArg(d.sup.name)+',\'pos\')">POS Print</button>'+
    '<button type="button" class="btn green" onclick="App.supExcel('+jsArg(d.sup.name)+')">Excel</button>':"")+"</div>",true)},
- supRptDate:function(k,v){if(k==="clear"){SUP_RPT.start="";SUP_RPT.end=""}else SUP_RPT[k]=v;App.supRender()},
+ supRptDate:function(k,v){if(k==="clear"){SUP_RPT.start=today();SUP_RPT.end=today()}else if(k==="all"){SUP_RPT.start="";SUP_RPT.end=""}else SUP_RPT[k]=v;App.supRender()},
  supPrint:function(name,mode){if(!can("supplier","print"))return denyPerm("supplier","print");
   var useRange=SUP_RPT.name===name;
   var d=supplierReportData(name,useRange?SUP_RPT.start:"",useRange?SUP_RPT.end:"");if(!d)return;
@@ -11202,6 +11211,18 @@ var App={
   document.getElementById("userSwitch").classList.toggle("open")},
  setPer:function(r,v){ui(r).per=parseInt(v)||10;ui(r).page=1;render(false)},
  setLogFilter:function(k,v){ui("activitylogs").f[k]=v;ui("activitylogs").page=1;render(false)},
+ logDetails:function(id){var l=S.logs.filter(function(x){return String(x.id)===String(id)})[0];
+  if(!l)return toast("Log entry not found");
+  var rows=[["Date & Time",fmtDateTime(l.ts)],["User",(l.userName||"—")+(l.userId?" ("+l.userId+")":"")],
+   ["Role",l.role||"—"],["Branch",l.branchName||shopName(l.shopId)||"—"],
+   ["Module",moduleLabel(l.module)],["Action",l.action],
+   ["Record / Invoice",l.record||"—"],
+   ["Amount",l.amount!=null?"৳ "+money(l.amount):"—"],
+   ["Before",logValText(l.before)],["After",logValText(l.after)],
+   ["Details",l.details||"—"],["IP Address",l.ip||"—"],["Device",l.device||"—"]];
+  openModal("Log Details",tableHtml(["Field","Value"],rows.map(function(r){
+   return{cells:["<b>"+esc(r[0])+"</b>",esc(r[1])]}}))+
+   '<div class="modalfoot"><button type="button" class="btn" onclick="App.closeModal()">Close</button></div>',true)},
  setDelFilter:function(k,v){ui("deletedreports").f[k]=v;ui("deletedreports").page=1;render(false)},
  clearDelFilters:function(){var u=ui("deletedreports");u.q="";u.f={};u.page=1;render(false);toast("Deleted Reports filters cleared")},
  clearLogFilters:function(){var u=ui("activitylogs");u.q="";u.f={};u.page=1;render(false);toast("Log filters cleared")},
@@ -13193,7 +13214,7 @@ App.reqHistSearch=function(v){ui("purchaserequisition").q=v;
 App.reqHistDate=function(k,v){ui("purchaserequisition")[k]=v;
  ui("purchaserequisition").page=1;render(false)};
 App.reqHistClear=function(){var u=ui("purchaserequisition");
- u.q="";u.start="";u.end="";u.page=1;render(false)};
+ u.q="";u.start=today();u.end=today();u.page=1;render(false)};
 App.reqFind=function(id){return modArr("purchaseRequisitions")
  .filter(function(r){return String(r.id)===String(id)})[0]};
 App.reqPrint=function(id,pos){

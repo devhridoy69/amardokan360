@@ -219,7 +219,10 @@ module.exports=async app=>{
      [pid,...keep],conn);
    }});}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Barcode already exists');throw e;}
-  await audit(req,'Product Update',cur.name);return{ok:true};});
+  await audit(req,'Product Update',cur.name,null,null,{record:cur.name,
+   before:{name:cur.name,buy_price:Number(cur.buy_price),sell_price:Number(cur.sell_price)},
+   after:{name:clean(b.name,180)||cur.name,buy_price:Number(buy),sell_price:Number(sell)}});
+  return{ok:true};});
  app.delete('/products/:id',{preHandler:requirePerm('newproduct','delete')},async req=>{
   const pid=reqId(req.params.id,'Product');
   const cur=await one(`SELECT id FROM products WHERE id=?`,[pid]);
@@ -267,9 +270,10 @@ module.exports=async app=>{
    await q(`INSERT INTO discount_updates
      (branch_id,product_id,discount,new_price,created_by) VALUES(?,?,?,?,?)`,
     [branchId,pid,discount,taka(cents(product.sell_price)-cents(discount)),req.user.id],conn);
-   const result={qty:Number(cur.qty),discount};
+   const result={qty:Number(cur.qty),discount,prev_discount:Number(cur.discount||0)};
    await idemComplete(conn,idem,result,pid);return result;});
-  if(!out.idempotent_replay)await audit(req,'Discount Update',`${product.name}: ${out.discount}`,branchId);
+  if(!out.idempotent_replay)await audit(req,'Discount Update',`${product.name}: ${out.discount}`,branchId,null,
+   {record:product.name,before:{discount:out.prev_discount},after:{discount:Number(out.discount)}});
   return{ok:true,...out};});
  app.put('/products/:id/stock',{preHandler:requireAnyPerm(
    [['multishopstock','create'],['multishopstock','edit'],
@@ -311,9 +315,10 @@ module.exports=async app=>{
    if(discount!==undefined)await q(`INSERT INTO discount_updates
      (branch_id,product_id,discount,new_price,created_by) VALUES(?,?,?,?,?)`,
     [branchId,pid,newDisc,taka(cents(product.sell_price)-cents(newDisc)),req.user.id],conn);
-   const result={qty:newQty,discount:newDisc};
+   const result={qty:newQty,discount:newDisc,prev_qty:currentQty};
    await idemComplete(conn,idem,result,pid);return result;});
-  if(!out.idempotent_replay)await audit(req,'Stock Update',`${product.name}: ${out.qty}`,branchId);
+  if(!out.idempotent_replay)await audit(req,'Stock Update',`${product.name}: ${out.qty}`,branchId,null,
+   {record:product.name,before:{qty:out.prev_qty},after:{qty:out.qty}});
   return{ok:true,...out};});
  app.post('/products/:id/damage',{preHandler:requirePerm('productdamage','create')},async req=>{
   const pid=reqId(req.params.id,'Product');

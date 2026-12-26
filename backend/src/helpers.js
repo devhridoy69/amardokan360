@@ -91,10 +91,64 @@ function dateRange(query){const today=dhakaToday();query=query||{};
  if(from>to)throw bad('From date cannot be after to date');
  return{from,to};}
 const like=s=>'%'+String(s).replace(/[%_\\]/g,'\\$&')+'%';
-async function audit(req,action,details,branchId,conn){
+/* Audit module is derived from the action name so every log row shows
+   its real module (Sale/Purchase/Product/...) — never a hardcoded
+   "Settings". Order matters: specific prefixes first. */
+const AUDIT_MODULES=[
+ [/^(Sale|Invoice|Draft|Collection|Exchange|Advance Booking|Booking|Due)/,'invoice'],
+ [/^(Quotation)/,'morefeatures'],
+ [/^(Purchase|Supplier Payment|Supplier Refund)/,'purchase'],
+ [/^(Supplier|Customer)/,'crm'],
+ [/^(Product|Stock Update|Discount|Category\/Unit|Custom Barcode|Challan|Barcode)/,'product'],
+ [/^(Stock Transfer|Warehouse|Rack|Product Rack|Product Bin)/,'warehouse'],
+ [/^(Employee|Attendance|Leave|Salary|Payroll|HRM|Shift Swap)/,'hrm'],
+ [/^(Expense|Account|Transfer|Opening Balance|Closing Balance|Counter|Cashier)/,'accounts'],
+ [/^(Branch|Shop)/,'settings'],
+ [/^(User|Role|Password)/,'settings'],
+ [/^(Login|Logout)/,'settings'],
+ [/^(Database|Settings|Loyalty|Category\/Head|Menu|Business)/,'settings']];
+function auditModule(action){
+ const a=String(action||'');
+ for(const[re,m]of AUDIT_MODULES)if(re.test(a))return m;
+ return 'settings';}
+/* Short device label from User-Agent (browser + OS), no fingerprinting. */
+function auditDevice(req){
+ const ua=String(req?.headers?.['user-agent']||'');
+ if(!ua)return null;
+ const os=/Android/i.test(ua)?'Android':/iPhone|iPad/i.test(ua)?'iOS':
+  /Windows/i.test(ua)?'Windows':/Mac OS/i.test(ua)?'Mac':/Linux/i.test(ua)?'Linux':'';
+ const br=/Edg\//.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':
+  /Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':
+  /Safari\//.test(ua)?'Safari':'';
+ return clean([br,os].filter(Boolean).join(' / ')||ua,120);}
+/* Meta may carry record/amount/before/after for the log details view.
+   Secrets must never land in a log: drop sensitive keys at any depth
+   and cap size so one row cannot bloat the table. */
+function auditMeta(req,action,meta){
+ const out={module:auditModule(action),
+  role:clean(req?.user?.role,60),device:auditDevice(req)};
+ const walk=(v,d)=>{
+  if(v==null||d>4)return v==null?null:undefined;
+  if(Array.isArray(v))return v.slice(0,50).map(x=>walk(x,d+1));
+  if(typeof v==='object'){const o={};
+   for(const[k,val]of Object.entries(v)){
+    if(/pass|token|secret|otp|credential|authorization|cookie/i.test(k))continue;
+    const w=walk(val,d+1);if(w!==undefined)o[k]=w;}
+   return o;}
+  if(typeof v==='string')return v.slice(0,500);
+  if(typeof v==='number')return Number.isFinite(v)?v:null;
+  if(typeof v==='boolean')return v;
+  return undefined;};
+ if(meta&&typeof meta==='object')Object.assign(out,walk(meta,0));
+ try{const j=JSON.stringify(out);
+  return j.length>8000?JSON.stringify({module:out.module,role:out.role,
+   device:out.device,record:out.record||null,amount:out.amount??null}):j;}
+ catch{return JSON.stringify({module:out.module});}}
+async function audit(req,action,details,branchId,conn,meta){
  try{await q(`INSERT INTO activity_logs(user_id,branch_id,action,details,ip,meta)
   VALUES(?,?,?,?,?,?)`,[req?.user?.id||null,branchId??req?.branchId??null,
-  clean(action,120),clean(details,500),req?.ip||null,null],conn);}catch{/* audit never breaks sale */}}
+  clean(action,120),clean(details,500),req?.ip||null,
+  auditMeta(req,action,meta)],conn);}catch{/* audit never breaks sale */}}
 // Single cash ledger: every money movement writes one signed row.
 // A non-zero movement with no account must FAIL the whole transaction —
 // silently skipping the ledger would change stock/due without cash sync.
@@ -223,7 +277,7 @@ async function logDeleted(conn,req,{branchId,type,recordId,recordNo,party,amount
    taka(cents(amount||0)),taka(cents(due||0)),clean(detail,500),cause,
    req.user?.id||null,clean(req.user?.full_name||req.user?.username,120)],conn);}
 module.exports={HttpError,bad,notFound,forbidden,conflict,clean,reqStr,id,reqId,deleteCause,logDeleted,
- paging,pageOut,dateRange,like,audit,ledger,customerDue,supplierDue,defaultAccountId,
+ paging,pageOut,dateRange,like,audit,auditModule,auditMeta,ledger,customerDue,supplierDue,defaultAccountId,
  resolveAccountId,ledgerAccountId,moneyBranch,assertMoneyDeleteBranch,
  validDate,reqDate,optDate,validNum,reqNum,optNum,reqInt,optInt,
  reqAmount,optAmount,validBool,reqBool,reqArray,optArray,idArray,strArray};

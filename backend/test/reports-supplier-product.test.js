@@ -15,10 +15,10 @@ test("supplier/product wise reports: columns, defaults, aggregates", () => {
     "Unit","Buy Price","Total Buy Price","Sales Price","Total Sales Price"])
     assert.ok(html.includes('"' + col + '"'), "supplier column " + col);
   assert.ok(!html.includes('"Carton","Buy Price"'), "carton column removed");
-  assert.ok(html.includes('defaultQuick:(!supplierWise&&!groupWise)?"Today"'),
-    "product wise defaults to today");
-  assert.ok(html.includes('defaultQuick:"This Month"'),
-    "supplier wise defaults to this month");
+  assert.ok(html.includes('defaultQuick:"Today"'),
+    "product/supplier/group wise default to today");
+  assert.ok(!html.includes('defaultQuick:"This Month"'),
+    "no report defaults to this month");
   assert.ok(html.includes("Footer is exactly the sum of the report rows"),
     "product wise footer = row sums");
   assert.ok(html.includes("Opening Stock + Purchase - Sales + Sales Return - Purchase Return - Damage = Stock"),

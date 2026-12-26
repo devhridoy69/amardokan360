@@ -291,10 +291,11 @@ module.exports=async app=>{
      WHERE s.status='active' AND s.group_name IS NOT NULL AND s.group_name!=''
      AND ${supScope.sql}`,supScope.params)),
    OPT('logs',view('activitylogs'),()=>q(`SELECT l.*,u.full_name user_name,u.username,
-     b.name branch_name FROM activity_logs l
+     u.role user_role,r.name role_name,b.name branch_name FROM activity_logs l
      LEFT JOIN users u ON u.id=l.user_id
+     LEFT JOIN roles r ON r.id=u.role_id
      LEFT JOIN branches b ON b.id=l.branch_id
-     WHERE ${sc('l.branch_id').sql} ORDER BY l.id DESC LIMIT 100`,
+     WHERE ${sc('l.branch_id').sql} ORDER BY l.id DESC LIMIT 300`,
      sc('l.branch_id').params)),
    OPT('deleted_reports',view('deletedreports'),()=>q(`SELECT d.*,
      b.name branch_name,u.username deleted_by_username FROM deleted_reports d

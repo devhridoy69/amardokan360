@@ -513,7 +513,8 @@ test("render smoke: dashboard, every route, POS search, receipt",
       w.location.hash = "#/menulayout";
       await new Promise((res) => setTimeout(res, 250));
       assert.ok(d.querySelector(".menu-chip-name"), "module rename input");
-      assert.ok(d.querySelector(".menu-toggle"), "module active/inactive toggle");
+      assert.ok(d.querySelector(".menu-check"), "module tick/untick checkbox");
+      assert.ok(!d.querySelector(".menu-toggle"), "no Active/Inactive pill");
       const lay = w.defaultMenuLayout();
       lay.categories.forEach((c) => c.items.forEach((it) => {
         if (it[1] === "newinvoice") it[0] = "POS Sale X";
@@ -534,6 +535,24 @@ test("render smoke: dashboard, every route, POS search, receipt",
       await new Promise((res) => setTimeout(res, 150));
       assert.ok(d.querySelector('a[href="#/stockcheck"]'), "reset restores inactive module");
       assert.ok(!d.body.textContent.includes("POS Sale X"), "reset restores default name");
+      // Logs: real module/record/amount/role + details modal, no demo rows.
+      w.S.logs = [{ id: "31", shopId: "1", branchName: "Main Branch",
+        ts: Date.now(), userId: "admin", userName: "Admin", role: "Super Admin",
+        module: "invoice", action: "Sale", details: "INV-1057",
+        record: "INV-1057", amount: 60, before: null, after: null,
+        ip: "127.0.0.1", device: "Chrome / Windows" }];
+      w.location.hash = "#/activitylogs";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("INV-1057"), "log record shown");
+      assert.ok(d.body.textContent.includes("Super Admin"), "log role shown");
+      assert.ok(!d.body.textContent.includes("Pran Chips stock updated"),
+        "no demo seed log");
+      w.App.logDetails("31");
+      await new Promise((res) => setTimeout(res, 100));
+      assert.ok(d.body.textContent.includes("Log Details"), "log details modal");
+      assert.ok(d.body.textContent.includes("127.0.0.1"), "log ip in modal");
+      assert.ok(d.body.textContent.includes("Chrome / Windows"), "log device in modal");
+      w.App.closeModal();
       w.location.hash = "#/home";
       await new Promise((res) => setTimeout(res, 250));
       // Product Wise Sales: defaults to current day, date changeable,
@@ -602,8 +621,10 @@ test("render smoke: dashboard, every route, POS search, receipt",
         "supplier wise clear restores all products");
       const swDates = [...d.querySelectorAll('main input[type="date"]')].map((i) => i.value);
       assert.equal(swDates[1], TODAY, "supplier wise default end today");
-      assert.ok([...d.querySelectorAll("main select")].some((x) => x.value === "This Month"),
-        "supplier wise quick range This Month");
+      assert.ok([...d.querySelectorAll("main select")].some((x) => x.value === "Today"),
+        "supplier wise quick range Today");
+      assert.deepStrictEqual(swDates.slice(0, 2), [TODAY, TODAY],
+        "supplier wise clear resets dates to today");
       // Deleted Reports lives under Account category, lists the deleted
       // invoice, and offers report print.
       assert.ok(d.querySelector('a[href="#/deletedreports"]'), "Deleted Reports menu link");

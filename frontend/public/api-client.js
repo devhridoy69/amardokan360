@@ -804,6 +804,19 @@
 
   /* ---------- mapping API rows -> demo state shapes ---------- */
   var sid = function (v) { return v == null ? "" : String(v); };
+  /* Mirror of backend auditModule(): action prefix -> module key. */
+  function logModuleFromAction(action) {
+    var a = String(action || "");
+    if (/^(Sale|Invoice|Draft|Collection|Exchange|Advance Booking|Booking|Due)/.test(a)) return "invoice";
+    if (/^Quotation/.test(a)) return "morefeatures";
+    if (/^(Purchase|Supplier Payment|Supplier Refund)/.test(a)) return "purchase";
+    if (/^(Supplier|Customer)/.test(a)) return "crm";
+    if (/^(Product|Stock Update|Discount|Category\/Unit|Custom Barcode|Challan|Barcode)/.test(a)) return "product";
+    if (/^(Stock Transfer|Warehouse|Rack|Product Rack|Product Bin)/.test(a)) return "warehouse";
+    if (/^(Employee|Attendance|Leave|Salary|Payroll|HRM|Shift Swap)/.test(a)) return "hrm";
+    if (/^(Expense|Account|Transfer|Opening Balance|Closing Balance|Counter|Cashier)/.test(a)) return "accounts";
+    return "settings";
+  }
   var num = function (v) { return Number(v) || 0; };
   var cap = function (s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); };
   function mapUser(u) {
@@ -1007,9 +1020,25 @@
         product: x.product_name, code: x.barcode || "", shopId: sid(x.branch_id),
         discount: num(x.discount), newPrice: num(x.new_price), user: x.updated_by || "", userId: "" }; });
     if (b.logs) S.logs = b.logs.map(function (l) {
-      return { id: sid(l.id), shopId: sid(l.branch_id), ts: Date.parse(l.created_at) || Date.now(),
-        userId: l.username || "", userName: l.user_name || "", module: "settings",
-        action: l.action || "", details: l.details || "" }; });
+      var meta = l.meta;
+      if (typeof meta === "string") { try { meta = JSON.parse(meta); } catch (e) { meta = null; } }
+      meta = meta && typeof meta === "object" ? meta : {};
+      /* Real module from audit meta; older rows (no meta) derive it
+         from the action name — never hardcode "settings". */
+      var mod = meta.module || logModuleFromAction(l.action);
+      var role = l.role_name || meta.role || l.user_role || "";
+      role = role === "superadmin" ? "Super Admin" : role === "admin" ? "Admin"
+        : role === "manager" ? "Manager" : role === "staff" ? "Staff" : role;
+      return { id: sid(l.id), shopId: sid(l.branch_id), branchName: l.branch_name || "",
+        ts: Date.parse(l.created_at) || Date.now(),
+        userId: l.username || "", userName: l.user_name || "", role: role,
+        module: mod, action: l.action || "", details: l.details || "",
+        record: meta.record || meta.invoice_no || meta.purchase_no || "",
+        amount: meta.amount != null ? num(meta.amount)
+          : meta.total_bill != null ? num(meta.total_bill) : null,
+        before: meta.before != null ? meta.before : null,
+        after: meta.after != null ? meta.after : null,
+        ip: l.ip || "", device: meta.device || "", meta: meta }; });
     if (b.deleted_reports) S.deletedReports = b.deleted_reports.map(function (d) {
       return { id: sid(d.id), shopId: sid(d.branch_id), type: d.record_type || "",
         recordId: d.record_id, recordNo: d.record_no || "", party: d.party_name || "",

@@ -167,7 +167,9 @@ module.exports=async app=>{
     items:canSeeCost(req.user)?lines
      :lines.map(l=>({...l,buy_price:0,total_buy_price:0}))};
    await idemComplete(conn,idem,result,r.insertId);return result;});
-  if(!out.idempotent_replay)await audit(req,'Purchase',out.purchase_no,branchId);reply.code(201);return out;});
+  if(!out.idempotent_replay)await audit(req,'Purchase',out.purchase_no,branchId,null,
+   {record:out.purchase_no,amount:out.total_amount,payment:out.payment,due:out.due,
+    supplier:out.supplier_name||null,account:out.account_name||null});reply.code(201);return out;});
  // Full purchase edit: qty/items/supplier/date/payment/account/category/
  // group/destination warehouse-or-branch. Reverse old stock + extra
  // allocation, reapply new, update the single purchase ledger row so
@@ -595,7 +597,8 @@ module.exports=async app=>{
     refType:'supplier_payment',refId:r.insertId,date,userId:req.user.id});
    const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:['admin','superadmin'].includes(req.user.role)?await supplierDue(supplierId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,r.insertId);return result;});
-  if(!out.idempotent_replay)await audit(req,'Supplier Payment',String(supplierId),branchId);reply.code(201);return out;});
+  if(!out.idempotent_replay)await audit(req,'Supplier Payment',String(supplierId),branchId,null,
+   {record:'Supplier #'+supplierId,amount:out.amount,after:{due:out.current_due}});reply.code(201);return out;});
  app.get('/supplier-payments',{preHandler:requirePerm('supplierpayment','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'sp.branch_id');
   const rows=await q(`SELECT sp.*,s.company_name supplier_name,u.full_name created_by_name
@@ -788,7 +791,9 @@ module.exports=async app=>{
     refType:'expense',refId:r.insertId,date,userId:req.user.id});
    const result={id:r.insertId};
    await idemComplete(conn,idem,result,r.insertId);return result;});
-  if(!out.idempotent_replay)await audit(req,'Expense',req.body.title,branchId);reply.code(201);return out;});
+  if(!out.idempotent_replay)await audit(req,'Expense',req.body.title,branchId,null,
+   {record:clean(req.body.title,160),amount:taka(amountC),
+    category:clean(req.body.category,80)});reply.code(201);return out;});
  app.get('/expenses',{preHandler:requirePerm('expense','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'e.branch_id');
   const p=paging(req.query);const where=[scope.sql,`e.status='active'`];const args=[...scope.params];
@@ -843,7 +848,8 @@ module.exports=async app=>{
     refType:'transfer',refId:r.insertId,date,userId:req.user.id});
    const result={id:r.insertId};
    await idemComplete(conn,idem,result,r.insertId);return result;});
-  if(!out.idempotent_replay)await audit(req,'Transfer',String(amountC/100),branchId);reply.code(201);return out;});
+  if(!out.idempotent_replay)await audit(req,'Transfer',String(amountC/100),branchId,null,
+   {record:'Transfer #'+out.id,amount:taka(amountC)});reply.code(201);return out;});
  app.delete('/supplier-payments/:id',{preHandler:requirePerm('supplierpayment','delete')},
   async req=>{
   const spid=reqId(req.params.id,'Supplier payment');const cause=deleteCause(req);

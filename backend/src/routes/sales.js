@@ -252,7 +252,9 @@ module.exports=async app=>{
      :lines.map(l=>({...l,buy_price:0})),
     created_at:new Date().toISOString()};
    await idemComplete(conn,idem,{invoice:result},result.id);return result;});
-  await audit(req,isDraft?'Sale Draft':'Sale',invoice.invoice_no,branchId);
+  await audit(req,isDraft?'Sale Draft':'Sale',invoice.invoice_no,branchId,null,
+   {record:invoice.invoice_no,amount:invoice.total_bill,payment:invoice.payment,
+    due:invoice.due,customer:invoice.customer_name||null,account:invoice.account||null});
   reply.code(201);return{invoice};}
  app.post('/sales',{preHandler:requirePerm('newinvoice','create'),schema:saleSchema},createSale);
  app.post('/invoices',{preHandler:requirePerm('newinvoice','create'),schema:saleSchema},createSale);
@@ -850,7 +852,8 @@ module.exports=async app=>{
     refType:'collection',refId:r.insertId,date,userId:req.user.id});
    const result={ok:true,id:r.insertId,amount:taka(amountC),allocations,current_due:['admin','superadmin'].includes(req.user.role)?await customerDue(customerId,conn):taka(capC-amountC)};
    await idemComplete(conn,idem,result,r.insertId);return result;});
-  if(!out.idempotent_replay)await audit(req,'Collection',String(customerId),branchId);reply.code(201);return out;});
+  if(!out.idempotent_replay)await audit(req,'Collection',String(customerId),branchId,null,
+   {record:'Customer #'+customerId,amount:out.amount,after:{due:out.current_due}});reply.code(201);return out;});
 
  app.put('/collections/:id',{preHandler:requireAnyPerm([['customerdue','edit'],['customerlist','edit']])},async req=>{
   const colId=reqId(req.params.id,'Collection');const b=req.body||{};

@@ -51,7 +51,8 @@ module.exports=async app=>{
    req.user=null;await audit(req,'Login Failed',username,null);
    return reply.code(401).send({error:{code:'UNAUTHORIZED',message:'Invalid User ID or password'}});}
   await q(`UPDATE users SET failed_attempts=0,locked_until=NULL,last_login_at=NOW() WHERE id=?`,[u.id]);
-  req.user={id:u.id};await audit(req,'Login',u.username,u.branch_id);
+  req.user={id:u.id,role:u.role};await audit(req,'Login',u.username,u.branch_id,null,
+   {record:u.username,role:u.role});
   const s=await issueSession(req,reply,u);
   return{token:signToken(u,s.expiresIn),csrf:s.csrf,
    session_expires_in:s.expiresIn,user:await publicUser(u)};});

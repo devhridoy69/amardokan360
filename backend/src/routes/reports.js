@@ -915,7 +915,7 @@ module.exports=async app=>{
     throw bad('Logo must be PNG/JPG/WebP/GIF image under 2 MB');}
   // Optimistic concurrency: a stale tab must not overwrite a newer
   // settings save. Client sends the version it loaded; mismatch=409.
-  const cur=await one(`SELECT updated_at FROM settings WHERE k=?`,[key]);
+  const cur=await one(`SELECT v,updated_at FROM settings WHERE k=?`,[key]);
   const base=req.body?.base_updated_at;
   if(cur&&base&&new Date(cur.updated_at).toISOString()!==String(base)){
    throw conflict('Settings were changed by another user — reload and try again. Nothing was overwritten.');}
@@ -923,7 +923,12 @@ module.exports=async app=>{
    ON DUPLICATE KEY UPDATE v=VALUES(v),updated_by=VALUES(updated_by)`,
    [key,JSON.stringify(req.body?.value??null),req.user.id]);
   const now=await one(`SELECT updated_at FROM settings WHERE k=?`,[key]);
-  await audit(req,'Settings Update',key);
+  await audit(req,key==='menu_layout'?'Menu Layout Save':'Settings Update',key,null,null,
+   {record:key,
+    before:key==='logo'||key==='menu_layout'?'(saved layout/image)':
+     String(cur?.v??'').slice(0,400)||null,
+    after:key==='logo'||key==='menu_layout'?'(saved layout/image)':
+     JSON.stringify(req.body?.value??null).slice(0,400)});
   return{ok:true,updated_at:now?new Date(now.updated_at).toISOString():null};});
  app.get('/settings/loyalty',{preHandler:requirePerm('loyaltypoints','view')},async()=>{
   const s=await one(`SELECT v FROM settings WHERE k='loyalty'`);

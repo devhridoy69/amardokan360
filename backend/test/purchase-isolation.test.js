@@ -32,8 +32,8 @@ test('purchase isolation: income/profit/expense/cash-flow exclude purchase',()=>
   assert.ok(src.includes("type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete','supplier_refund')"));
   assert.ok(src.includes('flow_net'));
  }
- assert.ok(dash.includes('cash_flow:Number(cash.flow_net),balance:Number(cash.net)'));
- assert.ok(boot.includes('cash_flow:Number(dCash.flow_net),balance:Number(dCash.net)'));
+ assert.ok(dash.includes("cash_flow:dc('cashflow')?Number(cash.flow_net):0"));
+ assert.ok(boot.includes("cash_flow:dc('cashflow')?Number(dCash.flow_net):0"));
  // stock + supplier due + account ledger still sync on purchase
  assert.ok(accounts.includes("type:'purchase',amount:-taka(paymentC)"));
  assert.ok(html.includes('adjustBranchStock(p,_rem,d.shopId)'));assert.ok(html.includes('adjustWarehouseStock(p,_rem,d.warehouseId,d.shopId)'));

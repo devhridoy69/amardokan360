@@ -10,7 +10,7 @@ const {dhakaToday}=require('../dhaka-date');
    GET /transfers, GET /product-damage. */
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope,entityScope}=require('../middleware');
-const {can,sanitizePerms}=require('../permissions');
+const {can,sanitizePerms,dashCard}=require('../permissions');
 const {clean,reqStr,notFound,dateRange,audit}=require('../helpers');
 const {cents,taka}=require('../money');
 const {totalsQueries}=require('../totals');
@@ -1040,27 +1040,27 @@ module.exports=async app=>{
   const tq=totalsQueries(sc);
   const anyView=pages=>pages.some(pg=>view(pg));
   const totGate={
-   sales:dash||anyView(['invoicelist','customerdue','todaysdue','customerlist','salesreport','salesprofit','monthlysales','salesstatement','branchsales','dailyclosing','productreport','productwisesale','groupwisesales']),
-   returns:dash||anyView(['invoicelist','salesreturnreport','returnlist','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
-   exchanges:dash||anyView(['invoicelist','salesreturnreport','returnlist','exchangereturn','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
-   purchases:dash||anyView(['purchaseinvoicelist','supplierpayment','supplier','branchsales','dailyclosing','supplierwisesales']),
-   collections:dash||anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing','salesreport','monthlysales','salesstatement']),
-   expenses:dash||anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement','salesreport','monthlysales','salesstatement']),
-   supplier_payments:dash||anyView(['supplierpayment','supplier','dailyclosing','statement','newstatement']),
-   damages:dash||anyView(['productdamage','salesprofit','branchsales','supplierwisesales']),
-   cash:dash||anyView(['statement','newstatement','dailyclosing','openingclosing','openingbalance','closingbalance','salesreport','monthlysales','salesstatement']),
-   sale_items:dash||anyView(['productreport','productwisesale','groupwisesales','supplierwisesales','stock','salesreport']),
-   return_items:dash||anyView(['salesreturnreport','supplierwisesales','stock']),
-   purchase_items:dash||anyView(['purchaseinvoicelist','supplierwisesales','stock']),
-   purchase_return_items:dash||anyView(['purchaseinvoicelist','supplierwisesales','stock']),
-   exchange_items:dash||anyView(['supplierwisesales','stock','salesreturnreport']),
-   income:dash||view('incomereport'),
-   stock_movements:dash||view('stock'),
-   customer_due:dash||canCustomers,supplier_due:dash||canSuppliers,
-   advance_bookings:dash||anyView(['advancebooking','preorderpayment']),
-   booking_cash:dash||anyView(['advancebooking','preorderpayment']),
-   supplier_refunds:dash||anyView(['supplierpayment','supplier','purchaseinvoicelist']),
-   deleted_invoices:dash||view('deletedreports'),
+   sales:(dash&&dashCard(u,'sales'))||anyView(['invoicelist','customerdue','todaysdue','customerlist','salesreport','salesprofit','monthlysales','salesstatement','branchsales','dailyclosing','productreport','productwisesale','groupwisesales']),
+   returns:(dash&&(dashCard(u,'return')||dashCard(u,'sales')))||anyView(['invoicelist','salesreturnreport','returnlist','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
+   exchanges:(dash&&dashCard(u,'sales'))||anyView(['invoicelist','salesreturnreport','returnlist','exchangereturn','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
+   purchases:(dash&&dashCard(u,'purchase'))||anyView(['purchaseinvoicelist','supplierpayment','supplier','branchsales','dailyclosing','supplierwisesales']),
+   collections:(dash&&(dashCard(u,'duecollection')||dashCard(u,'receive')))||anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing','salesreport','monthlysales','salesstatement']),
+   expenses:(dash&&dashCard(u,'expense'))||anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement','salesreport','monthlysales','salesstatement']),
+   supplier_payments:(dash&&dashCard(u,'supplierpayment'))||anyView(['supplierpayment','supplier','dailyclosing','statement','newstatement']),
+   damages:(dash&&dashCard(u,'profit'))||anyView(['productdamage','salesprofit','branchsales','supplierwisesales']),
+   cash:(dash&&(dashCard(u,'receive')||dashCard(u,'cashflow')||dashCard(u,'opening')||dashCard(u,'closing')))||anyView(['statement','newstatement','dailyclosing','openingclosing','openingbalance','closingbalance','salesreport','monthlysales','salesstatement']),
+   sale_items:(dash&&(dashCard(u,'soldqty')||dashCard(u,'sales')))||anyView(['productreport','productwisesale','groupwisesales','supplierwisesales','stock','salesreport']),
+   return_items:(dash&&dashCard(u,'return'))||anyView(['salesreturnreport','supplierwisesales','stock']),
+   purchase_items:(dash&&dashCard(u,'purchase'))||anyView(['purchaseinvoicelist','supplierwisesales','stock']),
+   purchase_return_items:(dash&&dashCard(u,'purchase'))||anyView(['purchaseinvoicelist','supplierwisesales','stock']),
+   exchange_items:(dash&&dashCard(u,'sales'))||anyView(['supplierwisesales','stock','salesreturnreport']),
+   income:view('incomereport'),
+   stock_movements:view('stock'),
+   customer_due:(dash&&dashCard(u,'duecollection'))||canCustomers,supplier_due:(dash&&dashCard(u,'supplierpayment'))||canSuppliers,
+   advance_bookings:(dash&&dashCard(u,'advance'))||anyView(['advancebooking','preorderpayment']),
+   booking_cash:(dash&&dashCard(u,'advance'))||anyView(['advancebooking','preorderpayment']),
+   supplier_refunds:(dash&&dashCard(u,'supplierpayment'))||anyView(['supplierpayment','supplier','purchaseinvoicelist']),
+   deleted_invoices:(dash&&dashCard(u,'deleted'))||view('deletedreports'),
    employees:anyView(['employees','attendance','salary']),
    attendance:anyView(['attendance','salary']),
    salary_payments:view('salary'),payrolls:view('salary'),
@@ -1106,24 +1106,32 @@ module.exports=async app=>{
   const accountOpening=(dAccountOpening||[]).map(r=>({
     account_id:r.account_id,branch_id:r.branch_id,
     opening:Number(r.opening)}));
+  const dc=k=>dashCard(u,k);
   const dashboard=dash?{from,to,today:{
-    sales:Number(dSales.sales),gross_sales:Number(dSales.gross_sales||0),
-    return_sales:Number(dSales.return_sales||0),
-    vat:Number(dSales.vat||0),transport:Number(dSales.transport||0),
+    sales:dc('sales')?Number(dSales.sales):0,
+    gross_sales:dc('sales')?Number(dSales.gross_sales||0):0,
+    return_sales:(dc('return')||dc('sales'))?Number(dSales.return_sales||0):0,
+    vat:dc('sales')?Number(dSales.vat||0):0,
+    transport:dc('sales')?Number(dSales.transport||0):0,
     points:0,
-    received:totals.cash&&totals.cash.length?cashReceive:Number(dSales.received),
-    due:Number(dSales.due),invoices:Number(dSales.invoices),
-    expenses:Number(dExpense.total),
-    profit:canSeeCost?taka(cents(dSales.profit)-cents(dDamage.total)):0,
-    purchase:Number(dPurchase.total),sold_qty:Number(dSold.qty),
-    due_collection:Number(dCollection.total),
-    supplier_payment:Number(dSupplierPay.total),
-    cash_flow:Number(dCash.flow_net),balance:Number(dCash.net)},
+    received:dc('receive')?(totals.cash&&totals.cash.length?cashReceive:Number(dSales.received)):0,
+    due:dc('duecollection')?Number(dSales.due):0,
+    invoices:dc('invoice')?Number(dSales.invoices):0,
+    expenses:dc('expense')?Number(dExpense.total):0,
+    profit:dc('profit')&&canSeeCost?taka(cents(dSales.profit)-cents(dDamage.total)):0,
+    purchase:dc('purchase')?Number(dPurchase.total):0,
+    sold_qty:dc('soldqty')?Number(dSold.qty):0,
+    due_collection:dc('duecollection')?Number(dCollection.total):0,
+    supplier_payment:dc('supplierpayment')?Number(dSupplierPay.total):0,
+    advance_payment:dc('advance')?Number((totals.advance_bookings||[]).filter(r=>r.status==='booked'&&r.date>=from&&r.date<=to).reduce((a,r)=>a+Number(r.advance||0),0)):0,
+    return_amount:dc('return')?Number(dSales.return_sales||0):0,
+    cash_flow:dc('cashflow')?Number(dCash.flow_net):0,
+    balance:(dc('cashflow')||dc('closing'))?Number(dCash.net):0},
    stock:dStock,branches:dBranches,
-   ledger_daily:(dLedgerDaily||[]).map(r=>({
+   ledger_daily:(dc('receive')||dc('cashflow')||dc('opening')||dc('closing')||canBalanceReport)?(dLedgerDaily||[]).map(r=>({
     date:String(r.entry_date instanceof Date
      ?r.entry_date.toISOString():r.entry_date).slice(0,10),
-    branch_id:r.branch_id,account_id:r.account_id,net:Number(r.net)})),
+    branch_id:r.branch_id,account_id:r.account_id,net:Number(r.net)})):[],
    account_opening:accountOpening,
    opening_records:balanceAnchors,
    balance_anchors:balanceAnchors}:null;

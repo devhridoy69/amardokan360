@@ -59,7 +59,7 @@ test('permission checkbox/custom role mismatch',()=>{
  assert.match(html,/route==="adminpanel"\|\|route==="serverinfo"\)&&!\(r&&\["Admin","Super Admin"\]\.includes\(r\.role\)\)/);
  // frontend/backend page catalogs match (except legacy openingclosing)
  const {PAGES}=require('../src/permissions');
- const fe=[...html.matchAll(/\["([a-z]+)","[^"]+","[vcedpxgt]+"\]/g)].map(m=>m[1]);
+ const fe=[...html.matchAll(/\["([a-z_]+)","[^"]+","[vcedpxgt]+"\]/g)].map(m=>m[1]);
  const be=Object.values(PAGES).flatMap(o=>Object.keys(o)).filter(p=>p!=='openingclosing');
  for(const p of be)assert.ok(fe.includes(p),'frontend missing '+p);});
 

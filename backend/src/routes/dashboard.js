@@ -3,7 +3,7 @@ const {dhakaToday}=require('../dhaka-date');
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
 const {dateRange}=require('../helpers');const {cents,taka}=require('../money');
-const {can}=require('../permissions');
+const {can,dashCard}=require('../permissions');
 // Cost/profit visibility: admin/manager, purchase(-list) view,
 // newproduct create/edit, or salesprofit view. Barcode/stock/
 // newproduct-view/multishopdiscount alone never reveal cost.
@@ -196,15 +196,37 @@ module.exports=async app=>{
   const costOk=canSeeCost(req.user);
   const profit=costOk?taka(cents(sales.profit)-cents(damage.total)):0;
   if(!costOk&&stock){stock.value=0;stock.branch_value=0;stock.warehouse_value=0;stock.total_value=0;}
+  // Dashboard card permissions: unselected card data is not sent.
+  const dc=k=>dashCard(req.user,k);
+  if(stock){
+   if(!dc('stockqty')){stock.qty=0;stock.branch_qty=0;stock.warehouse_qty=0;stock.total_qty=0;}
+   if(!dc('stockvalue')){stock.value=0;stock.branch_value=0;stock.warehouse_value=0;stock.total_value=0;}
+   if(!dc('totalproduct'))stock.products=0;
+   if(!dc('stockwarning'))stock.warnings=0;}
+  for(const b of branches){
+   if(!dc('sales'))b.today_sales=0;
+   if(!dc('invoice'))b.today_invoices=0;}
   return{from,to,
-   today:{sales:Number(sales.sales),gross_sales:sales.gross_sales,
-    return_sales:sales.return_sales,exchange_diff:sales.exchange_diff,
-    vat:sales.vat,transport:sales.transport,points:sales.points,
-    received:Number(cashRecv.total),invoice_payment:Number(sales.received),due:Number(sales.due),
-    invoices:Number(sales.invoices),expenses:Number(expense.total),profit,
-    purchase:Number(purchase.total),purchase_paid:Number(cashPaid.total),sold_qty:Number(sold.qty),
-    due_collection:Number(collection.total),supplier_payment:Number(supplierPay.total),
-    advance_payment:Number(advancePay.total),
-    cash_flow:Number(cash.flow_net),balance:Number(cash.net)},
+   today:{sales:dc('sales')?Number(sales.sales):0,
+    gross_sales:dc('sales')?sales.gross_sales:0,
+    return_sales:(dc('return')||dc('sales'))?sales.return_sales:0,
+    exchange_diff:dc('sales')?sales.exchange_diff:0,
+    vat:dc('sales')?sales.vat:0,transport:dc('sales')?sales.transport:0,
+    points:0,
+    received:dc('receive')?Number(cashRecv.total):0,
+    invoice_payment:dc('receive')?Number(sales.received):0,
+    due:dc('duecollection')?Number(sales.due):0,
+    invoices:dc('invoice')?Number(sales.invoices):0,
+    expenses:dc('expense')?Number(expense.total):0,
+    profit:dc('profit')?profit:0,
+    purchase:dc('purchase')?Number(purchase.total):0,
+    purchase_paid:dc('supplierpayment')?Number(cashPaid.total):0,
+    sold_qty:dc('soldqty')?Number(sold.qty):0,
+    due_collection:dc('duecollection')?Number(collection.total):0,
+    supplier_payment:dc('supplierpayment')?Number(supplierPay.total):0,
+    advance_payment:dc('advance')?Number(advancePay.total):0,
+    return_amount:dc('return')?sales.return_sales:0,
+    cash_flow:dc('cashflow')?Number(cash.flow_net):0,
+    balance:(dc('cashflow')||dc('closing'))?Number(cash.net):0},
    stock,branches};});
 };

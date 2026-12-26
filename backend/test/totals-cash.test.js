@@ -132,7 +132,7 @@ test('backend dashboard/day-closing received+paid from ledger actual date',()=>{
   assert.match(src,/entry_date/);}
  assert.match(bootstrap,/\['sale','collection',/);
  assert.match(bootstrap,/cashReceive/);
- assert.match(dash,/received:Number\(cashRecv\.total\)/);
+ assert.match(dash,/received:dc\('receive'\)\?Number\(cashRecv\.total\):0/);
  assert.match(reports,/sales\.received=Number\(cashRecv\.total\)/);
  assert.match(reports,/purchase\.paid=Number\(cashPaid\.total\)/);});
 

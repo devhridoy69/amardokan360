@@ -31,8 +31,8 @@ test("supplier/product wise reports: columns, defaults, aggregates", () => {
   assert.ok(totals.includes("COALESCE(NULLIF(ii.buy_price,0),p.buy_price,0)"),
     "buy price falls back to product buy price");
   const boot = read("backend/src/routes/bootstrap.js");
-  assert.ok(boot.includes("purchase_return_items:dash"), "purchase return gate");
-  assert.ok(boot.includes("exchange_items:dash"), "exchange items gate");
+  assert.ok(boot.includes("purchase_return_items:(dash&&dashCard(u,'purchase'))"), "purchase return gate");
+  assert.ok(boot.includes("exchange_items:(dash&&dashCard(u,'sales'))"), "exchange items gate");
   assert.ok(boot.includes("'supplierwisesales'"), "damage gate includes supplier wise");
   const reports = read("backend/src/routes/reports.js");
   for (const field of ["serial_number", "opening_stock", "purchase_return",

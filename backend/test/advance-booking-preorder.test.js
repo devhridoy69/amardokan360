@@ -32,7 +32,7 @@ test('advance isolation: no ledger until convert, dashboard card only',()=>{
  assert.ok(modules.includes('amount:taka(paymentC),refType:\'invoice\''));
  for(const src of [dash,boot])
   assert.ok(src.includes("type NOT IN ('advance_booking','advance_refund')"));
- assert.ok(dash.includes('advance_payment:Number(advancePay.total)'));
+ assert.ok(dash.includes("advance_payment:dc('advance')?Number(advancePay.total):0"));
  assert.ok(html.includes('[pre+" ADVANCE PAYMENT","৳ "+money(advancePayment),"c-teal","preorderpayment"'));
  assert.ok(!html.includes('category:"Advance Booking",\n  account:modAcctName(acct),amount:advance'));
  assert.ok(!html.includes('category:"Advance Refund"'));

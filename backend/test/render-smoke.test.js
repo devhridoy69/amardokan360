@@ -542,6 +542,14 @@ test("render smoke: dashboard, every route, POS search, receipt",
       w.location.hash = "#/menulayout";
       await new Promise((res) => setTimeout(res, 250));
       assert.ok(d.querySelector(".menu-chip-name"), "menulayout protected from switch-off");
+      const lay2 = w.defaultMenuLayout(); lay2.deleted = ["stockwarning", "home"];
+      w.applyMenuLayout(lay2); w.App.rerender();
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(!d.querySelector('a[href="#/stockwarning"]'), "deleted module hidden from nav");
+      assert.ok(!w.MENU_DELETED.home, "protected Dashboard cannot be deleted");
+      w.location.hash = "#/stockwarning";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("was deleted by Admin"), "deleted route blocked, data preserved note");
       w.applyMenuLayout(null); w.App.rerender();
       await new Promise((res) => setTimeout(res, 150));
       assert.ok(d.querySelector('a[href="#/stockcheck"]'), "reset restores inactive module");

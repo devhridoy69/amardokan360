@@ -34,3 +34,13 @@ test("menu layout: module rename + active/inactive",()=>{
  assert.ok(rep.includes("Invalid menu item status"));
  assert.ok(rep.includes("['home','menulayout','logout']"));
 });
+
+test("menu layout: admin delete module with password, protected, restore",()=>{
+ const html2=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","..","index.html"),"utf8");
+ const reports=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","src","routes","reports.js"),"utf8");
+ for(const t of ["menuDeleteModule","menuRestoreModule","menuPasswordModal","Deleted Modules","MENU_DELETED"])
+  assert.ok(html2.includes(t),t);
+ assert.ok(reports.includes("Incorrect password — module was not deleted or restored"));
+ assert.ok(reports.includes("This module cannot be deleted"));
+ assert.ok(reports.includes("Only Admin can delete or restore a module"));
+});

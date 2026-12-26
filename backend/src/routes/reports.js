@@ -4,6 +4,7 @@ const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope,entityScope}=require('../middleware');
 const {id,like,paging,pageOut,dateRange,audit,clean,bad,forbidden,conflict}=require('../helpers');
 const {can}=require('../permissions');
+const {checkPassword}=require('../auth');
 const {cents,taka}=require('../money');
 // Cost strict: admin/manager, purchase(-list) view, newproduct
 // create/edit, or salesprofit view only.
@@ -917,13 +918,48 @@ module.exports=async app=>{
      if((it[2]===0||it[2]===false||it[2]==='0')
       &&['home','menulayout','logout'].includes(String(it[1])))
       throw bad('This module cannot be switched off');}}
-   if(itemCount>400)throw bad('Menu layout is too large');}
+   if(itemCount>400)throw bad('Menu layout is too large');
+   // Deleted modules: Admin/Super Admin only, password re-entry,
+   // protected modules can never be deleted. Data is preserved —
+   // only the menu entry/route is hidden, restore is possible.
+   const deleted=Array.isArray(v.deleted)?v.deleted.map(String):[];
+   if(deleted.length>200||deleted.some(r=>!/^[a-z0-9_-]{1,60}$/i.test(r)))
+    throw bad('Invalid deleted module list');
+   if(deleted.some(r=>['home','menulayout','logout'].includes(r)))
+    throw bad('This module cannot be deleted');
+   const curRow=await one(`SELECT v FROM settings WHERE k='menu_layout'`);
+   let curDeleted=[];
+   try{const cv=curRow?JSON.parse(curRow.v):null;
+    if(cv&&Array.isArray(cv.deleted))curDeleted=cv.deleted.map(String);}catch{}
+   const changed=curDeleted.length!==deleted.length
+    ||curDeleted.some(r=>!deleted.includes(r));
+   if(changed){
+    if(!['admin','superadmin'].includes(req.user.role))
+     throw forbidden('Only Admin can delete or restore a module');
+    const pw=req.body&&req.body.password;
+    if(!pw)throw bad('Password is required to delete or restore a module');
+    const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
+    if(!u||!await checkPassword(pw,u.password_hash))
+     throw bad('Incorrect password — module was not deleted or restored');}}
   if(key==='logo'&&req.body?.value){
    const v=String(req.body.value);
    if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(v)||v.length>2_800_000)
     throw bad('Logo must be PNG/JPG/WebP/GIF image under 2 MB');}
   // Optimistic concurrency: a stale tab must not overwrite a newer
   // settings save. Client sends the version it loaded; mismatch=409.
+  if(key==='menu_layout'&&req.body?.value==null){
+   const curRow=await one(`SELECT v FROM settings WHERE k='menu_layout'`);
+   let curDeleted=[];
+   try{const cv=curRow?JSON.parse(curRow.v):null;
+    if(cv&&Array.isArray(cv.deleted))curDeleted=cv.deleted;}catch{}
+   if(curDeleted.length){
+    if(!['admin','superadmin'].includes(req.user.role))
+     throw forbidden('Only Admin can delete or restore a module');
+    const pw=req.body&&req.body.password;
+    if(!pw)throw bad('Password is required to delete or restore a module');
+    const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
+    if(!u||!await checkPassword(pw,u.password_hash))
+     throw bad('Incorrect password — module was not deleted or restored');}}
   const cur=await one(`SELECT v,updated_at FROM settings WHERE k=?`,[key]);
   const base=req.body?.base_updated_at;
   if(cur&&base&&new Date(cur.updated_at).toISOString()!==String(base)){

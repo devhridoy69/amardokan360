@@ -3273,11 +3273,11 @@
       return res;
     } finally { clearTimeout(t); }
   }
-  async function saveMenuLayout(layout) {
+  async function saveMenuLayout(layout, password) {
     if (!token) { if (window.toast) toast("Login required"); return false; }
     try {
       var rr = await api("/api/settings/menu_layout", { method: "PUT",
-        body: { value: layout || null,
+        body: { value: layout || null, password: password || undefined,
           base_updated_at: (window.AD360_SETTINGS_VERSIONS || {}).menu_layout || null } });
       if (rr && rr.updated_at) (window.AD360_SETTINGS_VERSIONS =
         window.AD360_SETTINGS_VERSIONS || {}).menu_layout = rr.updated_at;
@@ -3290,6 +3290,8 @@
         : "Menu layout reset to default for every user");
       return true;
     } catch (e) {
+      if (typeof MENU_DRAFT !== "undefined") MENU_DRAFT = null;
+      if (window.render) render(false);
       if (window.toast) toast("Menu layout was not saved — " +
         ((e && e.message) || "please try again"));
       return false;

@@ -3370,7 +3370,7 @@ var SIDE=[
    Layout only — no accounting/data logic is touched here. ===== */
 var DEFAULT_TOP=JSON.parse(JSON.stringify(TOP));
 var DEFAULT_SIDE=JSON.parse(JSON.stringify(SIDE));
-var MENU_LAYOUT=null,MENU_DRAFT=null,MENU_DRAG=null,MENU_INACTIVE={};
+var MENU_LAYOUT=null,MENU_DRAFT=null,MENU_DRAG=null,MENU_INACTIVE={},MENU_DELETED={};
 /* Core routes can never be switched off, or nobody could get back
    in to re-enable modules (lockout protection). */
 var MENU_PROTECTED={home:1,menulayout:1,logout:1};
@@ -3383,9 +3383,11 @@ function menuCleanLayout(layout){
  var known=menuKnownRoutes(),seen={},cats=[];
  /* Saved layouts from older builds may carry an inactive list or
     object items; an unticked module must stay hidden either way. */
- var inactiveSet={};
+ var inactiveSet={},deletedSet={};
  [layout.inactive,layout.disabled,layout.hidden].forEach(function(list){
   (Array.isArray(list)?list:[]).forEach(function(r){inactiveSet[String(r)]=1})});
+ (Array.isArray(layout.deleted)?layout.deleted:[]).forEach(function(r){
+  r=String(r);if(known[r]&&!MENU_PROTECTED[r])deletedSet[r]=1});
  layout.categories.slice(0,40).forEach(function(c,i){
   if(!c||typeof c!=="object")return;
   var label=String(c.label||c.name||"").trim().slice(0,60);if(!label)return;
@@ -3396,7 +3398,7 @@ function menuCleanLayout(layout){
    else if(it&&typeof it==="object"){label2=it.label||it.name;route=String(it.route||it.key||it.id||"");
     flag=it.active!=null?it.active:(it.enabled!=null?it.enabled:(it.inactive||it.hidden||it.disabled?0:1))}
    else return;
-   if(!known[route])return;
+   if(!known[route]||deletedSet[route])return;
    var active=(flag===0||flag===false||flag==="0"||inactiveSet[route])?0:1;
    if(MENU_PROTECTED[route])active=1;
    if(seen[route]){/* duplicate across categories: untick wins */
@@ -3408,11 +3410,11 @@ function menuCleanLayout(layout){
  if(!cats.length)return null;
  /* A module added after the layout was saved must never vanish:
     append anything missing to Settings (or the last category). */
- var missing=Object.keys(known).filter(function(r){return !seen[r]});
+ var missing=Object.keys(known).filter(function(r){return !seen[r]&&!deletedSet[r]});
  if(missing.length){
   var target=cats.filter(function(c){return c.label.toLowerCase()==="settings"})[0]||cats[cats.length-1];
   missing.forEach(function(r){target.items.push([known[r],r,(inactiveSet[r]&&!MENU_PROTECTED[r])?0:1])})}
- return{categories:cats}}
+ return{categories:cats,deleted:Object.keys(deletedSet)}}
 function defaultMenuLayout(){
  var cats=[],byLabel={},seen={};
  function cat(label,icon){var key=label.toLowerCase();
@@ -3432,9 +3434,10 @@ function defaultMenuLayout(){
  return menuCleanLayout({categories:cats})}
 function applyMenuLayout(layout){
  MENU_LAYOUT=menuCleanLayout(layout);
- if(!MENU_LAYOUT){MENU_INACTIVE={};TOP=JSON.parse(JSON.stringify(DEFAULT_TOP));
+ if(!MENU_LAYOUT){MENU_INACTIVE={};MENU_DELETED={};TOP=JSON.parse(JSON.stringify(DEFAULT_TOP));
   SIDE=JSON.parse(JSON.stringify(DEFAULT_SIDE));return null}
- var cats=MENU_LAYOUT.categories;MENU_INACTIVE={};
+ var cats=MENU_LAYOUT.categories;MENU_INACTIVE={};MENU_DELETED={};
+ (MENU_LAYOUT.deleted||[]).forEach(function(r){MENU_DELETED[r]=1;MENU_INACTIVE[r]=1});
  cats.forEach(function(c){c.items.forEach(function(it){
   if(it[2]===0&&!MENU_PROTECTED[it[1]])MENU_INACTIVE[it[1]]=1})});
  function liveItems(c){return c.items.filter(function(it){return it[2]!==0})
@@ -3482,12 +3485,15 @@ function renderMenuLayout(){
            :'<input type="checkbox" class="menu-check" disabled '+(off?"":"checked ")+'aria-label="'+esc(it[0])+(off?" hidden":" shown")+'">')+
       (edit?'<input class="in menu-chip-name" value="'+esc(it[0])+'" aria-label="Module name" title="Rename module" onchange="App.menuRenameModule('+ci+','+ii+',this.value)">'
            :'<span class="menu-chip-label">'+esc(it[0])+'</span>')+
+      (edit&&["Admin","Super Admin"].includes(currentUser().role)&&!prot?'<button type="button" class="iconbtn" title="Delete module" aria-label="Delete module '+esc(it[0])+'" onclick="App.menuDeleteModule('+ci+','+ii+')">'+ic("trash")+'</button>':"")+
       (edit?'<select class="menu-move" title="Move to category" aria-label="Move '+esc(it[0])+' to category" onchange="App.menuMoveTo('+ci+','+ii+',this.value)">'+
         d.categories.map(function(t,ti){return '<option value="'+ti+'"'+(ti===ci?" selected":"")+'>'+esc(t.label)+'</option>'}).join("")+'</select>':"")+
       '</div>'}).join("")
     :'<div class="menu-empty">Drop modules here</div>')+
    '</div></section>'}).join("")+'</div>';
- return card("Menu Category Layout","grid",head+body)}
+ var deletedHtml=(d.deleted&&d.deleted.length)?'<h2 class="sec" style="margin-top:18px">Deleted Modules</h2><p class="helper">Deleted modules are hidden for every user. Their data is preserved. Restore brings the module back.</p><div class="toolbar">'+d.deleted.map(function(r){
+   return '<span class="stockpill out">'+esc(pageLabel(r))+'</span>'+(["Admin","Super Admin"].includes(currentUser().role)?'<button type="button" class="btn sm gray" onclick="App.menuRestoreModule('+jsArg(r)+')">Restore '+esc(pageLabel(r))+'</button>':"")}).join("")+'</div>':"";
+ return card("Menu Category Layout","grid",head+body+deletedHtml)}
 /* sidebar accordion: exactly ONE category open at a time */
 var SIDE_OPEN=null,SIDE_ROUTE=null;
 function sideGroupForRoute(r){for(var i=0;i<SIDE.length;i++){var m=SIDE[i];
@@ -6970,7 +6976,7 @@ function renderAccessDenied(route){
  if(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[route])
   return '<section class="card denied"><div class="lockwrap">'+ic("lock")+'</div>'+
    '<h1 class="pagetitle">Module Inactive</h1>'+
-   '<p><b>'+esc(pageLabel(route))+'</b> is switched off in Settings &gt; Menu Category Layout.</p>'+
+   '<p><b>'+esc(pageLabel(route))+'</b> '+(typeof MENU_DELETED!=="undefined"&&MENU_DELETED[route]?"was deleted by Admin. Its data is preserved — Admin can restore it from Settings &gt; Menu Category Layout.":"is switched off in Settings &gt; Menu Category Layout.")+'</p>'+
    '<p class="helper">Ask Admin to switch it back to Active, then Save Layout.</p>'+
    '<div class="toolbar" style="justify-content:center"><a class="btn" href="#/home">Go to Dashboard</a></div></section>';
  var mod=moduleLabel(routeModule(route));
@@ -10344,9 +10350,53 @@ var App={
  menuResetDefault:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
   if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(null);
   toast("Menu layout is available from the live server only")},
+ menuDeleteModule:function(ci,ii){
+  if(!["Admin","Super Admin"].includes(currentUser().role))return toast("Only Admin can delete a module","err");
+  var d=menuDraft(),item=d.categories[ci]&&d.categories[ci].items[ii];if(!item)return;
+  if(MENU_PROTECTED[item[1]])return toast("This module cannot be deleted","err");
+  App.menuPasswordModal("Delete module — "+item[0],
+   "This module will be hidden for every user. Its data will be preserved and Admin can restore it later. Enter your password to confirm.",
+   function(pw){var dd=menuDraft();
+    dd.categories.forEach(function(c){c.items=c.items.filter(function(x){return x[1]!==item[1]})});
+    dd.deleted=Array.from(new Set([].concat(dd.deleted||[],[item[1]])));
+    App.menuSaveWithPassword(pw)})},
+ menuRestoreModule:function(route){
+  if(!["Admin","Super Admin"].includes(currentUser().role))return toast("Only Admin can restore a module","err");
+  App.menuPasswordModal("Restore module — "+pageLabel(route),
+   "This module will be shown again for every user. Enter your password to confirm.",
+   function(pw){var dd=menuDraft();
+    dd.deleted=(dd.deleted||[]).filter(function(r){return r!==route});
+    var target=dd.categories.filter(function(c){return c.label.toLowerCase()==="settings"})[0]||dd.categories[dd.categories.length-1];
+    if(target&&!dd.categories.some(function(c){return c.items.some(function(x){return x[1]===route})}))
+     target.items.push([pageLabel(route),route,1]);
+    App.menuSaveWithPassword(pw)})},
+ menuPasswordModal:function(title,text,onOk){
+  openModal(title,'<p style="margin:0 0 10px">'+esc(text)+'</p>'+
+   '<div class="field"><label class="fl">Your Password</label><input class="in" id="menu-del-password" type="password" placeholder="Password" autocomplete="current-password"></div>'+
+   '<p class="helper" id="menu-del-error" style="color:#d32f2f"></p>'+
+   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+   '<button type="button" class="btn" style="background:#d32f2f" onclick="App.menuPasswordConfirm()">Confirm</button></div>');
+  window._menuPwOk=onOk;
+  setTimeout(function(){var el=document.getElementById("menu-del-password");if(el)el.focus()},60)},
+ menuPasswordConfirm:function(){
+  var el=document.getElementById("menu-del-password"),pw=el?el.value:"";
+  if(!pw){var e=document.getElementById("menu-del-error");if(e)e.textContent="Password is required — nothing was changed.";return}
+  var fn=window._menuPwOk;window._menuPwOk=null;closeModal();if(fn)fn(pw)},
+ menuSaveWithPassword:function(pw){
+  var clean=menuCleanLayout(menuDraft());
+  if(!clean)return toast("Menu layout is invalid — nothing was saved");
+  if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(clean,pw);
+  MENU_DRAFT=null;toast("Menu layout is available from the live server only")},
  menuSave:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
   var clean=menuCleanLayout(menuDraft());
   if(!clean)return toast("Menu layout is invalid — nothing was saved");
+  var cur=(MENU_LAYOUT&&MENU_LAYOUT.deleted)||[],next=clean.deleted||[];
+  var changed=cur.length!==next.length||cur.some(function(r){return next.indexOf(r)<0});
+  if(changed){
+   if(!["Admin","Super Admin"].includes(currentUser().role))return toast("Only Admin can delete or restore a module","err");
+   return App.menuPasswordModal("Confirm module delete / restore",
+    "Enter your password to confirm deleting or restoring a module.",
+    function(pw){App.menuSaveWithPassword(pw)})}
   if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(clean);
   toast("Menu layout is available from the live server only")},
  setDashMode:function(m){ui("home").dashMode=m;render(false)},

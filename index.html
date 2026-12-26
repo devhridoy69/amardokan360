@@ -10119,7 +10119,7 @@ var App={
  invView:function(store,id,pos,print){var _lr=store==="purchases"?"purchaseinvoicelist":store==="returns"?"returnlist":store==="recycle"?"recyclebin":"invoicelist";
   if(!can(currentRoute(),"view")&&!can(_lr,"view"))return denyPerm(_lr,"view");
   if((pos||print)&&!can(currentRoute(),"print")&&!can(_lr,"print"))return denyPerm(_lr,"print");var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
-  var html=pos?(store==="returns"?returnReceiptHtml(r):store==="purchases"?purchasePosHtml(r):posHtml(r)):invoiceHtml(r);window._posPrintRecord=pos?{store:store,id:id}:null;
+  var html=pos?(store==="returns"?returnReceiptHtml(r):store==="purchases"?purchasePosHtml(r):store==="recycle"?posHtml(r,null,null,null,{banner:"DELETED INVOICE — DELETED COPY"}):posHtml(r)):(store==="recycle"?deletedInvoiceBanner()+invoiceHtml(r):invoiceHtml(r));window._posPrintRecord=pos?{store:store,id:id}:null;
   var _isPur=store==="purchases";
   var _canEditPur=_isPur&&(can("purchaseinvoicelist","edit")||can("purchase","edit")||can(currentRoute(),"edit"));
   var _canPrint=can(currentRoute(),"print")||can(_lr,"print");
@@ -10128,26 +10128,26 @@ var App={
   var printBar='<div class="inv-printbar no-print" style="display:flex;gap:10px;justify-content:flex-end;margin-bottom:14px;flex-wrap:wrap">'+_editBtn+
    '<button type="button" class="btn green" onclick="App.printModal()">'+ic("print")+' Print</button>'+_posBtn+
    '<button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>';
-  openModal(store==="returns"?"RETURN — "+r.no:_isPur&&!pos?"Purchase Invoice View":pos?"POS INVOICE — "+r.no:"INVOICE — "+r.no,printBar+html+'<div class="modalfoot no-print">'+_editBtn+
+  openModal(store==="recycle"?"DELETED INVOICE — "+r.no:store==="returns"?"RETURN — "+r.no:_isPur&&!pos?"Purchase Invoice View":pos?"POS INVOICE — "+r.no:"INVOICE — "+r.no,printBar+html+'<div class="modalfoot no-print">'+_editBtn+
    (pos?'<button type="button" class="btn gray" onclick="App.invView('+jsArg(store)+','+jsArg(id)+',false)">A4 Invoice</button>':"")+
    '<button type="button" class="btn gray" onclick="App.closeModal()">'+(pos&&!_isPur?"New Sale":"Close")+'</button>'+_posBtn+
    '<button type="button" class="btn green" onclick="App.printModal()">'+ic("print")+' Print</button></div>',!pos);
   if(print){toast("Invoice ready — opening print")}},
- invPrint:function(store,id){if(!can(currentRoute(),"print")&&!can(store==="purchases"?"purchaseinvoicelist":"invoicelist","print"))return denyPerm(currentRoute(),"print");
+ invPrint:function(store,id){var _lr2=store==="purchases"?"purchaseinvoicelist":store==="returns"?"returnlist":store==="recycle"?"recyclebin":"invoicelist";if(!can(currentRoute(),"print")&&!can(_lr2,"print"))return denyPerm(_lr2,"print");
   var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   if(store==="returns"){printHtml(returnReceiptHtml(r),true);return}
   var browserPrint=function(){App.invView(store,id,false,true);
-   setTimeout(function(){printHtml(invoiceHtml(r),true)},350)};
+   setTimeout(function(){printHtml(store==="recycle"?deletedInvoiceBanner()+invoiceHtml(r):invoiceHtml(r),true)},350)};
   browserPrint()},
  invPrintPos:function(store,id){var _lr=store==="purchases"?"purchaseinvoicelist":store==="returns"?"returnlist":store==="recycle"?"recyclebin":"invoicelist";
   if(!can(currentRoute(),"print")&&!can(_lr,"print"))return denyPerm(_lr,"print");
   var r=S[store].filter(function(x){return x.id===id})[0];if(!r)return;
   if(store==="returns"){printHtml(returnReceiptHtml(r),true);return}
-  printHtml(store==="purchases"?purchasePosHtml(r):posHtml(r,null,null,"fluid"),true)},
+  printHtml(store==="purchases"?purchasePosHtml(r):store==="recycle"?posHtml(r,null,null,"fluid",{banner:"DELETED INVOICE — DELETED COPY"}):posHtml(r,null,null,"fluid"),true)},
  printModal:function(){if(!can(currentRoute(),"print")&&!can("invoicelist","print")&&!can("purchaseinvoicelist","print"))return denyPerm(currentRoute(),"print");var b=document.getElementById("modalBody");if(!b)return;
   var html=b.innerHTML.replace(/<div class="inv-printbar[\s\S]*?<\/div>/,"").replace(/<div class="modalfoot[\s\S]*$/,"");
   var fluidHtml=html,pr=window._posPrintRecord;
-  if(pr&&html.indexOf('class="pos"')>-1){var rec=(S[pr.store]||[]).filter(function(x){return x.id===pr.id})[0];if(rec)fluidHtml=pr.store==="returns"?returnReceiptHtml(rec):pr.store==="purchases"?purchasePosHtml(rec):posHtml(rec,null,null,"fluid")}
+  if(pr&&html.indexOf('class="pos"')>-1){var rec=(S[pr.store]||[]).filter(function(x){return x.id===pr.id})[0];if(rec)fluidHtml=pr.store==="returns"?returnReceiptHtml(rec):pr.store==="purchases"?purchasePosHtml(rec):pr.store==="recycle"?posHtml(rec,null,null,"fluid",{banner:"DELETED INVOICE — DELETED COPY"}):posHtml(rec,null,null,"fluid")}
   printHtml(fluidHtml,true)},
  payDetails:function(store,id){var _lr=store==="purchases"?"purchaseinvoicelist":"invoicelist";
   if(!can(currentRoute(),"view")&&!can(_lr,"view"))return denyPerm(_lr,"view");
@@ -11542,6 +11542,8 @@ function purchaseInvoiceHtml(r){var sh=shopById(r.shopId)||{};var b=S.business;
  ((r.note||b.invNote)?'<p class="helper">'+esc(r.note||b.invNote)+'</p>':"")+
  '</div>'}
 
+function deletedInvoiceBanner(){
+ return '<div style="text-align:center;font-weight:900;font-size:20px;letter-spacing:.12em;color:#b71c1c;border:3px solid #b71c1c;border-radius:8px;padding:8px 12px;margin:0 0 14px">DELETED INVOICE<span style="display:block;font-size:12px;letter-spacing:.2em">DELETED COPY</span></div>'}
 function invoiceHtml(r){var sh=shopById(r.shopId)||{};var pur=!!(r.supplier&&r.challan!==undefined&&S.purchases.indexOf(r)>-1)||!!r._purchase;
  if(pur)return purchaseInvoiceHtml(r);
  return bizHead((pur?"Purchase Invoice — ":"Invoice — ")+shopName(r.shopId))+'<div class="row"><div class="grow"><b>Branch:</b> '+esc(shopName(r.shopId))+(sh.address?'<br>'+esc(sh.address):"")+(sh.mobile?'<br>'+esc(sh.mobile):"")+'<br><b>'+(pur?"Supplier":"Customer")+':</b> '+esc(pur?r.supplier:r.customer)+'<br><b>Contact:</b> '+esc(r.contact||"—")+(pur&&r.account?'<br><b>Payment Method:</b> '+esc(r.account):"")+(pur&&r.category?'<br><b>Expense Category:</b> '+esc(r.category):"")+'</div>'+

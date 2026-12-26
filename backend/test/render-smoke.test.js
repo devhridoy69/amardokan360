@@ -274,6 +274,23 @@ test("render smoke: dashboard, every route, POS search, receipt",
       assert.ok(d.body.textContent.includes("Low Stock Item"), "low stock listed");
       assert.ok(d.querySelector("main").textContent.includes("Zero Stock Item"), "stock warning rows in main");
       assert.ok(d.body.textContent.includes("2 warning"), "warning total footer");
+      // Recycle Bin copies are clearly marked DELETED; normal
+      // invoice copies are unchanged.
+      w.location.hash = "#/recyclebin";
+      await new Promise((res) => setTimeout(res, 250));
+      w.App.invView("recycle", "10", false);
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.body.textContent.includes("DELETED INVOICE"), "recycle A4 view marked deleted");
+      assert.ok(d.body.textContent.includes("DELETED COPY"), "recycle A4 copy marked");
+      w.App.invView("recycle", "10", true);
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.body.textContent.includes("DELETED INVOICE"), "recycle POS view marked deleted");
+      w.App.closeModal();
+      w.App.invView("invoices", "11", false);
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(!d.querySelector("#modalBody").textContent.includes("DELETED INVOICE"),
+        "normal invoice copy unchanged");
+      w.App.closeModal();
       // User & Permission page: Add Role (name only) beside Add User.
       w.location.hash = "#/users";
       await new Promise((res) => setTimeout(res, 200));

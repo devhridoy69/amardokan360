@@ -16,6 +16,8 @@ try { ({ JSDOM } = require("jsdom")); } catch (e) { /* optional */ }
 
 const ROOT = path.join(__dirname, "..", "..");
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+const PAST = (() => { const d = new Date(TODAY + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
 const BOOTSTRAP = {
   user: { id: 1, username: "admin", full_name: "Admin", role: "admin",
     status: "active", branch_id: 1, branches: [{ id: 1, name: "Main Branch" }],
@@ -32,10 +34,14 @@ const BOOTSTRAP = {
       address: "Main Road", opening_due: 500, previous_due: 500, points: 0 }],
   suppliers: [],
   accounts: [{ id: 1, name: "Cash", branch_id: 1, balance: 1000, type: "Cash" }],
-  invoices: [{ id: 9, branch_id: 1, invoice_no: "INV-1046", sale_date: "2026-12-25",
-    customer_name: "Walking Customer", status: "completed", subtotal: 30,
-    total_bill: 30, payment: 30, due: 0, total_due: 0,
-    items: [{ product_id: 1, product_name: "Ace", price: 30, rate: 30, qty: 1 }] },
+  invoices: [{ id: 9, branch_id: 1, invoice_no: "INV-1046", sale_date: PAST,
+    customer_name: "Walking Customer", status: "completed", subtotal: 70,
+    total_bill: 70, payment: 70, due: 0, total_due: 0,
+    items: [{ product_id: 1, product_name: "Ace", price: 70, rate: 70, qty: 1 }] },
+    { id: 11, branch_id: 1, invoice_no: "INV-1048", sale_date: TODAY,
+      customer_name: "Walk-in Customer", status: "completed", subtotal: 30,
+      total_bill: 30, payment: 30, due: 0, total_due: 0,
+      items: [{ product_id: 1, product_name: "Ace", price: 30, rate: 30, qty: 1 }] },
     { id: 10, branch_id: 1, invoice_no: "INV-1047", sale_date: TODAY,
       customer_name: "Walk-in Customer", status: "deleted", subtotal: 30,
       total_bill: 30, payment: 30, due: 0, total_due: 0, items: [] }],
@@ -54,7 +60,8 @@ const BOOTSTRAP = {
     due_amount: 0, cause: "Wrong entry", detail: "Deleted invoice",
     deleted_by_name: "Admin", deleted_by_username: "admin",
     deleted_at: new Date().toISOString() }],
-  totals: { sales: [], returns: [{ date: TODAY, branch_id: 1, total_bill: 800, profit: 0, qty: 1, count: 1 }],
+  totals: { sales: [{ date: TODAY, branch_id: 1, line_total: 30, total_bill: 30, payment: 30, due: 0, profit: 0, qty: 1, count: 1 },
+      { date: PAST, branch_id: 1, line_total: 70, total_bill: 70, payment: 70, due: 0, profit: 0, qty: 1, count: 1 }], returns: [{ date: TODAY, branch_id: 1, total_bill: 800, profit: 0, qty: 1, count: 1 }],
     exchanges: [], purchases: [], expenses: [], collections: [], supplier_payments: [],
     damages: [], cash: [], advance_bookings: [], customer_due: [], supplier_due: [],
     deleted_invoices: [{ date: TODAY, branch_id: 1, amount: 30, due: 0, count: 1 }] },
@@ -245,6 +252,28 @@ test("render smoke: dashboard, every route, POS search, receipt",
       w.location.hash = "#/invoicelist";
       await new Promise((res) => setTimeout(res, 200));
       assert.ok(d.body.innerHTML.includes("invPrintPos"), "invoice list POS print");
+      // Invoice List defaults to current Dhaka day only; selecting a
+      // day shows that day; Clear Filter returns to today. Footer
+      // totals follow the shown range.
+      assert.ok(d.body.textContent.includes("INV-1048"), "today invoice shown by default");
+      assert.ok(!d.body.textContent.includes("INV-1046"), "past invoice hidden by default");
+      let dateVals = [...d.querySelectorAll('main input[type="date"]')].map((i) => i.value);
+      assert.deepStrictEqual(dateVals.slice(0, 2), [TODAY, TODAY], "date filter defaults to today");
+      assert.ok([...d.querySelectorAll("main select")].some((x) => x.value === "Today"),
+        "quick range defaults to Today");
+      assert.ok(d.body.textContent.includes("Total Bill: 30.00"), "footer total = today only");
+      w.App.setFilter("invoicelist", "__start", PAST);
+      w.App.setFilter("invoicelist", "__end", PAST);
+      await new Promise((res) => setTimeout(res, 200));
+      assert.ok(d.body.textContent.includes("INV-1046"), "selected day invoice shown");
+      assert.ok(!d.body.textContent.includes("INV-1048"), "today invoice hidden on past day");
+      assert.ok(d.body.textContent.includes("Total Bill: 70.00"), "footer total = selected day");
+      w.App.clearFilters("invoicelist");
+      await new Promise((res) => setTimeout(res, 200));
+      assert.ok(d.body.textContent.includes("INV-1048"), "clear filter returns to today");
+      assert.ok(!d.body.textContent.includes("INV-1046"), "clear filter hides past again");
+      dateVals = [...d.querySelectorAll('main input[type="date"]')].map((i) => i.value);
+      assert.deepStrictEqual(dateVals.slice(0, 2), [TODAY, TODAY], "clear filter resets dates to today");
       w.App.invView("invoices", "9", false);
       const modalBtns = [...d.querySelectorAll("#modalBody button")]
         .map((b) => b.textContent.replace(/\s+/g, " ").trim());

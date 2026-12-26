@@ -3911,6 +3911,15 @@ function cashFlowAgg(start,end,branch){var rows=aggRows("cash");if(!rows)return 
 /* invoice-list shell */
 function renderInvList(route,kind){
  var u=ui(route);
+ /* Invoice List opens on the current Dhaka day only; picking a
+    day/range (or Quick Range) shows that period, Clear Filter
+    returns to today. Other lists keep their own defaults. */
+ var _invToday=route==="invoicelist"&&kind==="sale";
+ if(_invToday&&u.f.__quick==null&&u.f.__start==null&&u.f.__end==null)u.f.__quick="Today";
+ var _defStart=kind==="purchase"?monthStart():_invToday?today():"";
+ var _defEnd=(kind==="purchase"||_invToday)?today():"";
+ var _effStart=u.f.__start!=null?u.f.__start:_defStart;
+ var _effEnd=u.f.__end!=null?u.f.__end:_defEnd;
  var store=kind==="recycle"?"recycle":kind==="return"?"returns":kind==="purchase"?"purchases":"invoices";
  var rows=scopedRows(S[store]);
  if(kind==="return")rows=rows.map(function(r){var x=Object.assign({},r);
@@ -3925,7 +3934,7 @@ function renderInvList(route,kind){
    return v.toLowerCase().replace(/,/g,"").split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0})}},
   {k:kind==="purchase"?"supplier":"customer",label:who,type:kind==="purchase"?"suppliersearch":"select",ph:"Select "+who,options:function(){return kind==="purchase"?S.suppliers:S.customers}},
   kind==="purchase"?{k:"user",label:"User",type:"select",ph:"Please Select",options:function(){return S.users.map(function(u){return u.name})}}:{k:"group",label:"Category Name",type:"select",ph:"Select All",options:function(){return S.groups}},
-  {k:"__start",label:"Start Date",type:"date",def:kind==="purchase"?monthStart():""},{k:"__end",label:"End Date",type:"date",def:kind==="purchase"?today():""}];
+  {k:"__start",label:"Start Date",type:"date",def:_defStart},{k:"__end",label:"End Date",type:"date",def:_defEnd}];
  if(kind==="sale"||kind==="exchange"||kind==="returninv")filters.splice(3,0,{k:"user",label:"User",type:"select",ph:"Select User",options:function(){return S.users.map(function(u){return u.name})}});
  rows=applyFilters(route,rows,filters);
  var cols=kind==="purchase"?["#","Date","Invoice No","Challan No","Branch",who,"Category","Group","Previous Due","Discount","Total Buy Price","Total Sell Price","Total Bill","Payment","Due","Details"]
@@ -3942,7 +3951,7 @@ function renderInvList(route,kind){
     ?(!u.f.supplier||x.supplier===u.f.supplier)
     :(!u.f.customer||x.customer===u.f.customer))
    &&(!u.f.user||x.user===u.f.user)};
-  var _opt={start:u.f.__start||"",end:u.f.__end||"",match:_m};
+  var _opt={start:_effStart,end:_effEnd,match:_m};
   /* returns aggregate date = actual return date */
   if(aggRows(_key))_ft={line:aggSum(_key,"line_total",_opt),
    sell:kind==="purchase"?aggSum(_key,"sell_total",_opt):null,
@@ -3952,10 +3961,11 @@ function renderInvList(route,kind){
   :kind==="return"?[i+1,r.date,r.saleDate||"",r.no,shopName(r.shopId),r.customer,returnedByName(r),r.prevDue,r.discount,r.vat,r.transport,r.lineTotal,r.totalBill,r.payment,r.due,""]
   :[i+1,r.date,r.no,shopName(r.shopId),r.customer,r.prevDue,r.discount,r.lineTotal,r.totalBill,r.payment,r.due,""]});
  regTable(route,cols,_raw);
+ var _foot=kind==="purchase"?["","","","","","","","","","","Total Buy: "+money(_ft?_ft.line:sum(rows,"lineTotal")),"Total Sell: "+money(_ft?_ft.sell:rows.reduce(function(a,r){return a+_sellTotal(r)},0)),"Total Bill: "+money(_ft?_ft.total:sum(rows,"totalBill")),"Total Payment: "+money(_ft?_ft.payment:sum(rows,"payment")),"Total Due: "+money(_ft?_ft.due:sum(rows,"due")),""]:["","","","","","","","","Total Bill: "+money(_ft?_ft.total:sum(rows,"totalBill")),"Total Receive: "+money(_ft?_ft.payment:sum(rows,"payment")),"Total Due: "+money(_ft?_ft.due:sum(rows,"due")),""];
  LAST_REPORT[route]={title:{sale:"Invoice List",exchange:"Exchange Product",returninv:"Return Invoice",recycle:"Recycle Bin",return:"Return List",purchase:"Product Purchase Report"}[kind],
-  range:dateRangeLabel(u.f),sub:generatedByText(),cols:cols,raw:_raw,
+  range:dateRangeLabel({__start:_effStart,__end:_effEnd}),sub:generatedByText(),cols:cols,raw:_raw,
   rows:_raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),
-  footer:kind==="purchase"?["","","","","","","","","","","Total Buy: "+money(_ft?_ft.line:sum(rows,"lineTotal")),"Total Sell: "+money(_ft?_ft.sell:rows.reduce(function(a,r){return a+_sellTotal(r)},0)),"Total Bill: "+money(_ft?_ft.total:sum(rows,"totalBill")),"Total Payment: "+money(_ft?_ft.payment:sum(rows,"payment")),"Total Due: "+money(_ft?_ft.due:sum(rows,"due")),""]:["","","","","","","","","Total Bill: "+money(_ft?_ft.total:sum(rows,"totalBill")),"Total Receive: "+money(_ft?_ft.payment:sum(rows,"payment")),"Total Due: "+money(_ft?_ft.due:sum(rows,"due")),""]};
+  footer:_foot};
  function acts(r){
   var formRoute=kind==="purchase"?"purchase":"newinvoice";
   var canEditInv=(kind==="exchange"||kind==="returninv")?false:(can(route,"edit")||can(formRoute,"edit"));
@@ -3972,11 +3982,11 @@ function renderInvList(route,kind){
   if(kind!=="exchange"&&kind!=="returninv"&&can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete('+jsArg(store)+','+jsArg(r.id)+')">'+ic("trash")+'</button>';
   return '<div class="acts">'+b+'</div>'}
  var shown=pageSlice(route,rows);
- INV_PDF[route]={rows:rows,kind:kind};
+ INV_PDF[route]={rows:rows,kind:kind,range:dateRangeLabel({__start:_effStart,__end:_effEnd})};
  var pageBtns=kind==="sale"
   ?'<div class="toolbar no-print"><button type="button" class="pillbtn'+((u.per||10)===100&&!u.viewAll?" green":"")+'" onclick="App.setInvPer('+jsArg(route)+',100)">View 100 Sales</button>'+
    '<button type="button" class="pillbtn'+((u.per||10)===10&&!u.viewAll?" green":"")+'" onclick="App.setInvPer('+jsArg(route)+',10)">View 10 Sales</button>'+
-   '<button type="button" class="pillbtn" title="All sales PDF" onclick="App.invPdf('+jsArg(route)+')">View All (PDF)</button></div>'
+   '<button type="button" class="pillbtn" title="All shown sales PDF" onclick="App.invPdf('+jsArg(route)+')">All Shown (PDF)</button></div>'
   :paginateBtns(route,u);
  var body=((kind==="exchange"||kind==="returninv")?'<div class="toolbar no-print"><span class="helper">Search for an invoice, then click the <b>'+(kind==="exchange"?"Exchange":"Return")+'</b> button in its row — '+(kind==="exchange"?"this processes a product exchange / partial return, with stock, due and account updated automatically. History: <a href=\"#/salesreturnreport\"><b>Sales Return Report</b></a>.":"this returns the whole invoice, with stock, refund and due updated automatically. Returned invoice list: <a href=\"#/returnlist\"><b>Return List</b></a>.")+'</span></div>':"")+
   (kind==="return"?'<div class="toolbar no-print"><span class="helper">Whole-invoice returns are listed here. For product <b>Exchange</b> or <b>partial return</b>, go to <a href="#/invoicelist"><b>Invoice List</b></a> and click <b>Exchange</b> on the invoice row. Exchange history is in <a href="#/salesreturnreport"><b>Sales Return Report</b></a>.</span></div>':"")+
@@ -3995,8 +4005,8 @@ function renderInvList(route,kind){
     money(r.payment)+'<div style="margin-top:5px"><button type="button" class="pillbtn green" onclick="App.payDetails('+jsArg(store)+','+jsArg(r.id)+')">Payment Details</button></div>',
     r.due>0.004?money(r.due)+((kind==="sale"||kind==="purchase")&&can(route,"edit")?'<div style="margin-top:5px"><button type="button" class="pillbtn" onclick="App.payModal('+jsArg(store)+','+jsArg(r.id)+')">Pay</button></div>':""):"-",
     acts(r)])}}),
-   kind==="purchase"?["","","","","","","","","","","Total Buy: "+money(_ft?_ft.line:sum(rows,"lineTotal")),"Total Sell: "+money(_ft?_ft.sell:rows.reduce(function(a,r){return a+_sellTotal(r)},0)),"Total Bill: "+money(_ft?_ft.total:sum(rows,"totalBill")),"Total Payment: "+money(_ft?_ft.payment:sum(rows,"payment")),"Total Due: "+money(_ft?_ft.due:sum(rows,"due")),""]:["","","","","","","","","Total Bill: "+money(_ft?_ft.total:sum(rows,"totalBill")),"Total Receive: "+money(_ft?_ft.payment:sum(rows,"payment")),"Total Due: "+money(_ft?_ft.due:sum(rows,"due")),""])
-  :'<div class="empty">'+(kind==="test"?"No Invoice found!":"No data found")+'</div>'+tableHtml(cols,[],kind==="purchase"?["","","","","","","","","","","Total Buy: 0.00","Total Sell: 0.00","Total Bill: 0.00","Total Payment: 0.00","Total Due: 0.00",""]:["","","","","","","","","Total Bill: 0.00","Total Receive: 0.00","",""]))+
+   _foot)
+  :'<div class="empty">'+(kind==="test"?"No Invoice found!":"No data found")+'</div>'+tableHtml(cols,[],_foot))+
   pagerHtml(route,rows.length,u);
  var titles={sale:"Invoice List",exchange:route==="exchangereturn"?"Exchange & Return — Exchange":"Exchange Product",returninv:route==="exchangereturn"?"Exchange & Return — Return":"Return Invoice",recycle:"Recycle Bin",return:"Return List",purchase:"Product Purchase Report"};
  return card(titles[kind],"file",body);
@@ -8735,11 +8745,11 @@ var App={
   var who=d.kind==="purchase"?"Supplier":"Customer";
   var rows=d.rows.map(function(r,i){var st=r.due>0.004?(r.payment>0.004?"Partial":"Due"):"Paid";
    return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(shopName(r.shopId)),"<b>"+esc(d.kind==="purchase"?r.supplier:r.customer)+"</b>"+(r.contact?'<div class="meta">'+esc(r.contact)+"</div>":""),money(r.totalBill),money(r.payment),money(r.due),st]}});
-  printHtml(bizHead(d.kind==="purchase"?"Purchase Invoice List — All":"Invoice List — All Sales")+
-   '<p class="helper">All '+d.rows.length+' sales. Use Print / Save as PDF in the print dialog.</p>'+
+  printHtml(bizHead(d.kind==="purchase"?"Purchase Invoice List":"Invoice List",d.range)+
+   '<p class="helper">'+esc(d.range||"")+' — '+d.rows.length+' sales shown. Use Print / Save as PDF in the print dialog.</p>'+
    tableHtml(["#","Date","Invoice No","Branch",who,"Total Bill","Payment","Due","Status"],rows,
     ["","","","","Total",money(sum(d.rows,"totalBill")),money(sum(d.rows,"payment")),money(sum(d.rows,"due")),""]),true);
-  toast("All sales PDF ready — choose Save as PDF in the print dialog")},
+  toast("Invoice List PDF ready — choose Save as PDF in the print dialog")},
  catFilterVisible:function(wrap){return Array.prototype.filter.call(wrap.querySelectorAll(".catsearch-item"),function(b){return b.style.display!=="none"})},
  catFilterApply:function(inp,q,hiVal){var wrap=inp.closest(".catsearch");if(!wrap)return;
   var toks=String(q||"").toLowerCase().split(/\s+/).filter(Boolean);var any=false;

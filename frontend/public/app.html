@@ -3660,7 +3660,11 @@ function stockWarningRows(shopF){
  var shops=shopF?allowed.filter(function(sh){return String(sh.id)===String(shopF)}):allowed;
  var out=[];
  S.products.forEach(function(p){var alert=+p.alert||0;
-  shops.forEach(function(sh){var qty=branchStockQty(p,sh.id);
+  shops.forEach(function(sh){
+   /* Only real branch_stock rows: a branch the product was never
+      stocked/assigned in has no entry — no fake 0 duplicate row. */
+   var e=shopEntry(p,sh.id);if(!e)return;
+   var qty=+e.qty||0;
    if(qty<=0||qty<=alert)out.push({p:p,shop:sh,qty:qty,alert:alert,
     status:qty<=0?"Out of Stock":"Low Stock"})})});
  return out.sort(function(a,b){return a.qty-b.qty||a.p.name.localeCompare(b.p.name)})}

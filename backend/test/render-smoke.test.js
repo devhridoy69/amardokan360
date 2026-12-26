@@ -23,7 +23,8 @@ const BOOTSTRAP = {
     status: "active", branch_id: 1, branches: [{ id: 1, name: "Main Branch" }],
     permissions: {} },
   current_branch_id: 1,
-  branches: [{ id: 1, name: "Main Branch", code: "BR01", status: "active" }],
+  branches: [{ id: 1, name: "Main Branch", code: "BR01", status: "active" },
+    { id: 2, name: "Second Branch", code: "BR02", status: "active" }],
   users: [{ id: 1, username: "admin", full_name: "Admin", role: "admin",
     status: "active", branch_id: 1, permissions: {} }],
   products: [{ id: 1, name: "Test Rice", barcode: "1001", group_name: "Snacks",
@@ -274,6 +275,8 @@ test("render smoke: dashboard, every route, POS search, receipt",
       assert.ok(d.body.textContent.includes("Low Stock Item"), "low stock listed");
       assert.ok(d.querySelector("main").textContent.includes("Zero Stock Item"), "stock warning rows in main");
       assert.ok(d.body.textContent.includes("2 warning"), "warning total footer");
+      assert.equal(d.querySelector("main").textContent.split("Zero Stock Item").length - 1, 1,
+        "no fake zero row for unstocked branch");
       // Recycle Bin copies are clearly marked DELETED; normal
       // invoice copies are unchanged.
       w.location.hash = "#/recyclebin";

@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 <meta name="referrer" content="no-referrer"/>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: http:; worker-src 'self' blob:; manifest-src 'self'"/>
 <meta name="color-scheme" content="light"/>
 <meta name="theme-color" content="#111111"/>
 <meta name="description" content="AmarDokan360 — complete shop management software with multi-shop stock and discount control."/>
@@ -8501,7 +8501,7 @@ function renderQuotationBill(){
    '<button type="button" class="act del" title="Remove" onclick="App.qtRemove('+idx+')">'+ic("trash")+'</button>']});
  var create=can("quotationbill","create");
  return card("Quotation Bill","file",moduleErrorBanner(["quotations","quotation_items"],"Quotation Bill")+
-  '<p class="helper" style="font-size:15px">Quotation / estimate bill — saving it does not change stock, account, due or dashboard. Later open <b>Select to POS</b> from the list below and the products, quantity and discount go to the POS bill for normal payment and print.</p>'+
+  '<p class="helper" style="font-size:15px">Quotation / estimate bill — saving it does not change stock, account, due or dashboard. Later open <b>Confirm Sale</b> from the list below and the products, quantity and discount go to the POS bill for normal payment and print.</p>'+
   '<div class="formgrid">'+
   modField("Customer Name",'<input class="in" id="qt-customer" placeholder="Customer name" autocomplete="off" value="'+esc(QT.customer)+'" oninput="QT.customer=this.value">')+
   modField("Mobile",'<input class="in" id="qt-phone" placeholder="Mobile" autocomplete="off" value="'+esc(QT.phone)+'" oninput="QT.phone=this.value">')+
@@ -8522,12 +8522,12 @@ function renderQuotationBill(){
   '<div class="field" style="max-width:420px"><label class="fl">Search</label><input class="in" id="qt-list-search" placeholder="Search quotation" value="'+esc(q)+'" autocomplete="off" oninput="App.qtListSearch(this.value)"></div>'+
   modTable(["Quotation No","Date","Customer","Mobile","Items","Total","Status","Created By","Action"],
    rows.map(function(x){var act="";
-    if(can("newinvoice","create"))act+='<button type="button" class="pillbtn" onclick="App.qtSelectPos('+jsArg(x.id)+')">Select to POS</button> ';
+    if(can("newinvoice","create"))act+='<button type="button" class="pillbtn" onclick="App.qtSelectPos('+jsArg(x.id)+')">Confirm Sale</button> ';
     if(can("quotationbill","print"))act+='<button type="button" class="pillbtn" onclick="App.qtPrint('+jsArg(x.id)+',false)">Print</button> <button type="button" class="pillbtn" onclick="App.qtPrint('+jsArg(x.id)+',true)">POS Print</button> ';
     if(can("quotationbill","delete"))act+='<button type="button" class="pillbtn" onclick="App.qtDelete('+jsArg(x.id)+')">Delete</button>';
     return [esc(x.no||x.id),esc(fmtDate(x.date||"")),esc(x.customer||"Walk-in Customer"),esc(x.phone||"—"),
      esc((x.items||[]).map(function(i){return i.name+" × "+num(i.qty)}).join(", ")),
-     "৳"+money(x.total),modStatusPill(x.status==="selected"?"converted":x.status||"open"),
+     "৳"+money(x.total),modStatusPill(x.status==="selected"||x.status==="converted"?"Confirmed":x.status||"open"),
      esc(x.createdByUsername||x.createdBy||""),act]})))}
 
 function renderExchangeReturn(){
@@ -13925,5 +13925,7 @@ setTimeout(function(){try{var c=document.getElementById("content");
 }catch(e){}},8000);
 
 </script>
+<script src="/config.js?v=d525e68ef5"></script>
+<script src="/api-client.js?v=d525e68ef5"></script>
 </body>
 </html>

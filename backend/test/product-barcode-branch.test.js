@@ -58,10 +58,11 @@ test('6 branch management lists all allowed branches, not only active branch',()
  assert.doesNotMatch(fn,/visibleShops\(\)\.map\(function\(sh\)/);
 });
 
-test('7 Add Product hides qty/prices/discount on create, edit keeps them',()=>{
- assert.match(html,/if\(!editRow\)fields=fields\.filter\(function\(f\)\{return \["qty","buy","sell","discountAmount"\]/);
- assert.match(html,/hideQty:!editRow/);
+test('7 Add Product optional opening stock/prices on create, edit keeps them',()=>{
+ assert.match(html,/Opening Stock \(Optional\)/);
+ assert.match(html,/Buy Price \(Optional\)/);
+ assert.match(html,/Sale Price \(Optional\)/);
  assert.match(html,/extraHtml:f\.hideQty\?""/);
- assert.match(html,/if\(route==="newproduct"&&!u\.editId\)\{vals\.qty=0;vals\.buy=0;vals\.sell=0;vals\.discountAmount=0/);
+ assert.doesNotMatch(html,/vals\.qty=0;vals\.buy=0;vals\.sell=0/);
  assert.equal(html,appHtml,'index.html = frontend/public/app.html');
 });

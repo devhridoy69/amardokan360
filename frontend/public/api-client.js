@@ -1766,7 +1766,10 @@
     var supplierId = partyIdOf(S.suppliers, d.partyId);
     if (!supplierId) throw unmatchedError("Supplier", d.party);
     return { branch_id: Number(d.shopId), supplier_id: supplierId,
-      warehouse_id: /^\d+$/.test(String(d.warehouseId || ""))
+      // New purchase stock goes to the selected branch only;
+      // warehouse destination is preserved only when editing an
+      // old warehouse purchase. Warehouse transfer stays separate.
+      warehouse_id: d.editId && /^\d+$/.test(String(d.warehouseId || ""))
         ? Number(d.warehouseId) : null,
       account_id: accountIdOf(d.account, d.accountId),
       challan_no: d.challan || undefined,
@@ -1988,9 +1991,16 @@
           if (/^\d+$/.test(x) && !seen[x]) { seen[x] = 1; out.push(Number(x)); } });
         return out; })(),
       permissions: r.permissions || {}, can_create_users: !!r.canCreateUsers }; },
-    products: function (r) { return { name: r.name, barcode: r.code, group_name: r.group,
+    products: function (r) { var isNew = !/^\d+$/.test(String(r.id || ""));
+      var sup = isNew ? (S.suppliers || []).filter(function (x) {
+        return String(x.name || x.company || "").trim().toLowerCase() ===
+          String(r.supplier || "").trim().toLowerCase(); })[0] : null;
+      return { name: r.name, barcode: r.code, group_name: r.group,
       unit: r.unit, description: r.desc, buy_price: num(r.buy), sell_price: num(r.sell),
       alert_qty: num(r.alert),
+      opening_supplier_id: sup && /^\d+$/.test(sup.id) ? Number(sup.id) : undefined,
+      opening_payment: isNew ? num(r.openingPayment) : undefined,
+      opening_account_id: isNew ? (accountIdOf(r.openingAccount, null) || undefined) : undefined,
       stocks: Object.keys(r.shops || {}).filter(function (k) { return /^\d+$/.test(k); })
         .map(function (k) { return { branch_id: Number(k), qty: num(r.shops[k].qty),
           discount: num(r.shops[k].discount) }; }) }; },

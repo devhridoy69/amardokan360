@@ -101,7 +101,7 @@ module.exports=async app=>{
    const appliedC=Math.min(paymentC,totalC);const dueC=totalC-appliedC;
    if(dueC>0&&!supplier)throw bad('Select supplier for due purchase');
    const accountId=await branchAccountId(conn,await resolveAccountId(conn,b.account_id,branchId),branchId);
-   const warehouse=await purchaseWarehouse(conn,id(b.warehouse_id),branchId);
+   const warehouse=null; // purchase stock goes to selected branch only
    const prevDue=supplier?await supplierDue(supplier.id,conn):0;
    const dueDate=/^\d{4}-\d{2}-\d{2}$/.test(b.due_collection_date||'')?b.due_collection_date:null;
    const r=await q(`INSERT INTO purchases(purchase_no,challan_no,supplier_note,
@@ -198,8 +198,10 @@ module.exports=async app=>{
     userId:req.user.id,label:'Purchase edit'},[String(pur.purchase_date).slice(0,10),dhakaToday()]);
    await assertDatesOpen(conn,{branchId,accountId,userId:req.user.id,
     label:'Purchase edit'},[date,dhakaToday()]);
-   const warehouse=await purchaseWarehouse(conn,
-    b.warehouse_id!==undefined?id(b.warehouse_id):pur.warehouse_id,branchId);
+   // Edit preserves an old warehouse destination (stock safety);
+   // new purchases are branch-only, warehouse transfer is separate.
+   const warehouse=pur.warehouse_id&&Number(branchId)===Number(pur.branch_id)
+    ?await purchaseWarehouse(conn,pur.warehouse_id,branchId):null;
    if(b.supplier_id===undefined&&b.supplier_name&&!pur.supplier_id)
     throw bad('Select the supplier from the supplier list — a typed name alone cannot be matched safely');
    const supplierId=b.supplier_id!==undefined?id(b.supplier_id):pur.supplier_id;

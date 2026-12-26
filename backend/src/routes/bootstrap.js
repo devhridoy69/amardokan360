@@ -752,7 +752,7 @@ module.exports=async app=>{
      ORDER BY x.period_date DESC,x.id DESC LIMIT 500`,
      [...bs.params,...own.params]);}),
    // New modules (2026-12-20) — permission-gated, branch-scoped, LIMIT 200.
-   OPT('warehouses',view('warehouses')||view('stocktransfer')||view('rackmanagement'),
+   OPT('warehouses',view('warehouses')||view('warehousestock')||view('stocktransfer')||view('rackmanagement'),
     ()=>{const base=`SELECT w.*,b.name branch_name,
        COALESCE(ws.total_products,0) total_products,
        COALESCE(ws.total_qty,0) total_qty,
@@ -767,7 +767,7 @@ module.exports=async app=>{
      return crossTransfer?q(`${base} ORDER BY w.id DESC LIMIT 200`)
      :q(`${base} WHERE ${sc('w.branch_id').sql}
       ORDER BY w.id DESC LIMIT 200`,sc('w.branch_id').params);}),
-   OPT('warehouse_stock',view('warehouses')||view('stocktransfer')||view('rackmanagement'),
+   OPT('warehouse_stock',view('warehouses')||view('warehousestock')||view('stocktransfer')||view('rackmanagement'),
     ()=>crossTransfer?q(`SELECT ws.*,w.name warehouse_name,w.code warehouse_code,
        p.name product_name,p.barcode,p.buy_price,p.sell_price,p.alert_qty,
        b.name branch_name FROM warehouse_stock ws

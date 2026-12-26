@@ -78,6 +78,12 @@ const BOOTSTRAP = {
     created_at: TODAY + "T10:00:00", created_by_username: "admin",
     items: [{ product_id: 1, product_name: "Test Rice", code: "1001",
       qty: 2, rate: 80, discount: 10, line_total: 140 }] }],
+  warehouses: [{ id: 1, name: "Main Warehouse", code: "WH-01",
+    branch_id: 1, status: "active" }],
+  warehouse_stock: [{ warehouse_id: 1, warehouse_name: "Main Warehouse",
+    warehouse_code: "WH-01", product_id: 1, product_name: "Test Rice",
+    barcode: "1001", branch_id: 1, qty: 40, buy_price: 50,
+    sell_price: 80, alert_qty: 5 }],
   pos_today_sales: [{ branch_id: 1, total: 0 }], section_errors: {}
 };
 
@@ -294,6 +300,16 @@ test("render smoke: dashboard, every route, POS search, receipt",
       assert.ok(!d.querySelector("#modalBody").textContent.includes("DELETED INVOICE"),
         "normal invoice copy unchanged");
       w.App.closeModal();
+      // Warehouse > Stock: warehouse-wise product qty, separate
+      // from branch stock (Test Rice branch 20, warehouse 40).
+      w.location.hash = "#/warehousestock";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.querySelector("main").textContent.includes("Main Warehouse"),
+        "warehouse stock warehouse name");
+      assert.ok(d.querySelector("main").textContent.includes("Test Rice"),
+        "warehouse stock product");
+      assert.ok(d.querySelector("main").textContent.includes("40"),
+        "warehouse stock qty");
       // User & Permission page: Add Role (name only) beside Add User.
       w.location.hash = "#/users";
       await new Promise((res) => setTimeout(res, 200));

@@ -9,7 +9,7 @@ const PAGES={
  product:{newproduct:'vcedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp',costprice:'v'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp',purchaserequisition:'vcedp',purchasereturnlist:'vcedp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',backup:'vce',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'vced',menulayout:'ve'},
- warehouse:{warehouses:'vcedp',stocktransfer:'vcepx',rackmanagement:'vcedp'},
+ warehouse:{warehouses:'vcedp',warehousestock:'vp',stocktransfer:'vcepx',rackmanagement:'vcedp'},
  hrm:{employees:'vced',attendance:'vced',salary:'vcedp'},
  morefeatures:{stockcheck:'v',quotationbill:'vcedp'},
  logs:{activitylogs:'vp'}};

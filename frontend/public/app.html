@@ -3098,7 +3098,7 @@ var MODULES=[
  {key:"product",label:"Product",icon:"box",home:"newproduct",pages:"New Product, Barcode, Stock, Multi Shop Stock Update, Multi Shop Discount, Product Category / Unit / Damage"},
  {key:"purchase",label:"Purchase",icon:"cart",home:"purchase",pages:"Product Purchase, Purchase Invoice List, Supplier Statement"},
  {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, Server Info, User, Income / Expense Head"},
- {key:"warehouse",label:"Warehouse",icon:"box",home:"warehouses",pages:"Warehouses, Stock Transfer, Rack Management"},
+ {key:"warehouse",label:"Warehouse",icon:"box",home:"warehouses",pages:"Warehouses, Stock, Stock Transfer, Rack Management"},
  {key:"hrm",label:"HRM",icon:"users",home:"employees",pages:"Employees, Attendance, Salary Payment"},
  {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check, Quotation Bill — estimate bill, select to POS"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what and when"}];
@@ -3109,7 +3109,7 @@ var ROUTE_MODULE={home:"dashboard",
  newproduct:"product",barcode:"product",manualbarcode:"product",stock:"product",multishopstock:"product",stockupdate:"product",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"product",costprice:"product",
  purchase:"purchase",purchaseinvoicelist:"purchase",supplierstatement:"purchase",
  businessinfo:"settings",serverinfo:"settings",syncfailed:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",logout:"settings",
- warehouses:"warehouse",stocktransfer:"warehouse",rackmanagement:"warehouse",
+ warehouses:"warehouse",warehousestock:"warehouse",stocktransfer:"warehouse",rackmanagement:"warehouse",
  employees:"hrm",attendance:"hrm",salary:"hrm",cashiershift:"accounts",advancebooking:"invoice",preorderpayment:"invoice",bookingcash:"invoice",supplierrefund:"crm",openingdue:"crm",purchaserequisition:"purchase",purchasereturnlist:"purchase",backup:"settings",menulayout:"settings",selfdashboard:"dashboard",branchdashboard:"dashboard",
  stockcheck:"morefeatures",quotationbill:"morefeatures",
  activitylogs:"logs"};
@@ -3126,7 +3126,7 @@ var PERM_PAGES={
  product:[["newproduct","New Product","vcedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["stock","Stock","vp"],["multishopstock","Multi Shop Stock Update","vcep"],["stockupdate","Stock Update","vce"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["stockwarning","Stock Warning","vp"],["costprice","Buy / Cost Price","v"]],
  purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"],["purchaserequisition","Purchase Requisition / Order","vcedp"],["purchasereturnlist","Purchase Return List","vcedp"]],
  settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["syncfailed","Sync Failed","vced"],["backup","Database Backup","vce"],["menulayout","Menu Category Layout","ve"]],
- warehouse:[["warehouses","Warehouses","vcedp"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vcedp"]],
+ warehouse:[["warehouses","Warehouses","vcedp"],["warehousestock","Stock","vp"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vcedp"]],
  hrm:[["employees","Employees","vced"],["attendance","Attendance","vced"],["salary","Salary Payment","vcedp"]],
  morefeatures:[["stockcheck","Stock Check","v"],["quotationbill","Quotation Bill","vcedp"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
@@ -3344,7 +3344,7 @@ var TOP=[
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:"lowstock",items:[["New Product","newproduct"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Manual Barcode","manualbarcode"],["Stock","stock"],["Multi Shop Stock Update","multishopstock"],["Stock Update","stockupdate"],["Multi Shop Discount","multishopdiscount"],["Product Category","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Purchase Requisition / Order","purchaserequisition"],["Purchase Return List","purchasereturnlist"],["Supplier Statement","supplierstatement"]]},
- {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
+ {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock","warehousestock"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"],["Quotation Bill","quotationbill"]]},
  {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Server Info","serverinfo"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Sync Failed","syncfailed"],["Database Backup","backup"],["Menu Category Layout","menulayout"],["Logout","logout"]]}
@@ -3356,7 +3356,7 @@ var SIDE=[
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Refund / Advance","supplierrefund"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Category","newgroup"]]},
  {label:"Account",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Day Closing Report","dailyclosing"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
- {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
+ {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock","warehousestock"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"],["Quotation Bill","quotationbill"]]},
  {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Server Info","serverinfo"],["Sync Failed","syncfailed"],["Branch Sales Report","branchsales"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Database Backup","backup"],["Menu Category Layout","menulayout"]]},
@@ -7348,6 +7348,55 @@ function stAvailQty(p){var loc=stFromLoc();if(!p)return 0;
 function stStatusLabel(s){return {draft:"Draft",pending:"Pending",
  in_transit:"In Transit",received:"Received",completed:"Received",
  approved:"Approved",rejected:"Rejected",cancelled:"Cancelled"}[s]||s}
+function renderWarehouseStock(){
+ var u=ui("warehousestock");
+ var whs=scopedRows(modArr("warehouses"));
+ var whF=u.f.warehouse||"";
+ if(whF&&!whs.some(function(w){return String(w.id)===String(whF)}))whF="";
+ var rows=scopedRows(modArr("warehouseStock")).map(function(x){
+  var p=modProd(x.productId)||{};
+  return{warehouseId:x.warehouseId,
+   warehouse:x.warehouseName||whName(x.warehouseId),
+   shopId:x.shopId,branch:shopName(x.shopId),
+   product:x.productName||x.product||p.name||"",
+   code:x.barcode||x.code||p.code||"",group:p.group||"",
+   unit:p.unit||"Pcs",qty:+x.qty||0,alert:+x.alertQty||+p.alert||0}})
+  .filter(function(r){return !whF||String(r.warehouseId)===String(whF)})
+  .sort(function(a,b){return a.warehouse.localeCompare(b.warehouse)||
+   a.product.localeCompare(b.product)});
+ var q=String(u.q||"").trim().toLowerCase();
+ if(q)rows=rows.filter(function(r){
+  return [r.warehouse,r.branch,r.product,r.code,r.group]
+   .join(" ").toLowerCase().indexOf(q)>=0});
+ var cols=["SL","Warehouse","Branch","Product","Code","Category","Unit","Stock Qty","Status"];
+ var raw=rows.map(function(r,i){return[i+1,r.warehouse,r.branch,r.product,
+  r.code,r.group,r.unit,r.qty,
+  r.qty<=0?"Out of Stock":(r.qty<=r.alert?"Low Stock":"In Stock")]});
+ regTable("warehousestock",cols,raw);
+ var totalQty=rows.reduce(function(a,r){return a+r.qty},0);
+ var footer=["","","","","","","Total",num(totalQty),
+  rows.length+" product row"];
+ LAST_REPORT.warehousestock={title:"Warehouse Stock",
+  range:whF?whName(whF):"All Warehouse",sub:generatedByText(),
+  cols:cols,raw:raw,
+  rows:raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),
+  footer:footer};
+ return card("Stock","box",moduleErrorBanner(["warehouses","warehouse_stock"],"Warehouse Stock")+
+  '<div class="helper">Warehouse stock is separate from branch stock — POS sale does not decrease it; send/transfer to a branch does.</div>'+
+  '<div class="filters no-print"><div class="field"><label class="fl">Search Stock</label><input class="in" data-q="warehousestock" placeholder="Search product" autocomplete="off" value="'+esc(u.q)+'" oninput="App.setQ(\'warehousestock\',this.value)"></div>'+
+  '<div class="field narrow"><label class="fl">Warehouse</label><select class="in" onchange="App.setFilter(\'warehousestock\',\'warehouse\',this.value)">'+
+  '<option value=""'+(!whF?" selected":"")+'>All Warehouse</option>'+
+  whs.map(function(w){return '<option value="'+esc(w.id)+'"'+(String(whF)===String(w.id)?" selected":"")+'>'+esc(w.name)+' — '+esc(shopName(w.shopId))+'</option>'}).join("")+
+  '</select></div>'+
+  '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearFilters(\'warehousestock\')">Clear Filter</button></div></div>'+
+  (can("warehousestock","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'warehousestock\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'warehousestock\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'warehousestock\')">Download Excel</button><button type="button" onclick="App.copyTable(\'warehousestock\')">Copy</button></div>':"")+
+  tableHtml(cols,pageSlice("warehousestock",rows).map(function(r,i){
+   return{cells:[i+1,esc(r.warehouse),esc(r.branch),esc(r.product),
+    esc(r.code||"—"),esc(catName(r.group)),esc(r.unit),num(r.qty),
+    '<span class="stockpill '+(r.qty<=0?"none":r.qty<=r.alert?"":"ok")+'">'+
+    (r.qty<=0?"Out of Stock":r.qty<=r.alert?"Low Stock":"In Stock")+'</span>']}}),footer)+
+  pagerHtml("warehousestock",rows.length,u));
+}
 function renderStockTransfer(){
  var rows=modArr("stockTransfers");
  var fromId=operatingShopId(),toDef=(transferShops().filter(function(sh){return String(sh.id)!==String(fromId)})[0]||transferShops()[0]||{}).id;
@@ -8434,7 +8483,7 @@ var PAGES={
  businessinfo:renderBusiness,serverinfo:renderServerInfo,adminpanel:renderAdminPanel,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
  expensehead:function(){return renderSimple("expensehead")},
  expensesubhead:function(){return renderSimple("expensesubhead")},
- warehouses:renderWarehouses,stocktransfer:renderStockTransfer,rackmanagement:renderRackManagement,
+ warehouses:renderWarehouses,warehousestock:renderWarehouseStock,stocktransfer:renderStockTransfer,rackmanagement:renderRackManagement,
  cashiershift:renderCashierShift,employees:renderEmployees,attendance:renderAttendance,salary:renderSalary,
  advancebooking:renderAdvanceBooking,preorderpayment:renderPreOrderPayment,
  logout:renderLogout,activitylogs:renderLogs,deletedreports:renderDeletedReports,syncfailed:renderSyncFailed,supplierrefund:renderSupplierRefund,bookingcash:renderBookingCash,purchaserequisition:renderPurchaseRequisition,purchasereturnlist:renderPurchaseReturnList,backup:renderBackup,menulayout:renderMenuLayout

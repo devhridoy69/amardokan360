@@ -58,6 +58,12 @@ const BOOTSTRAP = {
     exchanges: [], purchases: [], expenses: [], collections: [], supplier_payments: [],
     damages: [], cash: [], advance_bookings: [], customer_due: [], supplier_due: [],
     deleted_invoices: [{ date: TODAY, branch_id: 1, amount: 30, due: 0, count: 1 }] },
+  quotations: [{ id: 7, quotation_no: "QT-1007", branch_id: 1,
+    customer_name: "Ashrafuzzaman", customer_id: 2, phone: "01712345678",
+    status: "open", subtotal: 160, discount_total: 20, total: 140,
+    created_at: TODAY + "T10:00:00", created_by_username: "admin",
+    items: [{ product_id: 1, product_name: "Test Rice", code: "1001",
+      qty: 2, rate: 80, discount: 10, line_total: 140 }] }],
   pos_today_sales: [{ branch_id: 1, total: 0 }], section_errors: {}
 };
 
@@ -196,6 +202,18 @@ test("render smoke: dashboard, every route, POS search, receipt",
           date: "2026-12-25", amount: 100, remainingDue: 0, prevDue: 100 }, true);
       assert.ok(receipt.includes("Due Collection Receipt"), "receipt renders");
       assert.ok(receipt.includes("AmarDokan360- 01780960370"), "receipt brand line");
+      // Quotation Bill: list renders, Select to POS transfers
+      // product/qty/discount into the POS draft.
+      w.location.hash = "#/quotationbill";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("Quotation List"), "quotation list renders");
+      assert.ok(d.body.textContent.includes("QT-1007"), "saved quotation in list");
+      assert.ok(d.getElementById("qt-scan"), "quotation scan box renders");
+      assert.ok(d.getElementById("qt-search"), "quotation product search renders");
+      w.App.qtSelectPos("7");
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("Test Rice"), "quotation product loaded to POS");
+      assert.equal(d.getElementById("inv-party").value, "Ashrafuzzaman", "quotation customer loaded to POS");
       // User & Permission page: Add Role (name only) beside Add User.
       w.location.hash = "#/users";
       await new Promise((res) => setTimeout(res, 200));

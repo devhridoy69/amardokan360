@@ -123,7 +123,7 @@ module.exports=async app=>{
    dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,dOpeningRecords,balanceRows,
    openingBalances,openingAdjustments,closingBalances,posTodaySales,counterBalances,exchangesList,
    warehouses,warehouseStock,stockTransfers,stockTransferItems,cashierShifts,employees,
-   attendance,salaryPayments,advanceBookings,advanceBookingItems,racks,
+   attendance,salaryPayments,advanceBookings,advanceBookingItems,quotations,quotationItems,racks,
    productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,
   ]=await Promise.all([
    ['admin','superadmin'].includes(u.role)
@@ -874,6 +874,16 @@ module.exports=async app=>{
      JOIN (SELECT id FROM advance_bookings WHERE ${plainScope.sql}
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=abi.booking_id`,plainScope.params)),
+   OPT('quotations',view('quotationbill'),()=>q(`SELECT qt.*,b.name branch_name,
+     u.full_name created_by_name,u.username created_by_username
+     FROM quotations qt JOIN branches b ON b.id=qt.branch_id
+     LEFT JOIN users u ON u.id=qt.created_by
+     WHERE ${sc('qt.branch_id').sql} ORDER BY qt.id DESC LIMIT 200`,
+     sc('qt.branch_id').params)),
+   OPT('quotation_items',view('quotationbill'),()=>q(`SELECT qi.* FROM quotation_items qi
+     JOIN (SELECT id FROM quotations WHERE ${plainScope.sql}
+       ORDER BY id DESC LIMIT 200) recent
+       ON recent.id=qi.quotation_id`,plainScope.params)),
    OPT('racks',view('rackmanagement')||crossTransfer,()=>{const base=`SELECT r.*,
        b.name branch_name,w.name warehouse_name,w.code warehouse_code,
        COALESCE(pa.assigned_qty,0) assigned_qty,
@@ -964,6 +974,7 @@ module.exports=async app=>{
   attach(drafts,draftItems,'invoice_id');
   attach(stockTransfers,stockTransferItems,'transfer_id');
   attach(advanceBookings,advanceBookingItems,'booking_id');
+  attach(quotations,quotationItems,'quotation_id');
   for(const s of cashierShifts)s.live_expected_cash=
    taka(cents(s.opening_cash)+cents(s.ledger_total));
   for(const usr of users)usr.branch_ids=asArray(usr.branch_ids).map(Number);
@@ -1150,7 +1161,7 @@ module.exports=async app=>{
    pos_today_sales:posTodaySales,
    warehouses,warehouse_stock:warehouseStock,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,
-   advance_bookings:advanceBookings,racks,product_racks:productRacks,
+   advance_bookings:advanceBookings,quotations,racks,product_racks:productRacks,
    transfer_branches:transferBranches,custom_barcodes:customBarcodes,
    hrm_shift_settings:hrmShiftSettings,leave_requests:leaveRequests,holidays,
    employee_advances:employeeAdvances,payrolls,payroll_items:payrollItems,

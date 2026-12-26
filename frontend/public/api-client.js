@@ -1216,6 +1216,21 @@
           productId: sid(i.product_id), name: i.product_name,
           qty: num(i.qty), rate: num(i.rate),
           discount: num(i.discount) }; }) }; });
+    if (b.quotations) S.quotations = b.quotations.map(function (x) {
+      return { id: sid(x.id), no: x.quotation_no || "", shopId: sid(x.branch_id),
+        customer: x.customer_name || "", customerId: x.customer_id ? sid(x.customer_id) : "",
+        phone: x.phone || "", note: x.note || "", status: x.status || "open",
+        subtotal: num(x.subtotal), discountTotal: num(x.discount_total),
+        total: num(x.total),
+        date: String(x.created_at || "").slice(0, 10),
+        createdBy: x.created_by_name || "",
+        createdByUsername: x.created_by_username || x.created_by_name || "",
+        items: (x.items || []).map(function (i) { return {
+          productId: i.product_id ? sid(i.product_id) : "",
+          customBarcodeId: i.custom_barcode_id ? sid(i.custom_barcode_id) : "",
+          name: i.product_name, code: i.code || "",
+          qty: num(i.qty), rate: num(i.rate),
+          discount: num(i.discount) }; }) }; });
     if (b.racks) S.racks = b.racks.map(function (r) {
       return { id: sid(r.id), shopId: sid(r.branch_id), name: r.name,
         warehouseId: sid(r.warehouse_id), warehouseName: r.warehouse_name || "",

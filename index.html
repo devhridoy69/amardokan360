@@ -3100,7 +3100,7 @@ var MODULES=[
  {key:"settings",label:"Settings",icon:"gear",home:"businessinfo",pages:"Business Information, Server Info, User, Income / Expense Head"},
  {key:"warehouse",label:"Warehouse",icon:"box",home:"warehouses",pages:"Warehouses, Stock Transfer, Rack Management"},
  {key:"hrm",label:"HRM",icon:"users",home:"employees",pages:"Employees, Attendance, Salary Payment"},
- {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check — scan by phone camera or USB scanner"},
+ {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check, Quotation Bill — estimate bill, select to POS"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what and when"}];
 var ROUTE_MODULE={home:"dashboard",
  expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",openingbalance:"accounts",closingbalance:"accounts",deletedreports:"accounts",
@@ -3111,7 +3111,7 @@ var ROUTE_MODULE={home:"dashboard",
  businessinfo:"settings",serverinfo:"settings",syncfailed:"settings",adminpanel:"settings",branches:"settings",branchsales:"settings",users:"settings",incomehead:"settings",expensehead:"settings",expensesubhead:"settings",logout:"settings",
  warehouses:"warehouse",stocktransfer:"warehouse",rackmanagement:"warehouse",
  employees:"hrm",attendance:"hrm",salary:"hrm",cashiershift:"accounts",advancebooking:"invoice",preorderpayment:"invoice",bookingcash:"invoice",supplierrefund:"crm",openingdue:"crm",purchaserequisition:"purchase",purchasereturnlist:"purchase",backup:"settings",menulayout:"settings",selfdashboard:"dashboard",branchdashboard:"dashboard",
- stockcheck:"morefeatures",
+ stockcheck:"morefeatures",quotationbill:"morefeatures",
  activitylogs:"logs"};
 function moduleLabel(key){var m=MODULES.filter(function(x){return x.key===key})[0];return m?m.label:key}
 function routeModule(route){return ROUTE_MODULE[route]||"dashboard"}
@@ -3128,7 +3128,7 @@ var PERM_PAGES={
  settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["syncfailed","Sync Failed","vced"],["backup","Database Backup","vce"],["menulayout","Menu Category Layout","ve"]],
  warehouse:[["warehouses","Warehouses","vcedp"],["stocktransfer","Stock Transfer","vcepx"],["rackmanagement","Rack Management","vcedp"]],
  hrm:[["employees","Employees","vced"],["attendance","Attendance","vced"],["salary","Salary Payment","vcedp"]],
- morefeatures:[["stockcheck","Stock Check","v"]],
+ morefeatures:[["stockcheck","Stock Check","v"],["quotationbill","Quotation Bill","vcedp"]],
  logs:[["activitylogs","Activity Logs","vp"]]};
 var PERM_CODE={v:"view",c:"create",e:"edit",d:"delete",p:"print",x:"crossbranch",g:"exchange",t:"return"};
 function permPage(route){for(var k in PERM_PAGES){var f=PERM_PAGES[k].filter(function(p){return p[0]===route})[0];if(f)return{module:k,route:f[0],label:f[1],actions:f[2].split("").map(function(c){return PERM_CODE[c]})}}return null}
@@ -3149,7 +3149,7 @@ function presetPerms(name){
  /* staff preset */
  return{home:["view"],newinvoice:["view","create"],invoicelist:["view","print"],
   newcustomer:["view","create"],customerdue:["view","create","print"],customerlist:["view","create","print"],newproduct:["view"],stock:["view"],
-  barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],stockcheck:["view"],cashiershift:["view","create"],openingbalance:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],preorderpayment:["view","print"],draftlist:["view","edit","delete"],syncfailed:["view","edit"]}}
+  barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],stockcheck:["view"],quotationbill:["view","create","print"],cashiershift:["view","create"],openingbalance:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],preorderpayment:["view","print"],draftlist:["view","edit","delete"],syncfailed:["view","edit"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
 function roleList(){if(!Array.isArray(S.roles)||!S.roles.length)S.roles=[
  {id:"sys-superadmin",slug:"superadmin",name:"Super Admin",baseRole:"Super Admin",isSystem:true,permissions:null},
@@ -3346,7 +3346,7 @@ var TOP=[
  {label:"Purchase",icon:"cart",items:[["Product Purchase","purchase"],["Product Purchase invoice","purchaseinvoicelist"],["Purchase Requisition / Order","purchaserequisition"],["Purchase Return List","purchasereturnlist"],["Supplier Statement","supplierstatement"]]},
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
- {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
+ {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"],["Quotation Bill","quotationbill"]]},
  {label:"Settings",icon:"gear",items:[["Admin Panel","adminpanel"],["Business Information","businessinfo"],["Server Info","serverinfo"],["Shop / Branch","branches"],["Branch Sales Report","branchsales"],["User","users"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Activity Logs","activitylogs"],["Sync Failed","syncfailed"],["Database Backup","backup"],["Menu Category Layout","menulayout"],["Logout","logout"]]}
 ];
 var SIDE=[
@@ -3358,7 +3358,7 @@ var SIDE=[
  {label:"Account",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Day Closing Report","dailyclosing"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock Transfer","stocktransfer"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
- {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"]]},
+ {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"],["Quotation Bill","quotationbill"]]},
  {label:"Settings",icon:"gear",items:[["Business Information","businessinfo"],["Server Info","serverinfo"],["Sync Failed","syncfailed"],["Branch Sales Report","branchsales"],["Income Head","incomehead"],["Expense Head","expensehead"],["Expense Sub Head","expensesubhead"],["Database Backup","backup"],["Menu Category Layout","menulayout"]]},
  {label:"Logs",icon:"history",route:"activitylogs"},
  {label:"Admin",icon:"shield",items:[["Admin Panel","adminpanel"],["Shop / Branch","branches"],["User & Permission","users"]]}
@@ -8130,6 +8130,80 @@ function renderAdvanceBooking(){
    return [esc(b.no||b.id),esc(b.customer),esc(b.phone||"—"),esc((b.items||[]).map(function(i){return i.name+" × "+num(i.qty)}).join(", ")),
     "৳"+money(b.total),"৳"+money(b.advance),"৳"+money(b.due),esc(b.deliveryDate||"—"),modStatusPill(b.status),esc(bkCreator(b)),act]})))}
 
+
+/* ===== Quotation Bill (More Features): estimate only — no stock,
+   account, due or dashboard effect until selected into POS and a
+   normal sale is saved there. ===== */
+var QT={items:[],shopId:"",customer:"",customerId:"",phone:"",note:""};
+function qtTotals(items){var sub=0,disc=0,total=0;
+ (items||[]).forEach(function(i){sub+=(+i.rate||0)*(+i.qty||0);
+  disc+=(+i.discount||0)*(+i.qty||0);
+  total+=Math.max(0,(+i.rate||0)-(+i.discount||0))*(+i.qty||0)});
+ return{subtotal:r2(sub),discount:r2(disc),total:r2(total)}}
+function qtPrintHtml(q,pos){
+ var items=(q.items||[]).map(function(i){
+  return '<tr><td>'+esc(i.name)+(i.code?'<br><small>'+esc(i.code)+'</small>':"")+'</td><td>'+num(i.qty)+'</td><td>৳'+money(i.rate)+'</td><td>৳'+money(i.discount||0)+'</td><td>৳'+money(Math.max(0,(+i.rate||0)-(+i.discount||0))*(+i.qty||0))+'</td></tr>'}).join("");
+ var t=qtTotals(q.items);
+ var meta='<p>Quotation No: <b>'+esc(q.no||q.id)+'</b><br>Date: '+esc(fmtDate(q.date||today()))+
+  (q.customer?'<br>Customer: <b>'+esc(q.customer)+'</b>':"")+
+  (q.phone?'<br>Mobile: '+esc(q.phone):"")+
+  '<br>Branch: '+esc(shopName(q.shopId))+
+  '<br>Created By: <b>'+esc(q.createdByUsername||q.createdBy||currentUser().userId||currentUser().name||"")+'</b>'+
+  (q.note?'<br>Note: '+esc(q.note):"")+'</p>';
+ var sums='<p style="text-align:right">Subtotal: <b>৳'+money(t.subtotal)+'</b><br>Discount: <b>৳'+money(t.discount)+'</b><br>Total: <b>৳'+money(t.total)+'</b></p>'+
+  '<p class="helper">This is a quotation / estimate only — not a sale invoice.</p>';
+ if(pos)return '<style>@page{size:auto;margin:0}.pos{width:100%;box-sizing:border-box;padding:2vw;font-size:3.9vw;line-height:1.35;color:#000;background:#fff;font-family:Arial,sans-serif;font-weight:600}.pos table{width:100%;border-collapse:collapse}.pos td,.pos th{border:1px solid #000;padding:.6vw;text-align:left}.pos .rcpt-brand{text-align:center;font-weight:900;border-top:1px dashed #000;padding-top:1vw;margin-top:1vw}</style>'+
+  '<div class="pos"><div style="text-align:center"><b style="font-size:1.25em">'+esc(S.business.name)+'</b><br>QUOTATION BILL</div>'+meta+
+  '<table><tr><th>Product</th><th>Qty</th><th>Rate</th><th>Disc</th><th>Amount</th></tr>'+items+'</table>'+sums+
+  '<div class="rcpt-brand">AmarDokan360- 01780960370</div></div>';
+ return bizHead("Quotation Bill")+meta+
+  '<table class="tbl"><tr><th>Product</th><th>Qty</th><th>Rate</th><th>Discount</th><th>Amount</th></tr>'+items+'</table>'+sums}
+function renderQuotationBill(){
+ if(!QT.shopId)QT.shopId=operatingShopId();
+ var q=ui("quotationbill").q||"";
+ var rows=scopedRows(modArr("quotations")).filter(function(x){
+  if(!q)return true;var t=q.toLowerCase();
+  return [x.no,x.customer,x.phone,x.status,(x.items||[]).map(function(i){return i.name}).join(" ")]
+   .join(" ").toLowerCase().indexOf(t)>=0});
+ var t=qtTotals(QT.items);
+ var cartRows=QT.items.map(function(i,idx){
+  return [esc(i.name)+(i.code?'<br><small class="meta">'+esc(i.code)+'</small>':""),
+   '<input class="in" type="number" min="0" step="any" style="max-width:90px" value="'+esc(i.qty)+'" onchange="App.qtField('+idx+',\'qty\',this.value)">',
+   "৳"+money(i.rate),
+   '<input class="in" type="number" min="0" step="any" style="max-width:100px" value="'+esc(i.discount||0)+'" onchange="App.qtField('+idx+',\'discount\',this.value)">',
+   "<b>৳"+money(Math.max(0,(+i.rate||0)-(+i.discount||0))*(+i.qty||0))+"</b>",
+   '<button type="button" class="act del" title="Remove" onclick="App.qtRemove('+idx+')">'+ic("trash")+'</button>']});
+ var create=can("quotationbill","create");
+ return card("Quotation Bill","file",moduleErrorBanner(["quotations","quotation_items"],"Quotation Bill")+
+  '<p class="helper" style="font-size:15px">Quotation / estimate bill — saving it does not change stock, account, due or dashboard. Later open <b>Select to POS</b> from the list below and the products, quantity and discount go to the POS bill for normal payment and print.</p>'+
+  '<div class="formgrid">'+
+  modField("Customer Name",'<input class="in" id="qt-customer" placeholder="Customer name" autocomplete="off" value="'+esc(QT.customer)+'" oninput="QT.customer=this.value">')+
+  modField("Mobile",'<input class="in" id="qt-phone" placeholder="Mobile" autocomplete="off" value="'+esc(QT.phone)+'" oninput="QT.phone=this.value">')+
+  modField("Branch",modSel("qt-shop",modShopOpts(QT.shopId),'onchange="QT.shopId=this.value"'))+
+  modField("Scan Barcode",'<input class="in" id="qt-scan" placeholder="Scan barcode" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.qtScan(this.value)}">')+
+  '<div class="field" style="position:relative"><label class="fl">Search Product</label>'+
+  '<input class="in" id="qt-search" placeholder="Search product" autocomplete="off" oninput="App.qtSearch(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.qtScan(this.value)}">'+
+  '<div class="ddlist" id="ddlist-quotation" hidden></div></div>'+
+  modField("Note",'<input class="in" id="qt-note" placeholder="Note" autocomplete="off" value="'+esc(QT.note)+'" oninput="QT.note=this.value">')+
+  '</div>'+
+  (QT.items.length?modTable(["Product","Qty","Rate","Discount","Amount",""],cartRows)
+   :'<div class="empty">Scan or search a product to start the quotation</div>')+
+  '<p class="helper" style="font-size:16px;text-align:right">Subtotal: <b>৳'+money(t.subtotal)+'</b> · Discount: <b>৳'+money(t.discount)+'</b> · Total: <b>৳'+money(t.total)+'</b></p>'+
+  (create?'<div class="toolbar no-print"><button type="button" class="btn" onclick="App.qtSave(\'\')">Save Quotation</button>'+
+   (can("quotationbill","print")?'<button type="button" class="btn" onclick="App.qtSave(\'a4\')">Save + A4 Print</button><button type="button" class="btn" onclick="App.qtSave(\'pos\')">Save + POS Print</button>':"")+
+   '<button type="button" class="btn gray" onclick="App.qtClear()">Clear</button></div>':"")+
+  '<h2 class="sec" style="margin-top:18px">Quotation List</h2>'+
+  '<div class="field" style="max-width:420px"><label class="fl">Search</label><input class="in" id="qt-list-search" placeholder="Search quotation" value="'+esc(q)+'" autocomplete="off" oninput="App.qtListSearch(this.value)"></div>'+
+  modTable(["Quotation No","Date","Customer","Mobile","Items","Total","Status","Created By","Action"],
+   rows.map(function(x){var act="";
+    if(can("newinvoice","create"))act+='<button type="button" class="pillbtn" onclick="App.qtSelectPos('+jsArg(x.id)+')">Select to POS</button> ';
+    if(can("quotationbill","print"))act+='<button type="button" class="pillbtn" onclick="App.qtPrint('+jsArg(x.id)+',false)">Print</button> <button type="button" class="pillbtn" onclick="App.qtPrint('+jsArg(x.id)+',true)">POS Print</button> ';
+    if(can("quotationbill","delete"))act+='<button type="button" class="pillbtn" onclick="App.qtDelete('+jsArg(x.id)+')">Delete</button>';
+    return [esc(x.no||x.id),esc(fmtDate(x.date||"")),esc(x.customer||"Walk-in Customer"),esc(x.phone||"—"),
+     esc((x.items||[]).map(function(i){return i.name+" × "+num(i.qty)}).join(", ")),
+     "৳"+money(x.total),modStatusPill(x.status==="selected"?"converted":x.status||"open"),
+     esc(x.createdByUsername||x.createdBy||""),act]})))}
+
 function renderExchangeReturn(){
  var canExc=canExchangeReturn("exchange"),canRet=canExchangeReturn("return");
  var viewOnly=!canExc&&!canRet;
@@ -8243,7 +8317,7 @@ var PAGES={
  productgroup:function(){return renderSimple("productgroup")},productunit:function(){return renderSimple("productunit")},
  productdamage:function(){return renderCrud("productdamage")},
  barcodecustom:renderBarcodeCustom,chalanbarcode:function(){return renderBarcode("chalanbarcode","chalan")},
- stockwarning:renderStockWarning,multishopstock:renderMultiStock,stockupdate:renderStockUpdate,multishopdiscount:renderMultiDiscount,stockcheck:renderStockCheck,
+ stockwarning:renderStockWarning,multishopstock:renderMultiStock,stockupdate:renderStockUpdate,multishopdiscount:renderMultiDiscount,stockcheck:renderStockCheck,quotationbill:renderQuotationBill,
  purchase:function(){return renderInvForm("purchase")},purchaseinvoicelist:function(){return renderInvList("purchaseinvoicelist","purchase")},
  supplierstatement:renderSupplierStatement,
  businessinfo:renderBusiness,serverinfo:renderServerInfo,adminpanel:renderAdminPanel,branches:renderBranches,branchsales:function(){return renderReport("branchsales")},users:renderUsers,incomehead:function(){return renderSimple("incomehead")},
@@ -12562,6 +12636,149 @@ App.bkScan=function(){
  var sc=document.getElementById("bk-scan");if(sc)sc.value="";
  App.bkProductChange();
  toast(branchAvailableQty(p,modVal("bk-shop"))>0?"Product selected — stock will be reserved":"Product selected — stock out, booking allowed, future stock will be reserved")};
+
+App.qtSyncForm=function(){var c=document.getElementById("qt-customer");
+ if(c)QT.customer=c.value;var ph=document.getElementById("qt-phone");
+ if(ph)QT.phone=ph.value;var n=document.getElementById("qt-note");
+ if(n)QT.note=n.value;var sh=document.getElementById("qt-shop");
+ if(sh)QT.shopId=sh.value};
+App.qtAddLine=function(line){
+ var ex=QT.items.filter(function(i){
+  return String(i.productId||"")===String(line.productId||"")&&
+   String(i.customBarcodeId||"")===String(line.customBarcodeId||"")&&
+   (+i.discount||0)===(+line.discount||0)})[0];
+ if(ex)ex.qty=r2((+ex.qty||0)+(+line.qty||1));else QT.items.push(line);
+ App.qtSyncForm();render(false);
+ var sc=document.getElementById("qt-scan");if(sc)sc.focus();
+ toast("Added: "+line.name)};
+App.qtAddProduct=function(id){var p=modProd(id);if(!p)return toast("Product not found");
+ App.qtSyncForm();var shopId=QT.shopId||operatingShopId();
+ App.qtAddLine({productId:p.id,customBarcodeId:"",name:p.name,code:p.code||"",
+  qty:1,rate:+p.sell||0,discount:discountAmount(p,shopEntry(p,shopId)),buy:+p.buy||0})};
+App.qtAddCustom=function(id){var cb=(S.customBarcodes||[]).filter(function(x){
+  return String(x.id)===String(id)})[0];if(!cb)return toast("Product not found");
+ App.qtAddLine({productId:"",customBarcodeId:cb.id,name:cb.name,code:cb.code||"",
+  qty:1,rate:+cb.price||0,discount:+cb.discount||0,buy:0})};
+App.qtScan=function(code){code=String(code||"").trim();if(!code)return;
+ App.qtSyncForm();var shopId=QT.shopId||operatingShopId();
+ var p=S.products.filter(function(x){return String(x.code)===code})[0];
+ if(p)return App.qtAddProduct(p.id);
+ var cb=findCustomBarcode(code,shopId);
+ if(cb)return App.qtAddCustom(cb.id);
+ toast("No product exist with this barcode");
+ var sc=document.getElementById("qt-scan");if(sc){sc.value="";sc.focus()}};
+App.qtSearch=function(q){var list=document.getElementById("ddlist-quotation");
+ if(!list)return;q=String(q||"").trim().toLowerCase();
+ if(!q){list.hidden=true;list.innerHTML="";return}
+ App.qtSyncForm();var shopId=QT.shopId||operatingShopId();
+ var rows=searchProducts(q,50);
+ var cbRows=(S.customBarcodes||[]).filter(function(x){
+  return String(x.shopId)===String(shopId)&&
+   (x.name+" "+x.code).toLowerCase().indexOf(q)>=0});
+ list.innerHTML=(rows.length||cbRows.length)?rows.map(function(x){
+  var e=shopEntry(x,shopId),st=e?Math.max(0,branchAvailableQty(x,shopId)):0;
+  return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.qtAddProduct('+jsArg(x.id)+')">'+
+   '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+'</small></span>'+
+   '<span class="dd-right">'+ddPriceHtml(x,bestPrice(x,shopId))+
+   '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")+
+  cbRows.map(function(x){var cp=Math.max(0,(+x.price||0)-(+x.discount||0));
+   return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.qtAddCustom('+jsArg(x.id)+')">'+
+    '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code)+' · Custom Barcode</small></span>'+
+    '<span class="dd-right"><b>৳'+money(cp)+'</b><span class="stockpill ok">No Stock</span></span></button>'}).join("")
+  :'<div class="dd-empty">Product not found</div>';
+ list.hidden=false};
+App.qtField=function(idx,k,v){var i=QT.items[idx];if(!i)return;
+ var val=parseFloat(v)||0;
+ if(k==="qty"){if(!(val>0)){toast("Quantity must be more than 0");render(false);return}i.qty=val}
+ else if(k==="discount"){if(val<0){toast("Discount cannot be negative");render(false);return}
+  var buy=+i.buy||0;var p=i.productId?modProd(i.productId):null;
+  if(p)buy=+p.buy||0;
+  var maxD=i.customBarcodeId?(+i.rate||0):Math.max(0,(+i.rate||0)-buy);
+  if(val>maxD){val=maxD;toast("Discount cannot take price below Purchase Price — maximum discount ৳"+money(maxD))}
+  i.discount=val}
+ App.qtSyncForm();render(false)};
+App.qtRemove=function(idx){QT.items.splice(idx,1);App.qtSyncForm();render(false)};
+App.qtClear=function(){QT.items=[];QT.customer="";QT.customerId="";QT.phone="";QT.note="";render(false)};
+App.qtListSearch=function(v){App.qtSyncForm();ui("quotationbill").q=v;render(false);
+ var el=document.getElementById("qt-list-search");
+ if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}};
+App.qtSave=async function(printMode){
+ if(!can("quotationbill","create"))return denyPerm("quotationbill","create");
+ App.qtSyncForm();
+ if(!QT.items.length)return toast("Add at least one product");
+ var shopId=QT.shopId||operatingShopId();
+ var payload={branch_id:+shopId||undefined,
+  customer_id:QT.customerId&&/^\d+$/.test(QT.customerId)?+QT.customerId:null,
+  customer_name:QT.customer||"",phone:QT.phone||"",note:QT.note||"",
+  items:QT.items.map(function(i){return{
+   product_id:i.productId&&/^\d+$/.test(i.productId)?+i.productId:null,
+   custom_barcode_id:i.customBarcodeId&&/^\d+$/.test(i.customBarcodeId)?+i.customBarcodeId:null,
+   qty:+i.qty||0,discount:+i.discount||0}})};
+ var r=await modApi("/api/quotations",payload);
+ if(r==="blocked")return;
+ var saved=null;
+ if(r){saved=modArr("quotations").filter(function(x){
+   return String(x.id)===String(r.id)})[0]||
+  {id:r.id,no:r.quotation_no,shopId:shopId,customer:QT.customer,
+   phone:QT.phone,note:QT.note,date:today(),status:"open",
+   total:r.total,items:QT.items.slice(),
+   createdByUsername:currentUser().userId||currentUser().name};}
+ else{var t=qtTotals(QT.items);
+  saved={id:uid("qt"),no:"QT-"+(1001+modArr("quotations").length),
+   shopId:shopId,customer:QT.customer,customerId:QT.customerId,
+   phone:QT.phone,note:QT.note,date:today(),status:"open",
+   subtotal:t.subtotal,discountTotal:t.discount,total:t.total,
+   items:JSON.parse(JSON.stringify(QT.items)),
+   createdBy:currentUser().name,
+   createdByUsername:currentUser().userId||currentUser().name};
+  modArr("quotations").unshift(saved);persistDemo()}
+ QT.items=[];QT.customer="";QT.customerId="";QT.phone="";QT.note="";
+ render(false);toast("Quotation saved — "+saved.no);
+ if(printMode&&can("quotationbill","print"))
+  printHtml(qtPrintHtml(saved,printMode==="pos"),true)};
+App.qtPrint=function(id,pos){
+ if(!can("quotationbill","print"))return denyPerm("quotationbill","print");
+ var x=modArr("quotations").filter(function(r){return String(r.id)===String(id)})[0];
+ if(!x)return toast("Quotation not found");
+ printHtml(qtPrintHtml(x,!!pos),true)};
+App.qtDelete=function(id){
+ if(!can("quotationbill","delete"))return denyPerm("quotationbill","delete");
+ var x=modArr("quotations").filter(function(r){return String(r.id)===String(id)})[0];
+ if(!x)return toast("Quotation not found");
+ confirmModal("Delete quotation "+(x.no||x.id)+", total ৳"+money(x.total)+"? No stock or account will change.",async function(){
+  var r=await modApi("/api/quotations/"+id,{}, "DELETE");
+  if(r==="blocked")return;
+  if(!r){S.quotations=modArr("quotations").filter(function(r2){
+    return String(r2.id)!==String(id)});persistDemo();render(false)}
+  toast("Quotation deleted")})};
+App.qtSelectPos=function(id){
+ if(!can("newinvoice","create"))return denyPerm("newinvoice","create");
+ var x=modArr("quotations").filter(function(r){return String(r.id)===String(id)})[0];
+ if(!x)return toast("Quotation not found");
+ if(!(x.items||[]).length)return toast("Quotation has no product");
+ DRAFT=newDraft("sale");DRAFT.shopId=x.shopId||operatingShopId();
+ if(x.customer&&!isWalkInCustomer(x.customer)){
+  DRAFT.party=x.customer;DRAFT.partyId=x.customerId||""}
+ DRAFT.note="Quotation "+(x.no||x.id);
+ DRAFT.items=x.items.map(function(i){
+  var p=i.productId?modProd(i.productId):null;
+  var cb=i.customBarcodeId?(S.customBarcodes||[]).filter(function(c){
+   return String(c.id)===String(i.customBarcodeId)})[0]:null;
+  var rate=+i.rate||(p?+p.sell||0:cb?+cb.price||0:0);
+  var disc=+i.discount||0;
+  return{productId:p?p.id:"",customBarcodeId:cb?cb.id:(i.customBarcodeId||""),
+   name:i.name,code:i.code||(p?p.code:cb?cb.code:""),
+   desc:cb?"Custom Barcode":(p&&p.desc?p.desc:""),note:"",
+   price:Math.max(0,rate-disc),rate:rate,discAmt:disc,
+   sell:rate,buy:p?+p.buy||0:0,qty:+i.qty||1}});
+ x.status="selected";
+ if(window.AD360&&AD360.api&&AD360.online&&/^\d+$/.test(String(x.id))){
+  AD360.api("/api/quotations/"+x.id+"/select-pos",{method:"POST",body:{}})
+   .catch(function(){})}
+ FOCUS_SCAN=true;FORM_RESET_PENDING=true;
+ location.hash="#/newinvoice";render(false);
+ toast("Quotation "+(x.no||x.id)+" loaded to POS — take payment and print")};
+
 App.bkSearch=function(v,route){ui(route||"advancebooking").q=v;
  var keep={};["bk-customer","bk-phone","bk-shop","bk-product","bk-qty","bk-discount","bk-advance","bk-account","bk-delivery"].forEach(function(id){var e=document.getElementById(id);if(e)keep[id]=e.value});
  render(false);
@@ -12842,6 +13059,7 @@ function render(scroll){
   var _wantFocus=(FOCUS_SCAN||scroll===true)&&!_keepFocus;FOCUS_SCAN=false;
   if(_wantFocus)setTimeout(function(){focusScan(true)},40)}
  if(route==="stockcheck")setTimeout(function(){var i=document.getElementById("sc-input");if(i)i.focus()},60);
+ if(route==="quotationbill")setTimeout(function(){var i=document.getElementById("qt-scan");if(i)i.focus()},60);
  if(route==="invoiceeditlist"){
   openModal("Invoice Edit List",tableHtml(["#","Invoice No","Last Update","Updated By","Times"],
    S.editLog.map(function(r,i){return{cells:[i+1,esc(r.no),esc(r.when),esc(r.by),r.times]}}))+

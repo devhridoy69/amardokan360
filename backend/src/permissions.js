@@ -11,7 +11,7 @@ const PAGES={
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',backup:'vce',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'vced',menulayout:'ve'},
  warehouse:{warehouses:'vcedp',stocktransfer:'vcepx',rackmanagement:'vcedp'},
  hrm:{employees:'vced',attendance:'vced',salary:'vcedp'},
- morefeatures:{stockcheck:'v'},
+ morefeatures:{stockcheck:'v',quotationbill:'vcedp'},
  logs:{activitylogs:'vp'}};
 const CODE={v:'view',c:'create',e:'edit',d:'delete',p:'print',x:'crossbranch',g:'exchange',t:'return'};
 const ACTIONS=['view','create','edit','delete','print','crossbranch','exchange','return'];
@@ -29,7 +29,7 @@ function preset(name){
  return{home:['view'],selfdashboard:['view'],purchaserequisition:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','create','print'],
   newproduct:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
-  stockcheck:['view'],
+  stockcheck:['view'],quotationbill:['view','create','print'],
   cashiershift:['view','create'],openingbalance:['view','create','edit','print'],
   closingbalance:['view','create','edit','print'],advancebooking:['view','create'],preorderpayment:['view','print'],draftlist:['view','edit','delete'],syncfailed:['view','edit']};}
 // Validate/sanitize a permission map from Admin input. Unknown pages/actions

@@ -2712,6 +2712,177 @@ module.exports=async app=>{
    await audit(req,'Purchase Requisition Delete',out.requisition_no,out.branch_id);
    return{ok:true,id:rid};});
 
+
+ // ---------- Quotation Bill (More Features, totally separate) ----------
+ // A quotation is only a price estimate: it NEVER touches stock,
+ // accounts, cash ledger, customer due or dashboard. Money/stock move
+ // only when the quotation is selected into POS and a normal sale is
+ // saved there. Tables are created lazily (idempotent DDL) and by
+ // migration 2026-12-26-quotation-bill.sql.
+ let qtTablesReady=null;
+ function ensureQtTables(){
+  if(!qtTablesReady)qtTablesReady=(async()=>{
+   await pool.query(`CREATE TABLE IF NOT EXISTS quotations(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    quotation_no VARCHAR(30) NOT NULL UNIQUE,
+    branch_id BIGINT UNSIGNED NOT NULL,
+    customer_id BIGINT UNSIGNED NULL,customer_name VARCHAR(160) NULL,
+    phone VARCHAR(40) NULL,note VARCHAR(500) NULL,
+    status ENUM('open','selected','cancelled') NOT NULL DEFAULT 'open',
+    subtotal DECIMAL(14,2) NOT NULL DEFAULT 0,
+    discount_total DECIMAL(14,2) NOT NULL DEFAULT 0,
+    total DECIMAL(14,2) NOT NULL DEFAULT 0,
+    created_by BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+     ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_qt_branch_status(branch_id,status,created_at)) ENGINE=InnoDB`);
+   await pool.query(`CREATE TABLE IF NOT EXISTS quotation_items(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    quotation_id BIGINT UNSIGNED NOT NULL,
+    product_id BIGINT UNSIGNED NULL,
+    custom_barcode_id BIGINT UNSIGNED NULL,
+    product_name VARCHAR(180) NOT NULL,code VARCHAR(80) NULL,
+    qty DECIMAL(12,3) NOT NULL,rate DECIMAL(12,2) NOT NULL DEFAULT 0,
+    discount DECIMAL(12,2) NOT NULL DEFAULT 0,
+    line_total DECIMAL(14,2) NOT NULL DEFAULT 0,
+    INDEX idx_qti_qt(quotation_id)) ENGINE=InnoDB`);
+  })().catch(e=>{qtTablesReady=null;throw e;});
+  return qtTablesReady;}
+ const qtSelect=`SELECT qt.*,b.name branch_name,
+   COALESCE(u.full_name,u.username) created_by_name,u.username created_by_username
+  FROM quotations qt JOIN branches b ON b.id=qt.branch_id
+  LEFT JOIN users u ON u.id=qt.created_by`;
+ async function attachQt(rows){
+  if(!rows.length)return rows;
+  const ids=rows.map(r=>r.id);
+  const items=await q(`SELECT * FROM quotation_items
+   WHERE quotation_id IN (${ids.map(()=>'?').join(',')}) ORDER BY id`,ids);
+  attach(rows,items,'quotation_id');return rows;}
+ app.get('/quotations',{preHandler:requirePerm('quotationbill','view')},
+  async req=>{
+   await ensureQtTables();
+   resolveBranch(req,req.query.branch_id);
+   const scope=branchScope(req,'qt.branch_id');
+   const where=[scope.sql];const args=[...scope.params];
+   if(req.query.search){
+    where.push('(qt.quotation_no LIKE ? OR qt.customer_name LIKE ? OR qt.phone LIKE ?)');
+    const l='%'+String(req.query.search).replace(/[%_\\]/g,'\\$&')+'%';
+    args.push(l,l,l);}
+   const rows=await q(`${qtSelect} WHERE ${where.join(' AND ')}
+    ORDER BY qt.id DESC LIMIT 200`,args);
+   await attachQt(rows);
+   return{data:rows,quotations:rows};});
+ app.post('/quotations',{preHandler:requirePerm('quotationbill','create')},
+  async(req,reply)=>{
+   await ensureQtTables();
+   const branchId=resolveBranch(req,req.body.branch_id,{required:true});
+   if(!Array.isArray(req.body.items)||!req.body.items.length)
+    throw bad('Quotation items required');
+   if(req.body.items.length>500)throw bad('Too many quotation items (max 500)');
+   const out=await tx(async conn=>{
+    const idem=await idemBegin(conn,req,'quotation',branchId);
+    if(idem.replay)return idem.replay;
+    let customerId=null,customerName=clean(req.body.customer_name,160),
+     phone=clean(req.body.phone,40);
+    if(id(req.body.customer_id)){
+     const c=await one(`SELECT id,name,mobile,branch_id FROM customers
+      WHERE id=? AND status='active'`,[id(req.body.customer_id)],conn);
+     if(!c)throw bad('Selected customer was not found');
+     if(c.branch_id&&Number(c.branch_id)!==Number(branchId))
+      throw bad('Selected customer belongs to another branch');
+     customerId=c.id;customerName=c.name;phone=phone||c.mobile||null;}
+    const merged=new Map();
+    for(const it of req.body.items){
+     const qty=Number(it&&it.qty);
+     if(!Number.isFinite(qty)||!(qty>0)||qty>100000)
+      throw bad('Invalid quantity in quotation');
+     const discC=cents(it.discount||0);
+     if(discC<0)throw bad('Discount cannot be negative');
+     let line;
+     if(id(it.custom_barcode_id)){
+      const cb=await one(`SELECT * FROM custom_barcode_products
+       WHERE id=? AND branch_id=?`,[id(it.custom_barcode_id),branchId],conn);
+      if(!cb)throw bad('A custom barcode product is not available in this branch');
+      const rateC=cents(cb.price);
+      if(discC>rateC)throw bad(
+       `Discount for ${cb.name} cannot exceed its price`);
+      line={product_id:null,custom_barcode_id:cb.id,
+       product_name:cb.name,code:cb.code,qty,rate:taka(rateC),
+       discount:taka(discC)};}
+     else{
+      const pid=id(it.product_id);
+      if(!pid)throw bad('Quotation product is required');
+      const prod=await one(`SELECT * FROM products
+       WHERE id=? AND status='active'`,[pid],conn);
+      if(!prod)throw bad('A quotation product is not available');
+      // Rate is the product sell price; client-sent rate is ignored.
+      // Discount never takes the price below Purchase Price.
+      const rateC=cents(prod.sell_price),buyC=cents(prod.buy_price);
+      const maxDiscC=Math.max(0,rateC-buyC);
+      if(discC>maxDiscC)throw bad(
+       `Discount for ${prod.name} cannot take price below Purchase Price`+
+       ` — maximum discount ${taka(maxDiscC)}`);
+      line={product_id:pid,custom_barcode_id:null,
+       product_name:prod.name,code:prod.barcode||null,qty,
+       rate:taka(rateC),discount:taka(discC)};}
+     const key=`${line.product_id||'cb'+line.custom_barcode_id}@${cents(line.discount)}`;
+     const cur=merged.get(key);
+     if(cur)cur.qty+=qty;else merged.set(key,line);}
+    const lines=[...merged.values()];
+    let subC=0,discTotC=0,totalC=0;
+    for(const l of lines){
+     const rateC=cents(l.rate),discC=cents(l.discount);
+     l.line_total=taka(Math.round((rateC-discC)*l.qty));
+     subC+=Math.round(rateC*l.qty);
+     discTotC+=Math.round(discC*l.qty);
+     totalC+=cents(l.line_total);}
+    const r=await q(`INSERT INTO quotations(quotation_no,branch_id,
+      customer_id,customer_name,phone,note,status,subtotal,
+      discount_total,total,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+     [`TMP-${crypto.randomBytes(10).toString('hex')}`,branchId,customerId,
+      customerName||null,phone||null,clean(req.body.note,500),'open',
+      taka(subC),taka(discTotC),taka(totalC),req.user.id],conn);
+    const no=`QT-${1000+r.insertId}`;
+    await q(`UPDATE quotations SET quotation_no=? WHERE id=?`,[no,r.insertId],conn);
+    for(const l of lines)await q(`INSERT INTO quotation_items
+      (quotation_id,product_id,custom_barcode_id,product_name,code,qty,
+       rate,discount,line_total) VALUES(?,?,?,?,?,?,?,?,?)`,
+     [r.insertId,l.product_id,l.custom_barcode_id,l.product_name,l.code,
+      l.qty,l.rate,l.discount,l.line_total],conn);
+    const result={ok:true,id:r.insertId,quotation_no:no,branch_id:branchId,
+     customer_id:customerId,customer_name:customerName,phone,
+     status:'open',subtotal:taka(subC),discount_total:taka(discTotC),
+     total:taka(totalC),items:lines};
+    await idemComplete(conn,idem,result,r.insertId);return result;});
+   if(!out.idempotent_replay)await audit(req,'Quotation Create',
+    out.quotation_no,branchId);
+   reply.code(201);return out;});
+ app.post('/quotations/:id/select-pos',
+  {preHandler:requirePerm('quotationbill','edit')},async req=>{
+   await ensureQtTables();
+   const qid=reqId(req.params.id,'Quotation');
+   const row=await one(`SELECT * FROM quotations WHERE id=?`,[qid]);
+   if(!row)throw notFound('Quotation not found');
+   resolveBranch(req,row.branch_id);
+   await q(`UPDATE quotations SET status='selected' WHERE id=?`,[qid]);
+   await audit(req,'Quotation Select to POS',row.quotation_no,row.branch_id);
+   return{ok:true,id:qid,quotation_no:row.quotation_no,status:'selected'};});
+ app.delete('/quotations/:id',
+  {preHandler:requirePerm('quotationbill','delete')},async req=>{
+   await ensureQtTables();
+   const qid=reqId(req.params.id,'Quotation');
+   const out=await tx(async conn=>{
+    const cur=await one(`SELECT * FROM quotations WHERE id=? FOR UPDATE`,
+     [qid],conn);
+    if(!cur)throw notFound('Quotation not found');
+    resolveBranch(req,cur.branch_id);
+    await q(`DELETE FROM quotation_items WHERE quotation_id=?`,[qid],conn);
+    await q(`DELETE FROM quotations WHERE id=?`,[qid],conn);
+    return cur;});
+   await audit(req,'Quotation Delete',out.quotation_no,out.branch_id);
+   return{ok:true,id:qid};});
+
  // ---------- Purchase Return list / print data ----------
  // Returns are recorded on the purchase itself (returned_amount,
  // return_date, per-item returned_qty) plus refund ledger rows; this

@@ -293,6 +293,42 @@ test("render smoke: dashboard, every route, POS search, receipt",
       assert.equal(sumMap["Payment Received — Cash"], 40);
       assert.equal(sumMap["Payment Received Total"], 40);
       w.AD360_TOTALS = savedTotals;
+      // Column hide/show: hidden columns leave screen table,
+      // LAST_REPORT (preview/PDF/POS) and LAST_TABLE (Excel/Copy);
+      // footer totals stay under their visible columns; the
+      // preference saves per user and Show All restores.
+      w.render(false);
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.querySelector("main .colsel"), "Columns selector present");
+      const allCols = w.LAST_REPORT.salesreport.cols.slice();
+      assert.ok(allCols.includes("Purchase") && allCols.includes("Gross Profit"));
+      w.App.toggleReportCol("salesreport", "Purchase", false);
+      w.App.toggleReportCol("salesreport", "Gross Profit", false);
+      await new Promise((res) => setTimeout(res, 150));
+      const visCols = w.LAST_REPORT.salesreport.cols;
+      assert.ok(!visCols.includes("Purchase"), "hidden from print data");
+      assert.ok(!visCols.includes("Gross Profit"), "hidden profit from print data");
+      assert.equal(w.LAST_TABLE.salesreport.cols.join("|"), visCols.join("|"),
+        "Excel/Copy columns match visible columns");
+      assert.equal(w.LAST_REPORT.salesreport.footer.length, visCols.length,
+        "footer aligned to visible columns");
+      assert.ok(w.LAST_REPORT.salesreport.rows.every(
+        (r) => r.cells.length === visCols.length), "rows aligned");
+      const ths = [...d.querySelectorAll("main table.tbl thead th")]
+        .map((x) => x.textContent.trim());
+      assert.ok(!ths.includes("Purchase") && ths.includes("Total Bill"),
+        "screen table hides column, keeps Total Bill");
+      const savedPref = JSON.parse(w.localStorage.getItem(
+        "ad360-colhide-" + w.S.currentUserId + "-salesreport") || "[]");
+      assert.equal(savedPref.sort().join("|"), "Gross Profit|Purchase",
+        "preference saved per user");
+      assert.equal(
+        (w.REPORT_COL_HIDDEN.salesreport || []).slice().sort().join("|"),
+        "Gross Profit|Purchase", "preference ready for server sync");
+      w.App.showAllReportCols("salesreport");
+      await new Promise((res) => setTimeout(res, 150));
+      assert.equal(w.LAST_REPORT.salesreport.cols.join("|"), allCols.join("|"),
+        "Show All restores every column");
       w.location.hash = "#/newinvoice";
       await new Promise((res) => setTimeout(res, 250));
       const search = d.getElementById("inv-prod");

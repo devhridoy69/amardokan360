@@ -1541,6 +1541,13 @@
       if (window.applyTheme) applyTheme();
       if (pref.labelOrient && window.setLabelOrient) setLabelOrient(pref.labelOrient);
       if (pref.paperSize && S.business) S.business.paperSize = pref.paperSize;
+      if (pref.reportCols && typeof pref.reportCols === "object") {
+        window.REPORT_COL_HIDDEN = pref.reportCols;
+        if (typeof REPORT_COL_HIDDEN !== "undefined") {
+          Object.keys(REPORT_COL_HIDDEN).forEach(function (k) { delete REPORT_COL_HIDDEN[k]; });
+          Object.assign(REPORT_COL_HIDDEN, pref.reportCols);
+        }
+      }
     } catch (e) {}
     prefsApplying = false;
   }
@@ -1551,7 +1558,8 @@
       api("/api/me/preferences", { method: "PUT", body: {
         colorTheme: window.COLOR_THEME, mode: window.THEME,
         labelOrient: window.LABEL_ORIENT,
-        paperSize: S.business && S.business.paperSize } }).catch(function () {});
+        paperSize: S.business && S.business.paperSize,
+        reportCols: window.REPORT_COL_HIDDEN || {} } }).catch(function () {});
     }, 600);
   }
   function syncLogo() {
@@ -3290,7 +3298,8 @@
         : "Menu layout reset to default for every user");
       return true;
     } catch (e) {
-      if (typeof MENU_DRAFT !== "undefined") MENU_DRAFT = null;
+      /* Keep the draft (untick/rename/drag) so the user can fix the
+         password and press Save Layout again — changes are not lost. */
       if (window.render) render(false);
       if (window.toast) toast("Menu layout was not saved — " +
         ((e && e.message) || "please try again"));

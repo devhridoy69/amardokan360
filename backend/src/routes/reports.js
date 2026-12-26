@@ -933,14 +933,15 @@ module.exports=async app=>{
     if(cv&&Array.isArray(cv.deleted))curDeleted=cv.deleted.map(String);}catch{}
    const changed=curDeleted.length!==deleted.length
     ||curDeleted.some(r=>!deleted.includes(r));
-   if(changed){
-    if(!['admin','superadmin'].includes(req.user.role))
-     throw forbidden('Only Admin can delete or restore a module');
-    const pw=req.body&&req.body.password;
-    if(!pw)throw bad('Password is required to delete or restore a module');
-    const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
-    if(!u||!await checkPassword(pw,u.password_hash))
-     throw bad('Incorrect password — module was not deleted or restored');}}
+   if(changed&&!['admin','superadmin'].includes(req.user.role))
+    throw forbidden('Only Admin can delete or restore a module');
+   // Every menu layout save (untick/rename/drag/delete/restore)
+   // requires the current user's password — no password, no save.
+   const pw=req.body&&req.body.password;
+   if(!pw)throw bad('Password is required to save the menu layout');
+   const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
+   if(!u||!await checkPassword(pw,u.password_hash))
+    throw bad('Incorrect password — menu layout was not saved');}
   if(key==='logo'&&req.body?.value){
    const v=String(req.body.value);
    if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(v)||v.length>2_800_000)
@@ -952,14 +953,13 @@ module.exports=async app=>{
    let curDeleted=[];
    try{const cv=curRow?JSON.parse(curRow.v):null;
     if(cv&&Array.isArray(cv.deleted))curDeleted=cv.deleted;}catch{}
-   if(curDeleted.length){
-    if(!['admin','superadmin'].includes(req.user.role))
-     throw forbidden('Only Admin can delete or restore a module');
-    const pw=req.body&&req.body.password;
-    if(!pw)throw bad('Password is required to delete or restore a module');
-    const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
-    if(!u||!await checkPassword(pw,u.password_hash))
-     throw bad('Incorrect password — module was not deleted or restored');}}
+   if(curDeleted.length&&!['admin','superadmin'].includes(req.user.role))
+    throw forbidden('Only Admin can delete or restore a module');
+   const pw=req.body&&req.body.password;
+   if(!pw)throw bad('Password is required to save the menu layout');
+   const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
+   if(!u||!await checkPassword(pw,u.password_hash))
+    throw bad('Incorrect password — menu layout was not saved');}
   const cur=await one(`SELECT v,updated_at FROM settings WHERE k=?`,[key]);
   const base=req.body?.base_updated_at;
   if(cur&&base&&new Date(cur.updated_at).toISOString()!==String(base)){
@@ -1002,6 +1002,12 @@ module.exports=async app=>{
   if(['light','dark'].includes(b.mode))pref.mode=b.mode;
   if(['landscape','portrait'].includes(b.labelOrient))pref.labelOrient=b.labelOrient;
   if(['58mm','80mm','A5','A4'].includes(b.paperSize))pref.paperSize=b.paperSize;
+  if(b.reportCols&&typeof b.reportCols==='object'&&!Array.isArray(b.reportCols)){
+   const rc={};
+   for(const [route,cols] of Object.entries(b.reportCols).slice(0,20)){
+    if(!/^[a-z0-9_-]{1,60}$/i.test(route)||!Array.isArray(cols))continue;
+    rc[route]=cols.filter(x=>typeof x==='string'&&x.length<=60).slice(0,40);}
+   pref.reportCols=rc;}
   const cur=await one(`SELECT v FROM settings WHERE k=?`,['pref_'+req.user.id]);
   let old={};try{old=cur?JSON.parse(cur.v):{}}catch{}
   const merged={...old,...pref};

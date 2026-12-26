@@ -40,7 +40,26 @@ test("menu layout: admin delete module with password, protected, restore",()=>{
  const reports=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","src","routes","reports.js"),"utf8");
  for(const t of ["menuDeleteModule","menuRestoreModule","menuPasswordModal","Deleted Modules","MENU_DELETED"])
   assert.ok(html2.includes(t),t);
- assert.ok(reports.includes("Incorrect password — module was not deleted or restored"));
+ assert.ok(reports.includes("Incorrect password — menu layout was not saved"));
  assert.ok(reports.includes("This module cannot be deleted"));
  assert.ok(reports.includes("Only Admin can delete or restore a module"));
+});
+
+test("menu layout: every Save Layout asks password, wrong/no password no save",()=>{
+ const api2=fs.readFileSync(path.join(ROOT,"frontend/public/api-client.js"),"utf8");
+ const rep=fs.readFileSync(path.join(ROOT,"backend/src/routes/reports.js"),"utf8");
+ // Save always opens password modal (untick/rename/drag/delete/restore)
+ assert.ok(html.includes('App.menuPasswordModal("Save Menu Layout"'));
+ assert.ok(html.includes("Enter your password to save this menu layout for every user."));
+ assert.ok(html.includes('App.menuPasswordModal("Reset Menu Layout"'));
+ // no direct save without password from menuSave/reset
+ assert.ok(!html.includes("AD360.saveMenuLayout(clean);"));
+ assert.ok(!html.includes("AD360.saveMenuLayout(null);"));
+ // backend requires + verifies password on every menu_layout write
+ assert.ok(rep.includes("Password is required to save the menu layout"));
+ assert.ok(rep.includes("Incorrect password — menu layout was not saved"));
+ assert.ok((rep.match(/checkPassword\(pw,u\.password_hash\)/g)||[]).length>=2);
+ // failed save keeps draft so untick is not lost; delete/restore roll back
+ assert.ok(!api2.includes('MENU_DRAFT = null;\n      if (window.render) render(false);\n      if (window.toast) toast("Menu layout was not saved'));
+ assert.ok(html.includes("menuSaveWithPassword(pw,before)"));
 });

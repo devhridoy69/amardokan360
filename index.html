@@ -2618,6 +2618,18 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
 .menu-check:disabled{cursor:not-allowed;opacity:.55}
 .menu-empty{border:1.5px dashed var(--line,#ccc);border-radius:11px;padding:14px;text-align:center;opacity:.65}
 @media(max-width:640px){.menu-grid{grid-template-columns:1fr}}
+.exportrow button,button.printbtn{background:#000!important;color:#fff!important;border:1px solid #000!important}
+.exportrow button:hover,button.printbtn:hover{background:#fff!important;color:#000!important;border-color:#000!important;box-shadow:0 0 0 2px #000 inset}
+.colsel{position:relative}
+.colsel>summary{list-style:none;cursor:pointer;background:#000;color:#fff;border:1px solid #000;border-radius:999px;padding:8px 14px;font-weight:600;font-size:12.5px;min-height:36px;display:inline-flex;align-items:center;white-space:nowrap}
+.colsel>summary:hover{background:#fff;color:#000;box-shadow:0 0 0 2px #000 inset}
+.colsel>summary::-webkit-details-marker{display:none}
+.colsel-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:80;background:var(--card,#fff);color:var(--ink,#111);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:10px;min-width:215px;max-height:330px;overflow:auto;text-align:left}
+.colsel-panel label{display:flex;gap:8px;align-items:center;padding:5px 6px;font-size:13px;cursor:pointer;border-radius:6px}
+.colsel-panel label:hover{background:var(--mint)}
+.colsel-panel input{width:16px;height:16px;accent-color:#000}
+.colsel-all{width:100%;margin-top:8px;background:#000;color:#fff;border:1px solid #000;border-radius:999px;padding:7px 12px;font-weight:600;font-size:12.5px;cursor:pointer}
+.colsel-all:hover{background:#fff;color:#000}
 </style>
 </head>
 <body>
@@ -3456,7 +3468,7 @@ function renderMenuLayout(){
  if(!can("menulayout","view"))
   return card("Menu Category Layout","grid",'<div class="empty">'+ic("lock")+' Menu layout permission required — ask Admin to grant it.</div>');
  var d=menuDraft(),edit=can("menulayout","edit");
- var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, tick/untick a module to show/hide it, or create a new category. Unticked modules are hidden for every user and their page cannot be opened until ticked again. <b>Save Layout</b> applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
+ var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, tick/untick a module to show/hide it, or create a new category. Unticked modules are hidden for every user and their page cannot be opened until ticked again. <b>Save Layout</b> asks for your password, then applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
   '<div class="toolbar no-print menu-tools">'+
   (edit?'<input class="in" id="menu-new-cat" placeholder="New category name" style="max-width:240px">'+
    '<select class="in" id="menu-new-icon" style="max-width:150px">'+MENU_ICONS.map(function(i){return '<option value="'+i+'">'+i+'</option>'}).join("")+'</select>'+
@@ -3843,6 +3855,32 @@ function renderSimple(route){
  return c.dark?card("",null,body):card("",null,body);
 }
 var REPORTS={};var LAST_REPORT={};
+/* Per-user report column hide/show (Sales Report): tick = visible.
+   Hidden columns are removed before screen table, LAST_REPORT
+   (print preview / PDF / POS) and regTable (Excel / Copy) are
+   built, so every output shows the same visible columns and the
+   footer totals stay under their own columns. Preference saves
+   per user: localStorage + server preferences sync. */
+var REPORT_COL_HIDDEN=window.REPORT_COL_HIDDEN||{};
+var LAST_ALL_COLS={};
+function colHiddenList(route){
+ var v=REPORT_COL_HIDDEN[route];
+ if(Array.isArray(v))return v.slice();
+ try{var raw=localStorage.getItem("ad360-colhide-"+(S.currentUserId||"")+"-"+route);
+  var arr=raw?JSON.parse(raw):[];return Array.isArray(arr)?arr:[]}catch(e){return[]}}
+function saveColHidden(route,list){
+ REPORT_COL_HIDDEN[route]=list;window.REPORT_COL_HIDDEN=REPORT_COL_HIDDEN;
+ try{localStorage.setItem("ad360-colhide-"+(S.currentUserId||"")+"-"+route,JSON.stringify(list))}catch(e){}
+ if(window.AD360&&AD360.syncPreferences)AD360.syncPreferences()}
+function colSelHtml(route,allCols,hidden){
+ return '<details class="colsel no-print"'+(ui(route).colOpen?" open":"")+'>'
+  +'<summary title="Show or hide columns">Columns &#9662;</summary>'
+  +'<div class="colsel-panel">'
+  +allCols.map(function(cl){
+    return '<label><input type="checkbox"'+(hidden.indexOf(cl)>=0?"":" checked")
+     +' onchange="App.toggleReportCol('+jsArg(route)+','+jsArg(cl)+',this.checked)">'+esc(cl)+'</label>'}).join("")
+  +'<button type="button" class="colsel-all" onclick="App.showAllReportCols('+jsArg(route)+')">Show All Columns</button>'
+  +'</div></details>'}
 function renderReport(route){
  var c=REPORTS[route],u=ui(route);
  if(c.per&&!u.perTouched)u.per=c.per;
@@ -3856,6 +3894,16 @@ function renderReport(route){
    rows=rows.map(function(r){return{cells:r.cells.filter(function(x,i){return !_hide[i]})}});
    if(data.raw)data.raw=data.raw.map(function(r){return r.filter(function(x,i){return !_hide[i]})});
    if(data.footer)data.footer=data.footer.filter(function(x,i){return !_hide[i]})}}
+ var _allCols=cols.slice(),_hiddenCols=[];
+ if(c.colSelect){LAST_ALL_COLS[route]=_allCols;
+  _hiddenCols=colHiddenList(route).filter(function(n){return _allCols.indexOf(n)>=0});
+  if(_hiddenCols.length>=_allCols.length)_hiddenCols=[];
+  if(_hiddenCols.length){var _hc={};
+   _allCols.forEach(function(cl,i){if(_hiddenCols.indexOf(cl)>=0)_hc[i]=1});
+   cols=cols.filter(function(cl,i){return !_hc[i]});
+   rows=rows.map(function(r){return Object.assign({},r,{cells:r.cells.filter(function(x,i){return !_hc[i]})})});
+   if(data.raw)data.raw=data.raw.map(function(r){return r.filter(function(x,i){return !_hc[i]})});
+   if(data.footer)data.footer=data.footer.filter(function(x,i){return !_hc[i]})}}
  var _totalRows=rows.length;
  if(u.q){var _q=u.q.toLowerCase();var _keep=rows.map(function(r,i){return r.cells.join(" ").replace(/<[^>]+>/g,"").toLowerCase().indexOf(_q)>=0?i:-1}).filter(function(i){return i>=0});
   rows=_keep.map(function(i){return rows[i]});if(data.raw)data.raw=_keep.map(function(i){return data.raw[i]})}
@@ -3880,7 +3928,7 @@ function renderReport(route){
   (c.subHead?'<div class="repdate" style="text-align:center;font-weight:700;color:var(--deep)">'+esc(c.subHead(u.f))+'</div>':"")+
 
   (c.note?'<p class="helper" style="text-align:center;margin:2px 0 8px">'+esc(c.note)+'</p>':"")+
-  (c.export===false?"":'<div class="toolbar no-print">'+printBtns+'<div class="sp"></div></div>'))+
+  (c.export===false?"":'<div class="toolbar no-print">'+printBtns+(c.colSelect?colSelHtml(route,_allCols,_hiddenCols):"")+'<div class="sp"></div></div>'))+
  (c.wide?'<div class="saleswide">'+tableHtml(cols,shown,data.footer)+'</div>':c.fit?'<div class="stockfit"'+(c.tableMinWidth?' style="--stock-min:'+c.tableMinWidth()+'px"':"")+'>'+tableHtml(cols,shown,data.footer,{colMeta:colMeta})+'</div>':tableHtml(cols,shown,data.footer))+
   reportSummaryHtml(data.summary)+
   '<p class="helper no-print">Total '+_totalRows+' rows'+(u.q?' · '+rows.length+' matching search':"")+'. Footer total is the grand total of the full filtered report.</p>'+
@@ -5299,7 +5347,7 @@ function salesRows(f,monthly){
    &&(!f.user||r.user===f.user)
    &&(!f.branch||String(r.shopId)===String(f.branch))});
  rs.sort(function(a,b){return a.date<b.date?-1:1});return rs}
-function salesReportCfg(title,monthly,extra){return{title:title,icon:"chart",reportTitle:"Sales Report",wide:true,paginate:true,per:20,dateRange:true,printOpts:true,noBanner:!monthly&&!extra,
+function salesReportCfg(title,monthly,extra){return{title:title,icon:"chart",reportTitle:"Sales Report",wide:true,paginate:true,per:20,dateRange:true,printOpts:true,colSelect:true,noBanner:!monthly&&!extra,
  filters:extra||dateFilters().concat([{k:"user",label:"User",type:"select",ph:"All Users",options:salesUserOpts},{k:"branch",label:"Branch",type:"select",ph:"All Branches",options:salesBranchOpts},{k:"group",label:"Category Name",type:"select",ph:"Select All",options:salesCategoryOpts}]),
  cols:["#","Invoice","Date","Customer","Product","Purchase","Qty","Return","Rate","Total Buy Price","Discount","Transport","VAT","Total Bill","Payment","Due","Gross Profit"],
  rows:function(f){var rs=salesRows(f);
@@ -6263,7 +6311,7 @@ function renderInvForm(kind){
   '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-pos" hidden></div></div>'+
   '</div>'+
   '<div class="scan-col scan-cam"><label class="fl" aria-hidden="true">&nbsp;</label><button type="button" class="btn green" onclick="App.scanAdd('+jsArg(kind)+')">'+ic("camera")+' Camera Scan</button></div>'+
-  '<div class="helper scan-helper">Ready to scan — just scan, product adds automatically · F2 search · F7 hold draft · F4 resume draft · F8 last invoice reprint · F9 save + print · '+esc(shopName(d.shopId))+' branch stock and discount apply automatically · Print scale 100%, margins None.</div></div>':"";
+  '<div class="helper scan-helper">Ready to scan — just scan, product adds automatically · F2 search · F7 hold draft · F4 resume draft · F8 last invoice reprint · F9 perform sale + print · '+esc(shopName(d.shopId))+' branch stock and discount apply automatically · Print scale 100%, margins None.</div></div>':"";
  var cols=sale?["#","Product","Price","Discount Amount","Qty","Total Amount",""]:["Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Note","Barcode",""];
  var rows=d.items.length?d.items.map(function(it,i){
    var _p=S.products.filter(function(x){return x.name===it.name})[0];var _e=_p?shopEntry(_p,d.shopId):null;var _disc=_p?discountAmount(_p,_e):0;
@@ -6323,8 +6371,8 @@ function renderInvForm(kind){
  var formRoute=sale?"newinvoice":"purchase",listRoute=sale?"invoicelist":"purchaseinvoicelist";
  var canSave=d.editId?(can(formRoute,"edit")||can(listRoute,"edit")):can(formRoute,"create");
  var bar='<div class="stickybar no-print">'+(canSave?
-  '<button type="button" class="btn" onclick="App.saveInvoice('+jsArg(kind)+',\'save\')">'+(sale?"Save Sale":"Purchase")+'</button>'+
-  (can(listRoute,"print")?'<button type="button" class="btn green" onclick="App.saveInvoice('+jsArg(kind)+',\'print\')">'+(sale?"Save + POS Print":"A4 Print")+'</button>'+(sale?"":'<button type="button" class="btn green" onclick="App.saveInvoice('+jsArg(kind)+',\'printpos\')">POS Print</button>'):"")+
+  '<button type="button" class="btn" onclick="App.saveInvoice('+jsArg(kind)+',\'save\')">'+(sale?"Perform Sale":"Purchase")+'</button>'+
+  (can(listRoute,"print")?'<button type="button" class="btn green" onclick="App.saveInvoice('+jsArg(kind)+',\'print\')">'+(sale?"Perform Sale + POS Print":"A4 Print")+'</button>'+(sale?"":'<button type="button" class="btn green" onclick="App.saveInvoice('+jsArg(kind)+',\'printpos\')">POS Print</button>'):"")+
   '<button type="button" class="btn" title="Hold this sale as draft (F7)" onclick="App.saveInvoice('+jsArg(kind)+',\'draft\')">Save as Draft</button>'
   :'<span class="helper" style="margin:0">'+ic("lock")+' '+(d.editId?"Edit":"Create")+' permission required — saving is disabled.</span>')+
   '<div class="totalbar productbar" aria-label="Total Product"><span>Total Product</span><b id="sum-productbar">'+cartProductSummary(d.items).text+'</b></div>'+
@@ -7485,7 +7533,10 @@ function stSyncHint(){var h=document.getElementById("st-stock-hint");if(h)h.text
  if(q){if(p)q.max=stAvailQty(p);else q.removeAttribute("max")}
  var c=document.getElementById("st-product-clear");if(c)c.hidden=!ST_PRODUCT_ID}
 function modTable(cols,rows){return tableHtml(cols,rows.map(function(r){return{cells:r}}))}
-function modStatusPill(s){return '<span class="stockpill '+(s==="completed"||s==="converted"||s==="closed"||s==="Active"||s==="Present"?"ok":s==="pending"||s==="booked"||s==="open"?"":"none")+'">'+esc(s||"")+'</span>'}
+function tagPrintButtons(){document.querySelectorAll("button").forEach(function(b){var t=(b.textContent||"").trim();if(/^(Print Preview|Print PDF.*|POS Print.*|Download Excel|Copy|Print|Print A4|Print POS|A4 Print|Save \+ Print|Save \+ A4 Print|Perform Sale \+ POS Print)$/.test(t))b.classList.add("printbtn")})}
+try{new MutationObserver(function(){tagPrintButtons()}).observe(document.documentElement,{childList:true,subtree:true})}catch(e){}
+function statusLabel(s){var v=String(s||"");if(v==="confirmed"||v==="completed"||v==="converted")return "Completed";return v.replace(/_/g," ").replace(/\b[a-z]/g,function(c){return c.toUpperCase()})}
+function modStatusPill(s){return '<span class="stockpill '+(s==="completed"||s==="confirmed"||s==="converted"||s==="closed"||s==="Active"||s==="Present"?"ok":s==="pending"||s==="booked"||s==="open"?"":"none")+'">'+esc(statusLabel(s))+'</span>'}
 async function modApi(path,body,method){
  if(window.AD360&&AD360.api){
   if(!AD360.online){toast("API DOWN — no server connection.");return "blocked"}
@@ -7840,7 +7891,7 @@ function counterListHtml(){
     r.expected==null?"—":"৳"+money(r.expected),
     r.physical==null?"—":"৳"+money(r.physical),
     r.difference==null?"—":"৳"+money(r.difference),
-    '<span class="chip">'+esc(r.status)+"</span>",act]}))}
+    '<span class="chip">'+esc(statusLabel(r.status))+"</span>",act]}))}
 function counterTodayHtml(){
  var rows=counterBalanceRows().filter(function(r){return r.date===today()});
  if(!rows.length)return "";
@@ -7852,7 +7903,7 @@ function counterTodayHtml(){
     esc(shopName(r.shopId)),esc(r.shiftName||"Full-Day"),"৳"+money(r.opening),
     r.expected==null?"—":"৳"+money(r.expected),
     r.physical==null?"—":"৳"+money(r.physical),
-    '<span class="chip">'+esc(r.status)+"</span>"]})))}
+    '<span class="chip">'+esc(statusLabel(r.status))+"</span>"]})))}
 function openingAdjustmentsHtml(){
  if(!isAdminUser())return "";
  var rows=scopedRows(modArr("openingAdjustments"));
@@ -8501,7 +8552,7 @@ function renderQuotationBill(){
    '<button type="button" class="act del" title="Remove" onclick="App.qtRemove('+idx+')">'+ic("trash")+'</button>']});
  var create=can("quotationbill","create");
  return card("Quotation Bill","file",moduleErrorBanner(["quotations","quotation_items"],"Quotation Bill")+
-  '<p class="helper" style="font-size:15px">Quotation / estimate bill — saving it does not change stock, account, due or dashboard. Later open <b>Confirm Sale</b> from the list below and the products, quantity and discount go to the POS bill for normal payment and print.</p>'+
+  '<p class="helper" style="font-size:15px">Quotation / estimate bill — saving it does not change stock, account, due or dashboard. Later open <b>Perform Sale</b> from the list below and the products, quantity and discount go to the POS bill for normal payment and print.</p>'+
   '<div class="formgrid">'+
   modField("Customer Name",'<input class="in" id="qt-customer" placeholder="Customer name" autocomplete="off" value="'+esc(QT.customer)+'" oninput="QT.customer=this.value">')+
   modField("Mobile",'<input class="in" id="qt-phone" placeholder="Mobile" autocomplete="off" value="'+esc(QT.phone)+'" oninput="QT.phone=this.value">')+
@@ -8522,12 +8573,12 @@ function renderQuotationBill(){
   '<div class="field" style="max-width:420px"><label class="fl">Search</label><input class="in" id="qt-list-search" placeholder="Search quotation" value="'+esc(q)+'" autocomplete="off" oninput="App.qtListSearch(this.value)"></div>'+
   modTable(["Quotation No","Date","Customer","Mobile","Items","Total","Status","Created By","Action"],
    rows.map(function(x){var act="";
-    if(can("newinvoice","create"))act+='<button type="button" class="pillbtn" onclick="App.qtSelectPos('+jsArg(x.id)+')">Confirm Sale</button> ';
+    if(can("newinvoice","create"))act+='<button type="button" class="pillbtn" onclick="App.qtSelectPos('+jsArg(x.id)+')">Perform Sale</button> ';
     if(can("quotationbill","print"))act+='<button type="button" class="pillbtn" onclick="App.qtPrint('+jsArg(x.id)+',false)">Print</button> <button type="button" class="pillbtn" onclick="App.qtPrint('+jsArg(x.id)+',true)">POS Print</button> ';
     if(can("quotationbill","delete"))act+='<button type="button" class="pillbtn" onclick="App.qtDelete('+jsArg(x.id)+')">Delete</button>';
     return [esc(x.no||x.id),esc(fmtDate(x.date||"")),esc(x.customer||"Walk-in Customer"),esc(x.phone||"—"),
      esc((x.items||[]).map(function(i){return i.name+" × "+num(i.qty)}).join(", ")),
-     "৳"+money(x.total),modStatusPill(x.status==="selected"||x.status==="converted"?"Confirmed":x.status||"open"),
+     "৳"+money(x.total),modStatusPill(x.status==="selected"?"converted":x.status||"open"),
      esc(x.createdByUsername||x.createdBy||""),act]})))}
 
 function renderExchangeReturn(){
@@ -9055,6 +9106,14 @@ var App={
  setPage:function(r,p){ui(r).page=p;render(false)},
  goPage:function(r){var s=document.getElementById("pgSel-"+r);if(s){var p=parseInt(s.value,10);if(!isNaN(p))ui(r).page=Math.max(1,p)}render(false)},
  setViewAll:function(r,v){ui(r).viewAll=v;ui(r).page=1;render(false)},
+ toggleReportCol:function(r,col,show){
+  var all=LAST_ALL_COLS[r]||[];
+  var hidden=colHiddenList(r).filter(function(n){return all.indexOf(n)>=0});
+  if(show)hidden=hidden.filter(function(n){return n!==col});
+  else if(hidden.indexOf(col)<0)hidden.push(col);
+  if(all.length&&hidden.length>=all.length){toast("At least one column must stay visible");ui(r).colOpen=true;render(false);return}
+  saveColHidden(r,hidden);ui(r).colOpen=true;render(false)},
+ showAllReportCols:function(r){saveColHidden(r,[]);ui(r).colOpen=true;render(false)},
  setInvPer:function(r,per){var u=ui(r);u.viewAll=false;u.per=per;u.page=1;render(false)},
  setFilterLive:function(r,k,v){clearDropdownSuppress("cust:"+r+":"+k);ui(r).f[k]=v;ui(r).page=1;clearTimeout(App._ft);App._ft=setTimeout(function(){render(false);
    var inp=document.querySelector('[data-f="'+r+':'+k+'"]');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}},350)},
@@ -10041,7 +10100,7 @@ var App={
   DRAFT=newDraft("sale");DRAFT.shopId=chosen.id;
   App.addItem("sale",String(p.code));
   location.hash="#/newinvoice";render(false);
-  toast(p.name+" added to POS cart — "+chosen.name+" branch. Payment auto-filled, Save + POS Print")},
+  toast(p.name+" added to POS cart — "+chosen.name+" branch. Payment auto-filled, Perform Sale + POS Print")},
  startScanner:async function(kind){
   SCANNER.active=true;
   var video=document.getElementById("scan-video");if(!video)return;
@@ -10348,57 +10407,69 @@ var App={
   var moved=d.categories.splice(ci,1)[0];d.categories.splice(to,0,moved);render(false)},
  menuResetDraft:function(){MENU_DRAFT=null;render(false);toast("Unsaved menu changes discarded")},
  menuResetDefault:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
-  if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(null);
-  toast("Menu layout is available from the live server only")},
+  return App.menuPasswordModal("Reset Menu Layout",
+   "This resets the menu to default for every user. Enter your password to confirm.",
+   function(pw){
+    if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(null,pw);
+    toast("Menu layout is available from the live server only")})},
  menuDeleteModule:function(ci,ii){
   if(!["Admin","Super Admin"].includes(currentUser().role))return toast("Only Admin can delete a module","err");
   var d=menuDraft(),item=d.categories[ci]&&d.categories[ci].items[ii];if(!item)return;
   if(MENU_PROTECTED[item[1]])return toast("This module cannot be deleted","err");
   App.menuPasswordModal("Delete module — "+item[0],
    "This module will be hidden for every user. Its data will be preserved and Admin can restore it later. Enter your password to confirm.",
-   function(pw){var dd=menuDraft();
+   function(pw){var before=JSON.parse(JSON.stringify(menuDraft())),dd=menuDraft();
     dd.categories.forEach(function(c){c.items=c.items.filter(function(x){return x[1]!==item[1]})});
     dd.deleted=Array.from(new Set([].concat(dd.deleted||[],[item[1]])));
-    App.menuSaveWithPassword(pw)})},
+    App.menuSaveWithPassword(pw,before)})},
  menuRestoreModule:function(route){
   if(!["Admin","Super Admin"].includes(currentUser().role))return toast("Only Admin can restore a module","err");
   App.menuPasswordModal("Restore module — "+pageLabel(route),
    "This module will be shown again for every user. Enter your password to confirm.",
-   function(pw){var dd=menuDraft();
+   function(pw){var before=JSON.parse(JSON.stringify(menuDraft())),dd=menuDraft();
     dd.deleted=(dd.deleted||[]).filter(function(r){return r!==route});
     var target=dd.categories.filter(function(c){return c.label.toLowerCase()==="settings"})[0]||dd.categories[dd.categories.length-1];
     if(target&&!dd.categories.some(function(c){return c.items.some(function(x){return x[1]===route})}))
      target.items.push([pageLabel(route),route,1]);
-    App.menuSaveWithPassword(pw)})},
+    App.menuSaveWithPassword(pw,before)})},
  menuPasswordModal:function(title,text,onOk){
   openModal(title,'<p style="margin:0 0 10px">'+esc(text)+'</p>'+
    '<div class="field"><label class="fl">Your Password</label><input class="in" id="menu-del-password" type="password" placeholder="Password" autocomplete="current-password"></div>'+
    '<p class="helper" id="menu-del-error" style="color:#d32f2f"></p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
-   '<button type="button" class="btn" style="background:#d32f2f" onclick="App.menuPasswordConfirm()">Confirm</button></div>');
+   '<button type="button" class="btn"'+(/delete/i.test(title)?' style="background:#d32f2f"':"")+' onclick="App.menuPasswordConfirm()">Confirm</button></div>');
+  var pwInput=document.getElementById("menu-del-password");
+  if(pwInput)pwInput.addEventListener("keydown",function(e){
+   if(e.key==="Enter"){e.preventDefault();App.menuPasswordConfirm()}});
   window._menuPwOk=onOk;
   setTimeout(function(){var el=document.getElementById("menu-del-password");if(el)el.focus()},60)},
  menuPasswordConfirm:function(){
   var el=document.getElementById("menu-del-password"),pw=el?el.value:"";
   if(!pw){var e=document.getElementById("menu-del-error");if(e)e.textContent="Password is required — nothing was changed.";return}
   var fn=window._menuPwOk;window._menuPwOk=null;closeModal();if(fn)fn(pw)},
- menuSaveWithPassword:function(pw){
+ menuSaveWithPassword:function(pw,rollback){
   var clean=menuCleanLayout(menuDraft());
-  if(!clean)return toast("Menu layout is invalid — nothing was saved");
-  if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(clean,pw);
-  MENU_DRAFT=null;toast("Menu layout is available from the live server only")},
+  if(!clean){if(rollback)MENU_DRAFT=rollback;
+   return toast("Menu layout is invalid — nothing was saved")}
+  if(window.AD360&&AD360.saveMenuLayout){
+   var r=AD360.saveMenuLayout(clean,pw);
+   if(r&&r.then)r.then(function(ok){
+    if(!ok&&rollback){MENU_DRAFT=rollback;render(false)}});
+   return r}
+  if(rollback)MENU_DRAFT=rollback;
+  toast("Menu layout is available from the live server only")},
  menuSave:function(){if(!can("menulayout","edit"))return denyPerm("menulayout","edit");
   var clean=menuCleanLayout(menuDraft());
   if(!clean)return toast("Menu layout is invalid — nothing was saved");
   var cur=(MENU_LAYOUT&&MENU_LAYOUT.deleted)||[],next=clean.deleted||[];
   var changed=cur.length!==next.length||cur.some(function(r){return next.indexOf(r)<0});
-  if(changed){
-   if(!["Admin","Super Admin"].includes(currentUser().role))return toast("Only Admin can delete or restore a module","err");
-   return App.menuPasswordModal("Confirm module delete / restore",
-    "Enter your password to confirm deleting or restoring a module.",
-    function(pw){App.menuSaveWithPassword(pw)})}
-  if(window.AD360&&AD360.saveMenuLayout)return AD360.saveMenuLayout(clean);
-  toast("Menu layout is available from the live server only")},
+  if(changed&&!["Admin","Super Admin"].includes(currentUser().role))
+   return toast("Only Admin can delete or restore a module","err");
+  /* Every Save Layout (untick, rename, drag, delete, restore)
+     requires the current user's password — no password, no save. */
+  return App.menuPasswordModal("Save Menu Layout",
+   "Enter your password to save this menu layout for every user.",
+   function(pw){App.menuSaveWithPassword(pw)})},
  setDashMode:function(m){ui("home").dashMode=m;render(false)},
  recalc:function(){var t=calcDraft();if(!t)return;
   setText("sum-line",money(t.line));setText("sum-sell",money(t.sellTotal||0));setText("sum-itemdisc",money(t.itemDisc||0));setText("sum-disc",money(t.disc));setText("sum-trans",money(t.trans));
@@ -12462,7 +12533,7 @@ App.balancePrint=function(kind,id){
    r.physical==null?"—":"৳"+money(r.physical),
    ((+r.difference||0)<0?"Short ":"")+ "৳"+money(Math.abs(+r.difference||0))
     +(r.reason?" ("+esc(r.reason)+")":""),
-   esc(r.status)]}});
+   esc(statusLabel(r.status))]}});
   footer=null;
  }
  printHtml(bizHead(title)+tableHtml(cols,rows,footer)
@@ -13229,7 +13300,7 @@ App.payslip=function(id){if(!can("salary","print"))return denyPerm("salary","pri
   +row("Total Deductions",i.deductions)
   +'<tr><td style="padding:8px;border:1px solid #ccc"><b>Net Salary</b></td><td style="padding:8px;border:1px solid #ccc;text-align:right"><b>৳'+money(i.net)+'</b></td></tr>'
   +row("Paid",i.paid)+'</table>'
-  +'<p>Status: '+esc(i.status)+(i.payMethod?" · "+esc(i.payMethod):"")
+  +'<p>Status: '+esc(statusLabel(i.status))+(i.payMethod?" · "+esc(i.payMethod):"")
   +(i.txnRef?" · Ref "+esc(i.txnRef):"")+'</p></div>')};
 App.payrollExport=function(){
  var cycle=ui("salary").f.cycle||"Monthly";
@@ -13415,7 +13486,7 @@ App.reqView=function(id){var r=App.reqFind(id);
  if(!r)return toast("Requisition not found");
  var x=reqNorm(r);
  openModal("Purchase Requisition — "+x.no,
-  '<p class="helper">Date: '+esc(fmtDate(x.date))+' · Status: '+esc(x.status)+
+  '<p class="helper">Date: '+esc(fmtDate(x.date))+' · Status: '+esc(statusLabel(x.status))+
   (x.createdBy?' · Created By: '+esc(x.createdBy):"")+
   (x.note?'<br>Note: '+esc(x.note):"")+'</p>'+
   modTable(["Product","Qty","Amount","Note"],x.items.map(function(i){
@@ -13906,7 +13977,7 @@ document.addEventListener("keydown",function(e){
   else toast("Add a product first, then press F7 to hold as draft")}
  else if(e.key==="F8"){e.preventDefault();App.lastInvoicePrint()}
  else if(e.key==="F9"){e.preventDefault();if(DRAFT&&DRAFT.items&&DRAFT.items.length)App.saveInvoice(route==="purchase"?"purchase":"sale","print");
-  else toast("Add a product first, then press F9 to save and print")}
+  else toast("Add a product first, then press F9 to perform sale and print")}
  else if(e.key==="Escape"){App.msCloseDropdown();focusScan(true)}
 });
 /* focus stays where user put it: scan autofocus only on page entry,

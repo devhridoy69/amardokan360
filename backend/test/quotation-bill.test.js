@@ -7,7 +7,7 @@ const html=read("index.html");
 test("quotation bill: More Features module, search/scan/cart/print/select POS",()=>{
  assert.equal(html,read("frontend/public/app.html"));
  for(const s of ["quotationbill","Quotation Bill","renderQuotationBill",
-  "qtSearch","qtScan","qtSave","qtPrintHtml","qtSelectPos","Select to POS",
+  "qtSearch","qtScan","qtSave","qtPrintHtml","qtSelectPos","Perform Sale",
   "Save + A4 Print","Save + POS Print","Quotation List",
   "does not change stock, account, due or dashboard"])
   assert.ok(html.includes(s),s);

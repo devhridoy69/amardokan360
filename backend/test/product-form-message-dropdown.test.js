@@ -73,8 +73,8 @@ test('supplier product and code dropdowns share clean white card styling',()=>{
 
 test('purchase buttons short, no Paper Size, print opens immediately after save',()=>{
  assert.doesNotMatch(html,/Product Purchase \+ A4 Print|Product Purchase \+ POS Print/);
- assert.match(html,/\(sale\?"Save Sale":"Purchase"\)/);
- assert.match(html,/\(sale\?"Save \+ POS Print":"A4 Print"\)/);
+ assert.match(html,/\(sale\?"Perform Sale":"Purchase"\)/);
+ assert.match(html,/\(sale\?"Perform Sale \+ POS Print":"A4 Print"\)/);
  assert.match(html,/saveInvoice\('\+jsArg\(kind\)\+',\\'printpos\\'\)">POS Print<\/button>/);
  assert.doesNotMatch(html,/Paper Size <select/);
  assert.match(html,/else if\(mode==="print"\|\|mode==="printpos"\)\{\s*FOCUS_SCAN=true;render\(false\);printHtml\(mode==="printpos"\?purchasePosHtml\(rec\):invoiceHtml\(rec\),true\)/);

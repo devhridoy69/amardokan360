@@ -187,6 +187,53 @@ test("render smoke: dashboard, every route, POS search, receipt",
     const w = dom.window, d = w.document;
     try {
       assert.ok(d.querySelectorAll('a[href^="#/"]').length > 20, "sidebar links render");
+      // Universal top search: modules/reports/actions/data grouped,
+      // keyboard Enter opens, renamed found, inactive hidden.
+      const gs = d.getElementById("globalSearch");
+      assert.ok(gs, "universal search input renders");
+      assert.ok(gs.placeholder.includes("module"), "universal placeholder");
+      gs.focus(); gs.value = "supplier wise";
+      gs.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((res) => setTimeout(res, 100));
+      assert.ok(d.getElementById("gsDrop").textContent.includes("Modules & Reports"),
+        "module group in universal search");
+      assert.ok(d.getElementById("gsDrop").textContent.includes("Supplier Wise Sales Report"),
+        "report found by word");
+      gs.dispatchEvent(new w.KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true }));
+      await new Promise((res) => setTimeout(res, 200));
+      assert.equal(w.location.hash, "#/supplierwisesales", "Enter opens report");
+      const gs2 = d.getElementById("globalSearch");
+      gs2.focus(); gs2.value = "test rice";
+      gs2.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((res) => setTimeout(res, 100));
+      assert.ok(d.getElementById("gsDrop").textContent.includes("Products"),
+        "product group in universal search");
+      assert.ok(d.getElementById("gsDrop").textContent.includes("Test Rice"),
+        "product found in universal search");
+      gs2.dispatchEvent(new w.KeyboardEvent("keydown",
+        { key: "Escape", bubbles: true, cancelable: true }));
+      assert.equal(d.getElementById("gsDrop").innerHTML, "", "Esc closes search");
+      const layout = w.defaultMenuLayout();
+      layout.categories.forEach((c) => c.items.forEach((it) => {
+        if (it[1] === "quotationbill") it[0] = "Estimate Bill";
+        if (it[1] === "stockcheck") it[2] = 0;
+      }));
+      w.applyMenuLayout(layout); w.render(false);
+      await new Promise((res) => setTimeout(res, 150));
+      const gs3 = d.getElementById("globalSearch");
+      gs3.focus(); gs3.value = "estimate";
+      gs3.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((res) => setTimeout(res, 100));
+      assert.ok(d.getElementById("gsDrop").textContent.includes("Estimate Bill"),
+        "renamed module found by new name");
+      gs3.value = "stock check";
+      gs3.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((res) => setTimeout(res, 100));
+      assert.ok(!d.getElementById("gsDrop").textContent.includes("Stock Check"),
+        "inactive module hidden from universal search");
+      w.applyMenuLayout(null); w.render(false);
+      await new Promise((res) => setTimeout(res, 150));
       const routes = Object.keys(w.PAGES || {}).filter((r) => r !== "logout");
       assert.ok(routes.length > 50, "route table present");
       for (const r of routes) {

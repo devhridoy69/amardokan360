@@ -1680,6 +1680,12 @@ html[data-theme="dark"] .exc-foot,html[data-theme="dark"] .print-foot{background
 .gsitem{display:flex;width:100%;gap:10px;align-items:center;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:10px 12px;cursor:pointer;font:inherit}
 .gsitem:hover{background:var(--mint)}
 .gsitem .grow{flex:1;min-width:0}.gsitem small{display:block;color:var(--mut)}
+.gshead{padding:8px 12px 4px;font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);background:var(--mint2,#f7f7f7);border-bottom:1px solid var(--line)}
+.gsitem.active{background:var(--mint)}
+.gsitem .gs-ic{display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:var(--mint2,#f1f1f1)}
+.gsitem b,.gsitem small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsfoot{padding:7px 12px;font-size:11px;color:var(--mut);border-top:1px solid var(--line)}
+html[data-theme="dark"] .gshead,html[data-theme="dark"] .gsitem .gs-ic{background:#1d1d1d}
 .empty .emptyact{margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .duewarn{display:inline-flex;align-items:center;gap:6px;background:#fdecec;color:#b71c1c;border:1px solid #f3b8b8;border-radius:999px;padding:3px 10px;font-weight:800}
 @media screen and (max-width:1100px){.globalsearch{flex-basis:170px}}
@@ -3487,7 +3493,7 @@ function renderShell(){
  applyLogoEverywhere();
  document.getElementById("hamb").innerHTML=ic("menu");
  var _gs=document.getElementById("globalSearchWrap");
- if(_gs&&!_gs.innerHTML)_gs.innerHTML=ic("search")+'<input id="globalSearch" autocomplete="off" placeholder="Search invoice, customer, product" aria-label="Global search" oninput="App.globalSearch(this.value)" onfocus="App.globalSearch(this.value)"><div class="gsdrop" id="gsDrop"></div>';
+ if(_gs&&!_gs.innerHTML)_gs.innerHTML=ic("search")+'<input id="globalSearch" autocomplete="off" placeholder="Search module, report, product, customer, invoice" aria-label="Universal search" autocomplete="off" oninput="App.globalSearch(this.value)" onfocus="App.globalSearch(this.value)" onkeydown="return App.globalKey(event)"><div class="gsdrop" id="gsDrop"></div>';
  document.getElementById("calcBtn").innerHTML=ic("calc");
  applyTheme();
  if(!SESSION_AUTH){var _gs2=document.getElementById("globalSearchWrap");if(_gs2)_gs2.innerHTML="";
@@ -5617,7 +5623,7 @@ function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart
    add(p.supplier);
    (aggRows("purchase_items")||[]).forEach(function(x){
      if(aggMatch(x,p))add(x.supplier)});
-   scopedRows(S.purchases||[]).forEach(function(r){
+   scopedRows(S.purchases).forEach(function(r){
      if((r.items||[]).some(function(i){return itemMatch(i,p)}))add(r.supplier)});
    return out}
   var prods=S.products.filter(function(p){
@@ -5644,7 +5650,7 @@ function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart
    if(exRet==null)exRet=exchLocal(p,"returnedItems");
    sret=q3(sret+(exRet||0));
    var pret=aggQty("purchase_return_items","qty",p,function(x){return !x.warehouse_id});
-   if(pret==null)pret=scopedRows(S.purchases||[])
+   if(pret==null)pret=scopedRows(S.purchases)
      .filter(function(r){var d=r.returnDate||"";return !r.warehouseId&&d>=range.start&&d<=range.end})
      .reduce(function(a,r){return a+(r.items||[])
        .filter(function(x){return itemMatch(x,p)})
@@ -8346,7 +8352,7 @@ function renderSupplierRefund(){
  var rows=[];
  scopedRows(S.supplierPayments||[]).forEach(function(r){var t=String(r.type||r.category||"");if(/refund|advance/i.test(t))rows.push({date:r.date,supplier:r.supplier,type:t,amount:+r.amount||0,note:r.desc||r.note||"",ref:r.no||r.invoiceNo||""})});
  scopedRows(S.supplierRefunds||[]).forEach(function(r){rows.push({date:r.date,supplier:r.supplier,type:r.type||"Supplier Refund",amount:+r.amount||0,note:r.note||r.cause||"",ref:r.purchaseNo||r.invoiceNo||r.no||""})});
- scopedRows(S.purchases||[]).forEach(function(r){if((+r.refundDue||0)>0)rows.push({date:r.date,supplier:r.supplier,type:"Refund / Advance Due",amount:+r.refundDue,note:"Purchase price reduced",ref:r.no||""})});
+ scopedRows(S.purchases).forEach(function(r){if((+r.refundDue||0)>0)rows.push({date:r.date,supplier:r.supplier,type:"Refund / Advance Due",amount:+r.refundDue,note:"Purchase price reduced",ref:r.no||""})});
  rows.sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
  var cols=["#","Date","Supplier","Type","Reference","Amount","Note"];
  regTable("supplierrefund",cols,rows.map(function(r,i){return[i+1,r.date,r.supplier,r.type,r.ref,r.amount,r.note]}));
@@ -8468,7 +8474,7 @@ function renderPurchaseRequisition(){
 function renderPurchaseReturnList(){
  var rows=[];
  scopedRows(S.purchaseReturns||[]).forEach(function(r){rows.push({id:r.id,date:r.date,no:r.no||r.purchaseNo||"",supplier:r.supplier,product:r.product||"",qty:+r.qty||0,amount:+r.amount||+r.totalBill||0,note:r.note||r.cause||""})});
- scopedRows(S.purchases||[]).forEach(function(r){(r.returns||[]).forEach(function(x){rows.push({id:x.id||r.id,date:x.date||r.date,no:r.no,supplier:r.supplier,product:x.product||x.name||"",qty:+x.qty||0,amount:+x.amount||((+x.qty||0)*(+x.price||0)),note:x.note||""})});
+ scopedRows(S.purchases).forEach(function(r){(r.returns||[]).forEach(function(x){rows.push({id:x.id||r.id,date:x.date||r.date,no:r.no,supplier:r.supplier,product:x.product||x.name||"",qty:+x.qty||0,amount:+x.amount||((+x.qty||0)*(+x.price||0)),note:x.note||""})});
   if((+r.returnedQty||0)>0&&!(r.returns||[]).length)rows.push({id:r.id,date:r.returnDate||r.date,no:r.no,supplier:r.supplier,product:"",qty:+r.returnedQty,amount:+r.returnedAmount||0,note:""})});
  rows.sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
  var cols=["#","Date","Purchase Invoice","Supplier","Product","Qty","Amount","Note"];
@@ -9488,28 +9494,134 @@ var App={
  globalSearch:function(q){
   var box=document.getElementById("gsDrop");if(!box)return;
   q=String(q||"").trim().toLowerCase();
-  if(q.length<2){box.innerHTML="";return}
+  if(q.length<2){box.innerHTML="";window._gsItems=[];window._gsActive=-1;return}
   var toks=q.split(/\s+/);
   function hit(hay){hay=String(hay||"").toLowerCase();return toks.every(function(t){return hay.indexOf(t)>-1})}
-  var out=[];
-  if(canAccessRoute("invoicelist"))scopedRows(S.invoices).filter(function(r){return hit(r.no+" "+r.customer+" "+(r.contact||"")+" "+r.totalBill)}).slice(0,5)
-   .forEach(function(r){out.push({kind:"invoice",id:r.id,title:r.no+" — "+r.customer,sub:"Invoice · "+fmtDate(r.date)+" · ৳"+money(r.totalBill)+" · Due ৳"+money(r.due)})});
-  if(canAccessRoute("customerdue"))S.customers.filter(function(c){return entityVisible(c)&&hit(c.name+" "+(c.mobile||"")+" "+(c.group||""))}).slice(0,5)
-   .forEach(function(c){out.push({kind:"customer",id:c.name,title:c.name,sub:"Customer · "+(c.mobile||"")+" · Due ৳"+money(customerDue(c.name))})});
-  if(canAccessRoute("newproduct"))S.products.filter(function(x){return hit(x.name+" "+(x.code||"")+" "+(x.group||""))}).slice(0,5)
-   .forEach(function(x){var bp=bestPrice(x,operatingShopId());out.push({kind:"product",id:x.id,title:x.name,sub:"Product · "+(x.code||"")+" · Stock "+visibleStockQty(x)+" · MRP ৳"+money(x.sell)+(bp<(+x.sell||0)-0.004?" · After Discount ৳"+money(bp):"")})});
-  if(canAccessRoute("supplier"))S.suppliers.filter(function(x){return entityVisible(x)&&hit(x.name+" "+(x.mobile||"")+" "+(x.company||""))}).slice(0,3)
-   .forEach(function(x){out.push({kind:"supplier",id:x.name,title:x.name,sub:"Supplier · "+(x.mobile||"")+" · Due ৳"+money(supplierDue(x.name))})});
-  box.innerHTML=out.length?out.map(function(o){
-   return '<button type="button" class="gsitem" onmousedown="event.preventDefault();App.globalPick('+jsArg(o.kind)+','+jsArg(o.id)+')">'+ic(o.kind==="invoice"?"file":o.kind==="product"?"box":o.kind==="supplier"?"truck":"user")+
-    '<span class="grow"><b>'+esc(o.title)+'</b><small>'+esc(o.sub)+'</small></span></button>'}).join("")
-   :'<div class="gsitem">No invoice, customer or product found</div>'},
+  function score(title){title=String(title||"").toLowerCase();
+   if(title===q)return 0;if(title.indexOf(q)===0)return 1;
+   if(title.split(/[^a-z0-9]+/).some(function(w){return w.indexOf(toks[0])===0}))return 2;
+   return title.indexOf(q)>-1?3:4}
+  function byScore(a,b){return score(a.title)-score(b.title)||String(a.title).localeCompare(String(b.title))}
+  var groups=[];
+  function group(label,items){if(items&&items.length)groups.push({label:label,items:items})}
+  /* Modules & reports: current menu first so renamed labels win and
+     inactive modules (already removed from SIDE/TOP) never appear;
+     then any permitted page not placed in the menu. */
+  var alias={home:"dashboard home",newinvoice:"pos sale bill cashier checkout sell",invoicelist:"bill invoice history",
+   customerdue:"due collection baki customer due",todaysdue:"due today baki",stockwarning:"low stock alert out of stock warning",
+   quotationbill:"quotation estimate quote",purchaserequisition:"requisition order purchase order",backup:"database backup restore",
+   menulayout:"menu category layout rename module active inactive",users:"user permission role staff id access",
+   branches:"branch shop",salary:"payroll salary payment beton",attendance:"present absent hajira",
+   employees:"staff employee hrm",expense:"expense khoroch cost",statement:"ledger statement account hisab",
+   dailyclosing:"day closing cash closing",openingbalance:"opening balance cash",closingbalance:"closing balance cash",
+   barcode:"barcode label print",manualbarcode:"manual barcode label",barcodecustom:"custom barcode",
+   chalanbarcode:"challan barcode",stockcheck:"stock check price check",advancebooking:"advance booking pre order",
+   preorderpayment:"pre order payment advance",bookingcash:"booking cash advance report",
+   exchangereturn:"exchange return ferot",recyclebin:"deleted recycle bin",deletedreports:"deleted report delete",
+   supplierpayment:"supplier payment pay",supplierrefund:"supplier refund advance",purchase:"purchase buy kena product purchase",
+   purchaseinvoicelist:"purchase invoice list challan",purchasereturnlist:"purchase return ferot",
+   activitylogs:"logs history activity",serverinfo:"server hosting cpanel statistics",syncfailed:"sync failed offline",
+   businessinfo:"business shop information settings",adminpanel:"admin panel super admin",
+   groupwisesales:"category wise sales report group",productwisesale:"product wise sales report",
+   supplierwisesales:"supplier wise sales report",salesprofit:"profit report labh",
+   salesreport:"sales report bikri",monthlysales:"monthly sales report",branchsales:"branch sales report",
+   stock:"stock inventory godown",warehousestock:"warehouse stock godown",stocktransfer:"stock transfer pathano",
+   rackmanagement:"rack shelf bin warehouse",warehouses:"warehouse godown",newproduct:"add product item",
+   newcustomer:"add customer",supplier:"add supplier",customerlist:"customer list",newaccount:"account bank cash account",
+   transfer:"account transfer taka transfer",incomehead:"income head category",expensehead:"expense head category",
+   logout:"logout sign out"};
+  var seen={},mods=[];
+  function addMod(label,route,cat,icon){
+   if(!route||seen[route]||route==="logout")return;seen[route]=1;
+   if(!canAccessRoute(route))return;
+   var orig=pageLabel(route);
+   if(!hit(label+" "+orig+" "+cat+" "+route+" "+(alias[route]||"")))return;
+   mods.push({kind:"route",id:route,icon:icon||"grid",title:label,
+    sub:cat+(orig&&orig!==label?" · "+orig:"")})}
+  SIDE.concat(TOP).forEach(function(m){
+   if(m.items)m.items.forEach(function(it){addMod(it[0],it[1],m.label,m.icon)});
+   else if(m.route)addMod(m.route==="home"?"Dashboard":m.label,m.route,m.label,m.icon)});
+  Object.keys(PERM_PAGES).forEach(function(k){
+   PERM_PAGES[k].forEach(function(pg){addMod(pg[1],pg[0],moduleLabel(k),"grid")})});
+  group("Modules & Reports",mods.sort(byScore).slice(0,8));
+  /* Quick actions (permission-gated) */
+  var acts=[["New Sale (POS)","newinvoice","create","pos sale bill checkout"],
+   ["Add Product","newproduct","create","add product item"],
+   ["Add Customer","newcustomer","create","add customer"],
+   ["Add Supplier","supplier","create","add supplier"],
+   ["Product Purchase","purchase","create","purchase buy kena"],
+   ["Quotation Bill","quotationbill","create","quotation estimate"],
+   ["Purchase Requisition","purchaserequisition","create","requisition order"],
+   ["Stock Check","stockcheck","view","stock price check"],
+   ["Database Backup","backup","create","backup restore database"],
+   ["Menu Category Layout","menulayout","edit","menu rename module category"],
+   ["Logout","logout",null,"logout sign out"]]
+   .filter(function(a){return canAccessRoute(a[1])&&(!a[2]||can(a[1],a[2]))&&hit(a[0]+" "+a[3])})
+   .map(function(a){return{kind:"route",id:a[1],icon:"plus",title:a[0],sub:"Action · "+pageLabel(a[1])}});
+  group("Actions",acts.slice(0,4));
+  if(canAccessRoute("invoicelist"))group("Invoices",scopedRows(S.invoices)
+   .filter(function(r){return hit(r.no+" "+r.customer+" "+(r.contact||"")+" "+r.totalBill+" "+(r.items||[]).map(function(i){return i.name}).join(" "))})
+   .slice(0,5).map(function(r){return{kind:"invoice",id:r.id,icon:"file",title:r.no+" — "+r.customer,
+    sub:"Invoice · "+fmtDate(r.date)+" · ৳"+money(r.totalBill)+" · Due ৳"+money(r.due)}}));
+  if(canAccessRoute("purchaseinvoicelist"))group("Purchase Invoices",scopedRows(S.purchases)
+   .filter(function(r){return hit(r.no+" "+(r.supplier||r.customer||"")+" "+(r.challan||"")+" "+r.totalBill)})
+   .slice(0,3).map(function(r){return{kind:"purchase",id:r.id,icon:"cart",title:r.no+" — "+(r.supplier||r.customer||""),
+    sub:"Purchase · "+fmtDate(r.date)+" · ৳"+money(r.totalBill)+" · Due ৳"+money(r.due)}}));
+  if(canAccessRoute("customerdue")||canAccessRoute("customerlist"))group("Customers",S.customers.filter(function(c){return entityVisible(c)&&hit(c.name+" "+(c.mobile||"")+" "+(c.group||"")+" "+(c.address||"")+" "+(c.code||""))})
+   .slice(0,5).map(function(c){return{kind:"customer",id:c.name,icon:"user",title:c.name,
+    sub:"Customer · "+(c.mobile||"")+" · Due ৳"+money(customerDue(c.name))}}));
+  if(canAccessRoute("newproduct")||canAccessRoute("stock"))group("Products",S.products
+   .filter(function(x){return hit(x.name+" "+(x.code||"")+" "+(x.group||"")+" "+(x.unit||""))})
+   .sort(byScoreProduct).slice(0,5).map(function(x){var bp=bestPrice(x,operatingShopId());
+    return{kind:"product",id:x.id,icon:"box",title:x.name,
+     sub:"Product · "+(x.code||"")+" · Stock "+visibleStockQty(x)+" · MRP ৳"+money(x.sell)+(bp<(+x.sell||0)-0.004?" · After Discount ৳"+money(bp):"")}}));
+  function byScoreProduct(a,b){return score(a.name)-score(b.name)||String(a.name).localeCompare(String(b.name))}
+  if(canAccessRoute("supplier"))group("Suppliers",S.suppliers.filter(function(x){return entityVisible(x)&&hit(x.name+" "+(x.mobile||"")+" "+(x.company||""))})
+   .slice(0,3).map(function(x){return{kind:"supplier",id:x.name,icon:"truck",title:x.name,
+    sub:"Supplier · "+(x.mobile||"")+" · Due ৳"+money(supplierDue(x.name))}}));
+  if(canAccessRoute("newaccount")||canAccessRoute("statement"))group("Accounts",S.accounts
+   .filter(function(x){return entityVisible(x)&&hit(x.name+" "+(x.number||"")+" "+(x.type||""))})
+   .slice(0,3).map(function(x){return{kind:"account",id:x.id,icon:"wallet",title:x.name,
+    sub:"Account · Balance ৳"+money(x.balance)}}));
+  var flat=[];groups.forEach(function(g){g.items.forEach(function(o){flat.push(o)})});
+  window._gsItems=flat;window._gsActive=flat.length?0:-1;
+  var idx=0;
+  box.innerHTML=flat.length?groups.map(function(g){
+    return '<div class="gshead">'+esc(g.label)+'</div>'+g.items.map(function(o){
+     var i=idx++;
+     return '<button type="button" class="gsitem'+(i===0?" active":"")+'" data-gs-idx="'+i+'" onmouseenter="App.globalHover('+i+')" onmousedown="event.preventDefault();App.globalPickIdx('+i+')">'+
+      '<span class="gs-ic">'+ic(o.icon||"grid")+'</span>'+
+      '<span class="grow"><b>'+esc(o.title)+'</b><small>'+esc(o.sub)+'</small></span></button>'}).join("")
+   }).join("")+'<div class="gsfoot">↑↓ select · Enter open · Esc close</div>'
+   :'<div class="gsitem">No module, report, product, customer or invoice found</div>'},
+ globalHover:function(i){window._gsActive=i;
+  document.querySelectorAll("#gsDrop .gsitem[data-gs-idx]").forEach(function(el){
+   el.classList.toggle("active",+el.getAttribute("data-gs-idx")===i)})},
+ globalKey:function(ev){
+  var box=document.getElementById("gsDrop"),items=window._gsItems||[];
+  if(ev.key==="Escape"){if(box)box.innerHTML="";window._gsItems=[];ev.target.blur();return false}
+  if(!items.length)return true;
+  if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){
+   ev.preventDefault();
+   var cur=window._gsActive==null?-1:window._gsActive;
+   cur=ev.key==="ArrowDown"?(cur+1)%items.length:(cur-1+items.length)%items.length;
+   App.globalHover(cur);
+   var el=box&&box.querySelector('[data-gs-idx="'+cur+'"]');
+   if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"});
+   return false}
+  if(ev.key==="Enter"){ev.preventDefault();
+   App.globalPickIdx(window._gsActive>=0?window._gsActive:0);return false}
+  return true},
+ globalPickIdx:function(i){var o=(window._gsItems||[])[i];if(o)App.globalPick(o.kind,o.id)},
  globalPick:function(kind,id){
   var inp=document.getElementById("globalSearch"),box=document.getElementById("gsDrop");
-  if(inp)inp.value="";if(box)box.innerHTML="";
-  if(kind==="invoice")App.invView("invoices",id,false);
+  if(inp)inp.value="";if(box)box.innerHTML="";window._gsItems=[];window._gsActive=-1;
+  if(kind==="route")App.go(id);
+  else if(kind==="invoice")App.invView("invoices",id,false);
+  else if(kind==="purchase")App.invView("purchases",id,false);
   else if(kind==="customer")App.custView(id);
   else if(kind==="supplier")App.supView(id);
+  else if(kind==="account")App.accountView(id);
   else if(kind==="product")App.productView(id)},
  supView:function(name){if(!can("supplier","view"))return denyPerm("supplier","view");SUP_RPT={name:name,start:"",end:""};App.supRender()},
  supRender:function(){if(!can("supplier","view"))return denyPerm("supplier","view");var d=supplierReportData(SUP_RPT.name,SUP_RPT.start,SUP_RPT.end);if(!d){toast("Supplier not found");return}

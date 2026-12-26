@@ -221,6 +221,26 @@ test("render smoke: dashboard, every route, POS search, receipt",
       await new Promise((res) => setTimeout(res, 250));
       assert.ok(d.body.textContent.includes("Test Rice"), "quotation product loaded to POS");
       assert.equal(d.getElementById("inv-party").value, "Ashrafuzzaman", "quotation customer loaded to POS");
+      // Purchase Requisition: no Supplier field / shop header block,
+      // Amount (not Estimated Amount), scan/search auto-fills Amount
+      // qty x product price, manual edit stays.
+      w.location.hash = "#/purchaserequisition";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.getElementById("req-scan"), "requisition scan box renders");
+      assert.ok(d.getElementById("req-product"), "requisition product search renders");
+      assert.ok(!d.body.textContent.includes("Estimated Amount"), "Amount label renamed");
+      assert.ok(![...d.querySelectorAll("main label")].some((x) => x.textContent.trim() === "Supplier"),
+        "no Supplier field in requisition form");
+      w.App.reqScan("1001");
+      assert.equal(d.getElementById("req-product").value, "Test Rice", "scan selects product");
+      assert.equal(d.getElementById("req-amount").value, "50", "amount auto = product price x qty 1");
+      const rq = d.getElementById("req-qty");
+      rq.value = "3"; rq.dispatchEvent(new w.Event("input", { bubbles: true }));
+      assert.equal(d.getElementById("req-amount").value, "150", "qty change updates amount");
+      const ra = d.getElementById("req-amount");
+      ra.value = "999"; ra.dispatchEvent(new w.Event("input", { bubbles: true }));
+      rq.value = "5"; rq.dispatchEvent(new w.Event("input", { bubbles: true }));
+      assert.equal(d.getElementById("req-amount").value, "999", "manual amount edit is kept");
       // User & Permission page: Add Role (name only) beside Add User.
       w.location.hash = "#/users";
       await new Promise((res) => setTimeout(res, 200));

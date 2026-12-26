@@ -8145,6 +8145,7 @@ function renderAdvanceBooking(){
    account, due or dashboard effect until selected into POS and a
    normal sale is saved there. ===== */
 var QT={items:[],shopId:"",customer:"",customerId:"",phone:"",note:""};
+var REQ={productId:"",customBarcodeId:"",name:"",code:"",price:0,manual:false};
 function qtTotals(items){var sub=0,disc=0,total=0;
  (items||[]).forEach(function(i){sub+=(+i.rate||0)*(+i.qty||0);
   disc+=(+i.discount||0)*(+i.qty||0);
@@ -8256,20 +8257,24 @@ function renderBookingCash(){
 }
 function renderPurchaseRequisition(){
  var rows=scopedRows(modArr("purchaseRequisitions")).slice().sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
- var cols=["#","Date","Requisition No","Supplier","Product","Qty","Estimated Amount","Status","Note"];
- regTable("purchaserequisition",cols,rows.map(function(r,i){return[i+1,r.date,r.no,r.supplier,r.product,r.qty,r.amount,r.status,r.note||""]}));
+ var cols=["#","Date","Requisition No","Product","Qty","Amount","Status","Note"];
+ regTable("purchaserequisition",cols,rows.map(function(r,i){return[i+1,r.date,r.no,r.product,r.qty,r.amount,r.status,r.note||""]}));
  var u=ui("purchaserequisition");var shown=applyFilters("purchaserequisition",rows,null);
  var form=can("purchaserequisition","create")?'<form class="grid-form no-print" onsubmit="return App.addRequisition(event)">'+
-  fieldHtml({k:"supplier",label:"Supplier",type:"text"},'')+fieldHtml({k:"product",label:"Product",type:"text"},'')+
-  fieldHtml({k:"qty",label:"Qty",type:"number"},'')+fieldHtml({k:"amount",label:"Estimated Amount",type:"number"},'')+
+  '<div class="field"><label class="fl">Scan Barcode</label><input class="in" id="req-scan" placeholder="Scan barcode" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.reqScan(this.value)}"></div>'+
+  '<div class="field" style="position:relative"><label class="fl">Product</label>'+
+  '<input class="in" id="req-product" name="product" placeholder="Search product" autocomplete="off" value="'+esc(REQ.name)+'" oninput="App.reqSearch(this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.reqScan(this.value)}">'+
+  '<div class="ddlist" id="ddlist-requisition" hidden></div></div>'+
+  '<div class="field"><label class="fl">Qty</label><input class="in" id="req-qty" name="qty" type="number" min="0" step="any" value="1" oninput="App.reqQty(this.value)"></div>'+
+  '<div class="field"><label class="fl">Amount</label><input class="in" id="req-amount" name="amount" type="number" min="0" step="any" placeholder="Amount" oninput="App.reqAmountManual(this.value)"></div>'+
   fieldHtml({k:"note",label:"Note",type:"text"},'')+
   '<div class="field"><label class="fl">&nbsp;</label><button type="submit" class="btn">Add Requisition</button></div></form>':"";
- return card("Purchase Requisition / Order","cart",form+bizHead("Purchase Requisition / Order")+
+ return card("Purchase Requisition / Order","cart",form+
   '<div class="helper">Separate module — requisition amount never touches shop account, stock or due.</div>'+
   '<div class="toolbar no-print">'+exportRow("purchaserequisition")+'<div class="sp"></div><input class="in" style="max-width:230px" placeholder="Search requisition" value="'+esc(u.q)+'" oninput="App.setQ(\'purchaserequisition\',this.value)"></div>'+
-  tableHtml(cols.concat(["Action"]),pageSlice("purchaserequisition",shown).map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.supplier),esc(r.product),num(r.qty),money(r.amount),esc(r.status||"Pending"),esc(r.note||""),
+  tableHtml(cols.concat(["Action"]),pageSlice("purchaserequisition",shown).map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.product),num(r.qty),money(r.amount),esc(r.status||"Pending"),esc(r.note||""),
    '<div class="acts">'+(can("purchaserequisition","edit")?'<button type="button" class="act" title="Mark Ordered" onclick="App.requisitionStatus('+jsArg(r.id)+',\'Ordered\')">'+ic("check")+'</button>':"")+(can("purchaserequisition","delete")?'<button type="button" class="act del" title="Delete" onclick="App.requisitionDelete('+jsArg(r.id)+')">'+ic("trash")+'</button>':"")+'</div>']}}),
-  ["","","","","","Total",money(sum(rows,"amount")),"",""])+pagerHtml("purchaserequisition",shown.length,u));
+  ["","","","","Total",money(sum(rows,"amount")),"",""])+pagerHtml("purchaserequisition",shown.length,u));
 }
 function renderPurchaseReturnList(){
  var rows=[];
@@ -9696,12 +9701,14 @@ var App={
  refreshModule:function(btn){syncDraft();if(window.AD360&&AD360.refreshStock){AD360.refreshStock(btn)}render(false);toast("Module refreshed");setTimeout(function(){focusScan(true)},30);return false},
  addRequisition:async function(e){e.preventDefault();if(!can("purchaserequisition","create"))return denyPerm("purchaserequisition","create");
   var fd=new FormData(e.target);var qty=parseFloat(fd.get("qty"))||0,amt=parseFloat(fd.get("amount"))||0;
+  var pname=String(fd.get("product")||"").trim();
+  if(!pname){toast("Select or write a product first");return false}
   if(qty<=0||amt<0){toast("Qty must be above 0 and amount cannot be negative");return false}
-  var _sup=S.suppliers.filter(function(x){return x.name===String(fd.get("supplier")||"")})[0];
-  var _prod=S.products.filter(function(x){return x.name===String(fd.get("product")||"")})[0];
-  var _r=await modApi("/api/purchase-requisitions",{branch_id:+operatingShopId()||undefined,supplier_id:_sup?+_sup.id:undefined,supplier_name:String(fd.get("supplier")||""),note:String(fd.get("note")||""),items:[{product_id:_prod?+_prod.id:undefined,product_name:String(fd.get("product")||""),qty:qty,estimated_price:qty?amt/qty:amt}]});
+  var _prod=(REQ.productId&&REQ.name===pname)?modProd(REQ.productId):null;
+  var _r=await modApi("/api/purchase-requisitions",{branch_id:+operatingShopId()||undefined,note:String(fd.get("note")||""),items:[{product_id:_prod?+_prod.id:undefined,product_name:pname,qty:qty,estimated_price:qty?amt/qty:amt}]});
   if(_r==="blocked")return false;
-  if(!_r){modArr("purchaseRequisitions").unshift({id:uid("req"),no:"REQ-"+(1001+modArr("purchaseRequisitions").length),date:today(),shopId:operatingShopId(),supplier:String(fd.get("supplier")||""),product:String(fd.get("product")||""),qty:qty,amount:amt,note:String(fd.get("note")||""),status:"Pending",createdBy:currentUser().name});persistDemo()}
+  if(!_r){modArr("purchaseRequisitions").unshift({id:uid("req"),no:"REQ-"+(1001+modArr("purchaseRequisitions").length),date:today(),shopId:operatingShopId(),product:pname,qty:qty,amount:amt,note:String(fd.get("note")||""),status:"Pending",createdBy:currentUser().name});persistDemo()}
+  REQ={productId:"",customBarcodeId:"",name:"",code:"",price:0,manual:false};
   logActivity("purchase","Create","Purchase requisition added");render(false);toast("Requisition saved");return false},
  requisitionStatus:function(id,st){if(!can("purchaserequisition","edit"))return denyPerm("purchaserequisition","edit");
   var r=modArr("purchaseRequisitions").filter(function(x){return String(x.id)===String(id)})[0];if(r)r.status=st;persistDemo();render(false)},
@@ -12693,6 +12700,56 @@ App.qtSearch=function(q){var list=document.getElementById("ddlist-quotation");
    '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")+
   cbRows.map(function(x){var cp=Math.max(0,(+x.price||0)-(+x.discount||0));
    return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.qtAddCustom('+jsArg(x.id)+')">'+
+    '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code)+' · Custom Barcode</small></span>'+
+    '<span class="dd-right"><b>৳'+money(cp)+'</b><span class="stockpill ok">No Stock</span></span></button>'}).join("")
+  :'<div class="dd-empty">Product not found</div>';
+ list.hidden=false};
+App.reqSyncAmount=function(){if(REQ.manual||!(+REQ.price>0))return;
+ var q=document.getElementById("req-qty"),a=document.getElementById("req-amount");
+ if(a)a.value=Math.round((+REQ.price||0)*((q?parseFloat(q.value):1)||0)*100)/100};
+App.reqQty=function(){App.reqSyncAmount()};
+App.reqAmountManual=function(){REQ.manual=true};
+App.reqPick=function(id){var p=modProd(id);if(!p)return toast("Product not found");
+ var shopId=operatingShopId();
+ REQ={productId:p.id,customBarcodeId:"",name:p.name,code:p.code||"",
+  price:(+p.buy>0?+p.buy:bestPrice(p,shopId)),manual:false};
+ var inp=document.getElementById("req-product");if(inp)inp.value=p.name;
+ var list=document.getElementById("ddlist-requisition");if(list){list.hidden=true;list.innerHTML=""}
+ App.reqSyncAmount();
+ var q=document.getElementById("req-qty");if(q){q.focus();q.select()}};
+App.reqPickCustom=function(id){var cb=(S.customBarcodes||[]).filter(function(x){
+  return String(x.id)===String(id)})[0];if(!cb)return toast("Product not found");
+ REQ={productId:"",customBarcodeId:cb.id,name:cb.name,code:cb.code||"",
+  price:Math.max(0,(+cb.price||0)-(+cb.discount||0)),manual:false};
+ var inp=document.getElementById("req-product");if(inp)inp.value=cb.name;
+ var list=document.getElementById("ddlist-requisition");if(list){list.hidden=true;list.innerHTML=""}
+ App.reqSyncAmount();
+ var q=document.getElementById("req-qty");if(q){q.focus();q.select()}};
+App.reqScan=function(code){code=String(code||"").trim();if(!code)return;
+ var shopId=operatingShopId();
+ var p=S.products.filter(function(x){return String(x.code||"")===code||String(x.barcode||"")===code||String(x.id)===code})[0];
+ if(p){var sc=document.getElementById("req-scan");if(sc)sc.value="";return App.reqPick(p.id)}
+ var cb=findCustomBarcode(code,shopId);
+ if(cb){var sc2=document.getElementById("req-scan");if(sc2)sc2.value="";return App.reqPickCustom(cb.id)}
+ toast("No product exist with this barcode")};
+App.reqSearch=function(q){var list=document.getElementById("ddlist-requisition");
+ q=String(q||"").trim();
+ if(q!==REQ.name){REQ.productId="";REQ.customBarcodeId="";REQ.name=q;REQ.code="";REQ.price=0;REQ.manual=false}
+ if(!list)return;
+ if(!q){list.hidden=true;list.innerHTML="";return}
+ var shopId=operatingShopId(),rows=searchProducts(q,50);
+ var cbRows=(S.customBarcodes||[]).filter(function(x){
+  return String(x.shopId)===String(shopId)&&
+   (x.name+" "+x.code).toLowerCase().indexOf(q.toLowerCase())>=0});
+ list.innerHTML=(rows.length||cbRows.length)?rows.map(function(x){
+  var e=shopEntry(x,shopId),st=e?Math.max(0,branchAvailableQty(x,shopId)):0;
+  var pr=+x.buy>0?+x.buy:bestPrice(x,shopId);
+  return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.reqPick('+jsArg(x.id)+')">'+
+   '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code||"—")+' · '+esc(shopName(shopId))+'</small></span>'+
+   '<span class="dd-right"><b>৳'+money(pr)+'</b>'+
+   '<span class="stockpill '+(st>0?"ok":e?"out":"none")+'">'+(e?"Stock: "+num(st):"Not in this shop")+'</span></span></button>'}).join("")+
+  cbRows.map(function(x){var cp=Math.max(0,(+x.price||0)-(+x.discount||0));
+   return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.reqPickCustom('+jsArg(x.id)+')">'+
     '<span class="dd-ic">'+ic("box")+'</span><span class="dd-main"><b>'+esc(x.name)+'</b><small>Code: '+esc(x.code)+' · Custom Barcode</small></span>'+
     '<span class="dd-right"><b>৳'+money(cp)+'</b><span class="stockpill ok">No Stock</span></span></button>'}).join("")
   :'<div class="dd-empty">Product not found</div>';

@@ -505,7 +505,7 @@ module.exports=async app=>{
   const pg=pageParams(req);
   let from=req.query.from||req.query.start||null;
   let to=req.query.to||req.query.end||null;
-  if(!from&&!to){to=dhakaToday();from=to.slice(0,8)+'01';}
+  if(!from&&!to){to=dhakaToday();from=to;}
   else{const r=dateRange(req.query);from=r.from;to=r.to;}
   const supplierId=id(req.query.supplier_id);
   const supplierName=clean(req.query.supplier||'',200);
@@ -609,6 +609,14 @@ module.exports=async app=>{
    // - Damage = Stock
    r.opening_stock=q3(r.stock-r.purchase+r.sales-r.sales_return
      +r.purchase_return+r.damage);
+   // Opening is period-start stock, never negative: net an
+   // unrecorded outflow against Purchase, then Sales Return,
+   // then Damage so the equation and totals stay synchronized.
+   if(r.opening_stock<0){let adj=-r.opening_stock;r.opening_stock=0;
+     let cut=Math.min(r.purchase,adj);r.purchase=q3(r.purchase-cut);
+     adj=q3(adj-cut);cut=Math.min(r.sales_return,adj);
+     r.sales_return=q3(r.sales_return-cut);adj=q3(adj-cut);
+     if(adj>0)r.damage=q3(r.damage+adj);}
    r.buy_price=Number(r.buy_price)||0;
    r.sell_price=Number(r.sell_price)||0;
    r.total_buy_price=r2(r.stock*r.buy_price);

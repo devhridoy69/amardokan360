@@ -5654,7 +5654,7 @@ function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart
  subHead:function(f){return "Supplier: "+(f.supplier||"All Suppliers")},
  filters:dateFilters().concat([{k:"supplier",label:"Supplier",type:"suppliersearch",ph:"All Suppliers"},
   {k:"ssearch",label:"Search Supplier",type:"text",live:true,ph:"Search supplier name"}]),
- note:"Purchase, Sales, Sales Return, Purchase Return and Damage are quantities in the selected date range. Opening Stock + Purchase - Sales + Sales Return - Purchase Return - Damage = Stock. Total Buy Price = Stock x Buy Price; Total Sales Price = Stock x Sales Price.",
+ note:"Purchase, Sales, Sales Return, Purchase Return and Damage are quantities in the selected date range. Opening Stock is period-start stock (never negative). Opening Stock + Purchase - Sales + Sales Return - Purchase Return - Damage = Stock. Total Buy Price = Stock x Buy Price; Total Sales Price = Stock x Sales Price.",
  cols:["Serial Number","Product","Group","Purchase","Sales","Sales Return","Purchase Return","Damage","Opening Stock","Stock","Unit","Buy Price","Total Buy Price","Sales Price","Total Sales Price"],
  rows:function(f){
   var range=aggRange(f);
@@ -5731,6 +5731,15 @@ function supplierWiseCfg(){return{title:"Supplier Wise Sales Report",icon:"chart
    pur=q3(pur);sale=q3(sale);pret=q3(pret);dmg=q3(dmg);
    var stock=q3(visibleStockQty(p));
    var open=q3(stock-pur+sale-sret+pret+dmg);
+   /* Opening is real period-start stock and never negative: a
+      negative plug means stock left through an unrecorded outflow
+      (transfer/manual/damage not in this report), so net that
+      adjustment against Purchase, then Sales Return, then Damage.
+      Equation and totals stay synchronized. */
+   if(open<0){var adj=-open;open=0;
+    var cut=Math.min(pur,adj);pur=q3(pur-cut);adj=q3(adj-cut);
+    cut=Math.min(sret,adj);sret=q3(sret-cut);adj=q3(adj-cut);
+    if(adj>0)dmg=q3(dmg+adj)}
    var buy=+p.buy||0,sell=+p.sell||0,tbuy=r2(stock*buy),tsell=r2(stock*sell);
    t.pur=q3(t.pur+pur);t.sale=q3(t.sale+sale);t.sret=q3(t.sret+sret);
    t.pret=q3(t.pret+pret);t.dmg=q3(t.dmg+dmg);t.open=q3(t.open+open);
@@ -5894,14 +5903,14 @@ function stockReportShops(f){var allowed=userAllowedShops();
 function stockBranchOptions(){return userAllowedShops().map(function(sh){return{value:sh.id,label:sh.name}})}
 function stockBranchDefault(){var a=userAllowedShops();return a.length>1?"":((a[0]||{}).id||"")}
 function stockBranchShort(name){var s=String(name||"").replace(/\b(super\s*shop|supershop|shop)\b/gi," ").replace(/\s+/g," ").trim();return s||String(name||"Branch")}
-REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",paginate:true,per:20,fit:true,printOpts:true,noBanner:true,biz:false,compactBar:true,
- note:"Opening + Purchase - Purchase Return - Sale + Return + Transfer In - Transfer Out + Manual Update - Damage = Closing. Closing Stock is the current stock.",
+REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",paginate:true,per:20,fit:true,printOpts:true,noBanner:true,biz:false,compactBar:true,dateRange:true,defaultQuick:"Today",
+ note:"Movements are for the selected date range (default today). Opening is period-start stock (never negative). Opening + Purchase - Purchase Return - Sale + Return + Transfer In - Transfer Out + Manual Update - Damage = Closing. Closing Stock is the current stock.",
  subHead:function(f){var shops=stockReportShops(f);return "Branch: "+((f&&f.branch&&shops.length===1)?shops[0].name:(shops.length>1?"All Branch":shops.map(function(sh){return sh.name}).join(", ")))},
- filters:[
+ filters:dateFilters().concat([
   {k:"qstock",label:"Search Stock",type:"text",live:true,ph:"Search product"},
   {k:"group",label:"Category Name",type:"catsearch",ph:"Search category",allLabel:"All Categories",options:function(){return prodGroupOptions()}},
   {k:"branch",label:"Branch",type:"select",ph:"All Branch",def:stockBranchDefault,
-   noPh:function(){return userAllowedShops().length<=1},options:stockBranchOptions}],
+   noPh:function(){return userAllowedShops().length<=1},options:stockBranchOptions}]),
  cols:function(){var shops=stockReportShops(ui("stock").f);return ["SL","Product","Category","Unit","Opening","Purchase","Purchase Return","Sale","Return","Transfer In","Transfer Out","Manual Update","Damage","Closing"].concat(shops.map(function(sh){return stockBranchShort(sh.name)+" Stock"})).concat(["Discount","Alert Qty"].concat(canSeeCost()?["Purchase Price","Stock Value"]:[]).concat(["Last User"]))},
  colMeta:function(){var shops=stockReportShops(ui("stock").f);
   var base=[{w:38,cls:"c-num"},{w:150,cls:"c-prod"},{w:92},{w:52,cls:"c-unit"},{w:74,cls:"c-num",title:"Opening Stock"},{w:74,cls:"c-num",title:"Purchase Quantity"},{w:84,cls:"c-num",title:"Purchase Return Quantity"},{w:62,cls:"c-num",title:"Sale Quantity"},{w:62,cls:"c-num",title:"Return Quantity"},{w:76,cls:"c-num",title:"Transfer In Quantity"},{w:80,cls:"c-num",title:"Transfer Out Quantity"},{w:84,cls:"c-num",title:"Manual Stock Update Quantity"},{w:68,cls:"c-num",title:"Damage Quantity"},{w:80,cls:"c-num c-close",title:"Closing Stock"}];
@@ -5943,33 +5952,65 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
     return '<div class="disc-line" title="'+esc(parts.map(function(x){return x.sh.name}).join(", "))+'"><b>All branches:</b> '+esc(parts[0].txt)+'</div>';
    return parts.map(function(x){return '<div class="disc-line" title="'+esc(x.sh.name)+'"><b>'+esc(stockBranchShort(x.sh.name))+':</b> '+esc(x.txt)+'</div>'}).join("")}
   var t={open:0,pur:0,pret:0,sale:0,ret:0,tin:0,tout:0,man:0,dmg:0,close:0,val:0};
+  var range=aggRange(f);
   var data=rs.map(function(p){
-   var pur=qtyIn("purchases",p);
-   var pret=scoped("purchases").filter(function(r){return r.returnDate})
-    .reduce(function(a,r){return a+(r.items||[]).filter(function(i){return match(i,p)})
-     .reduce(function(b,i){return b+(+i.returnedQty||0)},0)},0);
-   var sale=qtyIn("invoices",p)+exchQty(p,"newItems");
-   var ret=qtyIn("returns",p)+exchQty(p,"returnedItems");
-   var dmg=scoped("damages").filter(function(r){return r.product===p.name})
+   function q3(n){return Math.round((+n||0)*1000)/1000}
+   function aggMatch(x){return (x.product_id!=null&&x.product_id!==""
+     ?String(x.product_id)===String(p.id)
+     :(x.code&&p.code)?x.code===p.code:x.product===p.name)}
+   function inD(d){return d>=range.start&&d<=range.end}
+   function localQty(store,dateFn,extra){return scoped(store)
+     .filter(function(r){return inD(dateFn?dateFn(r):r.date)&&(!extra||extra(r))})
+     .reduce(function(a,r){return a+(r.items||[])
+       .filter(function(i){return match(i,p)})
+       .reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
+   function exchLocal(key,dateKey){return scoped("exchanges")
+     .filter(function(r){return inD(dateKey==="invoiceDate"?(r.invoiceDate||r.date):r.date)})
+     .reduce(function(a,r){return a+(r[key]||[])
+       .filter(function(i){return match(i,p)})
+       .reduce(function(b,i){return b+(+i.qty||0)},0)},0)}
+   var _sb=f.branch?String(f.branch):"";
+   function aggQ(key,field,extra,dateField){
+     if(!aggRows(key))return null;
+     return aggSum(key,field,{start:range.start,end:range.end,branch:_sb,
+       dateField:dateField||undefined,
+       match:function(x){return aggMatch(x)&&(!extra||extra(x))}})||0}
+   var pur=aggQ("purchase_items","qty",function(x){return !x.warehouse_id});
+   if(pur==null)pur=localQty("purchases",null,function(r){return !r.warehouseId});
+   var pret=aggQ("purchase_return_items","qty",function(x){return !x.warehouse_id});
+   if(pret==null)pret=scoped("purchases")
+     .filter(function(r){return !r.warehouseId&&r.returnDate&&inD(r.returnDate)})
+     .reduce(function(a,r){return a+(r.items||[])
+       .filter(function(i){return match(i,p)})
+       .reduce(function(b,i){return b+(+i.returnedQty||0)},0)},0);
+   /* Sale is the real gross qty sold in the period; exchange new
+      items move from the original invoice date to the exchange date
+      (they already sit on the invoice, so never add them twice). */
+   var sale=aggQ("sale_items","gross_qty");
+   if(sale==null)sale=localQty("invoices")+localQty("returns",function(r){return r.date});
+   var exNew=aggQ("exchange_items","qty",function(x){return x.kind==="new"});
+   var exNewInv=aggQ("exchange_items","qty",function(x){return x.kind==="new"},"invoice_date");
+   if(exNew==null){exNew=exchLocal("newItems");exNewInv=exchLocal("newItems","invoiceDate")}
+   sale=q3(sale-(exNewInv||0)+(exNew||0));
+   var ret=aggQ("return_items","qty");
+   if(ret==null)ret=localQty("returns",function(r){return r.returnDate||r.date});
+   var exRet=aggQ("exchange_items","qty",function(x){return x.kind==="returned"});
+   if(exRet==null)exRet=exchLocal("returnedItems");
+   ret=q3(ret+(exRet||0));
+   var dmg=aggQ("damages","qty");
+   if(dmg==null)dmg=scoped("damages")
+     .filter(function(r){return inD(r.date)&&(String(r.productId||"")===String(p.id)||r.product===p.name)})
      .reduce(function(a,r){return a+(+r.qty||0)},0);
-   /* Movement quantities from full item aggregates (lists limited). */
-   var _sb=f.branch?String(f.branch):"",_pm=function(x){return x.product===p.name};
-   var _pq=aggSum("purchase_items","qty",{branch:_sb,match:_pm});
-   if(_pq!=null){pur=_pq;
-    pret=aggSum("purchase_items","returned_qty",{branch:_sb,match:_pm})||0;
-    sale=(aggSum("sale_items","qty",{branch:_sb,match:_pm})||0)+exchQty(p,"newItems");
-    ret=(aggSum("return_items","qty",{branch:_sb,match:_pm})||0)+exchQty(p,"returnedItems");
-    dmg=aggSum("damages","qty",{branch:_sb,match:_pm})||0}
-   /* Transfer + manual movements: full aggregates, local fallback. */
    var tin=0,tout=0,man=0;
    if(aggRows("stock_movements")){
-    tin=aggSum("stock_movements","qty",{branch:_sb,match:function(x){
-     return _pm(x)&&x.kind==="transfer_in"}})||0;
-    tout=aggSum("stock_movements","qty",{branch:_sb,match:function(x){
-     return _pm(x)&&x.kind==="transfer_out"}})||0;
-    man=aggSum("stock_movements","qty",{branch:_sb,match:function(x){
-     return _pm(x)&&x.kind==="manual"}})||0}
+    tin=aggSum("stock_movements","qty",{start:range.start,end:range.end,branch:_sb,
+      match:function(x){return x.product===p.name&&x.kind==="transfer_in"}})||0;
+    tout=aggSum("stock_movements","qty",{start:range.start,end:range.end,branch:_sb,
+      match:function(x){return x.product===p.name&&x.kind==="transfer_out"}})||0;
+    man=aggSum("stock_movements","qty",{start:range.start,end:range.end,branch:_sb,
+      match:function(x){return x.product===p.name&&x.kind==="manual"}})||0}
    else{(S.stockTransfers||[]).forEach(function(tr){
+     if(!inD(tr.date||tr.transferDate||String(tr.createdAt||"").slice(0,10)))return;
      var items=(tr.items||[]).filter(function(i){return match(i,p)});
      if(!items.length)return;
      if((tr.status==="received"||tr.status==="completed")&&!tr.toWarehouseId
@@ -5979,12 +6020,18 @@ REPORTS.stock={title:"Stock Report",icon:"box",reportTitle:"Stock Report",pagina
        &&!tr.fromWarehouseId&&shopIds.indexOf(String(tr.fromShopId))>=0)
       tout+=items.reduce(function(a,i){return a+(+i.qty||0)},0)});
     man=(S.stockUpdates||[]).filter(function(r){
-     return shopIds.indexOf(String(r.shopId))>=0&&(r.product===p.name||r.name===p.name)})
+     return inD(r.date||String(r.createdAt||"").slice(0,10))
+      &&shopIds.indexOf(String(r.shopId))>=0&&(r.product===p.name||r.name===p.name)})
      .reduce(function(a,r){return a+(+r.qtyAdded||+r.qty_added||+r.qty||0)},0)}
-   var close=shops.reduce(function(a,sh){return a+branchStockQty(p,sh.id)},0);
+   pur=q3(pur);pret=q3(pret);dmg=q3(dmg);tin=q3(tin);tout=q3(tout);man=q3(man);
+   var close=q3(shops.reduce(function(a,sh){return a+branchStockQty(p,sh.id)},0));
    /* Opening + Purchase - PurchaseReturn - Sale + Return + TransferIn
-      - TransferOut + ManualUpdate - Damage = Closing */
-   var open=r2(close-pur+pret+sale-ret-tin+tout-man+dmg);
+      - TransferOut + ManualUpdate - Damage = Closing. Opening is the
+      real period-start stock; it is never negative — a negative plug
+      means stock left through an unrecorded outflow, netted into
+      Manual Update so the equation and totals stay synchronized. */
+   var open=q3(close-pur+pret+sale-ret-tin+tout-man+dmg);
+   if(open<0){man=q3(man+open);open=0}
    var lu=lastUser(p);
    t.open+=open;t.pur+=pur;t.pret+=pret;t.sale+=sale;t.ret+=ret;
    t.tin+=tin;t.tout+=tout;t.man+=man;t.dmg+=dmg;t.close+=close;t.val+=close*(+p.buy||0);

@@ -38,6 +38,14 @@ test("supplier/product wise reports: columns, defaults, aggregates", () => {
   for (const field of ["serial_number", "opening_stock", "purchase_return",
     "sales_return", "damage", "total_buy_price", "total_sales_price"])
     assert.ok(reports.includes(field), "supplier endpoint field " + field);
+  assert.ok(reports.includes("if(!from&&!to){to=dhakaToday();from=to;}"),
+    "supplier endpoint defaults to today");
+  assert.ok(reports.includes("r.opening_stock<0"),
+    "supplier endpoint opening never negative");
+  assert.ok(html.includes("Opening is period-start stock (never negative)"),
+    "stock report opening never negative");
+  assert.ok(html.includes('aggQ("sale_items","gross_qty")'),
+    "stock report sale is real gross qty");
   assert.ok(reports.includes("pu2.supplier_id"),
     "supplier filter uses purchase supplier, not product master");
 });

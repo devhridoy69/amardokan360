@@ -90,7 +90,12 @@ const BOOTSTRAP = {
       product: "Test Rice", code: "1001", group_name: "Snacks",
       unit: "Pcs", supplier_id: 1, supplier: "Test Supplier",
       warehouse_id: null, qty: 5, returned_qty: 1, buy_total: 250,
-      sell_total: 400 }],
+      sell_total: 400 },
+      { date: TODAY, branch_id: 1, product_id: 2,
+      product: "Zero Stock Item", code: "1002", group_name: "Snacks",
+      unit: "Pcs", supplier_id: 99, supplier: "Other Supplier",
+      warehouse_id: null, qty: 4, returned_qty: 0, buy_total: 40,
+      sell_total: 60 }],
     purchase_return_items: [{ date: TODAY, branch_id: 1, product_id: 1,
       product: "Test Rice", code: "1001", supplier_id: 1,
       supplier: "Test Supplier", warehouse_id: null, qty: 1 }],
@@ -609,6 +614,16 @@ test("render smoke: dashboard, every route, POS search, receipt",
         .map((x) => x.textContent.trim());
       assert.ok(swFoot.includes("1,030.00") && swFoot.includes("1,645.00"),
         "supplier wise footer amounts = row sums: " + swFoot.join("|"));
+      const swZero = [...d.querySelectorAll("main tbody tr")]
+        .find((tr) => tr.textContent.includes("Zero Stock Item"));
+      const swZeroCells = [...swZero.querySelectorAll("td")]
+        .map((x) => x.textContent.replace(/\s+/g, " ").trim());
+      assert.equal(swZeroCells[8], "0",
+        "supplier wise opening never negative: " + swZeroCells.join("|"));
+      assert.ok(![...d.querySelectorAll("main tbody tr")].some((tr) =>
+        [...tr.querySelectorAll("td")].some((td) =>
+          /^-[\d,]+(\.\d+)?$/.test(td.textContent.trim()))),
+        "supplier wise no negative quantity cells");
       w.App.setFilter("supplierwisesales", "supplier", "Test Supplier");
       await new Promise((res) => setTimeout(res, 200));
       assert.ok(d.body.textContent.includes("Test Rice"),
@@ -625,6 +640,32 @@ test("render smoke: dashboard, every route, POS search, receipt",
         "supplier wise quick range Today");
       assert.deepStrictEqual(swDates.slice(0, 2), [TODAY, TODAY],
         "supplier wise clear resets dates to today");
+      // Stock Report: default today, period movements, real Sale qty,
+      // Opening period-start never negative, equation balances.
+      w.location.hash = "#/stock";
+      await new Promise((res) => setTimeout(res, 250));
+      const stDates = [...d.querySelectorAll('main input[type="date"]')]
+        .map((i) => i.value);
+      assert.deepStrictEqual(stDates.slice(0, 2), [TODAY, TODAY],
+        "stock report dates default to today");
+      const stRow = [...d.querySelectorAll("main tbody tr")]
+        .find((tr) => tr.textContent.includes("Test Rice"));
+      assert.ok(stRow, "stock report Test Rice row");
+      const stCells = [...stRow.querySelectorAll("td")]
+        .map((x) => x.textContent.replace(/\s+/g, " ").trim());
+      // SL,Product,Category,Unit,Opening,Purchase,PurchaseReturn,Sale,
+      // Return,TransferIn,TransferOut,Manual,Damage,Closing
+      assert.deepStrictEqual(stCells.slice(4, 14),
+        ["18","5","1","1","0","0","0","0","1","20"],
+        "stock report period equation: " + stCells.join("|"));
+      const stZero = [...d.querySelectorAll("main tbody tr")]
+        .find((tr) => tr.textContent.includes("Zero Stock Item"));
+      const stZeroCells = [...stZero.querySelectorAll("td")]
+        .map((x) => x.textContent.replace(/\s+/g, " ").trim());
+      assert.equal(stZeroCells[4], "0",
+        "stock opening never negative: " + stZeroCells.join("|"));
+      assert.equal(stZeroCells[11], "-4",
+        "unrecorded outflow netted in Manual Update: " + stZeroCells.join("|"));
       // Deleted Reports lives under Account category, lists the deleted
       // invoice, and offers report print.
       assert.ok(d.querySelector('a[href="#/deletedreports"]'), "Deleted Reports menu link");

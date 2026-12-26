@@ -75,6 +75,15 @@ test('barcode label auto-fits every size/orientation, long names shrink',()=>{
  const print=L.labelsPrintHtml([long],true,true,'38x25');
  assert.match(print,/@page\{size:auto;margin:0\}/);
  assert.match(print,/height:calc\(65\.79vw/);
+ /* product name never clipped/overlapped; code left, prices centered */
+ assert.doesNotMatch(html,/\.label\.sized \.lproduct\{[^}]*line-clamp/);
+ assert.match(html,/\.label\.sized \.lproduct\{[^}]*flex:0 0 auto|\.label\.sized \.lshop,\.label\.sized \.lproduct,[^}]*flex:0 0 auto/);
+ assert.match(html,/\.label\.sized \.lbar\{[^}]*flex:1 1 0;min-height:0/);
+ assert.match(html,/\.label\.sized \.lcode\{align-self:flex-start;text-align:left\}/);
+ assert.match(html,/\.label\.sized \.lmrp\{[^}]*text-align:center\}/);
+ assert.match(html,/\.label\.sized \.ldiscprice\{[^}]*text-align:center\}/);
+ assert.match(print,/\.lcode\{[^}]*text-align:left/);
+ assert.match(print,/\.lmrp,\.plabel \.label \.ldiscprice\{[^}]*text-align:center/);
 });
 
 test('barcode search list: all matching, scroll/keyboard, selected preserved',()=>{

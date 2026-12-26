@@ -191,12 +191,15 @@ td input.cell.wide{min-width:150px}
 .label .ldiscount{font-weight:900;color:#000;white-space:normal;overflow-wrap:anywhere}
 .chalan-row[hidden]{display:none}
 .previewbox{border:2px dashed #90a4a3;border-radius:12px;min-height:300px;display:grid;place-items:center;background:#fbfdfd;padding:18px}
-.label.sized{display:flex;flex-direction:column;align-items:center;justify-content:space-between;overflow:hidden;box-sizing:border-box;line-height:1.12;text-align:center;gap:.15mm}
-.label.sized .lshop,.label.sized .lcode,.label.sized .lmrp,.label.sized .ldiscprice{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto}
-.label.sized .lshop{font-weight:900}.label.sized .lproduct{font-weight:800;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;word-break:break-word;flex:0 1 auto}
-.label.sized .lbar{width:100%;flex:1 1 auto;min-height:18%;display:flex;align-items:stretch}
+.label.sized{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden;box-sizing:border-box;line-height:1.14;text-align:center;gap:.1em}
+.label.sized .lshop,.label.sized .lproduct,.label.sized .lcode,.label.sized .lmrp,.label.sized .ldiscprice{width:100%;max-width:100%;flex:0 0 auto}
+.label.sized .lcode,.label.sized .lmrp,.label.sized .ldiscprice{white-space:nowrap;overflow:hidden}
+.label.sized .lshop{font-weight:900;text-align:center;white-space:normal;overflow-wrap:anywhere}
+.label.sized .lproduct{font-weight:800;text-align:center;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.label.sized .lbar{width:100%;flex:1 1 0;min-height:0;overflow:hidden;display:flex;align-items:stretch}
 .label.sized .lbar .barsvg{width:100%;height:100%;display:block}
-.label.sized .lmrp{font-weight:800}.label.sized .ldiscprice{font-weight:900}
+.label.sized .lcode{align-self:flex-start;text-align:left}
+.label.sized .lmrp{font-weight:800;align-self:center;text-align:center}.label.sized .ldiscprice{font-weight:900;align-self:center;text-align:center}
 .label.sized .lname{font-weight:700;white-space:normal;overflow-wrap:anywhere;word-break:break-word;max-width:100%;text-align:center}
 .label.sized .code{white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:center}
 .label.sized .barsvg{max-width:100%}
@@ -6405,13 +6408,19 @@ function labelLayout(l,showCo,showPrice,z,fluid){
  var d=+l.discount||0,final=+l.price||0,orig=+l.originalPrice||(final+d);
  var mrp=showPrice===false?"":"MRP: ৳ "+money(orig>0?orig:final);
  var disc=(showPrice!==false&&d>0&&final<orig)?"Discount Price: ৳ "+money(final):"";
- var lines=(shop?1:0)+2+1+(mrp?1:0)+(disc?1:0); /* product max 2 lines */
- var textH=H-padY*2-H*0.30; /* reserve >=30% height for barcode bars */
- var fsH=textH/(lines*1.14);
+ var baseLines=(shop?1:0)+1+(mrp?1:0)+(disc?1:0); /* + product lines below */
+ var textH=H-padY*2-H*0.32; /* reserve >=32% height for barcode bars */
  function fit(txt,perLine,charW){if(!txt)return 1e9;
   return innerW/(Math.ceil(txt.length/perLine)*charW)}
- var fs=Math.min(fsH,fit(shop,1,0.64),fit(name,2,0.62),fit(code,1,0.70),
-  fit(mrp,1,0.60),fit(disc,1,0.60),H*0.115);
+ /* Product name gets as many lines as it really needs (max 3) at the chosen
+    font size, so it is never clipped or overlapped by the barcode. */
+ var fs=0,lines=baseLines+1;
+ for(var pLines=1;pLines<=3;pLines++){
+  lines=baseLines+pLines;
+  fs=Math.min(textH/(lines*1.14),fit(shop,1,0.72),fit(name,pLines,0.66),
+   fit(code,1,0.70),fit(mrp,1,0.60),fit(disc,1,0.60),H*0.115);
+  var charsPerLine=Math.max(4,innerW/(fs*0.66));
+  if(Math.ceil(name.length/charsPerLine)<=pLines)break}
  fs=Math.max(H*0.028,fs);
  return{W:W,H:H,unit:unit,padX:padX,padY:padY,fs:fs,lines:lines}}
 function labelHtml(l,showCo,showPrice,sizeKey,fluid){var z=sizeKey?labelDims(sizeKey):labelDims("38x25");
@@ -6437,7 +6446,10 @@ function labelsPrintHtml(labels,showCo,showPrice,sizeKey){var z=labelDims(sizeKe
  '.plabel .label{border:0!important;border-radius:0;width:100%!important;height:100%!important;max-width:none!important;box-sizing:border-box;margin:0;background:#fff;color:#000;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:700;line-height:1.18;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
  '.plabel .label.sized{gap:.6vw}.plabel .label b{font-size:1.14em;font-weight:900;color:#000}'+
  '.plabel .label .lshop,.plabel .label .lproduct{font-weight:800;color:#000}'+
- '.plabel .label .lcode{letter-spacing:.06em;font-weight:700;color:#000}'+
+ '.plabel .label .lcode{letter-spacing:.06em;font-weight:700;color:#000;align-self:flex-start;text-align:left;width:100%}'+
+ '.plabel .label .lshop,.plabel .label .lproduct{flex:0 0 auto;width:100%;text-align:center;white-space:normal;overflow-wrap:anywhere}'+
+ '.plabel .label .lmrp,.plabel .label .ldiscprice{align-self:center;text-align:center;width:100%}'+
+ '.plabel .label .lbar{flex:1 1 0;min-height:0;overflow:hidden;width:100%}'+
  '.plabel .label .barsvg{display:block;width:100%;max-width:100%}'+
  
  '.plabel .label .qrsvg,.plabel .label .barsvg{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style>'+

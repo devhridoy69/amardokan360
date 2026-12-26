@@ -28,7 +28,13 @@ const BOOTSTRAP = {
     status: "active", branch_id: 1, permissions: {} }],
   products: [{ id: 1, name: "Test Rice", barcode: "1001", group_name: "Snacks",
     unit: "Pcs", buy_price: 50, sell_price: 80,
-    stock: [{ branch_id: 1, qty: 20, reserved_qty: 0, discount: 0 }] }],
+    stock: [{ branch_id: 1, qty: 20, reserved_qty: 0, discount: 0 }] },
+    { id: 2, name: "Zero Stock Item", barcode: "1002", group_name: "Snacks",
+      unit: "Pcs", buy_price: 10, sell_price: 15, alert_qty: 5,
+      stock: [{ branch_id: 1, qty: 0, reserved_qty: 0, discount: 0 }] },
+    { id: 3, name: "Low Stock Item", barcode: "1003", group_name: "Snacks",
+      unit: "Pcs", buy_price: 10, sell_price: 15, alert_qty: 5,
+      stock: [{ branch_id: 1, qty: 3, reserved_qty: 0, discount: 0 }] }],
   customers: [{ id: 1, name: "Walk-in Customer", branch_id: null, opening_due: 0, points: 0 },
     { id: 2, name: "Ashrafuzzaman", branch_id: 1, mobile: "01712345678",
       address: "Main Road", opening_due: 500, previous_due: 500, points: 0 }],
@@ -241,6 +247,33 @@ test("render smoke: dashboard, every route, POS search, receipt",
       ra.value = "999"; ra.dispatchEvent(new w.Event("input", { bubbles: true }));
       rq.value = "5"; rq.dispatchEvent(new w.Event("input", { bubbles: true }));
       assert.equal(d.getElementById("req-amount").value, "999", "manual amount edit is kept");
+      // Add appends to the product list; add as many as wanted.
+      w.App.reqAdd();
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.body.textContent.includes("Total Pcs: 5"), "added item total pcs");
+      assert.ok(d.body.textContent.includes("999.00"), "added item amount in list");
+      w.App.reqScan("1001");
+      assert.equal(d.getElementById("req-amount").value, "50", "second product auto amount");
+      w.App.reqAdd();
+      await new Promise((res) => setTimeout(res, 150));
+      assert.ok(d.body.textContent.includes("Total Pcs: 6"), "second add total pcs");
+      assert.ok(d.body.textContent.includes("1,049.00"), "second add total amount");
+      assert.ok(d.getElementById("req-hist-search"), "history search renders");
+      assert.ok(d.querySelectorAll('main input[type="date"]').length >= 2,
+        "history day/date search renders");
+      await w.App.reqSave("");
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("Requisition History"), "history below");
+      assert.ok(d.body.textContent.includes("Test Rice × 5"), "saved history products");
+      assert.ok(d.body.textContent.includes("1,049.00"), "saved history total");
+      // Stock Warning: stock 0 + at/below alert limit listed.
+      w.location.hash = "#/stockwarning";
+      await new Promise((res) => setTimeout(res, 250));
+      assert.ok(d.body.textContent.includes("Zero Stock Item"), "zero stock listed");
+      assert.ok(d.body.textContent.includes("Out of Stock"), "out of stock status");
+      assert.ok(d.body.textContent.includes("Low Stock Item"), "low stock listed");
+      assert.ok(d.querySelector("main").textContent.includes("Zero Stock Item"), "stock warning rows in main");
+      assert.ok(d.body.textContent.includes("2 warning"), "warning total footer");
       // User & Permission page: Add Role (name only) beside Add User.
       w.location.hash = "#/users";
       await new Promise((res) => setTimeout(res, 200));

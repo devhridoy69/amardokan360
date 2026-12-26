@@ -1384,7 +1384,8 @@
         if (!row.no) row.no = r.return_no || r.refund_no ||
           r.requisition_no || r.purchase_no || "";
         if (!row.supplier) row.supplier = r.supplier_name || "";
-        if (row.amount == null) row.amount = num(r.total_amount != null
+        if (row.amount == null) row.amount = num(r.total_estimated != null
+          ? r.total_estimated : r.total_amount != null
           ? r.total_amount : r.total);
         seen[row.id] = 1; return row; });
       (Array.isArray(S[store]) ? S[store] : []).forEach(function (r) {

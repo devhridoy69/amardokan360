@@ -56,6 +56,9 @@ async function seedEssential(conn,log){
    VALUES(1,'Cash','cash',0)`);
  await conn.execute(
   `INSERT IGNORE INTO settings(k,v) VALUES('default_account_id','1')`);
+ await conn.execute(
+  `INSERT IGNORE INTO product_units(name) VALUES
+   ('KG'),('Pcs'),('Grams'),('Packet'),('Bag'),('Box'),('ML'),('L')`);
  log.info('migration: essential branch + Cash account seeded (no demo data)');
 }
 

@@ -16,7 +16,7 @@ INSERT INTO settings(k,v) VALUES
 ON DUPLICATE KEY UPDATE v=VALUES(v);
 INSERT INTO product_groups(name) VALUES('General'),('Grocery'),('Snacks')
 ON DUPLICATE KEY UPDATE name=VALUES(name);
-INSERT INTO product_units(name) VALUES('Pcs'),('Kg'),('Litre')
+INSERT INTO product_units(name) VALUES('KG'),('Pcs'),('Grams'),('Packet'),('Bag'),('Box'),('ML'),('L')
 ON DUPLICATE KEY UPDATE name=VALUES(name);
 INSERT INTO products(id,name,barcode,group_name,buy_price,sell_price,alert_qty) VALUES
  (1,'Pran Chips','1006','Snacks',7.00,10.00,10),

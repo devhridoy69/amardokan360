@@ -283,7 +283,7 @@ module.exports=async app=>{
    q(`SELECT k,v,updated_at FROM settings`),
    OPT('product_groups',view('productgroup')||view('newproduct'),
     ()=>q(`SELECT * FROM product_groups ORDER BY name`)),
-   OPT('product_units',view('productunit')||view('newproduct'),
+   OPT('product_units',view('productunit')||canProducts||view('purchase'),
     ()=>q(`SELECT * FROM product_units ORDER BY name`)),
    OPT('customer_groups',view('newgroup')||view('newcustomer')||view('customerlist'),
     ()=>q(`SELECT * FROM customer_groups ORDER BY name`)),

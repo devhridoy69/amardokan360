@@ -18,7 +18,7 @@ const {HttpError,bad}=require('./helpers');
 
 const KEY_RE=/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 function keyOf(req){
- const raw=(req.body&&req.body.idempotency_key)||
+ const raw=(req.body&&(req.body.client_uuid||req.body.idempotency_key))||
   (req.headers&&req.headers['idempotency-key'])||null;
  if(raw==null||raw==='')return null;
  const key=String(raw).trim();
@@ -30,7 +30,7 @@ function canonical(v){
  if(v==null||typeof v!=='object')return JSON.stringify(v);
  if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';
  return '{'+Object.keys(v).sort()
-  .filter(k=>k!=='idempotency_key'&&v[k]!==undefined)
+  .filter(k=>k!=='idempotency_key'&&k!=='client_uuid'&&v[k]!==undefined)
   .map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 }
 const hashOf=(operation,params,body)=>crypto.createHash('sha256')
@@ -45,10 +45,19 @@ async function idemBegin(conn,req,operation,branchId){
  if(!key)return{key:null,replay:null};
  const hash=hashOf(operation,req.params,req.body);
  try{
-  await q(`INSERT INTO idempotency_keys
-   (idem_key,operation,user_id,branch_id,request_hash,status)
-   VALUES(?,?,?,?,?,'in_progress')`,
-   [key,operation,req.user?req.user.id:null,branchId||null,hash],conn);
+  try{
+   await q(`INSERT INTO idempotency_keys
+    (idem_key,client_uuid,operation,user_id,branch_id,request_hash,status)
+    VALUES(?,?,?,?,?,?,'in_progress')`,
+    [key,key,operation,req.user?req.user.id:null,branchId||null,hash],conn);
+  }catch(e2){
+   if(e2.code!=='ER_BAD_FIELD_ERROR')throw e2;
+   // Partial deploy before migration: idem_key alone still dedupes.
+   await q(`INSERT INTO idempotency_keys
+    (idem_key,operation,user_id,branch_id,request_hash,status)
+    VALUES(?,?,?,?,?,'in_progress')`,
+    [key,operation,req.user?req.user.id:null,branchId||null,hash],conn);
+  }
   return{key,hash,replay:null};
  }catch(e){
   if(e.code!=='ER_DUP_ENTRY')throw e;

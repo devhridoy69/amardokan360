@@ -168,11 +168,12 @@
   /* Absolute 12-hour session cap: the server reports the seconds left
      in this login on login/refresh; at zero every tab logs out, even
      idle. Refresh never extends it (server enforces the same cap). */
-  var sessionTimer = null;
+  var sessionTimer = null, sessionExpiresAt = 0, offlineMode = false;
   function armSessionTimer(expiresIn) {
     clearTimeout(sessionTimer); sessionTimer = null;
     var secs = Number(expiresIn);
     if (!isFinite(secs) || secs <= 0) return;
+    sessionExpiresAt = Date.now() + Math.min(secs, 12 * 3600) * 1000;
     sessionTimer = setTimeout(function () {
       authBroadcast({ type: "logout" });
       forceLogin(true);
@@ -181,6 +182,8 @@
   function forceLogin(expired) { // clean session -> login screen, never blank shell
     clearTimeout(sessionTimer); sessionTimer = null;
     try { localStorage.removeItem("amardokan360-demo-v3"); } catch (e) {}
+    offlineMode = false; sessionExpiresAt = 0;
+    if (typeof snapshotClear === "function") snapshotClear();
     try { if (expired) sessionStorage.setItem("ad360-session-expired", "1"); } catch (e) {}
     token = null; bootLoaded = false;
     csrf = null;
@@ -368,7 +371,7 @@
     if (v == null || typeof v !== "object") return JSON.stringify(v);
     if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]";
     return "{" + Object.keys(v).sort().filter(function (k) {
-      return k !== "idempotency_key" && v[k] !== undefined; })
+      return k !== "idempotency_key" && k !== "client_uuid" && v[k] !== undefined; })
       .map(function (k) { return JSON.stringify(k) + ":" + canonical(v[k]); })
       .join(",") + "}";
   }
@@ -455,10 +458,12 @@
   function idbOpen() {
     return new Promise(function (resolve, reject) {
       if (!window.indexedDB) return reject(new Error("no indexeddb"));
-      var req = indexedDB.open("amardokan360-sync", 1);
+      var req = indexedDB.open("amardokan360-sync", 2);
       req.onupgradeneeded = function () {
         if (!req.result.objectStoreNames.contains("queue"))
-          req.result.createObjectStore("queue", { keyPath: "id" }); };
+          req.result.createObjectStore("queue", { keyPath: "id" });
+        if (!req.result.objectStoreNames.contains("meta"))
+          req.result.createObjectStore("meta", { keyPath: "id" }); };
       req.onsuccess = function () { resolve(req.result); };
       req.onerror = function () { reject(req.error); };
     });
@@ -515,6 +520,81 @@
     function () { queueLoadPromise = null; queueCache = queueCache || [];
       return queueCache; });
     return queueLoadPromise;
+  }
+  /* Offline session snapshot (IndexedDB meta store): last bootstrap
+     state so refresh / browser close / PC restart while offline still
+     opens POS + Sync Failed with products, prices, stock, permissions.
+     Only restored inside the original 12h session window and only
+     while the httpOnly-session CSRF cookie is still present; explicit
+     logout/expiry clears it. The queue itself is never cleared here.
+     Clearing site data / browser storage deletes snapshot AND queue. */
+  function idbMeta(db, mode, fn) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction("meta", mode);
+      var req = fn(tx.objectStore("meta"));
+      tx.oncomplete = function () { resolve(req && req.result); };
+      tx.onerror = function () { reject(tx.error); };
+      if (req) req.onerror = function () { reject(req.error); };
+    });
+  }
+  var snapshotTimer = null;
+  function snapshotSave() {
+    if (!S.currentUserId || !sessionExpiresAt) return Promise.resolve(false);
+    clearTimeout(snapshotTimer);
+    return new Promise(function (resolve) {
+      snapshotTimer = setTimeout(function () {
+        try {
+          var clean = JSON.parse(JSON.stringify(S, function (k, v) {
+            return /^(password|pass|token|secret|apiKey|api_key)$/i.test(k)
+              ? undefined : v; }));
+          var row = { id: "offline-session", savedAt: Date.now(),
+            expiresAt: sessionExpiresAt, username: S.currentUserId,
+            state: clean,
+            menuLayout: (typeof MENU_LAYOUT !== "undefined") ? MENU_LAYOUT : null,
+            totals: window.AD360_TOTALS || null,
+            dashboard: window.AD360_DASHBOARD || null };
+          idbOpen().then(function (db) {
+            return idbMeta(db, "readwrite", function (st) { return st.put(row); });
+          }).then(function () { resolve(true); }, function () { resolve(false); });
+        } catch (e) { resolve(false); }
+      }, 250);
+    });
+  }
+  function snapshotClear() {
+    return idbOpen().then(function (db) {
+      return idbMeta(db, "readwrite", function (st) {
+        return st.delete("offline-session"); });
+    }).catch(function () {});
+  }
+  async function snapshotRestore() {
+    try {
+      var db = await idbOpen();
+      var row = await idbMeta(db, "readonly", function (st) {
+        return st.get("offline-session"); });
+      if (!row || !row.state || !row.expiresAt ||
+          row.expiresAt <= Date.now() || !csrfFromCookie()) return false;
+      Object.keys(S).forEach(function (k) { delete S[k]; });
+      Object.assign(S, row.state);
+      sessionExpiresAt = row.expiresAt;
+      armSessionTimer(Math.max(1, (row.expiresAt - Date.now()) / 1000));
+      if (row.menuLayout && window.applyMenuLayout)
+        applyMenuLayout(row.menuLayout);
+      window.AD360_TOTALS = row.totals || null;
+      window.AD360_DASHBOARD = row.dashboard || null;
+      barcodeCache = {};
+      (S.products || []).forEach(function (pr) {
+        if (pr.code) barcodeCache[pr.code] = pr; });
+      await queueLoad();
+      reinjectQueue();
+      offlineMode = true;
+      if (window.startSession) startSession();
+      bootLoaded = true; bootHide(); badge();
+      if (!location.hash || location.hash === "#/logout")
+        location.hash = "#/syncfailed";
+      if (window.render) render(false);
+      if (window.toast) toast("Offline mode — pending saves are safe on this device and will sync automatically");
+      return true;
+    } catch (e) { return false; }
   }
   function queueStorePut(entry) {
     var row = Object.assign({}, entry); delete row._pendingPersist;
@@ -579,6 +659,7 @@
     entry.id = entry.id || (entry.body && entry.body.idempotency_key) || newIdemKey();
     if (entry.body && !entry.body.idempotency_key)
       entry.body.idempotency_key = entry.id;
+    if (entry.body) entry.body.client_uuid = entry.id;
     entry.username = entry.username || me.userId || me.id || "";
     entry.userName = entry.userName || me.name || "";
     entry.createdAt = entry.createdAt || dhakaStamp();
@@ -595,6 +676,7 @@
       try { await queueStorePut(entry); } // durable BEFORE print released
       finally { delete entry._pendingPersist; }
       queueSignal();
+      snapshotSave();
       try {
         if (navigator.storage && navigator.storage.persist)
           navigator.storage.persist();
@@ -791,6 +873,7 @@
     if (!opts.body.idempotency_key)
       opts.body.idempotency_key = attemptKeys[sig] || newIdemKey();
     attemptKeys[sig] = opts.body.idempotency_key;
+    opts.body.client_uuid = opts.body.idempotency_key;
     var promise = apiRaw(path, opts).then(function (result) {
       attemptDone[sig] = { at: Date.now(), result: result };
       setTimeout(function () {
@@ -1451,7 +1534,8 @@
         var b = await api("/api/bootstrap?today=" +
           dhakaToday(), { timeout: 15000 });
         // Server answered: a screen-apply/render error is NOT API DOWN.
-        try { applyBootstrap(b); if (window.render) render(false); }
+        try { applyBootstrap(b); offlineMode = false;
+          if (window.render) render(false); snapshotSave(); }
         catch (renderErr) {
           if (window.console) console.error("bootstrap apply/render", renderErr);
           if (window.toast) toast("Data loaded, but the screen could not update. Please refresh the page.");
@@ -1955,7 +2039,7 @@
         path = "/api/sales"; label = "Sale";
       }
     } catch (e) { rollback(); saveErrorPopup(label || "Save", e); return false; }
-    body.idempotency_key = newIdemKey();
+    body.idempotency_key = newIdemKey(); body.client_uuid = body.idempotency_key;
     var localRecord = JSON.parse(JSON.stringify(rec));
     localRecord.customerId = body.customer_id ? String(body.customer_id) : localRecord.customerId;
     localRecord.supplierId = body.supplier_id ? String(body.supplier_id) : localRecord.supplierId;
@@ -2668,6 +2752,7 @@
   async function queueOrSync(entry, onOk, onFail) {
     entry.body = entry.body || {};
     entry.body.idempotency_key = entry.body.idempotency_key || newIdemKey();
+    entry.body.client_uuid = entry.body.idempotency_key;
     entry.id = entry.body.idempotency_key;
     try {
       if (!online || !token) throw Object.assign(new Error(DOWN_MSG), { isDown: true });
@@ -3463,10 +3548,35 @@
      No poll after this — recovery via Retry / Server Info / real request. */
   badge();
   queueLoad().then(function () { badge(); });
-  window.addEventListener("online", function () {
-    checkHealth(false).then(function (up) {
-      if (up && token) syncQueue().then(function () { refresh(true, true); }); });
-  });
+  /* Service worker: app shell cached after first online load, so a
+     refresh / browser reopen / PC restart with no internet still
+     opens the app (queue + snapshot live in IndexedDB). API calls
+     are never cached. */
+  try {
+    if ("serviceWorker" in navigator &&
+        (location.protocol === "https:" || location.hostname === "localhost" ||
+         location.hostname === "127.0.0.1"))
+      navigator.serviceWorker.register("/sw.js").catch(function () {});
+    if (navigator.storage && navigator.storage.persist)
+      navigator.storage.persist();
+  } catch (e) {}
+  async function reconnectSync() {
+    var up = await checkHealth(false);
+    if (!up) return;
+    if (!token) await tryRefresh();
+    if (token) { await syncQueue(); refresh(true, true); }
+  }
+  window.addEventListener("online", reconnectSync);
+  window.addEventListener("focus", function () {
+    if (queueCache && queueCount()) reconnectSync(); });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && queueCache && queueCount()) reconnectSync(); });
+  /* While anything is pending, retry connection every 20s even if the
+     browser never fires "online" (router back, host back, PC wake). */
+  setInterval(function () {
+    if (document.hidden || !queueCache || !queueCount()) return;
+    reconnectSync();
+  }, 20000);
   bootLoading("Please wait");
   checkHealth(false).then(async function (up) {
     if (!up) { // cold start / slow host: wake it once more before API DOWN
@@ -3480,7 +3590,10 @@
       queueLoad().then(function () { return syncQueue(); })
         .then(function () { refresh(true, true); });
     }
-    else if (!up && csrfFromCookie() && !bootLoaded) bootError();
+    else if (!up && csrfFromCookie() && !bootLoaded) {
+      if (!(await snapshotRestore())) bootError();
+    }
+    else if (!up && await snapshotRestore()) { /* offline POS + queue */ }
     else { forceLogin(); bootHide(); }
   });
 })();

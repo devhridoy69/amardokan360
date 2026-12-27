@@ -856,6 +856,7 @@ UPDATE payroll_items SET account_id=NULL WHERE account_id IS NOT NULL;
 -- Idempotency keys (2026-12-24): see migrations/2026-12-24-idempotency-syncfailed.sql
 CREATE TABLE IF NOT EXISTS idempotency_keys(
  idem_key VARCHAR(128) NOT NULL PRIMARY KEY,
+ client_uuid VARCHAR(128) NULL UNIQUE,
  operation VARCHAR(80) NOT NULL,
  user_id BIGINT UNSIGNED NULL,
  branch_id BIGINT UNSIGNED NULL,

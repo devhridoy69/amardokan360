@@ -7096,7 +7096,7 @@ function renderDeletedReports(){
 function renderSyncFailed(){
  var rows=(window.AD360&&AD360.syncFailed)?AD360.syncFailed.list():[];
  var canRetry=can("syncfailed","edit"),canDiscard=can("syncfailed","delete");
- var body='<p class="helper" style="margin-top:0">Offline saves from this device wait here and sync automatically when connection returns. '+
+ var body='<p class="helper" style="margin-top:0">Offline saves from this device wait here and sync automatically when connection returns. They survive refresh, browser close and PC restart (stored in this browser). Do not clear site data / browser storage before sync — that deletes pending saves. '+
   'Pending items cannot be discarded — the server may already have received them. Failed items show the exact server reason; fix the cause (for example Admin unlock, permission, or stock) and press Retry. '+
   'Do not save the same bill again manually — Retry reuses the same request ID, so money and stock cannot duplicate.</p>'+
   '<div class="toolbar no-print">'+(canRetry&&rows.length?'<button type="button" class="btn green" onclick="App.syncRetryAll()">Retry All</button> ':"")+

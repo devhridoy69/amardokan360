@@ -35,6 +35,15 @@
   var barcodeCache = {}; // code -> product (local, instant scan)
   var lastDownModal = 0, checking = false;
   var DOWN_MSG = "API DOWN — no server connection.";
+  /* Print/PDF/POS receipt must never include screen overlays (offline
+     sync badge, boot overlay, toasts). Injected here too so the rule
+     holds even if the shell CSS is an older cached copy. */
+  try {
+    var printHide = document.createElement("style");
+    printHide.id = "ad360-print-hide";
+    printHide.textContent = "@media print{#ad360-mode,#ad360-boot,#toasts,.toast,.no-print{display:none!important;visibility:hidden!important}}";
+    (document.head || document.documentElement).appendChild(printHide);
+  } catch (e) {}
   var lastDownToast = 0, lastOnlineToast = 0;
   function toastDown(manual) {
     var now = Date.now();
@@ -49,7 +58,7 @@
   var bootLoaded=false;
   function bootOverlay(html){
     var el=document.getElementById("ad360-boot");
-    if(!el){el=document.createElement("div");el.id="ad360-boot";
+    if(!el){el=document.createElement("div");el.id="ad360-boot";el.className="no-print";
       el.style.cssText="position:fixed;inset:0;z-index:10000;background:rgba(250,250,250,.92);display:flex;align-items:center;justify-content:center;font-family:system-ui";
       document.body.appendChild(el);}
     el.innerHTML='<div style="text-align:center;padding:24px;max-width:340px">'+html+'</div>';
@@ -88,7 +97,7 @@
   function badge() {
     var el = document.getElementById("ad360-mode");
     if (!el) {
-      el = document.createElement("div"); el.id = "ad360-mode";
+      el = document.createElement("div"); el.id = "ad360-mode"; el.className = "no-print";
       el.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:9999;padding:5px 8px 5px 12px;" +
         "border-radius:999px;font:700 11px system-ui;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);" +
         "display:flex;align-items:center;gap:8px";

@@ -385,10 +385,19 @@
   }
   var attemptKeys = {};   // signature -> key (kept after failure for retry)
   var attemptFlight = {}; // signature -> promise (double-click = one call)
-  var attemptDone = {};   // signature -> {at,result} short tombstone
   function attemptSignature(path, opts) {
+    var body = (opts && opts.body) || {};
+    var explicitKey = body.client_uuid || body.idempotency_key;
+    /* CRITICAL: distinct idempotency keys are distinct saves, even
+       when every other field is identical (4 offline sales of the
+       same product/qty/payment). The old signature excluded the key
+       and a 1.5s success tombstone returned the first sale's result
+       for the next identical queued sales without calling the
+       server — queue rows were removed as "synced" but no invoice,
+       stock or cash ever reached the database. Only the same key
+       (same save attempt / retry) may share an in-flight call. */
     return ((opts && opts.method) || "GET") + " " + path + " " +
-      canonical((opts && opts.body) || {});
+      (explicitKey ? "key:" + explicitKey : canonical(body));
   }
 
   /* ---------- durable offline queue (IndexedDB, localStorage fallback) ----------
@@ -738,6 +747,34 @@
           return String(r.id) !== String(local.removeId); });
     });
   }
+  function syncResponseError(entry, res) {
+    /* A 2xx alone is NOT proof the database saved anything (empty
+       body, HTML shell from a partial deploy, wrong route). The
+       queue row is removed only when the server confirms the exact
+       record; otherwise it stays in Sync Failed with this cause. */
+    if (!res || typeof res !== "object" || !Object.keys(res).length)
+      return "Server did not confirm this save (empty response) — it was not synced. Check hosting/deploy, then Retry.";
+    if (entry.kind === "sale") {
+      var inv = res.invoice;
+      if (!inv || inv.id == null || !inv.invoice_no)
+        return "Server did not confirm this sale (no invoice number returned) — it was not synced. Check hosting/deploy, then Retry.";
+      var want = (entry.body && entry.body.status) || "completed";
+      if (inv.status && inv.status !== want)
+        return "Server returned invoice " + inv.invoice_no + " with status " +
+          inv.status + ", not " + want + " — kept in Sync Failed for checking.";
+      return null;
+    }
+    if (entry.kind === "purchase") {
+      var pur = res.purchase;
+      if (!pur || pur.id == null || !(pur.purchase_no || pur.invoice_no))
+        return "Server did not confirm this purchase (no purchase number returned) — it was not synced. Check hosting/deploy, then Retry.";
+      return null;
+    }
+    var row = res.exchange || res.collection || res.payment ||
+      res.supplier_payment || res.data || res;
+    if (res.ok === true || (row && row.id != null)) return null;
+    return "Server did not confirm this save — it was not synced. Check hosting/deploy, then Retry.";
+  }
   async function syncQueue(opts) {
     opts = opts || {};
     await queueLoad();
@@ -767,6 +804,9 @@
         try {
           var res = await api(e.path, { method: e.method || "POST",
             body: e.body, timeout: 15000 });
+          var confirmErr = syncResponseError(e, res);
+          if (confirmErr) throw Object.assign(new Error(confirmErr),
+            { code: "SYNC_NOT_CONFIRMED", status: 422 });
           var kind2 = e.kind === "purchase" ? "purchase" : "sale";
           var srv = serverRecord(res, kind2);
           if (srv && e.local && e.local.store && e.local.record) {
@@ -808,7 +848,7 @@
     if (synced && window.toast) toast("Offline saves synced");
     if (failed && window.toast)
       toast("Some saves could not sync — open Settings > Sync Failed");
-    if (synced || failed) refreshSoon();
+    if (synced || failed) refresh(true, true);
     else if (window.render && location.hash.indexOf("syncfailed") >= 0)
       render(false);
     return { synced: synced, failed: failed, pending: queueCount() };
@@ -867,18 +907,15 @@
     opts = opts || {};
     if (!isMoneyCall(path, opts) || !opts.body) return apiRaw(path, opts);
     var sig = attemptSignature(path, opts);
-    var done = attemptDone[sig];
-    if (done && Date.now() - done.at < 1500) return done.result;
     if (attemptFlight[sig]) return attemptFlight[sig];
     if (!opts.body.idempotency_key)
       opts.body.idempotency_key = attemptKeys[sig] || newIdemKey();
     attemptKeys[sig] = opts.body.idempotency_key;
     opts.body.client_uuid = opts.body.idempotency_key;
     var promise = apiRaw(path, opts).then(function (result) {
-      attemptDone[sig] = { at: Date.now(), result: result };
-      setTimeout(function () {
-        delete attemptDone[sig]; delete attemptKeys[sig];
-      }, 1600);
+      /* Success ends this attempt: a later identical save is a new
+         sale/payment and must reach the server with a fresh key. */
+      delete attemptKeys[sig];
       return result;
     }).finally(function () { delete attemptFlight[sig]; });
     attemptFlight[sig] = promise;

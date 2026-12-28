@@ -25,6 +25,9 @@ async function saveAccess(conn,userId,role,branchIds,permissions){
 // was deactivated later, so unrelated edits are not blocked; newly
 // assigning an inactive branch is blocked.
 async function parseAccess(b,role,existingBranchIds=[]){
+ // Admin/Super Admin access is all branches by role; branch_ids in the
+ // payload (incl. an inactive branch) must never block the update.
+ if(['admin','superadmin'].includes(role))return[];
  let branchIds=Array.isArray(b.branch_ids)?b.branch_ids.map(id).filter(Boolean):[];
  if(!branchIds.length&&id(b.branch_id))branchIds=[id(b.branch_id)];
  branchIds=[...new Set(branchIds)];

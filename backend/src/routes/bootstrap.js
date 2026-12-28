@@ -10,7 +10,7 @@ const {dhakaToday}=require('../dhaka-date');
    GET /transfers, GET /product-damage. */
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope,entityScope}=require('../middleware');
-const {can,sanitizePerms,dashCard}=require('../permissions');
+const {can,sanitizePerms,dashCard,preset}=require('../permissions');
 const {clean,reqStr,notFound,dateRange,audit}=require('../helpers');
 const {cents,taka}=require('../money');
 const {totalsQueries}=require('../totals');
@@ -1185,7 +1185,14 @@ module.exports=async app=>{
     permissions:u.permissions,can_create_users:['admin','superadmin'].includes(u.role)||!!u.can_create_users},
    current_branch_id:branchId,generated_at:new Date().toISOString(),
    section_errors:sectionErrors,
-   branches,users,products,customers,suppliers,accounts,dashboard,totals,
+   branches,users:(users||[]).map(u=>({...u,
+    branch_ids:asArray(u.branch_ids).map(Number).filter(Boolean),
+    // Exact saved ticks as arrays (never raw JSON strings): refresh /
+    // relogin shows precisely what Update User saved to the database.
+    permissions:['admin','superadmin'].includes(u.role)?preset('all')
+     :sanitizePerms(Object.fromEntries(Object.entries(parseJson(u.permissions)||{})
+       .map(([page,acts])=>[page,typeof acts==='string'?parseJson(acts):acts])),u.role)})),
+   products,customers,suppliers,accounts,dashboard,totals,
    balance_anchors:canBalanceReport?balanceAnchors:[],
    account_opening:canBalanceReport?accountOpening:[],
    counter_balances:counterBalances,exchanges:exchangesList,

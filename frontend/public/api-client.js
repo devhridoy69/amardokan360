@@ -2178,7 +2178,9 @@
       status: String(r.status || "Active").toLowerCase(),
       branch_ids: (function () {
         var ids = (r.shopIds || []).indexOf("all") >= 0
-          ? (S.shops || []).map(function (sh) { return sh.id; })
+          ? (S.shops || []).filter(function (sh) {
+              return sh.status !== "Inactive"; })
+              .map(function (sh) { return sh.id; })
           : (r.shopIds || []);
         var seen = {}, out = [];
         ids.forEach(function (x) {
@@ -2568,6 +2570,7 @@
             } : undefined); });
         } else if (before[k][idKey] !== JSON.stringify(r) && isApi &&
             !NO_PUT[k] && !NO_PUT_SIMPLE[k]) {
+          var putCopy = k === "users" ? JSON.parse(JSON.stringify(r)) : null;
           diffOnce(k + ":put:" + idKey + ":" + JSON.stringify(r), function () {
             return sync(k, async function () {
               var body = PAYLOADS[k](r);
@@ -2595,7 +2598,55 @@
                 if (lr) { var le = new Error(lr); le.code = "PERIOD_LOCKED"; throw le; }
               }
               await api(ENDPOINTS[k] + "/" + (k === "users" ? r.apiId : idKey),
-                { method: "PUT", body: body }); }); });
+                { method: "PUT", body: body });
+              if (k === "users" && window.toast)
+                toast("User updated and saved to database: " + r.userId);
+            }, k === "users" ? function (e) {
+              var reason = isOffline(e) ? "API DOWN \u2014 no server connection."
+                : (e && e.message ? e.message : "The server rejected this update.");
+              if (window.openModal) {
+                openModal("User was not updated",
+                  '<p class="helper" id="user-update-error"></p>' +
+                  '<p class="helper">Nothing was saved to the database. Check the details and try again.</p>' +
+                  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>' +
+                  '<button type="button" class="btn" id="user-update-retry">Edit and Try Again</button></div>');
+                var errEl = document.getElementById("user-update-error");
+                if (errEl) errEl.textContent = reason;
+                var retry = document.getElementById("user-update-retry");
+                if (retry) retry.onclick = function () {
+                  App.userModal(putCopy.id);
+                  var set = function (id, v) { var el = document.getElementById(id);
+                    if (el) el.value = v == null ? "" : v; };
+                  set("uf-name", putCopy.name); set("uf-contact", putCopy.mobile);
+                  set("uf-email", putCopy.email); set("uf-status", putCopy.status);
+                  var roleEl = document.getElementById("uf-role");
+                  if (roleEl && putCopy.roleId &&
+                      roleEl.querySelector('option[value="role:' + putCopy.roleId + '"]'))
+                    roleEl.value = "role:" + putCopy.roleId;
+                  else if (roleEl && roleEl.querySelector(
+                      'option[value="' + putCopy.role + '"]'))
+                    roleEl.value = putCopy.role;
+                  if (roleEl && App.userRoleChange)
+                    App.userRoleChange(roleEl.value); // ticks restored below
+                  var all = document.getElementById("uf-all-branches");
+                  if (all) { all.checked = (putCopy.shopIds || []).indexOf("all") >= 0;
+                    if (all.checked && App.userAllBranchesToggle)
+                      App.userAllBranchesToggle(all); }
+                  document.querySelectorAll(".uf-branch").forEach(function (cb) {
+                    if (!all || !all.checked)
+                      cb.checked = (putCopy.shopIds || []).indexOf(cb.value) >= 0; });
+                  var cc = document.getElementById("uf-can-create");
+                  if (cc && !cc.disabled)
+                    cc.value = putCopy.canCreateUsers ? "1" : "0";
+                  document.querySelectorAll(".perm-act").forEach(function (cb) {
+                    if (cb.disabled) return;
+                    var acts = (putCopy.permissions || {})[cb.getAttribute("data-route")] || [];
+                    cb.checked = acts.indexOf(cb.getAttribute("data-action")) >= 0; });
+                  if (App.permChanged) App.permChanged();
+                };
+              } else if (window.toast)
+                toast("User was not updated: " + reason);
+            } : undefined); });
         }
       });
       Object.keys(before[k]).forEach(function (idKey) {

@@ -92,6 +92,36 @@ async function statusToggle(req,table,label){
   row.name||String(rowId),row.branch_id);
  return{ok:true,id:rowId,status};}
 
+
+// Warehouse module on/off comes from Menu Category Layout: unticked
+// (inactive) or deleted there means warehouse options must disappear
+// from Stock Transfer and the API must refuse warehouse transfers —
+// branch-to-branch transfer keeps working either way.
+async function warehouseModuleEnabled(){
+ const row=await one(`SELECT v FROM settings WHERE k='menu_layout'`);
+ let layout=null;try{layout=row?JSON.parse(row.v):null;}catch{}
+ if(!layout||typeof layout!=='object')return true;
+ if(Array.isArray(layout.deleted)&&layout.deleted.map(String).includes('warehouses'))
+  return false;
+ for(const k of['inactive','disabled','hidden'])
+  if(Array.isArray(layout[k])&&layout[k].map(String).includes('warehouses'))
+   return false;
+ if(Array.isArray(layout.directModules)
+  &&layout.directModules.some(dm=>dm&&String(dm.route)==='warehouses'))
+  return true;
+ for(const c of Array.isArray(layout.categories)?layout.categories:[])
+  for(const it of c&&Array.isArray(c.items)?c.items:[]){
+   const route=Array.isArray(it)?String(it[1]||'')
+    :String((it&&(it.route||it.key||it.id))||'');
+   if(route!=='warehouses')continue;
+   const flag=Array.isArray(it)?it[2]
+    :(it.active!=null?it.active:it.enabled);
+   if(flag===0||flag===false||flag==='0')return false;}
+ return true;}
+async function assertWarehouseModuleEnabled(){
+ if(!await warehouseModuleEnabled())
+  throw bad('Warehouse module is disabled — warehouse transfer is not available. Enable the Warehouse module in Menu Category Layout, or transfer branch to branch.');}
+
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
 
@@ -248,6 +278,7 @@ module.exports=async app=>{
   async(req,reply)=>{
    const fromWhId=id(req.body.from_warehouse_id||req.body.warehouse_id);
    const toWhId=id(req.body.to_warehouse_id);
+   if(fromWhId||toWhId)await assertWarehouseModuleEnabled();
    if(fromWhId&&toWhId&&fromWhId===toWhId)
     throw bad('From and To warehouse cannot be same');
    const out=await tx(async conn=>{
@@ -539,6 +570,7 @@ module.exports=async app=>{
   {preHandler:requireAnyPerm([['stocktransfer','create'],['warehouses','edit']])},
   async(req,reply)=>{
    const wid=reqId(req.params.id,'Warehouse');
+   await assertWarehouseModuleEnabled();
    const toBranchId=reqId(req.body.to_branch_id||req.body.branch_id,'Branch');
    const date=optDate(req.body.transfer_date||req.body.date)||today();
    const out=await tx(async conn=>{

@@ -7729,15 +7729,20 @@ function stProductFieldHtml(){var p=modProd(ST_PRODUCT_ID);
  '<div class="ddlist" id="ddlist-st" hidden></div></div>'+
  '<div class="helper" id="st-stock-hint">'+esc(stHintText())+'</div><div id="st-detail">'+stDetailHtml(p)+'</div>'}
 function stToOpts(sel){return transferShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(sh.id)===String(sel)?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")}
+/* Warehouse module unticked/deleted in Menu Category Layout:
+   warehouse options leave Stock Transfer too — branch only. */
+function warehouseModuleOn(){return !MENU_INACTIVE.warehouses}
 function stLocOpts(sel){
  var branches=transferShops().map(function(sh){
   return '<option value="b:'+esc(sh.id)+'"'+(String(sel)==="b:"+sh.id?" selected":"")+'>'+esc(sh.name)+' (Branch)</option>'}).join("");
- var whs=modArr("warehouses").filter(function(w){return w.status!=="Inactive"})
+ var whs=!warehouseModuleOn()?"":modArr("warehouses").filter(function(w){return w.status!=="Inactive"})
   .map(function(w){return '<option value="w:'+esc(w.id)+'"'+(String(sel)==="w:"+w.id?" selected":"")+'>'+esc(w.name)+(w.code?" ("+esc(w.code)+")":"")+" — "+esc(shopName(w.shopId))+' (Warehouse)</option>'}).join("");
  return '<optgroup label="Branch">'+branches+'</optgroup>'+
   (whs?'<optgroup label="Warehouse">'+whs+'</optgroup>':"")}
 function stParseLoc(v){
  v=String(v||"");
+ if(v.indexOf("w:")===0&&!warehouseModuleOn())
+  return{branchId:"",warehouseId:"",label:""};
  if(v.indexOf("w:")===0){var w=modArr("warehouses").filter(function(x){
    return String(x.id)===v.slice(2)})[0];
   return w?{branchId:String(w.shopId),warehouseId:String(w.id),
@@ -12920,6 +12925,9 @@ App.stCreate=async function(status){
  var _stItems=(window.ST_ITEMS&&ST_ITEMS.length)?ST_ITEMS.slice():null;
  if(!_stItems&&!p){toast("Please select a product");var si=document.getElementById("st-product-search");if(si)si.focus();return}
  if(_stItems&&p&&qty>0&&!_stItems.some(function(x){return String(x.productId)===String(pid)}))_stItems.push({productId:pid,name:p.name,code:p.code||"",qty:qty,batch:modVal("st-batch")});
+ if(!warehouseModuleOn()&&(String(modVal("st-from")).indexOf("w:")===0
+   ||String(modVal("st-to")).indexOf("w:")===0))
+  return toast("Warehouse module is disabled — transfer branch to branch");
  if(modVal("st-from")===modVal("st-to"))
   return toast("From and To cannot be same");
  if(!userCanBranch(currentUser(),from))return toast("From Branch must be your assigned branch");

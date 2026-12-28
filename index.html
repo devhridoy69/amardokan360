@@ -6420,13 +6420,13 @@ function renderInvForm(kind){
  var invoiceCol='<div class="grow inv-col"><label class="fl">'+(sale?"ID":"Invoice Number")+'</label><input class="in" readonly value="'+(d.editId?esc((S[sale?"invoices":"purchases"].filter(function(r){return r.id===d.editId})[0]||{}).no||"Editing"):nextDocNo(kind,sale?"invoices":"purchases"))+'"></div>';
  var dateCol='<div class="grow inv-col"><label class="fl">Date</label>'+(sale?'<input class="in" readonly value="'+fmtDate(today())+'">':'<input class="in" id="inv-date" type="date" value="'+esc(d.date||today())+'" onchange="DRAFT.date=this.value">')+'</div>';
  var barcodeCol='<div class="grow inv-col"><label class="fl">Barcode Machine</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem('+jsArg(kind)+',this.value,{fromScanner:true})}"></div>';
- var productCol='<div class="grow inv-col"><label class="fl">Product</label><div class="withplus"><div class="ddwrap" style="flex:1;min-width:0"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" oninput="App.posSearch('+jsArg(kind)+',this.value)" onfocus="App.posSearch('+jsArg(kind)+',this.value,true)" onclick="App.posSearch('+jsArg(kind)+',this.value,true)" onkeydown="if(App.ddKey(event,\'ddlist-pos\'))return;if(event.key===\'Enter\'){event.preventDefault();App.addItem('+jsArg(kind)+',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()"><span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-pos" hidden></div></div><button type="button" class="plusbtn" aria-label="Add Product" title="Add Product" onclick="App.quickProductModal(\'\','+jsArg(kind)+')">'+ic("plus")+'</button></div></div>';
+ var productCol='<div class="grow inv-col"><label class="fl">Product</label><div class="withplus"><div class="ddwrap" style="flex:1;min-width:0"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" oninput="App.posSearch('+jsArg(kind)+',this.value)" onfocus="App.posSearch('+jsArg(kind)+',this.value,true)" onclick="App.posSearchOpen('+jsArg(kind)+',this)" onkeydown="if(App.ddKey(event,\'ddlist-pos\'))return;if(event.key===\'Enter\'){event.preventDefault();App.addItem('+jsArg(kind)+',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()"><span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-pos" hidden></div></div><button type="button" class="plusbtn" aria-label="Add Product" title="Add Product" onclick="App.quickProductModal(\'\','+jsArg(kind)+')">'+ic("plus")+'</button></div></div>';
  var top=sale?'<div class="row inv-toprow">'+partyCol+invoiceCol+dateCol+'</div>'
   :'<div class="pur-toprow">'+challanCol+invoiceCol+dateCol+partyCol+barcodeCol+productCol+'</div>';
  var scan=sale?'<div class="scanstrip"><div class="scan-col scan-barcode"><label class="fl">Barcode</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem('+jsArg(kind)+',this.value,{fromScanner:true})}">'+
   '</div>'+
   '<div class="scan-col scan-manual"><label class="fl">Product Search</label><div class="ddwrap"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" '+
-  'oninput="App.posSearch('+jsArg(kind)+',this.value)" onfocus="App.posSearch('+jsArg(kind)+',this.value,true)" '+
+  'oninput="App.posSearch('+jsArg(kind)+',this.value)" onfocus="App.posSearch('+jsArg(kind)+',this.value,true)" onclick="App.posSearchOpen('+jsArg(kind)+',this)" '+
   'onkeydown="if(App.ddKey(event,\'ddlist-pos\'))return;if(event.key===\'Enter\'){event.preventDefault();App.addItem('+jsArg(kind)+',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
   '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-pos" hidden></div></div>'+
   '</div>'+
@@ -10269,6 +10269,7 @@ var App={
    '<p class="helper" style="text-align:center">The scanned code fills the Product Code field automatically. Then enter name, price and shop stock, and Save. Camera permission is required; camera works on HTTPS / localhost.</p>'+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close Scanner</button></div>',true);
   App.startScanner("sale")},
+ posSearchOpen:function(kind,input){App._posPickSuppressUntil=0;App.posSearch(kind,input?input.value:"",true)},
  posSearch:function(kind,q,showAll){var list=document.getElementById("ddlist-pos");if(!list)return;
   if(showAll&&Date.now()<(App._posPickSuppressUntil||0)){list.hidden=true;list.innerHTML="";return}
   if(!showAll)App._posPickSuppressUntil=0;
@@ -14304,7 +14305,7 @@ document.addEventListener("keydown",function(e){
  if(e.key==="Escape"&&overlay&&overlay.classList.contains("open")){if(MODAL_DISMISSIBLE)closeModal();return}
  if(route!=="newinvoice"&&route!=="purchase")return;
  if(overlay&&overlay.classList.contains("open"))return;
- if(e.key==="F2"){e.preventDefault();var cur=document.activeElement&&document.activeElement.id;var inp=document.getElementById(cur==="inv-prod"?"inv-barcode":"inv-prod")||document.getElementById("inv-barcode");if(inp){inp.focus();inp.select&&inp.select()}}
+ if(e.key==="F2"){e.preventDefault();var cur=document.activeElement&&document.activeElement.id;var inp=document.getElementById(cur==="inv-prod"?"inv-barcode":"inv-prod")||document.getElementById("inv-barcode");if(inp){inp.focus();inp.select&&inp.select();if(inp.id==="inv-prod")App.posSearchOpen(route==="purchase"?"purchase":"sale",inp)}}
  else if(e.key==="F4"&&route==="newinvoice"){e.preventDefault();App.draftSalesModal()}
  else if(e.key==="F7"){e.preventDefault();if(DRAFT&&DRAFT.items&&DRAFT.items.length)App.saveInvoice(route==="purchase"?"purchase":"sale","draft");
   else toast("Add a product first, then press F7 to hold as draft")}

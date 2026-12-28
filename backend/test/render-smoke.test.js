@@ -337,6 +337,30 @@ test("render smoke: dashboard, every route, POS search, receipt",
       search.dispatchEvent(new w.Event("input", { bubbles: true }));
       await new Promise((res) => setTimeout(res, 250));
       assert.ok(d.body.textContent.includes("Test Rice"), "POS search finds product");
+      const pick = d.querySelector("#ddlist-pos .dditem");
+      assert.ok(pick, "POS search dropdown item renders");
+      pick.dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      await new Promise((res) => setTimeout(res, 120));
+      assert.ok(d.body.textContent.includes("Test Rice"), "picked product in cart");
+      const search2 = d.getElementById("inv-prod");
+      search2.focus();
+      search2.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
+      assert.equal(d.getElementById("ddlist-pos").hidden, false,
+        "search click right after add reopens dropdown");
+      assert.ok(d.getElementById("ddlist-pos").textContent.includes("Test Rice"));
+      search2.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
+      assert.equal(d.getElementById("ddlist-pos").hidden, false,
+        "repeated search click keeps dropdown open");
+      if (w.App.closeModal) w.App.closeModal();
+      d.getElementById("inv-barcode").focus();
+      d.getElementById("inv-barcode").dispatchEvent(new w.KeyboardEvent("keydown",
+        { key: "F2", bubbles: true, cancelable: true }));
+      assert.equal(d.activeElement.id, "inv-prod", "F2 focuses product search");
+      assert.equal(d.getElementById("ddlist-pos").hidden, false,
+        "F2 opens product dropdown");
+      d.getElementById("inv-prod").dispatchEvent(new w.KeyboardEvent("keydown",
+        { key: "F2", bubbles: true, cancelable: true }));
+      assert.equal(d.activeElement.id, "inv-barcode", "F2 again focuses barcode");
       // POS customer: no walking name/mobile/address fields; empty
       // search = Walk-in Customer default; name/number + Enter selects.
       assert.ok(!d.getElementById("inv-category"), "no Income Category field in POS");

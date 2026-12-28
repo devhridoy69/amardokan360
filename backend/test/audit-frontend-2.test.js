@@ -159,13 +159,14 @@ test('index and app.html identical',()=>{
  assert.equal(html,appHtml);
 });
 
-test('stock transfer UI: From top, To below, no warehouse fields, print + POS copy',()=>{
+test('stock transfer UI: From left, To right two-column, no warehouse fields, print + POS copy',()=>{
  const form=html.slice(html.indexOf('function renderStockTransfer()'),
   html.indexOf('function rackCapacityPill'));
- assert.ok(form.indexOf('>From</label>')<form.indexOf('>To</label>'));
+ assert.ok(form.indexOf('modField("From"')<form.indexOf('modField("To"'));
+ assert.match(form,/st-form/);
  assert.doesNotMatch(form,/From Warehouse|To Warehouse|st-from-wh|st-to-wh/);
- assert.match(form,/stLocOpts\("b:"\+fromId\)/);
- assert.match(form,/stLocOpts\("b:"\+toDef\)/);
+ assert.match(form,/stLocOpts\(fromId\)/);
+ assert.match(form,/stLocOpts\(toDef\)/);
  assert.match(html,/function stLocOpts\(sel\)[\s\S]*?optgroup label="Branch"[\s\S]*?optgroup label="Warehouse"/);
  assert.match(html,/function stParseLoc\(v\)/);
  assert.match(form,/Print<\/button>/);

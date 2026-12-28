@@ -551,6 +551,15 @@ table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
 .dditem .dd-main{flex:1;min-width:0}
 .dditem .dd-main b{display:block;color:#174b55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dditem .dd-main small{display:block;color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Stock Transfer: two aligned sides, no long one-column scroll */
+.st-form{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px;align-items:start;margin-top:6px}
+.st-col{display:flex;flex-direction:column;gap:2px;min-width:0}
+.st-col .field{margin-bottom:10px}
+.st-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.st-dman{display:flex;gap:8px;align-items:stretch}
+.st-dman .ddwrap{flex:1;min-width:0}
+.st-dman .plusbtn{width:46px;height:auto;min-height:46px;border-radius:12px;font-size:22px;font-weight:800;cursor:pointer}
+@media(max-width:820px){.st-form{grid-template-columns:1fr}}
 .dditem .dd-right{text-align:right;flex:0 0 auto;max-width:48%}
 .dditem .dd-price,.dditem .dd-after{display:block;white-space:nowrap;line-height:1.4}
 .dditem .dd-price{font-weight:800;color:var(--deep)}
@@ -2860,7 +2869,7 @@ var S={
  invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
  staffPayments:[],salaries:[],attendance:[],
- pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],warehouses:[],warehouseStock:[],stockTransfers:[],cashierShifts:[],advanceBookings:[],racks:[],productRacks:[],customBarcodes:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
+ pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],warehouses:[],warehouseStock:[],stockTransfers:[],deliveryMen:[],vehicles:[],cashierShifts:[],advanceBookings:[],racks:[],productRacks:[],customBarcodes:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
 };
 (function seed(){
  var t=today(),ms=monthStart();
@@ -7728,6 +7737,52 @@ function stProductFieldHtml(){var p=modProd(ST_PRODUCT_ID);
  '<button type="button" class="ddclear" id="st-product-clear" aria-label="Clear product" title="Clear product" '+(p?"":"hidden ")+'onclick="App.stClearProduct()">×</button>'+
  '<div class="ddlist" id="ddlist-st" hidden></div></div>'+
  '<div class="helper" id="st-stock-hint">'+esc(stHintText())+'</div><div id="st-detail">'+stDetailHtml(p)+'</div>'}
+/* Delivery Man: search/select from DB master; + adds a new man.
+   Selected man stays selected (window + localStorage) until changed. */
+function stDeliveryMen(){return modArr("deliveryMen").filter(function(d){return d.status!=="Inactive"})}
+function stSelectedDeliveryMan(){
+ var id=window.ST_DELIVERY_MAN_ID;
+ if(id==null){try{var raw=localStorage.getItem("ad360-st-delivery-man");
+  if(raw){var o=JSON.parse(raw);id=o&&o.id}}catch(e){}}
+ var d=stDeliveryMen().filter(function(x){return String(x.id)===String(id)})[0];
+ return d||null}
+function stSetDeliveryMan(d){
+ window.ST_DELIVERY_MAN_ID=d?String(d.id):"";
+ try{if(d)localStorage.setItem("ad360-st-delivery-man",
+  JSON.stringify({id:String(d.id),name:d.name}));
+  else localStorage.removeItem("ad360-st-delivery-man")}catch(e){}}
+function stDeliveryFieldHtml(){
+ var d=stSelectedDeliveryMan();
+ return '<div class="st-dman"><div class="ddwrap">'+
+ '<input class="in" id="st-driver-search" autocomplete="off" placeholder="Search delivery man" style="padding-right:42px" value="'+esc(d?d.name:"")+'" '+
+ 'oninput="App.stDeliverySearch(this.value)" onfocus="App.stDeliverySearch(this.value,true)" onclick="App.stDeliverySearch(this.value,true)" onkeydown="App.stDeliveryKey(event)">'+
+ '<input type="hidden" id="st-driver" value="'+esc(d?d.id:"")+'">'+
+ '<button type="button" class="ddclear" id="st-driver-clear" aria-label="Clear delivery man" title="Clear delivery man" '+(d?"":"hidden ")+'onclick="App.stDeliveryClear()">×</button>'+
+ '<div class="ddlist" id="ddlist-st-driver" hidden></div></div>'+
+ (can("stocktransfer","create")?'<button type="button" class="plusbtn" title="Add delivery man" aria-label="Add delivery man" onclick="App.stDeliveryAdd()">+</button>':"")+'</div>'+
+ (d?'<div class="helper" id="st-driver-hint">Selected: '+esc(d.name)+(d.phone?" · "+esc(d.phone):"")+(d.vehicle?" · "+esc(d.vehicle):"")+'</div>':'<div class="helper" id="st-driver-hint"></div>')}
+/* Vehicle Number: same pattern — + add, search/select, stays selected. */
+function stVehicles(){return modArr("vehicles").filter(function(v){return v.status!=="Inactive"})}
+function stSelectedVehicle(){
+ var id=window.ST_VEHICLE_ID;
+ if(id==null){try{var raw=localStorage.getItem("ad360-st-vehicle");
+  if(raw){var o=JSON.parse(raw);id=o&&o.id}}catch(e){}}
+ return stVehicles().filter(function(x){return String(x.id)===String(id)})[0]||null}
+function stSetVehicle(v){
+ window.ST_VEHICLE_ID=v?String(v.id):"";
+ try{if(v)localStorage.setItem("ad360-st-vehicle",
+  JSON.stringify({id:String(v.id),vehicleNo:v.vehicleNo}));
+  else localStorage.removeItem("ad360-st-vehicle")}catch(e){}}
+function stVehicleFieldHtml(){
+ var v=stSelectedVehicle();
+ return '<div class="st-dman"><div class="ddwrap">'+
+ '<input class="in" id="st-vehicle-search" autocomplete="off" placeholder="Search vehicle number" style="padding-right:42px" value="'+esc(v?v.vehicleNo:"")+'" '+
+ 'oninput="App.stVehicleSearch(this.value)" onfocus="App.stVehicleSearch(this.value,true)" onclick="App.stVehicleSearch(this.value,true)" onkeydown="App.stVehicleKey(event)">'+
+ '<input type="hidden" id="st-vehicle" value="'+esc(v?v.id:"")+'">'+
+ '<button type="button" class="ddclear" id="st-vehicle-clear" aria-label="Clear vehicle" title="Clear vehicle" '+(v?"":"hidden ")+'onclick="App.stVehicleClear()">×</button>'+
+ '<div class="ddlist" id="ddlist-st-vehicle" hidden></div></div>'+
+ (can("stocktransfer","create")?'<button type="button" class="plusbtn" title="Add vehicle" aria-label="Add vehicle" onclick="App.stVehicleAdd()">+</button>':"")+'</div>'+
+ (v?'<div class="helper" id="st-vehicle-hint">Selected: '+esc(v.vehicleNo)+(v.vehicleType?" · "+esc(v.vehicleType):"")+'</div>':'<div class="helper" id="st-vehicle-hint"></div>')}
 function stToOpts(sel){return transferShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(sh.id)===String(sel)?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")}
 /* Warehouse module unticked/deleted in Menu Category Layout:
    warehouse options leave Stock Transfer too — branch only. */
@@ -7786,7 +7841,7 @@ function renderWarehouseStock(){
   r.qty<=0?"Out of Stock":(r.qty<=r.alert?"Low Stock":"In Stock")]});
  regTable("warehousestock",cols,raw);
  var totalQty=rows.reduce(function(a,r){return a+r.qty},0);
- var footer=["","","","","","","Total",num(totalQty),
+ var footer=["","","","","","","","Total",num(totalQty),
   rows.length+" product row"];
  LAST_REPORT.warehousestock={title:"Warehouse Stock",
   range:whF?whName(whF):"All Warehouse",sub:generatedByText(),
@@ -7811,27 +7866,31 @@ function renderWarehouseStock(){
 }
 function renderStockTransfer(){
  var rows=modArr("stockTransfers");
- var fromId=operatingShopId(),toDef=(transferShops().filter(function(sh){return String(sh.id)!==String(fromId)})[0]||transferShops()[0]||{}).id;
- return card("Stock Transfer","truck",moduleErrorBanner(["stock_transfers","stock_transfer_items","transfer_branches","warehouses"],"Stock Transfer")+
+ var f=window.ST_FORM||{};
+ var fromId=f.from||("b:"+operatingShopId());
+ var toDef=f.to||("b:"+((transferShops().filter(function(sh){return String(sh.id)!==String(operatingShopId())})[0]||transferShops()[0]||{}).id));
+ return card("Stock Transfer","truck",moduleErrorBanner(["stock_transfers","stock_transfer_items","delivery_men","transfer_branches","warehouses"],"Stock Transfer")+
   '<p class="helper" style="font-size:15px">Draft → Pending → In Transit → Received. Source stock decreases on dispatch; destination stock increases on receive.</p>'+
-  '<div class="field"><label class="fl">From</label>'+
-  modSel("st-from",stLocOpts("b:"+fromId),'onchange="App.stFromChange()"')+'</div>'+
-  '<div class="field"><label class="fl">To</label>'+
-  modSel("st-to",stLocOpts("b:"+toDef))+'</div>'+
-  '<div class="formgrid">'+
-  modField("Transfer Date",modIn("st-date","Transfer Date","date",today()))+
-  modField("Reference No",modIn("st-ref","Reference No"))+
+  '<div class="st-form">'+
+  '<div class="st-col">'+
+  modField("From",modSel("st-from",stLocOpts(fromId),'onchange="App.stFromChange()"'))+
+  modField("Transfer Date",modIn("st-date","Transfer Date","date",f.date||today()))+
   modField("Product",stProductFieldHtml())+
-  modField("Quantity",modIn("st-qty","Quantity","number"))+
-  modField("Batch No",modIn("st-batch","Batch No"))+
-  modField("Driver / Delivery Man",modIn("st-driver","Driver Name"))+
-  modField("Vehicle No",modIn("st-vehicle","Vehicle No"))+
-  modField("Transport Cost",modIn("st-cost","Transport Cost","number"))+
-  modField("Note",modIn("st-note","Note"))+'</div>'+
-  (can("stocktransfer","create")?'<button type="button" class="btn gray" onclick="App.stAddItem()">Add Item</button> ':"")+
+  modField("Quantity",modIn("st-qty","Quantity","number",f.qty||""))+
+  modField("Batch No",modIn("st-batch","Batch No",null,f.batch||""))+
+  '</div><div class="st-col">'+
+  modField("To",modSel("st-to",stLocOpts(toDef)))+
+  modField("Reference No",modIn("st-ref","Reference No",null,f.ref||""))+
+  modField("Delivery Man",stDeliveryFieldHtml())+
+  modField("Vehicle Number",stVehicleFieldHtml())+
+  modField("Transport Cost",modIn("st-cost","Transport Cost","number",f.cost||""))+
+  modField("Note",modIn("st-note","Note",null,f.note||""))+
+  '</div></div>'+
   ((window.ST_ITEMS&&ST_ITEMS.length)?'<div class="helper" style="margin:8px 0"><b>Items to transfer:</b> '+ST_ITEMS.map(function(x,xi){return esc(x.name)+" × "+num(x.qty)+' <button type="button" class="pillbtn" onclick="App.stRemoveItem('+xi+')">Remove</button>'}).join(" · ")+'</div>':"")+
-  (can("stocktransfer","create")?'<button type="button" class="btn gray" onclick="App.stCreate(\'draft\')">Save Draft</button> '+
-   '<button type="button" class="btn" onclick="App.stCreate(\'pending\')">Create Transfer</button>':"")+
+  '<div class="st-actions">'+
+  (can("stocktransfer","create")?'<button type="button" class="btn gray" onclick="App.stAddItem()">Add Item</button>'+
+   '<button type="button" class="btn gray" onclick="App.stCreate(\'draft\')">Save Draft</button>'+
+   '<button type="button" class="btn" onclick="App.stCreate(\'pending\')">Create Transfer</button>':"")+'</div>'+
   '<h2 class="sec" style="margin-top:18px">Transfer History</h2>'+
   modTable(["Transfer No","From → To","Items","Status","Date","Created By","Action"],rows.map(function(t){
    var act=can("stocktransfer","print")?'<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'a4\')">Print</button> '+
@@ -7854,7 +7913,7 @@ function renderStockTransfer(){
    var toLabel=shopName(t.toShopId)+(t.toWarehouseName?" / "+t.toWarehouseName:"");
    return [esc(t.no||t.id)+(t.referenceNo?"<br><small>Ref: "+esc(t.referenceNo)+"</small>":""),
     esc(fromLabel)+" → "+esc(toLabel)+
-     (t.driver?"<br><small>"+esc(t.driver)+(t.vehicle?" · "+esc(t.vehicle):"")+"</small>":""),
+     ((t.deliveryMan||t.driver)?"<br><small>Delivery Man: "+esc(t.deliveryMan||t.driver)+(t.deliveryManPhone?" · "+esc(t.deliveryManPhone):"")+(t.vehicle?" · "+esc(t.vehicle):"")+"</small>":""),
     esc((t.items||[]).map(function(i){return i.name+" × "+num(i.qty)+
      (i.receivedQty!=null?" (Received "+num(i.receivedQty)+")":"")}).join(", ")),
     modStatusPill(stStatusLabel(t.status)),esc(t.date||""),esc(t.createdBy||"—"),act]})))}
@@ -7867,7 +7926,9 @@ function renderStockTransferReport(){
   var from=shopName(t.fromShopId)+(t.fromWarehouseName?" / "+t.fromWarehouseName:"");
   var to=shopName(t.toShopId)+(t.toWarehouseName?" / "+t.toWarehouseName:"");
   (t.items||[]).forEach(function(it){
-   rows.push({date:t.date,no:t.no||t.id,from:from,to:to,product:it.name||"",
+   rows.push({date:t.date,no:t.no||t.id,from:from,to:to,
+    deliveryMan:t.deliveryMan||t.driver||"",
+    deliveryManPhone:t.deliveryManPhone||"",vehicle:t.vehicle||"",product:it.name||"",
     qty:+it.qty||0,received:it.receivedQty==null?0:+it.receivedQty,
     damage:+it.damageQty||0,status:stStatusLabel(t.status),
     statusKey:t.status,createdBy:t.createdBy||""})})});
@@ -7878,10 +7939,10 @@ function renderStockTransferReport(){
   if(u.f.status&&r.statusKey!==u.f.status)return false;
   if(u.q&&Object.values(r).join(" ").toLowerCase().indexOf(u.q.toLowerCase())<0)return false;
   return true});
- var cols=["#","Date","Transfer No","From Branch","To Branch","Product","Qty","Received Qty","Damage Qty","Status","Created By"];
- var raw=shown.map(function(r,i){return[i+1,r.date,r.no,r.from,r.to,r.product,r.qty,r.received,r.damage,r.status,r.createdBy]});
+ var cols=["#","Date","Transfer No","From Branch","To Branch","Delivery Man","Vehicle Number","Product","Qty","Received Qty","Damage Qty","Status","Created By"];
+ var raw=shown.map(function(r,i){return[i+1,r.date,r.no,r.from,r.to,r.deliveryMan+(r.deliveryManPhone?" ("+r.deliveryManPhone+")":""),r.vehicle,r.product,r.qty,r.received,r.damage,r.status,r.createdBy]});
  regTable("stocktransferreport",cols,raw);
- var footer=["","","","","","Total",num(sum(shown,"qty")),num(sum(shown,"received")),num(sum(shown,"damage")),"",""];
+ var footer=["","","","","","","Total",num(sum(shown,"qty")),num(sum(shown,"received")),num(sum(shown,"damage")),"",""];
  LAST_REPORT.stocktransferreport={title:"Stock Transfer Report",
   range:(u.f.start||u.f.end)?("Date: "+fmtDate(u.f.start||u.f.end)+" to "+fmtDate(u.f.end||u.f.start)):"All Dates",
   sub:generatedByText(),cols:cols,raw:raw,
@@ -7896,7 +7957,7 @@ function renderStockTransferReport(){
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.setFilter(\'stocktransferreport\',\'start\',\'\');App.setFilter(\'stocktransferreport\',\'end\',\'\');App.setFilter(\'stocktransferreport\',\'status\',\'\')">Clear Filter</button></div></div>'+
   (can("stocktransferreport","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'stocktransferreport\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'stocktransferreport\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'stocktransferreport\')">Download Excel</button><button type="button" onclick="App.copyTable(\'stocktransferreport\')">Copy</button></div>':"")+
   tableHtml(cols,pageSlice("stocktransferreport",shown).map(function(r,i){
-   return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.from),esc(r.to),esc(r.product),num(r.qty),num(r.received),num(r.damage),esc(r.status),esc(r.createdBy)]}}),footer)+
+   return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.from),esc(r.to),esc(r.deliveryMan||"—")+(r.deliveryManPhone?"<br><small>"+esc(r.deliveryManPhone)+"</small>":""),esc(r.vehicle||"—"),esc(r.product),num(r.qty),num(r.received),num(r.damage),esc(r.status),esc(r.createdBy)]}}),footer)+
   pagerHtml("stocktransferreport",shown.length,u));
 }
 function rackCapacityPill(r){
@@ -12909,13 +12970,145 @@ App.stKey=function(e){var list=document.getElementById("ddlist-st");if(!list)ret
   var act=list.querySelector(".dditem.active")||items[0];
   if(act&&!list.hidden)App.stPick(act.getAttribute("data-pid"))}};
 window.ST_ITEMS=window.ST_ITEMS||[];
+function stSnapForm(){window.ST_FORM={from:modVal("st-from"),to:modVal("st-to"),
+ date:modVal("st-date"),ref:modVal("st-ref"),qty:"",batch:modVal("st-batch"),
+ cost:modVal("st-cost"),note:modVal("st-note")}}
+App.stDeliverySearch=function(q,open){
+ var list=document.getElementById("ddlist-st-driver");if(!list)return;
+ var sel=stSelectedDeliveryMan();
+ if(sel&&String(q||"")!==sel.name){/* typing = changing selection */
+  var hid=document.getElementById("st-driver");if(hid)hid.value=""}
+ q=String(q||"").trim().toLowerCase();
+ var rows=stDeliveryMen().filter(function(d){
+  return !q||(d.name+" "+(d.phone||"")+" "+(d.vehicle||"")).toLowerCase().indexOf(q)>=0}).slice(0,30);
+ list.innerHTML=rows.length?rows.map(function(d){
+  return '<button type="button" class="dditem" data-did="'+esc(d.id)+'" onclick="App.stDeliveryPick('+jsArg(d.id)+')">'+
+  '<span class="dd-main"><b>'+esc(d.name)+'</b><small>'+esc([d.phone,d.vehicle].filter(Boolean).join(" · ")||"Delivery Man")+'</small></span></button>'}).join("")
+  :'<div class="helper" style="padding:10px">No delivery man found — press + to add</div>';
+ list.hidden=false};
+App.stDeliveryPick=function(id){
+ var d=stDeliveryMen().filter(function(x){return String(x.id)===String(id)})[0];
+ if(!d)return;stSetDeliveryMan(d);
+ var inp=document.getElementById("st-driver-search");if(inp)inp.value=d.name;
+ var hid=document.getElementById("st-driver");if(hid)hid.value=d.id;
+ var list=document.getElementById("ddlist-st-driver");if(list)list.hidden=true;
+ var c=document.getElementById("st-driver-clear");if(c)c.hidden=false;
+ var h=document.getElementById("st-driver-hint");
+ if(h)h.textContent="Selected: "+d.name+(d.phone?" · "+d.phone:"")+(d.vehicle?" · "+d.vehicle:"");
+ if(d.vehicle&&!stSelectedVehicle()){
+  var mv=stVehicles().filter(function(x){
+   return String(x.vehicleNo).toLowerCase()===String(d.vehicle).toLowerCase()})[0];
+  if(mv)App.stVehiclePick(mv.id)}};
+App.stDeliveryClear=function(){stSetDeliveryMan(null);
+ var inp=document.getElementById("st-driver-search");if(inp){inp.value="";inp.focus()}
+ var hid=document.getElementById("st-driver");if(hid)hid.value="";
+ var c=document.getElementById("st-driver-clear");if(c)c.hidden=true;
+ var h=document.getElementById("st-driver-hint");if(h)h.textContent="";
+ App.stDeliverySearch("",true)};
+App.stDeliveryKey=function(e){var list=document.getElementById("ddlist-st-driver");
+ if(!list)return;var items=list.querySelectorAll(".dditem");
+ if(e.key==="Escape"){list.hidden=true;return}
+ if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();
+  if(list.hidden)App.stDeliverySearch(e.target.value,true);
+  items=list.querySelectorAll(".dditem");if(!items.length)return;
+  var idx=-1;items.forEach(function(it,i){if(it.classList.contains("active"))idx=i});
+  idx=e.key==="ArrowDown"?Math.min(items.length-1,idx+1):Math.max(0,idx-1);
+  items.forEach(function(it,i){it.classList.toggle("active",i===idx)});
+  items[idx].scrollIntoView({block:"nearest"});return}
+ if(e.key==="Enter"){e.preventDefault();
+  var act=list.querySelector(".dditem.active")||items[0];
+  if(act&&!list.hidden)App.stDeliveryPick(act.getAttribute("data-did"))}};
+App.stDeliveryAdd=function(){
+ if(!can("stocktransfer","create"))return denyPerm("stocktransfer","create");
+ var typed=modVal("st-driver-search");
+ openModal("Add Delivery Man",
+  '<div class="formgrid">'+
+  modField("Name",modIn("dm-name","Delivery Man Name",null,typed&&!stSelectedDeliveryMan()?typed:""))+
+  modField("Phone",modIn("dm-phone","Phone"))+
+  modField("Vehicle No",modIn("dm-vehicle","Vehicle No"))+'</div>'+
+  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+  '<button type="button" class="btn" onclick="App.stDeliverySave()">Save Delivery Man</button></div>');
+ var n=document.getElementById("dm-name");if(n)n.focus()};
+App.stDeliverySave=async function(){
+ var name=modVal("dm-name");if(!name)return toast("Delivery man name required");
+ var body={name:name,phone:modVal("dm-phone"),vehicle_no:modVal("dm-vehicle")};
+ var r=await modApi("/api/delivery-men",body);
+ if(r==="blocked")return;closeModal();
+ var d=r?stDeliveryMen().filter(function(x){return String(x.id)===String(r.id)})[0]
+  ||{id:r.id,name:r.name||name,phone:r.phone||body.phone,vehicle:r.vehicle_no||body.vehicle_no}
+  :{id:uid("dm"),name:name,phone:body.phone,vehicle:body.vehicle_no};
+ if(!r)modArr("deliveryMen").push(d);
+ stSnapForm();stSetDeliveryMan(d);render(false);
+ toast("Delivery man saved — "+d.name)};
+App.stVehicleSearch=function(q,open){
+ var list=document.getElementById("ddlist-st-vehicle");if(!list)return;
+ var sel=stSelectedVehicle();
+ if(sel&&String(q||"")!==sel.vehicleNo){
+  var hid=document.getElementById("st-vehicle");if(hid)hid.value=""}
+ q=String(q||"").trim().toLowerCase();
+ var rows=stVehicles().filter(function(v){
+  return !q||(v.vehicleNo+" "+(v.vehicleType||"")).toLowerCase().indexOf(q)>=0}).slice(0,30);
+ list.innerHTML=rows.length?rows.map(function(v){
+  return '<button type="button" class="dditem" data-vid="'+esc(v.id)+'" onclick="App.stVehiclePick('+jsArg(v.id)+')">'+
+  '<span class="dd-main"><b>'+esc(v.vehicleNo)+'</b><small>'+esc(v.vehicleType||"Vehicle")+'</small></span></button>'}).join("")
+  :'<div class="helper" style="padding:10px">No vehicle found — press + to add</div>';
+ list.hidden=false};
+App.stVehiclePick=function(id){
+ var v=stVehicles().filter(function(x){return String(x.id)===String(id)})[0];
+ if(!v)return;stSetVehicle(v);
+ var inp=document.getElementById("st-vehicle-search");if(inp)inp.value=v.vehicleNo;
+ var hid=document.getElementById("st-vehicle");if(hid)hid.value=v.id;
+ var list=document.getElementById("ddlist-st-vehicle");if(list)list.hidden=true;
+ var c=document.getElementById("st-vehicle-clear");if(c)c.hidden=false;
+ var h=document.getElementById("st-vehicle-hint");
+ if(h)h.textContent="Selected: "+v.vehicleNo+(v.vehicleType?" · "+v.vehicleType:"")};
+App.stVehicleClear=function(){stSetVehicle(null);
+ var inp=document.getElementById("st-vehicle-search");if(inp){inp.value="";inp.focus()}
+ var hid=document.getElementById("st-vehicle");if(hid)hid.value="";
+ var c=document.getElementById("st-vehicle-clear");if(c)c.hidden=true;
+ var h=document.getElementById("st-vehicle-hint");if(h)h.textContent="";
+ App.stVehicleSearch("",true)};
+App.stVehicleKey=function(e){var list=document.getElementById("ddlist-st-vehicle");
+ if(!list)return;var items=list.querySelectorAll(".dditem");
+ if(e.key==="Escape"){list.hidden=true;return}
+ if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();
+  if(list.hidden)App.stVehicleSearch(e.target.value,true);
+  items=list.querySelectorAll(".dditem");if(!items.length)return;
+  var idx=-1;items.forEach(function(it,i){if(it.classList.contains("active"))idx=i});
+  idx=e.key==="ArrowDown"?Math.min(items.length-1,idx+1):Math.max(0,idx-1);
+  items.forEach(function(it,i){it.classList.toggle("active",i===idx)});
+  items[idx].scrollIntoView({block:"nearest"});return}
+ if(e.key==="Enter"){e.preventDefault();
+  var act=list.querySelector(".dditem.active")||items[0];
+  if(act&&!list.hidden)App.stVehiclePick(act.getAttribute("data-vid"))}};
+App.stVehicleAdd=function(){
+ if(!can("stocktransfer","create"))return denyPerm("stocktransfer","create");
+ var typed=modVal("st-vehicle-search");
+ openModal("Add Vehicle",
+  '<div class="formgrid">'+
+  modField("Vehicle Number",modIn("vh-no","Vehicle Number",null,typed&&!stSelectedVehicle()?typed:""))+
+  modField("Vehicle Type",modIn("vh-type","Vehicle Type"))+'</div>'+
+  '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Cancel</button>'+
+  '<button type="button" class="btn" onclick="App.stVehicleSave()">Save Vehicle</button></div>');
+ var n=document.getElementById("vh-no");if(n)n.focus()};
+App.stVehicleSave=async function(){
+ var no=modVal("vh-no");if(!no)return toast("Vehicle number required");
+ var body={vehicle_no:no,vehicle_type:modVal("vh-type")};
+ var r=await modApi("/api/vehicles",body);
+ if(r==="blocked")return;closeModal();
+ var v=r?stVehicles().filter(function(x){return String(x.id)===String(r.id)})[0]
+  ||{id:r.id,vehicleNo:r.vehicle_no||no,vehicleType:r.vehicle_type||body.vehicle_type}
+  :{id:uid("vh"),vehicleNo:no,vehicleType:body.vehicle_type};
+ if(!r)modArr("vehicles").push(v);
+ stSnapForm();stSetVehicle(v);render(false);
+ toast("Vehicle saved — "+v.vehicleNo)};
 App.stAddItem=function(){var pid=modVal("st-product")||ST_PRODUCT_ID,qty=modNum("st-qty"),p=modProd(pid);
  if(!p)return toast("Please select a product");if(!(qty>0))return toast("Quantity required");
  var ex=ST_ITEMS.filter(function(x){return String(x.productId)===String(pid)})[0];
  var total=(ex?+ex.qty:0)+qty;if(total>stAvailQty(p))return toast("Quantity cannot exceed available stock ("+num(stAvailQty(p))+")");
  if(ex)ex.qty=total;else ST_ITEMS.push({productId:pid,name:p.name,code:p.code||"",qty:qty,batch:modVal("st-batch")});
- ST_PRODUCT_ID="";render(false);toast("Item added — add more or Create Transfer")};
-App.stRemoveItem=function(i){ST_ITEMS.splice(i,1);render(false)};
+ ST_PRODUCT_ID="";stSnapForm();render(false);toast("Item added — add more or Create Transfer")};
+App.stRemoveItem=function(i){ST_ITEMS.splice(i,1);stSnapForm();render(false)};
 App.stCreate=async function(status){
  status=status==="draft"?"draft":"pending";
  var fromLoc=stParseLoc(modVal("st-from")),toLoc=stParseLoc(modVal("st-to"));
@@ -12939,15 +13132,19 @@ App.stCreate=async function(status){
    if(_agg[_stItems[_i].productId]>stAvailQty(_pp))return toast("Quantity cannot exceed available stock for "+_pp.name+" ("+num(stAvailQty(_pp))+")")}}
  else{var avail=stAvailQty(p);
  if(qty>avail)return toast("Quantity cannot exceed available stock ("+num(avail)+")")}
+ var dman=stSelectedDeliveryMan(),veh=stSelectedVehicle();
  var body={from_branch_id:+from,to_branch_id:+to,
   from_warehouse_id:+fromWh||null,to_warehouse_id:+toWh||null,
   transfer_date:modVal("st-date")||today(),reference_no:modVal("st-ref"),
-  driver_name:modVal("st-driver"),vehicle_no:modVal("st-vehicle"),
+  delivery_man_id:dman?+dman.id:null,
+  driver_name:dman?dman.name:"",
+  vehicle_id:veh?+veh.id:null,
+  vehicle_no:veh?veh.vehicleNo:modVal("st-vehicle-search"),
   transport_cost:modNum("st-cost"),status:status,
   note:modVal("st-note"),
   items:_stItems?_stItems.map(function(x){return{product_id:+x.productId,qty:+x.qty,batch_no:x.batch||""}}):[{product_id:+pid,qty:qty,batch_no:modVal("st-batch")}]};
  var r=await modApi("/api/stock-transfers",body);
- if(r==="blocked")return;if(r){ST_PRODUCT_ID="";window.ST_ITEMS=[];render(false);
+ if(r==="blocked")return;if(r){ST_PRODUCT_ID="";window.ST_ITEMS=[];window.ST_FORM=null;render(false);
   var made=modArr("stockTransfers").filter(function(t){return String(t.id)===String(r.id)})[0]||modArr("stockTransfers")[0];
   toast("Stock transfer created — "+stStatusLabel(status));
   if(made)App.stPrintOffer(made.id);return}
@@ -12956,11 +13153,14 @@ App.stCreate=async function(status){
   fromWarehouseName:whName(fromWh),toWarehouseId:toWh,
   toWarehouseName:whName(toWh),status:status,date:body.transfer_date,
   referenceNo:body.reference_no,driver:body.driver_name,
+  deliveryManId:body.delivery_man_id,deliveryMan:body.driver_name,
+  deliveryManPhone:dman?dman.phone||"":"",
+  vehicleId:body.vehicle_id,
   vehicle:body.vehicle_no,transportCost:body.transport_cost,
   note:body.note,createdBy:currentUser().name,approvedBy:"",
   items:body.items.map(function(x){var pp=modProd(x.product_id);return{productId:x.product_id,name:pp?pp.name:"",code:pp?pp.code||"":"",barcode:pp?pp.code||"":"",batch:x.batch_no,qty:x.qty}})};
  modArr("stockTransfers").unshift(nt);
- ST_PRODUCT_ID="";window.ST_ITEMS=[];modDone("Stock transfer created — "+stStatusLabel(status));
+ ST_PRODUCT_ID="";window.ST_ITEMS=[];window.ST_FORM=null;modDone("Stock transfer created — "+stStatusLabel(status));
  App.stPrintOffer(nt.id)};
 App.stReceiveModal=function(id){
  var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
@@ -13069,8 +13269,9 @@ App.stPrint=function(id,mode){
  var meta=[["Transfer No",t.no||t.id],["Reference No",t.referenceNo||"—"],
   ["Date",t.date||""],["From",from+(t.fromWarehouseName?" / "+t.fromWarehouseName:"")],
   ["To",to+(t.toWarehouseName?" / "+t.toWarehouseName:"")],
-  ["Status",stStatusLabel(t.status)],["Driver",t.driver||"—"],
-  ["Vehicle",t.vehicle||"—"],["Transport Cost","৳"+money(t.transportCost||0)],
+  ["Status",stStatusLabel(t.status)],
+  ["Delivery Man",(t.deliveryMan||t.driver||"—")+(t.deliveryManPhone?" ("+t.deliveryManPhone+")":"")],
+  ["Vehicle Number",t.vehicle||"—"],["Transport Cost","৳"+money(t.transportCost||0)],
   ["Created By",t.createdBy||"—"],["Dispatched By",t.dispatchedBy||"—"],
   ["Received By",t.receivedBy||t.approvedBy||"—"],
   ["Discrepancy Note",t.discrepancyNote||"—"],

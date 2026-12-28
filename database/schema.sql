@@ -366,6 +366,25 @@ CREATE TABLE IF NOT EXISTS warehouse_stock(
  INDEX idx_ws_branch_product(branch_id,product_id),
  INDEX idx_ws_product(product_id)) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS delivery_men(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ name VARCHAR(120) NOT NULL, phone VARCHAR(30) NULL,
+ vehicle_no VARCHAR(60) NULL,
+ status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+ created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX idx_delivery_men_name(name), INDEX idx_delivery_men_phone(phone)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS vehicles(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ vehicle_no VARCHAR(60) NOT NULL UNIQUE, vehicle_type VARCHAR(60) NULL,
+ status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+ created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX idx_vehicles_no(vehicle_no)) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS stock_transfers(
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  transfer_no VARCHAR(30) NOT NULL UNIQUE,
@@ -373,7 +392,9 @@ CREATE TABLE IF NOT EXISTS stock_transfers(
  warehouse_id BIGINT UNSIGNED NULL,
  from_warehouse_id BIGINT UNSIGNED NULL, to_warehouse_id BIGINT UNSIGNED NULL,
  transfer_date DATE NULL, reference_no VARCHAR(80) NULL,
- driver_name VARCHAR(120) NULL, vehicle_no VARCHAR(60) NULL,
+ delivery_man_id BIGINT UNSIGNED NULL,
+ driver_name VARCHAR(120) NULL, vehicle_id BIGINT UNSIGNED NULL,
+ vehicle_no VARCHAR(60) NULL,
  transport_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
  account_id BIGINT UNSIGNED NULL, discrepancy_note VARCHAR(500) NULL,
  status ENUM('draft','pending','in_transit','received','cancelled',
@@ -388,6 +409,8 @@ CREATE TABLE IF NOT EXISTS stock_transfers(
  CONSTRAINT fk_st_from FOREIGN KEY(from_branch_id) REFERENCES branches(id),
  CONSTRAINT fk_st_to FOREIGN KEY(to_branch_id) REFERENCES branches(id),
  CONSTRAINT fk_st_wh FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE SET NULL,
+ CONSTRAINT fk_st_delivery_man FOREIGN KEY(delivery_man_id) REFERENCES delivery_men(id) ON DELETE SET NULL,
+ CONSTRAINT fk_st_vehicle FOREIGN KEY(vehicle_id) REFERENCES vehicles(id) ON DELETE SET NULL,
  CONSTRAINT fk_st_creator FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL,
  CONSTRAINT fk_st_approver FOREIGN KEY(approved_by) REFERENCES users(id) ON DELETE SET NULL,
  INDEX idx_st_from_status_date(from_branch_id,status,created_at),

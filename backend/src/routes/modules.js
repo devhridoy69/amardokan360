@@ -232,20 +232,18 @@ module.exports=async app=>{
    return{data:maskCost(req,rows),warehouse_stock:rows};});
 
  // ---------- Stock transfers ----------
- // Workflow: Draft -> Pending -> In Transit (source stock minus)
- // -> Received (destination stock plus received qty). Legacy approve
- // from Pending moves both sides at once (completed) for old clients.
+ // Workflow: Create Transfer auto dispatch+receive in one transaction
+ // (source minus, destination plus, status received). Cancel reverses
+ // it exactly once. Legacy action routes stay for old in-flight rows.
  const trSelect=`SELECT t.*,fb.name from_branch_name,tb.name to_branch_name,
    w.name warehouse_name,fw.name from_warehouse_name,fw.code from_warehouse_code,
    tw.name to_warehouse_name,tw.code to_warehouse_code,
    u.full_name created_by_name,u.username created_by_username,
    au.full_name approved_by_name,au.username approved_by_username,
    du.full_name dispatched_by_name,ru.full_name received_by_name,
-   dm.name delivery_man_name,dm.phone delivery_man_phone,
-   v.vehicle_no vehicle_master_no,v.vehicle_type
+   dm.name delivery_man_name,dm.phone delivery_man_phone
   FROM stock_transfers t
   LEFT JOIN delivery_men dm ON dm.id=t.delivery_man_id
-  LEFT JOIN vehicles v ON v.id=t.vehicle_id
   JOIN branches fb ON fb.id=t.from_branch_id
   JOIN branches tb ON tb.id=t.to_branch_id
   LEFT JOIN warehouses w ON w.id=t.warehouse_id
@@ -259,59 +257,29 @@ module.exports=async app=>{
  // every transfer. Saved in DB; transfer keeps id + name snapshot.
  app.get('/delivery-men',{preHandler:requireAnyPerm(
    [['stocktransfer','view'],['stocktransferreport','view']])},async req=>{
-   const rows=await q(`SELECT * FROM delivery_men
+   const rows=await q(`SELECT id,name,phone,status FROM delivery_men
     WHERE status='active' ORDER BY name LIMIT 500`);
    return{data:rows,delivery_men:rows};});
  app.post('/delivery-men',{preHandler:requirePerm('stocktransfer','create')},
   async(req,reply)=>{
    const name=reqStr(req.body.name,'Delivery man name',120);
-   const phone=clean(req.body.phone,30),vehicle=clean(req.body.vehicle_no,60);
+   const phone=clean(req.body.phone,30);
    const dup=await one(`SELECT * FROM delivery_men WHERE status='active'
     AND LOWER(name)=LOWER(?) AND COALESCE(phone,'')=COALESCE(?,'')`,
     [name,phone]);
    if(dup){reply.code(200);return{ok:true,id:dup.id,...dup,existing:true};}
-   const r=await q(`INSERT INTO delivery_men(name,phone,vehicle_no,created_by)
-    VALUES(?,?,?,?)`,[name,phone,vehicle,req.user.id]);
+   const r=await q(`INSERT INTO delivery_men(name,phone,created_by)
+    VALUES(?,?,?)`,[name,phone,req.user.id]);
    await audit(req,'Delivery Man Create',name,null);
    reply.code(201);
-   return{ok:true,id:r.insertId,name,phone,vehicle_no:vehicle,status:'active'};});
+   return{ok:true,id:r.insertId,name,phone,status:'active'};});
  async function resolveDeliveryMan(conn,body){
   const dmId=id(body.delivery_man_id);
-  if(!dmId)return{id:null,name:clean(body.driver_name,120),
-   vehicle:clean(body.vehicle_no,60)};
-  const dm=await one(`SELECT * FROM delivery_men
+  if(!dmId)return{id:null,name:clean(body.driver_name,120)};
+  const dm=await one(`SELECT id,name FROM delivery_men
    WHERE id=? AND status='active'`,[dmId],conn);
   if(!dm)throw bad('Delivery man not found — search and select again');
-  return{id:dm.id,name:dm.name,
-   vehicle:clean(body.vehicle_no,60)||dm.vehicle_no||null};}
- app.get('/vehicles',{preHandler:requireAnyPerm(
-   [['stocktransfer','view'],['stocktransferreport','view']])},async req=>{
-   const rows=await q(`SELECT * FROM vehicles
-    WHERE status='active' ORDER BY vehicle_no LIMIT 500`);
-   return{data:rows,vehicles:rows};});
- app.post('/vehicles',{preHandler:requirePerm('stocktransfer','create')},
-  async(req,reply)=>{
-   const vehicleNo=reqStr(req.body.vehicle_no,'Vehicle number',60);
-   const vehicleType=clean(req.body.vehicle_type,60);
-   const dup=await one(`SELECT * FROM vehicles
-    WHERE LOWER(vehicle_no)=LOWER(?)`,[vehicleNo]);
-   if(dup){if(dup.status!=='active')
-     await q(`UPDATE vehicles SET status='active' WHERE id=?`,[dup.id]);
-    reply.code(200);return{ok:true,id:dup.id,...dup,status:'active',existing:true};}
-   const r=await q(`INSERT INTO vehicles(vehicle_no,vehicle_type,created_by)
-    VALUES(?,?,?)`,[vehicleNo,vehicleType,req.user.id]);
-   await audit(req,'Vehicle Create',vehicleNo,null);
-   reply.code(201);
-   return{ok:true,id:r.insertId,vehicle_no:vehicleNo,
-    vehicle_type:vehicleType,status:'active'};});
- async function resolveVehicle(conn,body,dman){
-  const vId=id(body.vehicle_id);
-  if(!vId)return{id:null,
-   no:clean(body.vehicle_no,60)||(dman&&dman.vehicle)||null};
-  const v=await one(`SELECT * FROM vehicles
-   WHERE id=? AND status='active'`,[vId],conn);
-  if(!v)throw bad('Vehicle not found — search and select again');
-  return{id:v.id,no:v.vehicle_no};}
+  return{id:dm.id,name:dm.name};}
  app.get('/stock-transfers',{preHandler:requireAnyPerm([['stocktransfer','view'],['stocktransferreport','view']])},
   async req=>{
    resolveBranch(req,req.query.branch_id);
@@ -371,20 +339,22 @@ module.exports=async app=>{
      const src=(req.body.items||[]).find(x=>Number(x.product_id)===l.product_id)||{};
      named.push({...l,product_name:p.name,barcode:p.barcode,
       batch_no:clean(src.batch_no||src.batch,80)});}
-    const status=statusOf(req.body.status,['draft','pending'],'pending');
+    const status='received'; // auto dispatch+receive below
     const cost=Math.max(0,cents(req.body.transport_cost||0));
     const dman=await resolveDeliveryMan(conn,req.body);
-    const veh=await resolveVehicle(conn,req.body,dman);
     const r=await q(`INSERT INTO stock_transfers(transfer_no,from_branch_id,
       to_branch_id,warehouse_id,from_warehouse_id,to_warehouse_id,
-      transfer_date,reference_no,delivery_man_id,driver_name,vehicle_id,
-      vehicle_no,transport_cost,account_id,status,note,created_by)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      transfer_date,reference_no,delivery_man_id,driver_name,
+      transport_cost,account_id,status,note,created_by,
+      approved_by,dispatched_by,dispatched_at,received_by,received_at,
+      completed_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'received',?,?,?,?,NOW(),?,NOW(),NOW())`,
      [`TMP-${crypto.randomBytes(10).toString('hex')}`,fromId,toId,
       fromWhId,fromWhId,toWhId,optDate(req.body.transfer_date)||today(),
-      clean(req.body.reference_no,80),dman.id,dman.name,veh.id,
-      veh.no,taka(cost),id(req.body.account_id),
-      status,clean(req.body.note,500),req.user.id],conn);
+      clean(req.body.reference_no,80),dman.id,dman.name,
+      taka(cost),id(req.body.account_id),
+      clean(req.body.note,500),req.user.id,
+      req.user.id,req.user.id,req.user.id],conn);
     const transferNo=`TRF-${1000+r.insertId}`;
     await q(`UPDATE stock_transfers SET transfer_no=? WHERE id=?`,
      [transferNo,r.insertId],conn);
@@ -392,9 +362,19 @@ module.exports=async app=>{
       (transfer_id,product_id,product_name,qty,barcode,batch_no)
       VALUES(?,?,?,?,?,?)`,
      [r.insertId,l.product_id,l.product_name,l.qty,l.barcode,l.batch_no],conn);
+    // Automatic dispatch + receive: source minus, destination plus,
+    // same transaction — insufficient stock rolls the whole create back.
+    const tRow={id:r.insertId,transfer_no:transferNo,from_branch_id:fromId,
+     to_branch_id:toId,from_warehouse_id:fromWhId,to_warehouse_id:toWhId,
+     transport_cost:taka(cost),account_id:id(req.body.account_id),
+     transfer_date:optDate(req.body.transfer_date)||today()};
+    const dbItems=await q(`SELECT * FROM stock_transfer_items
+     WHERE transfer_id=? ORDER BY product_id`,[r.insertId],conn);
+    await dispatchStock(conn,tRow,dbItems);
+    await transferCost(conn,req,tRow,1);
+    await receiveStock(conn,tRow,dbItems,new Map());
     const result={ok:true,id:r.insertId,transfer_no:transferNo,
-     delivery_man_id:dman.id,driver_name:dman.name,vehicle_id:veh.id,
-     vehicle_no:veh.no,from_branch_id:fromId,
+     delivery_man_id:dman.id,driver_name:dman.name,from_branch_id:fromId,
      to_branch_id:toId,warehouse_id:fromWhId,from_warehouse_id:fromWhId,
      to_warehouse_id:toWhId,status,items:named};
     await idemComplete(conn,idem,result,r.insertId);return result;});
@@ -565,9 +545,39 @@ module.exports=async app=>{
     await q(`UPDATE stock_transfers SET status='rejected' WHERE id=?`,[tid],conn);
     return idemComplete(conn,idem,{ok:true,...base,status:'rejected'},tid);}
    if(action==='cancel'){
-    if(!['draft','pending','in_transit'].includes(t.status))
-     throw bad('Only draft, pending or in-transit transfer can be cancelled');
+    // Exactly once: row is FOR UPDATE locked and status flips to
+    // cancelled in the same transaction, so a second cancel is rejected.
+    if(!['draft','pending','in_transit','received','completed'].includes(t.status))
+     throw bad('This transfer is already '+t.status+' — it cannot be cancelled again');
     if(t.status==='in_transit'){await restockSource(conn,t,items);
+     await transferCost(conn,req,t,-1);}
+    if(['received','completed'].includes(t.status)){
+     // Reverse: destination minus received qty, source plus same qty.
+     await lockTransferStock(conn,t,items);
+     for(const it of aggregateQty(items.map(x=>({...x,
+       qty:x.received_qty==null?x.qty:x.received_qty})))){
+      const avail=t.to_warehouse_id
+       ?await warehouseQty(conn,t.to_warehouse_id,it.product_id)
+       :Number((await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,
+         [t.to_branch_id,it.product_id],conn)||{}).qty||0);
+      if(avail<Number(it.qty)-0.0001)
+       throw new HttpError(400,'NOT_ENOUGH_STOCK',
+        `Cannot cancel — destination stock for ${it.product_name} is ${Math.max(0,avail)}, transfer received ${Number(it.qty)} (already sold or moved)`,
+        {product_id:it.product_id,product_name:it.product_name,
+         available:Math.max(0,avail),requested:Number(it.qty)});}
+     for(const it of items){
+      const qty=Number(it.received_qty==null?it.qty:it.received_qty);
+      if(t.to_warehouse_id)
+       await addWarehouseStock(conn,t.to_warehouse_id,t.to_branch_id,it.product_id,-qty);
+      else await addBranchStock(conn,t.to_branch_id,it.product_id,-qty);
+      if(t.from_warehouse_id){
+       await addWarehouseStock(conn,t.from_warehouse_id,t.from_branch_id,it.product_id,qty);
+       let cuts=[];try{cuts=JSON.parse(it.rack_restore||'[]')}catch{}
+       await restoreRackAssignments(conn,cuts);}
+      else await addBranchStock(conn,t.from_branch_id,it.product_id,qty);
+      await q(`UPDATE stock_transfer_items SET received_qty=0,short_qty=qty,
+        source_after=source_before,dest_after=dest_before,rack_restore=NULL
+        WHERE id=?`,[it.id],conn);}
      await transferCost(conn,req,t,-1);}
     await q(`UPDATE stock_transfers SET status='cancelled' WHERE id=?`,[tid],conn);
     return idemComplete(conn,idem,{ok:true,...base,status:'cancelled'},tid);}
@@ -672,17 +682,16 @@ module.exports=async app=>{
       total_sell:taka(Math.round(cents(prod.sell_price)*l.qty))});}
     const cost=Math.max(0,cents(req.body.transport_cost||0));
     const dman=await resolveDeliveryMan(conn,req.body);
-    const veh=await resolveVehicle(conn,req.body,dman);
     const r=await q(`INSERT INTO stock_transfers(transfer_no,from_branch_id,
       to_branch_id,warehouse_id,from_warehouse_id,to_warehouse_id,
-      transfer_date,reference_no,delivery_man_id,driver_name,vehicle_id,
-      vehicle_no,transport_cost,account_id,status,note,created_by,
+      transfer_date,reference_no,delivery_man_id,driver_name,
+      transport_cost,account_id,status,note,created_by,
       approved_by,dispatched_by,dispatched_at,received_by,received_at,
       completed_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'received',?,?,?,NOW(),?,NOW(),NOW())`,
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'received',?,?,?,?,NOW(),?,NOW(),NOW())`,
      [`TMP-${crypto.randomBytes(10).toString('hex')}`,wh.branch_id,toBranchId,
       wid,wid,null,date,clean(req.body.reference_no,80),dman.id,
-      dman.name,veh.id,veh.no,
+      dman.name,
       taka(cost),id(req.body.account_id),clean(req.body.note,500),
       req.user.id,req.user.id,req.user.id,req.user.id],conn);
     const transferNo=`TRF-${1000+r.insertId}`;

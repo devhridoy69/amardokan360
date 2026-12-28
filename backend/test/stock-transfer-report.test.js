@@ -20,7 +20,7 @@ test('Stock category: Stock Transfer branch-to-branch + Report, arrows removed',
  assert.match(html,/function renderStockTransferReport\(\)/);
  assert.match(html,/reportPrint\(\\'stocktransferreport\\',\\'pdf\\'\)">Print PDF \(A4\)/);
  assert.match(html,/reportPrint\(\\'stocktransferreport\\',\\'pos\\'\)">POS Print \(80mm\)/);
- assert.match(html,/"From Branch","To Branch","Delivery Man","Vehicle Number","Product","Qty","Received Qty"/);
+ assert.match(html,/"From Branch","To Branch","Delivery Man","Product","Qty","Received Qty"/);
  // bootstrap/report permission gates
  assert.match(boot,/OPT\('stock_transfers',view\('stocktransfer'\)\|\|view\('stocktransferreport'\)/);
  assert.match(mods,/requireAnyPerm\(\[\['stocktransfer','view'\],\['stocktransferreport','view'\]\]\)/);

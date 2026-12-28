@@ -124,7 +124,7 @@ module.exports=async app=>{
    dSales,dSold,dPurchase,dExpense,dDamage,dCollection,dSupplierPay,
    dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,dOpeningRecords,balanceRows,
    openingBalances,openingAdjustments,closingBalances,posTodaySales,counterBalances,exchangesList,
-   warehouses,warehouseStock,stockTransfers,stockTransferItems,deliveryMen,vehicles,cashierShifts,employees,
+   warehouses,warehouseStock,stockTransfers,stockTransferItems,deliveryMen,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,quotations,quotationItems,purchaseRequisitions,purchaseRequisitionItems,racks,
    productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,
   ]=await Promise.all([
@@ -815,11 +815,9 @@ module.exports=async app=>{
      u.full_name created_by_name,u.username created_by_username,
      au.full_name approved_by_name,au.username approved_by_username,
      du.full_name dispatched_by_name,ru.full_name received_by_name,
-     dm.name delivery_man_name,dm.phone delivery_man_phone,
-     v.vehicle_no vehicle_master_no,v.vehicle_type
+     dm.name delivery_man_name,dm.phone delivery_man_phone
      FROM stock_transfers t
      LEFT JOIN delivery_men dm ON dm.id=t.delivery_man_id
-     LEFT JOIN vehicles v ON v.id=t.vehicle_id
      JOIN branches fb ON fb.id=t.from_branch_id
      JOIN branches tb ON tb.id=t.to_branch_id
      LEFT JOIN warehouses w ON w.id=t.warehouse_id
@@ -843,11 +841,8 @@ module.exports=async app=>{
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=sti.transfer_id`,ds.params);}),
    OPT('delivery_men',view('stocktransfer')||view('stocktransferreport'),
-    ()=>q(`SELECT * FROM delivery_men WHERE status='active'
+    ()=>q(`SELECT id,name,phone,status FROM delivery_men WHERE status='active'
      ORDER BY name LIMIT 500`)),
-   OPT('vehicles',view('stocktransfer')||view('stocktransferreport'),
-    ()=>q(`SELECT * FROM vehicles WHERE status='active'
-     ORDER BY vehicle_no LIMIT 500`)),
    OPT('cashier_shifts',view('cashiershift'),()=>q(`SELECT s.*,b.name branch_name,
      u.full_name user_name,a.name account_name,
      COALESCE((SELECT SUM(l.amount) FROM cash_ledger l
@@ -1216,7 +1211,7 @@ module.exports=async app=>{
    closing_balances:closingBalances,
    pos_today_sales:posTodaySales,
    warehouses,warehouse_stock:warehouseStock,stock_transfers:stockTransfers,
-   delivery_men:deliveryMen,vehicles,cashier_shifts:cashierShifts,
+   delivery_men:deliveryMen,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,
    advance_bookings:advanceBookings,quotations,purchase_requisitions:purchaseRequisitions,racks,product_racks:productRacks,
    transfer_branches:transferBranches,custom_barcodes:customBarcodes,

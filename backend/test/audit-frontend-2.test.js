@@ -106,7 +106,7 @@ test('cost hidden low-permission; barcode/transfer print strict',()=>{
  assert.match(html,/if\(can\(route,"print"\)\)\{toast\(labels\.length\+" labels ready/);
  assert.match(html,/if\(can\("barcodecustom","print"\)\)/);
  assert.match(html,/App\.stPrint=function\(id,mode\)\{\s*if\(!can\("stocktransfer","print"\)\)/);
- assert.match(html,/var act=can\("stocktransfer","print"\)/);
+ assert.match(html,/if\(can\("stocktransfer","print"\)\)/);
  assert.match(html,/barcodeReprint:function\(id\)\{[\s\S]*?can\(currentRoute\(\),"print"\)/);
 });
 
@@ -170,7 +170,7 @@ test('stock transfer UI: From left, To right two-column, no warehouse fields, pr
  assert.match(html,/function stLocOpts\(sel\)[\s\S]*?optgroup label="Branch"[\s\S]*?optgroup label="Warehouse"/);
  assert.match(html,/function stParseLoc\(v\)/);
  assert.match(form,/Print<\/button>/);
- assert.match(form,/POS Copy<\/button>/);
+ assert.match(form,/POS Print<\/button>/);
  assert.match(html,/whDirectSend/); /* warehouse->branch direct send preserved */
  const modules=fs.readFileSync(path.join(root,'backend/src/routes/modules.js'),'utf8');
  assert.match(modules,/warehouses\/:id\/direct-send/);

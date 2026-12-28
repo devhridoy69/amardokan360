@@ -1204,11 +1204,7 @@
         alertQty: num(x.alert_qty) }; });
     if (b.delivery_men) S.deliveryMen = b.delivery_men.map(function (d) {
       return { id: sid(d.id), name: d.name || "", phone: d.phone || "",
-        vehicle: d.vehicle_no || "", status: cap(d.status || "active") }; });
-    if (b.vehicles) S.vehicles = b.vehicles.map(function (v) {
-      return { id: sid(v.id), vehicleNo: v.vehicle_no || "",
-        vehicleType: v.vehicle_type || "",
-        status: cap(v.status || "active") }; });
+        status: cap(d.status || "active") }; });
     if (b.stock_transfers) S.stockTransfers = b.stock_transfers.map(function (t) {
       return { id: sid(t.id), no: t.transfer_no || "", fromShopId: sid(t.from_branch_id),
         toShopId: sid(t.to_branch_id), warehouseId: sid(t.warehouse_id),
@@ -1221,8 +1217,6 @@
         deliveryManId: sid(t.delivery_man_id),
         deliveryMan: t.delivery_man_name || t.driver_name || "",
         deliveryManPhone: t.delivery_man_phone || "",
-        vehicle: t.vehicle_master_no || t.vehicle_no || "",
-        vehicleId: sid(t.vehicle_id), vehicleType: t.vehicle_type || "",
         transportCost: num(t.transport_cost),
         discrepancyNote: t.discrepancy_note || "",
         createdBy: t.created_by_name || t.created_by_username || "",

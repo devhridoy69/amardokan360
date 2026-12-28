@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-US">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
@@ -1037,7 +1037,8 @@ img,video,canvas,svg{max-width:100%}
  .calcbtn{bottom:calc(150px + env(safe-area-inset-bottom,0px));right:12px;width:46px;height:46px}
  .calc{right:10px;left:10px;width:auto;bottom:calc(206px + env(safe-area-inset-bottom,0px))}
  .modal{width:calc(100vw - 20px);max-width:calc(100vw - 20px);max-height:92dvh;overflow:auto}
- #toasts{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+ #toasts{left:12px;right:12px;width:auto;transform:none;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+ .toast{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
 }
 @media(max-width:480px){
  main{padding:206px 8px 116px}
@@ -2824,7 +2825,20 @@ function monthStart(){return today().slice(0,8)+"01"}
 function addDaysStr(ds,n){var p=String(ds).split("-");var d=new Date(Date.UTC(+p[0],+p[1]-1,+p[2]+n));
  return d.toISOString().slice(0,10)}
 function dhakaMonthName(){try{return new Intl.DateTimeFormat("en",{timeZone:"Asia/Dhaka",month:"long"}).format(new Date())}catch(e){return new Date().toLocaleString("en",{month:"long"})}}
-function dhakaTime(){try{return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Dhaka",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date())}catch(e){return new Date().toTimeString().slice(0,5)}}
+function dhakaTimeValue(){try{return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Dhaka",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date())}catch(e){return new Date().toTimeString().slice(0,5)}}
+/* Every displayed clock time is 12-hour AM/PM in Asia/Dhaka, whatever
+   the device timezone/locale. Naive "YYYY-MM-DD HH:mm" database stamps
+   are Dhaka wall time already, so convert the hour directly instead of
+   letting the browser reinterpret them in the device timezone. Native
+   <input type=time> values stay HH:mm (dhakaTimeValue); lang=en-US
+   makes the browser render those inputs with AM/PM. */
+function fmtTime12(v,seconds){if(v==null||v==="")return"";
+ var m=typeof v==="string"&&v.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+ if(m){var h=+m[2]%24;return String(h%12||12).padStart(2,"0")+":"+m[3]+(seconds?":"+String(m[4]||"00").padStart(2,"0"):"")+" "+(h<12?"AM":"PM")}
+ var d=v instanceof Date?v:new Date(v);if(isNaN(d))return String(v);
+ try{var o={timeZone:"Asia/Dhaka",hour:"2-digit",minute:"2-digit",hour12:true};if(seconds)o.second="2-digit";
+  return new Intl.DateTimeFormat("en-US",o).format(d)}catch(e){return d.toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hour12:true})}}
+function dhakaStampLocal(){var o=dhakaParts();return o.year+"-"+o.month+"-"+o.day+" "+dhakaTimeValue()}
 function fmtDate(s){if(!s)return"";var d=new Date(s+"T00:00:00");if(isNaN(d))return s;return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})}
 function uid(p){return p+"-"+Math.random().toString(36).slice(2,8)}
 var _seq=1000;function seq(){return ++_seq}
@@ -3373,7 +3387,12 @@ function canAccessModule(key){var u=currentUser();if(!u)return false;if(u.role==
 function canAccessRoute(route){if(route==="logout")return true;if(!SESSION_AUTH)return false;if(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[route])return false;return can(route,"view")}
 function firstPermittedRoute(){for(var i=0;i<MODULES.length;i++){var pages=PERM_PAGES[MODULES[i].key]||[];
   for(var j=0;j<pages.length;j++)if(can(pages[j][0],"view")&&!(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[pages[j][0]]))return pages[j][0]}return "logout"}
-function fmtDateTime(ts){var d=new Date(ts);try{return d.toLocaleDateString("en-GB",{timeZone:"Asia/Dhaka",day:"2-digit",month:"short",year:"numeric"})+" "+d.toLocaleTimeString("en-GB",{timeZone:"Asia/Dhaka",hour:"2-digit",minute:"2-digit"})}catch(e){return fmtDate(iso(d))}}
+function fmtDateTime(ts){if(ts==null||ts==="")return"";
+ var m=typeof ts==="string"&&ts.match(/^(\d{4}-\d{2}-\d{2})[ T]\d{1,2}:\d{2}(?::\d{2})?$/);
+ if(m)return fmtDate(m[1])+" "+fmtTime12(ts);
+ if(typeof ts==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(ts))return fmtDate(ts);
+ var d=new Date(ts);if(isNaN(d))return String(ts);
+ try{return d.toLocaleDateString("en-GB",{timeZone:"Asia/Dhaka",day:"2-digit",month:"short",year:"numeric"})+" "+fmtTime12(d)}catch(e){return fmtDate(iso(d))+" "+fmtTime12(d)}}
 function nextDocNo(kind,store){var pre=kind==="purchase"?"PUR-":"INV-";var max=1000;
  S[store].concat(S.recycle,S.returns).forEach(function(r){var n=parseInt(String(r.no||"").replace(/\D/g,""))||0;if(n>max)max=n});
  return pre+(max+1)}
@@ -3809,7 +3828,7 @@ function dateRangeLabel(f){var a=(f&&f.__start)||today(),b=(f&&f.__end)||today()
  return a===b?("Date: "+fmtDate(a)):("Date: "+fmtDate(a)+" to "+fmtDate(b))}
 function bizHead(title,rangeLabel,noBanner){var b=S.business;var now=new Date();
  return (noBanner?"":'<div class="bizhead"><div class="biz-logo">'+logoHtml("logo-report")+'</div><div><h3>'+esc(b.name)+'</h3><p>'+esc(b.address)+'</p><p>'+esc(b.email)+' &nbsp;|&nbsp; '+esc(b.mobile)+'</p></div></div>')+
- '<div class="reptitle">'+esc(title)+'</div><div class="repdate">'+(rangeLabel?esc(rangeLabel)+" &nbsp; ":"Date: "+fmtDate(today())+" &nbsp; ")+'Time: '+now.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})+'</div>'+
+ '<div class="reptitle">'+esc(title)+'</div><div class="repdate">'+(rangeLabel?esc(rangeLabel)+" &nbsp; ":"Date: "+fmtDate(today())+" &nbsp; ")+'Time: '+fmtTime12(now)+'</div>'+
  '<div class="repdate">Generated by: '+esc(currentUser().name)+' &nbsp;|&nbsp; Branch: '+esc(shopName(activeShopId()))+'</div>'}
 function generatedByText(){return "Generated by: "+currentUser().name+" | Branch: "+shopName(activeShopId())}
 function reportSummaryHtml(summary){if(!summary||!summary.length)return "";
@@ -6402,7 +6421,7 @@ function renderInvForm(kind){
  var title=sale?"New Invoice — POS Sale":"Product Purchase";
  var head='<div class="row inv-head"><h1 class="pagetitle">'+ic(sale?"file":"cart")+title+'</h1>'
   +(sale?posOpeningChipHtml(d.shopId)+posSalesChipHtml(d.shopId):"")+
-   '<div class="inv-head-actions">'+(sale?'<button type="button" class="btn gray sm" title="Refresh this module" onclick="App.refreshModule(this)">'+ic("refresh")+' Refresh</button>':"")+'<input class="in" type="time" style="width:150px" value="'+dhakaTime()+'" aria-label="Time">'+
+   '<div class="inv-head-actions">'+(sale?'<button type="button" class="btn gray sm" title="Refresh this module" onclick="App.refreshModule(this)">'+ic("refresh")+' Refresh</button>':"")+'<input class="in" type="time" style="width:150px" value="'+dhakaTimeValue()+'" aria-label="Time">'+
   (sale?'<button type="button" class="iconbtn" title="Default Customer" aria-label="Default Customer" onclick="App.defaultCustomerModal()">'+ic("user")+ic("plus")+'</button>'+
   '<button type="button" class="btn gray sm" onclick="App.defaultAccountModal()">'+ic("gear")+' Default Account</button>':"")+
   (sale?'<button type="button" class="btn gray sm" id="pos-refresh-stock" title="Refresh stock from server" onclick="App.refreshStock(this)">'+ic("refresh")+' Refresh Stock</button>':"")+
@@ -7132,7 +7151,7 @@ function renderSyncFailed(){
      act+='<button type="button" class="pillbtn" onclick="App.syncDiscard('+jsArg(r.id)+')">Discard</button>';
     return{cells:["<b>"+esc(r.label||r.kind||"Save")+"</b>",esc(r.party||"—"),
      esc(r.branchName||shopName(r.branchId)||"—"),esc(r.userName||r.username||"—"),
-     "৳"+money(r.amount),esc(r.createdAt||"—"),
+     "৳"+money(r.amount),esc(fmtDateTime(r.createdAt)||"—"),
      r.status==="failed"?'<span class="chip" style="color:#b91c1c">Failed</span>':
       '<span class="chip">Pending</span>',
      esc(r.attempts||0),esc(r.reason||"Waiting for connection"),act]}}))
@@ -7255,7 +7274,7 @@ function renderEditList(){
   return inRange({date:d},u.f)});
  rows=applyFilters("invoiceeditlist",rows,null);
  var cols=["#","Invoice No","Last Update","Updated By","Times"];
- var raw=rows.map(function(r,i){return[i+1,r.no,r.when,r.by,r.times]});
+ var raw=rows.map(function(r,i){return[i+1,r.no,fmtDateTime(r.when),r.by,r.times]});
  regTable("invoiceeditlist",cols,raw);
  LAST_REPORT.invoiceeditlist={title:"Invoice Edit List",range:dateRangeLabel(u.f),sub:generatedByText(),
   cols:cols,raw:raw,rows:raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),footer:null};
@@ -7263,7 +7282,7 @@ function renderEditList(){
   filterHtml("invoiceeditlist",dateFilters())+
   '<div class="toolbar no-print">'+exportRow("invoiceeditlist")+
   '<div class="sp"></div><input class="in" style="max-width:230px" placeholder="Search invoice, user" value="'+esc(u.q)+'" oninput="App.setQ(\'invoiceeditlist\',this.value)"></div>'+
-  tableHtml(cols,pageSlice("invoiceeditlist",rows).map(function(r,i){return{cells:[i+1,esc(r.no),esc(r.when),esc(r.by),r.times]}}))+
+  tableHtml(cols,pageSlice("invoiceeditlist",rows).map(function(r,i){return{cells:[i+1,esc(r.no),esc(fmtDateTime(r.when)),esc(r.by),r.times]}}))+
   pagerHtml("invoiceeditlist",rows.length,u));
 }
 /* ================= shop multi-select + product dropdown ================= */
@@ -7531,20 +7550,20 @@ function draftSalesListHtml(q){q=String(q||"").toLowerCase();
  return tableHtml(["Draft No","Customer","Phone","Items","Total","Created By","Date / Time","Branch",""],
   rows.map(function(d){return{onclick:"App.draftOpen("+jsArg(d.id)+")",cells:[esc(d.no||("DRAFT-"+d.id)),"<b>"+esc(d.party)+"</b>",esc(d.phone||"—"),
    (d.items||[]).reduce(function(a,x){return a+(+x.qty||0)},0),money(d.total!=null?d.total:draftTotal(d)),
-   esc(d.savedBy||""),esc(d.savedAt||""),esc(shopName(d.shopId)),
+   esc(d.savedBy||""),esc(fmtDateTime(d.savedAt)),esc(shopName(d.shopId)),
    '<div class="acts no-print"><button type="button" class="btn sm" title="Continue this draft" onclick="event.stopPropagation();App.draftOpen('+jsArg(d.id)+')">Continue</button>'+
    (can("draftlist","delete")?'<button type="button" class="btn sm" title="Cancel this held draft — held stock goes back, no money moves" onclick="event.stopPropagation();App.draftDelete('+jsArg(d.id)+')">Cancel</button>':"")+"</div>"]}}))}
 function renderDraftList(){
  var u=ui("draftlist");var rows=(S.drafts||[]).filter(function(d){return scopedRows([d]).length});
  rows=applyFilters("draftlist",rows,null);
  regTable("draftlist",["#","Type","Party","Branch","Items","Total","Saved By","Saved At"],
-  rows.map(function(d,i){return[i+1,d.kind==="purchase"?"Purchase":"Sale",d.party,shopName(d.shopId),(d.items||[]).length,draftTotal(d),d.savedBy||"",d.savedAt||""]}));
+  rows.map(function(d,i){return[i+1,d.kind==="purchase"?"Purchase":"Sale",d.party,shopName(d.shopId),(d.items||[]).length,draftTotal(d),d.savedBy||"",fmtDateTime(d.savedAt)]}));
  return card("Draft List","file",'<div class="toolbar no-print"><a class="btn sm" href="#/newinvoice">'+ic("plus")+' New Invoice</a><div class="sp"></div>'+
   '<input class="in" style="max-width:230px" placeholder="Search draft" value="'+esc(u.q)+'" oninput="App.setQ(\'draftlist\',this.value)">'+
   '<button type="button" class="btn gray sm" onclick="App.clearFilters(\'draftlist\')">Clear Filter</button></div>'+
   tableHtml(["#","Type","Party","Branch","Items","Total","Saved By","Saved At","Action"],
    pageSlice("draftlist",rows).map(function(d,i){return{onclick:"App.draftOpen("+jsArg(d.id)+")",cells:[i+1,d.kind==="purchase"?"Purchase":"Sale","<b>"+esc(d.party)+"</b>",esc(shopName(d.shopId)),
-    (d.items||[]).reduce(function(a,x){return a+(+x.qty||0)},0),money(draftTotal(d)),esc(d.savedBy||""),esc(d.savedAt||""),
+    (d.items||[]).reduce(function(a,x){return a+(+x.qty||0)},0),money(draftTotal(d)),esc(d.savedBy||""),esc(fmtDateTime(d.savedAt)),
     '<div class="acts no-print"><button type="button" class="btn sm" title="Continue this draft" onclick="event.stopPropagation();App.draftOpen('+jsArg(d.id)+')">Continue</button>'+
     (can("draftlist","delete")?'<button type="button" class="btn sm" title="Cancel this held draft — held stock goes back, no money moves" onclick="event.stopPropagation();App.draftDelete('+jsArg(d.id)+')">Cancel</button>':"")+"</div>"]}}))+
   pagerHtml("draftlist",rows.length,u));
@@ -7554,7 +7573,7 @@ function barcodeHistoryHtml(){
  if(!h.length)return '<h2 class="sec" style="margin-top:18px">Barcode Print History</h2><div class="empty">No barcode printed yet</div>';
  return '<h2 class="sec" style="margin-top:18px">Barcode Print History (Last Printed)</h2>'+
   tableHtml(["Date & Time","Product","Code","Qty","Size","Type","Printed By","Action"],
-   h.map(function(x){return{cells:[esc(x.at||""),"<b>"+esc(x.name)+"</b>",esc(x.code||""),x.qty,esc(x.sizeLabel||x.size||""),esc(x.type||"Barcode"),esc(x.by||""),
+   h.map(function(x){return{cells:[esc(fmtDateTime(x.at)),"<b>"+esc(x.name)+"</b>",esc(x.code||""),x.qty,esc(x.sizeLabel||x.size||""),esc(x.type||"Barcode"),esc(x.by||""),
     (can(currentRoute(),"print")?'<button type="button" class="pillbtn no-print" onclick="App.barcodeReprint('+jsArg(x.id)+')">'+ic("print")+' Reprint</button>':"")]}}));
 }
 function recordBarcodeHistory(labels,sizeKey,type){
@@ -8101,7 +8120,7 @@ function openingAdjustmentsHtml(){
   +'<p class="helper">Every Admin opening correction — old amount, new amount, user, Admin, date and cause.</p>';
  if(!rows.length)return html+'<div class="empty">No Admin opening edits yet.</div>';
  return html+modTable(["Edit Date","User","Branch","Opening Date","Shift","Old Amount","New Amount","Admin","Cause"],
-  rows.map(function(r){return[esc(r.createdAt||"—"),
+  rows.map(function(r){return[esc(fmtDateTime(r.createdAt)||"—"),
    "<b>"+esc(r.salesman||r.username||"—")+"</b>"
     +(r.username?'<div class="meta">'+esc(r.username)+"</div>":""),
    esc(r.branch||shopName(r.shopId)),fmtDate(r.date),esc(r.shiftName||"Full-Day"),
@@ -9369,7 +9388,7 @@ var App={
   if(selInv&&amt>(+selInv.due||0)+0.004){toast("Amount is more than selected invoice due ("+money(selInv.due)+")");return false}
   if(amt>due+0.004){toast("Amount is more than Due ("+money(due)+")");return false}
   var acc=fd.get("account")||"Cash",date=fd.get("date")||today();
-  var row={id:uid("col"),shopId:operatingShopId(),customer:name,customerId:customerId||"",date:date,time:new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase(),category:"Due Collection",account:acc,amount:amt,desc:"Due payment",invoiceId:selInvId||"",invoiceNo:selInv?selInv.no:"",user:currentUser().name,prevDue:due,remainingDue:r2(due-amt)};
+  var row={id:uid("col"),shopId:operatingShopId(),customer:name,customerId:customerId||"",date:date,time:fmtTime12(new Date(),true),category:"Due Collection",account:acc,amount:amt,desc:"Due payment",invoiceId:selInvId||"",invoiceNo:selInv?selInv.no:"",user:currentUser().name,prevDue:due,remainingDue:r2(due-amt)};
   S.collections.unshift(row);adjAccount(acc,amt);allocateCollection(row);
   logActivity("collection","Payment","Due payment \u09f3"+money(amt)+" received — "+name+" ("+acc+")");
   var doPrint=!!fd.get("print");closeModal();
@@ -10837,10 +10856,10 @@ var App={
    if(kind==="sale"){var _pc=S.customers.filter(function(x){return x.name===rec.customer})[0];
     if(_pc)removeLoyaltyPoints(_pc,+rec.pointEarned||0,"Invoice edit "+rec.no)}
    var log=S.editLog.filter(function(x){return x.no===rec.no})[0];
-   if(log){log.times++;log.when=fmtDate(today())+" "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}else S.editLog.push({no:rec.no,when:fmtDate(today()),by:currentUser().name,times:1});
+   if(log){log.times++;log.when=dhakaStampLocal()}else S.editLog.push({no:rec.no,when:dhakaStampLocal(),by:currentUser().name,times:1});
   }else{rec={id:uid("inv"),shopId:d.shopId,no:nextDocNo(kind,store),date:kind==="purchase"?(d.date||today()):today(),group:(kind==="purchase"?(d.group||party.group||""):party.group||"General"),user:currentUser().name,userId:currentUser().userId};S[store].unshift(rec)}
   Object.assign(rec,{user:currentUser().name,userId:currentUser().userId,shopId:d.shopId,customer:d.party,supplier:d.party,customerId:kind==="sale"?(d.partyId||""):rec.customerId,supplierId:kind==="purchase"?(d.partyId||""):rec.supplierId,warehouseId:kind==="purchase"?(d.warehouseId||""):(rec.warehouseId||""),initialPayment:kind==="purchase"?t.payment:rec.initialPayment,contact:party.mobile||"",address:party.address||"",
-   time:new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase(),
+   time:fmtTime12(new Date(),true),
    receive:t.receive,change:t.change,
    items:JSON.parse(JSON.stringify(d.items)),
    prevDue:t.prevDue,discount:t.disc,transport:t.trans,vat:t.vat,lineTotal:t.line,totalBill:t.bill,
@@ -12449,7 +12468,7 @@ function posHtml(r,template,paperSize,mode,opts){opts=opts||{};var sh=shopById(r
   meta:function(b){return '<table class="rcpt-meta" style="'+blockStyle(b,SZ.meta)+'"><colgroup><col style="width:50%"><col style="width:50%"></colgroup>'+
    '<tr><td>'+esc(L.by)+' '+esc(r.user||currentUser().name)+'</td><td>'+esc(L.invoiceId)+': #'+esc(String(r.no||"").replace(/[^0-9]/g,"")||r.no)+'</td></tr>'+
    '<tr><td>'+esc(L.name)+': '+esc(r.customer||"")+'<br>'+esc(L.mobile)+': '+esc(r.contact||cust.mobile||"")+'</td>'+
-   '<td>'+esc(L.time)+' : '+esc(r.time||new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).toLowerCase())+'</td></tr>'+
+   '<td>'+esc(L.time)+' : '+esc(r.time||fmtTime12(new Date(),true))+'</td></tr>'+
    '<tr><td>'+esc(L.address)+': '+esc(r.address||cust.address||"")+'</td><td>'+esc(L.date)+' : '+esc(dateText)+'</td></tr>'+
    '<tr><td>'+esc(L.invoicePoint)+': '+invPoint+'</td><td>'+esc(L.totalPoint)+' : '+totalPoint+'</td></tr></table>'},
   items:function(b){return '<table class="rcpt-items" style="'+blockStyle(b,SZ.items)+'"><colgroup><col style="width:22%"><col style="width:11%"><col style="width:7%"><col style="width:12%"><col style="width:15%"><col style="width:17%"><col style="width:16%"></colgroup><tr><th>'+esc(L.colName)+'</th><th>'+esc(L.colRate)+'</th><th>'+esc(L.colPcs)+'</th><th>'+esc(L.colTotal)+'</th><th>'+esc(L.colDiscount)+'</th><th>'+esc(L.colTotalDiscount)+'</th><th>'+esc(L.colTotalPrice)+'</th></tr>'+
@@ -13492,9 +13511,9 @@ App.attToggle=function(id,status){var u=ui("attendance");if(!u.draft)u.draft={};
  u.draft[id]=u.draft[id]===status?"":status;render(false);
  ["in","bout","bin","out"].forEach(function(k){var el=document.getElementById("att-"+k+"-"+id);if(el&&u.draftTimes[id+"-"+k])el.value=u.draftTimes[id+"-"+k]})};
 App.attBreak=function(id,which){var now=new Date();
- var hh=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+ var hh=dhakaTimeValue();
  var el=document.getElementById("att-b"+which+"-"+id);if(el)el.value=hh;
- toast(which==="out"?"Break-out "+hh:"Break-in "+hh)};
+ toast(which==="out"?"Break-out "+fmtTime12(now):"Break-in "+fmtTime12(now))};
 App.shiftSwapModal=function(){var staff=hrmActiveStaff();
  openModal("Shift Swap",'<div class="formgrid">'
  +modField("Staff",modSel("swap-emp",staff.map(function(e){return '<option value="'+esc(e.id)+'">'+esc(e.name)+" ("+esc(e.shiftName||"Full-Day")+")</option>"}).join("")))
@@ -14213,7 +14232,7 @@ function render(scroll){
  if(route==="quotationbill")setTimeout(function(){var i=document.getElementById("qt-scan");if(i)i.focus()},60);
  if(route==="invoiceeditlist"){
   openModal("Invoice Edit List",tableHtml(["#","Invoice No","Last Update","Updated By","Times"],
-   S.editLog.map(function(r,i){return{cells:[i+1,esc(r.no),esc(r.when),esc(r.by),r.times]}}))+
+   S.editLog.map(function(r,i){return{cells:[i+1,esc(r.no),esc(fmtDateTime(r.when)),esc(r.by),r.times]}}))+
    (S.editLog.length?"":'<div class="empty">No update found.</div>')+
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>',true)}
  if(scroll!==false)window.scrollTo(0,0);

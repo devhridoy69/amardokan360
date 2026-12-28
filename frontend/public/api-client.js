@@ -361,6 +361,17 @@
       return o.year + "-" + o.month + "-" + o.day;
     } catch (e) { return d.toISOString().slice(0, 10); }
   }
+  function fmtDhakaTime12(v) {
+    if (!v) return "";
+    var m = String(v).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (m) { var h = +m[2] % 24;
+      return String(h % 12 || 12).padStart(2, "0") + ":" + m[3] + ":" +
+        String(m[4] || "00").padStart(2, "0") + " " + (h < 12 ? "AM" : "PM"); }
+    var d = new Date(v); if (isNaN(d)) return "";
+    try { return new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Dhaka",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).format(d); }
+    catch (e) { return ""; }
+  }
   function dhakaStamp(now) {
     var d = now ? new Date(now) : new Date();
     try {
@@ -1090,8 +1101,7 @@
         _openingApplied: num(c.opening_applied),
         mobile: c.customer_mobile || "",
         date: String(c.collection_date || "").slice(0, 10),
-        time: c.created_at ? new Date(String(c.created_at).replace(" ", "T"))
-          .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).toLowerCase() : "",
+        time: fmtDhakaTime12(c.created_at),
         category: c.category || "Due Collection",
         account: c.account_name || "Cash", amount: num(c.amount), desc: c.note || "",
         user: c.created_by_name || "",

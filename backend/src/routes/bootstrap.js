@@ -84,7 +84,9 @@ module.exports=async app=>{
   const canTransferProducts=canProducts||view('stocktransfer')
    ||view('stock')||view('stockcheck')||view('multishopstock')
    ||view('multishopdiscount')||view('barcode')||view('barcodecustom')
-   ||view('purchase')||view('advancebooking');
+   ||view('purchase')||view('advancebooking')
+   ||view('purchaserequisition')||can(u,'purchaserequisition','create')
+   ||can(u,'purchaserequisition','print');
   // Cost/buy price strict: admin/manager, purchase(-list) view,
   // newproduct create/edit, or salesprofit view ONLY. Barcode, stock,
   // newproduct view, multishopdiscount alone never reveal cost.
@@ -123,7 +125,7 @@ module.exports=async app=>{
    dCash,dStock,dBranches,dLedgerDaily,dAccountOpening,dOpeningRecords,balanceRows,
    openingBalances,openingAdjustments,closingBalances,posTodaySales,counterBalances,exchangesList,
    warehouses,warehouseStock,stockTransfers,stockTransferItems,cashierShifts,employees,
-   attendance,salaryPayments,advanceBookings,advanceBookingItems,quotations,quotationItems,racks,
+   attendance,salaryPayments,advanceBookings,advanceBookingItems,quotations,quotationItems,purchaseRequisitions,purchaseRequisitionItems,racks,
    productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,
   ]=await Promise.all([
    ['admin','superadmin'].includes(u.role)
@@ -900,6 +902,22 @@ module.exports=async app=>{
      JOIN (SELECT id FROM quotations WHERE ${plainScope.sql}
        ORDER BY id DESC LIMIT 200) recent
        ON recent.id=qi.quotation_id`,plainScope.params)),
+   OPT('purchase_requisitions',view('purchaserequisition')
+     ||can(u,'purchaserequisition','print')||view('purchase'),
+    ()=>q(`SELECT r.*,
+     DATE_FORMAT(COALESCE(r.requisition_date,DATE(r.created_at)),'%Y-%m-%d')
+      requisition_date,b.name branch_name,
+     COALESCE(u.full_name,u.username) created_by_name
+     FROM purchase_requisitions r JOIN branches b ON b.id=r.branch_id
+     LEFT JOIN users u ON u.id=r.created_by
+     WHERE ${sc('r.branch_id').sql} ORDER BY r.id DESC LIMIT 200`,
+     sc('r.branch_id').params)),
+   OPT('purchase_requisition_items',view('purchaserequisition')
+     ||can(u,'purchaserequisition','print')||view('purchase'),
+    ()=>q(`SELECT pri.* FROM purchase_requisition_items pri
+     JOIN (SELECT id FROM purchase_requisitions WHERE ${plainScope.sql}
+       ORDER BY id DESC LIMIT 200) recent
+       ON recent.id=pri.requisition_id`,plainScope.params)),
    OPT('racks',view('rackmanagement')||crossTransfer,()=>{const base=`SELECT r.*,
        b.name branch_name,w.name warehouse_name,w.code warehouse_code,
        COALESCE(pa.assigned_qty,0) assigned_qty,
@@ -991,6 +1009,7 @@ module.exports=async app=>{
   attach(stockTransfers,stockTransferItems,'transfer_id');
   attach(advanceBookings,advanceBookingItems,'booking_id');
   attach(quotations,quotationItems,'quotation_id');
+  attach(purchaseRequisitions,purchaseRequisitionItems,'requisition_id');
   for(const s of cashierShifts)s.live_expected_cash=
    taka(cents(s.opening_cash)+cents(s.ledger_total));
   for(const usr of users)usr.branch_ids=asArray(usr.branch_ids).map(Number);
@@ -1188,7 +1207,7 @@ module.exports=async app=>{
    pos_today_sales:posTodaySales,
    warehouses,warehouse_stock:warehouseStock,stock_transfers:stockTransfers,cashier_shifts:cashierShifts,
    employees,attendance,salary_payments:salaryPayments,
-   advance_bookings:advanceBookings,quotations,racks,product_racks:productRacks,
+   advance_bookings:advanceBookings,quotations,purchase_requisitions:purchaseRequisitions,racks,product_racks:productRacks,
    transfer_branches:transferBranches,custom_barcodes:customBarcodes,
    hrm_shift_settings:hrmShiftSettings,leave_requests:leaveRequests,holidays,
    employee_advances:employeeAdvances,payrolls,payroll_items:payrollItems,

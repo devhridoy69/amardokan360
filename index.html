@@ -8791,7 +8791,7 @@ function reqNorm(r){var items=reqNormItems(r);
   (r.amount!=null&&items.length<=1?+r.amount:
    items.reduce(function(a,i){return a+(+i.amount||0)},0));
  return{id:r.id,no:r.no||r.requisition_no||r.id,
-  date:String(r.date||r.created_at||"").slice(0,10),shopId:r.shopId||r.branch_id,
+  date:String(r.requisition_date||r.date||r.created_at||"").slice(0,10),shopId:r.shopId||r.branch_id,
   items:items,pcs:items.reduce(function(a,i){return a+(+i.qty||0)},0),
   amount:Math.round(total*100)/100,status:r.status||"Pending",
   note:r.note||"",createdBy:r.created_by_name||r.createdBy||""}}
@@ -8849,7 +8849,9 @@ function renderPurchaseRequisition(){
  var pcs=REQ.items.reduce(function(a,i){return a+(+i.qty||0)},0);
  var total=REQ.items.reduce(function(a,i){return a+(+i.amount||0)},0);
  var histCols=["Date","Requisition No","Products","Total Pcs","Total Amount","Status","Action"];
- return card("Purchase Requisition / Order","cart",form+cart+
+ return card("Purchase Requisition / Order","cart",
+  moduleErrorBanner(["purchase_requisitions","purchase_requisition_items"],
+   "Purchase Requisition")+form+cart+
   '<p class="helper" style="font-size:16px;text-align:right">Total Pcs: <b>'+num(pcs)+
   '</b> · Total Amount: <b>৳'+money(total)+'</b></p>'+
   (create?'<div class="toolbar no-print"><button type="button" class="btn" onclick="App.reqSave(\'\')">Save</button>'+
@@ -10483,18 +10485,26 @@ var App={
     product_id:i.productId&&/^\d+$/.test(i.productId)?+i.productId:undefined,
     product_name:i.name,qty:+i.qty||0,
     estimated_price:i.qty?Math.round(i.amount/i.qty*100)/100:i.amount,
+    amount:+i.amount||0,line_total:+i.amount||0,
     note:i.note||""}})};
   var r=await modApi("/api/purchase-requisitions",payload);
   if(r==="blocked")return;
-  var saved=null;
-  if(r&&r.id)saved=modArr("purchaseRequisitions").filter(function(x){
-    return String(x.id)===String(r.id)})[0];
-  if(!saved){saved={id:(r&&r.id)||uid("req"),
+  var saved={id:(r&&r.id)||uid("req"),
     no:(r&&r.requisition_no)||"REQ-"+(1001+modArr("purchaseRequisitions").length),
-    date:today(),shopId:operatingShopId(),items:items,
-    amount:items.reduce(function(a,i){return a+(+i.amount||0)},0),
-    note:note,status:"Pending",createdBy:currentUser().name};
-   if(!r||!r.id){modArr("purchaseRequisitions").unshift(saved);persistDemo()}}
+    requisition_date:(r&&(r.requisition_date||r.date))||today(),
+    date:(r&&(r.requisition_date||r.date))||today(),
+    shopId:(r&&r.branch_id)||operatingShopId(),items:items,
+    amount:(r&&r.total_estimated!=null)?+r.total_estimated:
+     items.reduce(function(a,i){return a+(+i.amount||0)},0),
+    total_estimated:(r&&r.total_estimated!=null)?+r.total_estimated:
+     items.reduce(function(a,i){return a+(+i.amount||0)},0),
+    note:note,status:(r&&r.status)||"Pending",
+    createdBy:currentUser().name};
+  S.purchaseRequisitions=modArr("purchaseRequisitions").filter(function(x){
+   return String(x.id)!==String(saved.id)});
+  S.purchaseRequisitions.unshift(saved);
+  if(!r||!r.id)persistDemo();
+  var hu=ui("purchaserequisition");hu.q="";hu.start=today();hu.end=today();hu.page=1;
   REQ.items=[];REQ.productId="";REQ.customBarcodeId="";REQ.name="";
   REQ.code="";REQ.price=0;REQ.manual=false;REQ.qty=1;REQ.amount="";REQ.note="";
   logActivity("purchase","Create","Purchase requisition saved");

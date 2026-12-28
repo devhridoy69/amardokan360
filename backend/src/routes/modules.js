@@ -2472,7 +2472,7 @@ module.exports=async app=>{
     supplier_id BIGINT UNSIGNED NULL,supplier_name VARCHAR(160) NULL,
     status ENUM('draft','pending','approved','rejected','ordered','cancelled')
      NOT NULL DEFAULT 'pending',
-    required_date DATE NULL,note VARCHAR(500) NULL,
+    required_date DATE NULL,requisition_date DATE NULL,note VARCHAR(500) NULL,
     total_estimated DECIMAL(14,2) NOT NULL DEFAULT 0,
     created_by BIGINT UNSIGNED NULL,reviewed_by BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2494,6 +2494,10 @@ module.exports=async app=>{
     created_by BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_preqh_req(requisition_id,created_at)) ENGINE=InnoDB`);
+   await pool.query(`ALTER TABLE purchase_requisitions
+    ADD COLUMN IF NOT EXISTS requisition_date DATE NULL`);
+   await pool.query(`UPDATE purchase_requisitions
+    SET requisition_date=DATE(created_at) WHERE requisition_date IS NULL`);
   })().catch(e=>{reqTablesReady=null;throw e;});
   return reqTablesReady;}
  async function reqHistory(conn,reqId2,action,from,to,note,userId){
@@ -2516,15 +2520,23 @@ module.exports=async app=>{
    const qty=Number(it.qty);
    if(!Number.isFinite(qty)||!(qty>0)||qty>100000)
     throw bad(`Invalid quantity for ${name}`);
-   const priceC=cents(it.estimated_price??it.price??0);
-   if(priceC<0)throw bad(`Estimated price cannot be negative for ${name}`);
-   const key=`${pid||name.toLowerCase()}@${priceC}`;
+   const rawAmount=it.amount??it.line_total;
+   const amountC=rawAmount==null?null:cents(rawAmount);
+   if(amountC!=null&&amountC<0)
+    throw bad(`Amount cannot be negative for ${name}`);
+   const priceC=it.estimated_price??it.price??it.rate;
+   const unitC=priceC==null
+    ?(amountC==null?0:Math.round(amountC/qty)):cents(priceC);
+   if(unitC<0)throw bad(`Estimated price cannot be negative for ${name}`);
+   const lineC=amountC==null?Math.round(unitC*qty):amountC;
+   const key=`${pid||name.toLowerCase()}@${unitC}@${lineC/qty}`;
    const cur=merged.get(key)||{product_id:pid,product_name:name,qty:0,
-    estimated_price:taka(priceC),note:clean(it.note,255)};
-   cur.qty+=qty;merged.set(key,cur);}
+    estimated_price:taka(unitC),line_total_cents:0,
+    note:clean(it.note,255)};
+   cur.qty+=qty;cur.line_total_cents+=lineC;merged.set(key,cur);}
   const lines=[...merged.values()];
-  for(const l of lines)
-   l.line_total=taka(Math.round(cents(l.estimated_price)*l.qty));
+  for(const l of lines){l.line_total=taka(l.line_total_cents);
+   delete l.line_total_cents;}
   return lines;}
  async function reqSupplier(conn,req,supplierId,branchId,supplierName){
   if(!supplierId)return{id:null,name:clean(supplierName,160)};
@@ -2534,7 +2546,9 @@ module.exports=async app=>{
   if(sup.branch_id&&Number(sup.branch_id)!==Number(branchId))
    throw bad('Selected supplier belongs to another branch');
   return{id:sup.id,name:sup.company_name};}
- const reqSelect=`SELECT r.*,b.name branch_name,
+ const reqSelect=`SELECT r.*,
+   DATE_FORMAT(COALESCE(r.requisition_date,DATE(r.created_at)),'%Y-%m-%d')
+    requisition_date,b.name branch_name,
    COALESCE(u.full_name,u.username) created_by_name,
    COALESCE(ru.full_name,ru.username) reviewed_by_name
   FROM purchase_requisitions r JOIN branches b ON b.id=r.branch_id
@@ -2599,12 +2613,14 @@ module.exports=async app=>{
      branchId,req.body.supplier_name);
     const lines=await reqItemsValidate(conn,req.body.items,branchId);
     const totalC=lines.reduce((a,l)=>a+cents(l.line_total),0);
+    const requisitionDate=today();
     const r=await q(`INSERT INTO purchase_requisitions(requisition_no,
-      branch_id,supplier_id,supplier_name,status,required_date,note,
-      total_estimated,created_by) VALUES(?,?,?,?,?,?,?,?,?)`,
+      branch_id,supplier_id,supplier_name,status,required_date,
+      requisition_date,note,total_estimated,created_by)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`,
      [`TMP-${crypto.randomBytes(10).toString('hex')}`,branchId,supplier.id,
-      supplier.name,status,requiredDate,clean(req.body.note,500),
-      taka(totalC),req.user.id],conn);
+      supplier.name,status,requiredDate,requisitionDate,
+      clean(req.body.note,500),taka(totalC),req.user.id],conn);
     const no=`REQ-${1000+r.insertId}`;
     await q(`UPDATE purchase_requisitions SET requisition_no=? WHERE id=?`,
      [no,r.insertId],conn);
@@ -2616,7 +2632,8 @@ module.exports=async app=>{
      req.body.note,req.user.id);
     const result={ok:true,id:r.insertId,requisition_no:no,branch_id:branchId,
      supplier_id:supplier.id,supplier_name:supplier.name,status,
-     required_date:requiredDate,total_estimated:taka(totalC),items:lines};
+     required_date:requiredDate,requisition_date:requisitionDate,
+     date:requisitionDate,total_estimated:taka(totalC),items:lines};
     await idemComplete(conn,idem,result,r.insertId);return result;});
    if(!out.idempotent_replay)await audit(req,'Purchase Requisition Create',
     out.requisition_no,branchId);

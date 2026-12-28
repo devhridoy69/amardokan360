@@ -995,6 +995,7 @@
       customerPoints: null,
       status: r.status,
       returnedAmount: num(r.returned_amount), returnDate: String(r.return_date || "").slice(0,10),
+      returnedQty: (r.items || []).reduce(function (a, i) { return a + num(i.returned_qty); }, 0),
       returnUser: r.returned_by_name || "", returnedBy: r.returned_by_name || "",
       returnedById: r.returned_by_resolved != null ? r.returned_by_resolved : (r.returned_by != null ? r.returned_by : null),
       returnedByUsername: r.returned_by_username || "" };

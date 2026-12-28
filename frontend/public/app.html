@@ -7134,10 +7134,10 @@ function renderAccessDenied(route){
 }
 function renderLogout(){
  var expired=false;try{expired=sessionStorage.getItem("ad360-session-expired")==="1"}catch(e){}
- return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+loginLogoHtml()+'</div><h1>Welcome back to Lokman Super Shop</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p><div class="loginsupport"><div class="ls-powered">Powered by <b>AmarDokan360</b></div><div class="ls-title">Customer Support</div><div class="ls-row"><span class="ls-name">Hridoy</span><a class="ls-val" href="tel:+8801780960370">+880 1780-960370</a></div><div class="ls-row"><span class="ls-name">Shakil</span><a class="ls-val" href="tel:+8801811752662">+880 1811-752662</a></div><div class="ls-hours"><div class="ls-row"><span class="ls-name">Support Hours</span><span class="ls-val">10:00 AM – 10:00 PM</span></div><div class="ls-row"><span class="ls-name">Break Time</span><span class="ls-val">1:00 PM – 4:00 PM</span></div></div></div></div></section><section class="card logincard"><span class="loginsecure">'+ic("lock")+' Secure login</span><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
+ return '<div class="loginwrap"><div class="loginshell"><section class="loginhero"><div><div class="login-logo">'+loginLogoHtml()+'</div><h1>Welcome back to Lokman Super Shop</h1><p>Fast POS, stock, accounts and reports for every branch — in one secure workspace.</p><div class="loginsupport"><div class="ls-powered">Powered by <b>AmarDokan360</b></div><div class="ls-title">Customer Support</div><div class="ls-row"><span class="ls-name">Hridoy</span><a class="ls-val" href="tel:+8801780960370">+880 1780-960370</a></div><div class="ls-row"><span class="ls-name">Shakil</span><a class="ls-val" href="tel:+8801811752662">+880 1811-752662</a></div><div class="ls-hours"><div class="ls-row"><span class="ls-name">Support Hours</span><span class="ls-val">10:00 AM – 10:00 PM</span></div><div class="ls-row"><span class="ls-name">Break Time</span><span class="ls-val">1:00 PM – 4:00 PM</span></div></div></div></div></section><section class="card logincard"><h2>Sign in</h2><p class="loginsub">Enter your User ID and password to continue.</p>'+
  (expired?'<p class="loginerror on" role="alert">Your session has expired. Please sign in again.</p>':'')+
  '<p class="loginerror" id="loginError" role="alert" aria-live="polite"></p>'+
- '<form data-auth-form="1" autocomplete="on" novalidate onsubmit="return App.login(event)"><div class="field"><label class="fl" for="loginUsername">User ID</label><div class="logininput"><input class="in" id="loginUsername" name="username" required maxlength="60" placeholder="User ID" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="loginError"></div></div>'+
+ '<form data-auth-form="1" autocomplete="on" novalidate onsubmit="return App.login(event)"><div class="field"><label class="fl" for="loginUsername">User ID</label><div class="logininput"><input class="in" id="loginUsername" name="username" required maxlength="60" placeholder="User ID" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="loginError" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var p=document.getElementById(\'loginPassword\');if(p)p.focus()}\"></div></div>'+
  '<div class="field"><label class="fl" for="loginPassword">Password</label><div class="logininput"><input class="in" id="loginPassword" name="password" type="password" required maxlength="128" placeholder="Password" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="loginError capsNote" onkeyup="App.loginCaps(event)" onkeydown="App.loginCaps(event)"><button type="button" class="pwtoggle" id="pwToggle" aria-label="Show password" aria-pressed="false" onclick="App.toggleLoginPassword()">'+ic("eye")+'</button></div><p class="capsnote" id="capsNote">Caps Lock is on</p></div>'+
  '<button type="submit" class="btn wide loginsubmit" id="loginSubmit">'+ic("lock")+'<span>Login</span></button></form>'+
  '<p class="loginsecure-note">For your security, never share your password with anyone.</p></section></div></div>';
@@ -8812,18 +8812,28 @@ function renderPurchaseRequisition(){
   pagerHtml("purchaserequisition",rows.length,u));
 }
 function renderPurchaseReturnList(){
- var rows=[];
- scopedRows(S.purchaseReturns||[]).forEach(function(r){rows.push({id:r.id,date:r.date,no:r.no||r.purchaseNo||"",supplier:r.supplier,product:r.product||"",qty:+r.qty||0,amount:+r.amount||+r.totalBill||0,note:r.note||r.cause||""})});
- scopedRows(S.purchases).forEach(function(r){(r.returns||[]).forEach(function(x){rows.push({id:x.id||r.id,date:x.date||r.date,no:r.no,supplier:r.supplier,product:x.product||x.name||"",qty:+x.qty||0,amount:+x.amount||((+x.qty||0)*(+x.price||0)),note:x.note||""})});
-  if((+r.returnedQty||0)>0&&!(r.returns||[]).length)rows.push({id:r.id,date:r.returnDate||r.date,no:r.no,supplier:r.supplier,product:"",qty:+r.returnedQty,amount:+r.returnedAmount||0,note:""})});
+ var rows=[];var seen={};
+ scopedRows(S.purchaseReturns||[]).forEach(function(r){var k=String(r.purchaseId||r.purchase_id||r.no||r.id)+"|"+String(r.product||"")+"|"+String(r.date||"");seen[k]=1;rows.push({id:r.id,date:r.date,no:r.no||r.purchaseNo||r.purchase_no||"",supplier:r.supplier,branch:r.branch||r.branchName||r.branch_name||(r.shopId?shopName(r.shopId):""),product:r.product||"",qty:+r.qty||0,amount:+r.amount||+r.totalBill||0,due:+r.due||0,note:r.note||r.cause||""})});
+ scopedRows(S.purchases).forEach(function(r){
+  var retItems=(r.items||[]).filter(function(it){return (+it.returnedQty||0)>0});
+  if(retItems.length){
+   var gross=retItems.reduce(function(a,it){return a+(+it.returnedQty||0)*((+it.price||+it.buy||0))},0);
+   retItems.forEach(function(it){
+    var k=String(r.id)+"|"+String(it.name||"")+"|"+String(r.returnDate||r.date||"");
+    if(seen[k])return;
+    var share=gross>0?((+it.returnedQty||0)*((+it.price||+it.buy||0)))/gross:0;
+    var amt=(+r.returnedAmount||0)>0?r2((+r.returnedAmount)*share):r2((+it.returnedQty||0)*((+it.price||+it.buy||0)));
+    rows.push({id:r.id,date:r.returnDate||r.date,no:r.no,supplier:r.supplier,branch:shopName(r.shopId),product:it.name||"",qty:+it.returnedQty||0,amount:amt,due:+r.due||0,note:""})});
+  }else if((+r.returnedQty||0)>0||(+r.returnedAmount||0)>0){
+   rows.push({id:r.id,date:r.returnDate||r.date,no:r.no,supplier:r.supplier,branch:shopName(r.shopId),product:"",qty:+r.returnedQty||0,amount:+r.returnedAmount||0,due:+r.due||0,note:""})}});
  rows.sort(function(a,b){return String(b.date).localeCompare(String(a.date))});
- var cols=["#","Date","Purchase Invoice","Supplier","Product","Qty","Amount","Note"];
- regTable("purchasereturnlist",cols,rows.map(function(r,i){return[i+1,r.date,r.no,r.supplier,r.product,r.qty,r.amount,r.note]}));
+ var cols=["#","Date","Purchase Invoice","Supplier","Branch","Product","Qty","Amount","Purchase Due","Note"];
+ regTable("purchasereturnlist",cols,rows.map(function(r,i){return[i+1,r.date,r.no,r.supplier,r.branch,r.product,r.qty,r.amount,r.due,r.note]}));
  var u=ui("purchasereturnlist");var shown=applyFilters("purchasereturnlist",rows,null);
  return card("Purchase Return List","cart",bizHead("Purchase Return List")+
   '<div class="toolbar no-print">'+exportRow("purchasereturnlist")+'<div class="sp"></div><input class="in" style="max-width:230px" placeholder="Search supplier / invoice" value="'+esc(u.q)+'" oninput="App.setQ(\'purchasereturnlist\',this.value)"></div>'+
-  tableHtml(cols,pageSlice("purchasereturnlist",shown).map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.supplier),esc(r.product),num(r.qty),money(r.amount),esc(r.note)]}}),
-  ["","","","","","Total",money(sum(rows,"amount")),""])+pagerHtml("purchasereturnlist",shown.length,u));
+  tableHtml(cols,pageSlice("purchasereturnlist",shown).map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.supplier),esc(r.branch),esc(r.product),num(r.qty),money(r.amount),money(r.due),esc(r.note)]}}),
+  ["","","","","","","Total",money(sum(shown,"amount")),"",""])+pagerHtml("purchasereturnlist",shown.length,u));
 }
 function renderBackup(){
  var canB=can("backup","view")||["Admin","Super Admin"].includes(currentUser().role);

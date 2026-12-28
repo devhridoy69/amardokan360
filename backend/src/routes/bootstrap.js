@@ -115,7 +115,7 @@ module.exports=async app=>{
   const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
   const [
    branches,users,products,stock,customers,suppliers,accounts,
-   invoices,invoiceItems,purchases,purchaseItems,collections,expenses,
+   invoices,invoiceItems,purchases,purchaseItems,purchaseReturns,collections,expenses,
    supplierPayments,transfers,drafts,draftItems,settingsRows,
    productGroups,productUnits,customerGroups,supplierGroupNames,logs,deletedReports,
    stockUpdates,discountUpdates,damages,barcodeHistory,loyaltyHistory,
@@ -218,7 +218,7 @@ module.exports=async app=>{
      JOIN (SELECT id FROM invoices WHERE ${plainScope.sql}
        AND status IN ${invStatuses} ORDER BY id DESC LIMIT 200) recent
        ON recent.id=ii.invoice_id`,plainScope.params)),
-   P(view('purchaseinvoicelist'),()=>q(`SELECT p.*,b.name branch_name,
+   P(view('purchaseinvoicelist')||view('purchasereturnlist'),()=>q(`SELECT p.*,b.name branch_name,
      w.name warehouse_name,
      COALESCE((SELECT -SUM(l.amount) FROM cash_ledger l
        WHERE l.ref_type='purchase' AND l.ref_id=p.id AND l.type='purchase'),0) initial_payment,
@@ -227,12 +227,27 @@ module.exports=async app=>{
      LEFT JOIN users u ON u.id=p.created_by
      WHERE ${sc('p.branch_id').sql} AND p.status!='deleted'
      ORDER BY p.id DESC LIMIT 200`,sc('p.branch_id').params)),
-   P(view('purchaseinvoicelist'),()=>q(`SELECT pi.*,pr.barcode,pi.buy_price price,
+   P(view('purchaseinvoicelist')||view('purchasereturnlist'),()=>q(`SELECT pi.*,pr.barcode,pi.buy_price price,
      pi.sell_price rate FROM purchase_items pi
      LEFT JOIN products pr ON pr.id=pi.product_id
      JOIN (SELECT id FROM purchases WHERE ${plainScope.sql}
        AND status!='deleted' ORDER BY id DESC LIMIT 200) recent
        ON recent.id=pi.purchase_id`,plainScope.params)),
+   P(view('purchasereturnlist')||view('purchaseinvoicelist'),()=>q(`SELECT pi.id,p.id purchase_id,
+     p.purchase_no,p.branch_id,b.name branch_name,p.supplier_id,p.supplier_name,
+     DATE_FORMAT(p.return_date,'%Y-%m-%d') date,pi.product_name product,
+     pi.returned_qty qty,pi.buy_price price,
+     CASE WHEN p.returned_amount>0 AND COALESCE((SELECT SUM(x.returned_qty*x.buy_price)
+       FROM purchase_items x WHERE x.purchase_id=p.id AND x.returned_qty>0),0)>0
+       THEN ROUND(p.returned_amount*(pi.returned_qty*pi.buy_price)/
+         (SELECT SUM(x.returned_qty*x.buy_price) FROM purchase_items x
+          WHERE x.purchase_id=p.id AND x.returned_qty>0),2)
+       ELSE ROUND(pi.returned_qty*pi.buy_price,2) END amount,
+     p.returned_amount,p.due,p.supplier_note note
+     FROM purchases p JOIN branches b ON b.id=p.branch_id
+     JOIN purchase_items pi ON pi.purchase_id=p.id AND pi.returned_qty>0
+     WHERE ${sc('p.branch_id').sql} AND p.status!='deleted'
+     ORDER BY p.return_date DESC,p.id DESC,pi.id LIMIT 500`,sc('p.branch_id').params)),
    P(view('customerdue')||view('todaysdue')||view('customerlist'),()=>q(`SELECT c.*,cu.name customer_name,
      cu.mobile customer_mobile,a.name account_name,
      COALESCE((SELECT SUM(ma.amount) FROM money_allocations ma
@@ -1002,6 +1017,7 @@ module.exports=async app=>{
    for(const it of invoiceItems)it.buy_price=0;
    for(const it of draftItems)it.buy_price=0;
    for(const it of purchaseItems){it.buy_price=0;it.price=0;}
+   for(const r of purchaseReturns){r.price=0;r.amount=0;r.returned_amount=0;}
    for(const inv of invoices)inv.cost_total=0;
    for(const d of drafts)d.cost_total=0;
    for(const w of warehouses)w.stock_value=0;
@@ -1154,7 +1170,7 @@ module.exports=async app=>{
      ?r.entry_date.toISOString():r.entry_date).slice(0,10),
     branch_id:r.branch_id,account_id:r.account_id,type:r.type,
     amount:Number(r.amount)})),
-   invoices,purchases,collections,expenses,
+   invoices,purchases,purchase_returns:purchaseReturns,collections,expenses,
    supplier_payments:supplierPayments,transfers,drafts,
    settings,settings_versions:settingsVersions,preferences,loyalty,loyalty_history:loyaltyHistory,
    barcode_history:barcodeHistory,

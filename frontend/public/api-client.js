@@ -1004,6 +1004,9 @@
     // Optional-module failures arrive as safe per-section reasons;
     // the module page shows the exact cause, everything else works.
     window.AD360_SECTION_ERRORS = b.section_errors || {};
+    // Loans module was removed: seed/demo loan rows must never leak
+    // into Statement/cash events from old local state.
+    S.loansReceive = []; S.loansReturn = [];
     if (b.branches && b.branches.length)
       S.shops = b.branches.map(function (x) { return { id: sid(x.id), name: x.name,
         code: x.code || "", address: x.address || "", mobile: x.mobile || "",
@@ -1126,6 +1129,31 @@
           payment: num(r.payment), receive: num(r.receive), paymentManual: num(r.payment) > 0,
           receiveManual: num(r.receive) > 0, note: m.note || r.customer_note || "",
           dueDate: String(r.due_collection_date || "").slice(0, 10) } }; });
+    if (b.purchase_drafts) {
+      var pdrafts = b.purchase_drafts.map(function (r) {
+        var p = r.payload;
+        if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { p = {}; } }
+        p = p && typeof p === "object" ? p : {};
+        p.kind = "purchase"; p.shopId = sid(r.branch_id);
+        if (r.supplier_id) p.partyId = sid(r.supplier_id);
+        if (r.supplier_name) p.party = r.supplier_name;
+        return { id: "pd" + r.id, no: "PDRAFT-" + r.id, kind: "purchase",
+          party: r.supplier_name || p.party || "", shopId: sid(r.branch_id),
+          items: p.items || [], total: num(r.total),
+          savedBy: r.created_by_name || "",
+          savedAt: String(r.updated_at || r.created_at || "").replace("T", " ").slice(0, 16),
+          draft: p }; });
+      S.drafts = pdrafts.concat((S.drafts || []).filter(function (x) {
+        return x.kind !== "purchase"; })); }
+    if (b.invoice_edit_log) {
+      var byDoc = {};
+      b.invoice_edit_log.forEach(function (r) {
+        var k = (r.doc_type || "") + "|" + r.doc_no + "|" + (r.branch_id || "");
+        if (!byDoc[k]) byDoc[k] = { no: r.doc_no, shopId: sid(r.branch_id),
+          when: String(r.created_at || "").replace("T", " ").slice(0, 16),
+          by: r.edited_by_name || "", times: 0 };
+        byDoc[k].times++; });
+      S.editLog = Object.keys(byDoc).map(function (k) { return byDoc[k]; }); }
     if (b.product_groups && b.product_groups.length)
       S.prodGroups = b.product_groups.map(function (g) { return { id: sid(g.id), name: g.name }; });
     if (b.product_units && b.product_units.length)
@@ -1923,6 +1951,8 @@
       due_collection_date: d.dueDate || undefined,
       expense_category: d.category || undefined,
       purchase_group: d.group || undefined,
+      purchase_draft_id: /^pd\d+$/.test(String(d.draftId || ""))
+        ? Number(String(d.draftId).slice(2)) : undefined,
       payment: num(d.payment !== "" && d.payment != null ? d.payment : rec.payment),
       discount: num(rec.discount), transport: num(rec.transport),
       vat: num(rec.vat), items: items };
@@ -1965,6 +1995,50 @@
     }
     if (window.syncDraft) try { syncDraft(); } catch (e) {}
     var d = window.DRAFT ? JSON.parse(JSON.stringify(DRAFT)) : null;
+    if (mode === "draft" && kind === "purchase" && d && (d.items || []).length) {
+      // Purchase draft MUST persist in database (purchase_drafts),
+      // otherwise refresh/relogin loses the half-finished purchase.
+      if (!online || !token) { apiDownError(); return false; }
+      var snapPdS = JSON.stringify(S);
+      var outPd = origSaveInvoice(kind, mode);
+      var localPd = (S.drafts || [])[0];
+      if (!localPd || localPd.kind !== "purchase") return outPd;
+      var localPdId = localPd.id;
+      var existingPd = /^pd\d+$/.test(String(d.draftId || ""))
+        ? Number(String(d.draftId).slice(2)) : null;
+      var pdBody = { branch_id: Number(d.shopId),
+        supplier_id: /^\d+$/.test(String(d.partyId || "")) ? Number(d.partyId) : null,
+        supplier_name: d.party || "", payload: d };
+      syncing++; badge();
+      (async function () {
+        try {
+          var res = existingPd
+            ? await api("/api/purchase-drafts/" + existingPd,
+                { method: "PUT", body: pdBody, timeout: 15000 })
+            : await api("/api/purchase-drafts",
+                { method: "POST", body: pdBody, timeout: 15000 });
+          if (res && res.id != null) {
+            var rec = (S.drafts || []).filter(function (x) {
+              return String(x.id) === String(localPdId); })[0];
+            if (rec) { rec.id = "pd" + res.id; rec.no = "PDRAFT-" + res.id; }
+          }
+          refreshSoon();
+        } catch (e) {
+          var back = JSON.parse(snapPdS);
+          Object.keys(S).forEach(function (k) { delete S[k]; });
+          Object.assign(S, back);
+          if (window.DRAFT) {
+            Object.keys(window.DRAFT).forEach(function (k) {
+              delete window.DRAFT[k]; });
+            Object.assign(window.DRAFT, JSON.parse(JSON.stringify(d)));
+          }
+          if (window.render) render(false);
+          if (isOffline(e)) apiDownError();
+          else saveErrorPopup("Purchase Draft", e);
+        } finally { syncing--; badge(); }
+      })();
+      return outPd;
+    }
     if (mode === "draft" && kind === "sale" && d && (d.items || []).length) {
       // POS draft MUST persist on the server DB (invoices status=draft),
       // otherwise hard refresh / relogin / another device loses it.
@@ -3313,6 +3387,19 @@
   /* Draft delete must reach server, else bootstrap brings it back. */
   var origDraftDelete = App.draftDelete;
   App.draftDelete = function (id) {
+    var pdId = /^pd(\d+)$/.exec(String(id));
+    if (online && token && pdId) {
+      var origConfirmPd = window.confirmModal;
+      window.confirmModal = function (msg, fn, label) {
+        window.confirmModal = origConfirmPd;
+        origConfirmPd(msg, async function () {
+          try { await api("/api/purchase-drafts/" + pdId[1], { method: "DELETE" }); fn(); refreshSoon(); }
+          catch (e) { saveErrorPopup("Purchase Draft delete", e); }
+        }, label);
+      };
+      try { return origDraftDelete(id); }
+      finally { window.confirmModal = origConfirmPd; }
+    }
     if (!online || !token || !/^\d+$/.test(String(id))) return origDraftDelete(id);
     var origConfirm = window.confirmModal;
     window.confirmModal = function (msg, fn, label) {

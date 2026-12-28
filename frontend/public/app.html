@@ -2886,8 +2886,6 @@ var S={
  S.expenses.push({id:uid("exp"),shopId:"shop-b",date:ms,account:"Cash",desc:"Internet bill",amount:1200,category:"Internet Bill"});
  S.expenses.push({id:uid("exp"),shopId:"shop-a",date:ms,account:"Bank",desc:"Office rent",amount:15000,category:"Office Rent"});
  S.transfers.push({id:uid("tr"),shopId:"shop-a",date:ms,from:"Cash",to:"Bank",method:"",amount:10000,desc:"Cash deposit",ref:""});
- S.loansReceive.push({id:uid("ln"),shopId:"shop-a",customer:"Demo Customer 1",date:ms,account:"Cash",amount:2000,desc:"Loan return",category:"Loan",sub:""});
- S.loansReturn.push({id:uid("ln"),shopId:"shop-b",customer:"Demo Customer 3",date:ms,account:"Cash",amount:1500,desc:"Customer loan",category:"Loan",sub:""});
  S.supplierPayments.push({id:uid("sp"),shopId:"shop-a",supplier:"Demo Supplier 1",date:ms,account:"Bank",amount:5500,desc:"Purchase payment",category:"Purchase",sub:""});
  S.damages.push({id:uid("dm"),shopId:"shop-a",product:"Demo Jeans Pant",date:ms,qty:1,user:"Admin",desc:"Damaged in store"});
  var mn=dhakaMonthName(),yr=today().slice(0,4);
@@ -4592,8 +4590,6 @@ function cashEvents(){
    push(r.deletedDate||r.date,r.no,"Invoice Delete Reversal",r.customer,h.account||r.account,r.shopId,h.amount,0)})});
  scopedRows(S.transfers).forEach(function(r){push(r.date,"TRF-"+r.id.slice(-4).toUpperCase(),"Transfer Out",r.from+" \u2192 "+r.to,r.from,r.shopId,r.amount,0);
   push(r.date,"TRF-"+r.id.slice(-4).toUpperCase(),"Transfer In",r.from+" \u2192 "+r.to,r.to,r.shopId,0,r.amount)});
- scopedRows(S.loansReceive).forEach(function(r){push(r.date,"LOAN-"+r.id.slice(-4).toUpperCase(),"Loan Receive",r.customer,r.account,r.shopId,0,r.amount)});
- scopedRows(S.loansReturn).forEach(function(r){push(r.date,"LOAN-"+r.id.slice(-4).toUpperCase(),"Loan Return",r.customer,r.account,r.shopId,r.amount,0)});
  rows.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0});return rows}
 function cashInRange(start,end){var ev=cashEvents().filter(function(r){return r.date>=start&&r.date<=end});
  return{events:ev,inSum:sum(ev,"credit"),outSum:sum(ev,"debit"),net:r2(sum(ev,"credit")-sum(ev,"debit"))}}

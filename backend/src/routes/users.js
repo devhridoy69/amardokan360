@@ -73,6 +73,9 @@ function enforceGrant(req,role,branchIds,permissions,canCreateFlag){
  if(excess.length)throw forbidden('You cannot grant permissions you do not have: '+excess.slice(0,5).join(', '));
  if(canCreateFlag&&!req.user.can_create_users)
   throw forbidden('You cannot grant user-creation permission');}
+const permsKey=p=>JSON.stringify(Object.fromEntries(Object.entries(p||{})
+ .filter(([,a])=>Array.isArray(a)&&a.length)
+ .sort(([a],[b])=>a<b?-1:1).map(([k,a])=>[k,[...a].sort()])));
 function manageGuard(req,target,action){
  if(target.role==='superadmin'&&!isSuper(req)&&Number(target.id)!==Number(req.user.id))
   throw forbidden('Only Super Admin can manage a Super Admin user');
@@ -184,6 +187,8 @@ module.exports=async app=>{
    if(row.is_system){ // rename display name only; internal role unchanged
     await q(`UPDATE roles SET name=? WHERE id=?`,[name,rid]);}
    else{const base=b.base_role==='manager'?'manager':b.base_role==='staff'?'staff':row.base_role;
+    if((b.permissions||b.preset||base!==row.base_role)&&!isSuper(req))
+     throw forbidden('Only Super Admin can change user permission');
     const perms=(b.permissions||b.preset)
      ?sanitizePerms(b.permissions||preset(b.preset),base)
      :sanitizePerms(parsePerms(row.permissions),base);
@@ -343,6 +348,24 @@ module.exports=async app=>{
    ||await storedPerms(uid,role);
   const accessChanging=roleChanging||!!b.permissions||!!b.preset
    ||branchSupplied;
+  // Permission rule: ONLY Super Admin can change any user's
+  // permission (ticks, role, branch access, can-create flag), and
+  // Super Admin cannot change their OWN permission. Re-sending the
+  // same ticks (name/password edit) is not a permission change.
+  const existingEffective=await effectivePerms(target);
+  const branchChanging=branchSupplied
+   &&!['admin','superadmin'].includes(role)
+   &&JSON.stringify([...branchIds].sort((a,b2)=>a-b2))
+    !==JSON.stringify([...existingBranchIds].sort((a,b2)=>a-b2));
+  const canCreateChanging=b.can_create_users!==undefined
+   &&!['admin','superadmin'].includes(role)
+   &&!!b.can_create_users!==!!target.can_create_users;
+  const permChanging=roleChanging||branchChanging||canCreateChanging
+   ||(explicitPerms&&permsKey(explicitPerms)!==permsKey(existingEffective));
+  if(permChanging&&uid===Number(req.user.id))
+   throw forbidden('Super Admin cannot change their own permission');
+  if(permChanging&&!isSuper(req))
+   throw forbidden('Only Super Admin can change user permission');
   enforceGrant(req,role,branchIds,accessChanging?resultingPerms:{},
    !!b.can_create_users);
   if(custom)assertRolePermsView(resultingPerms);

@@ -47,6 +47,9 @@ async function ledgerNet(conn,refType,refId,types){
  const r=await one(`SELECT COALESCE(SUM(amount),0) net FROM cash_ledger
   WHERE ref_type=? AND ref_id=? AND type IN (${types.map(()=>'?').join(',')})`,
   [refType,refId,...types],conn);return cents(r.net);}
+async function logInvoiceEdit(conn,req,docType,docId,docNo,branchId){
+ await q(`INSERT INTO invoice_edit_log(doc_type,doc_id,doc_no,branch_id,edited_by)
+  VALUES(?,?,?,?,?)`,[docType,docId,docNo,branchId,req.user.id],conn);}
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  // Purchase: stock in, supplier due, ledger out — one transaction.
@@ -165,6 +168,7 @@ module.exports=async app=>{
     warehouse_name:warehouse?warehouse.name:'',allocations,
     items:canSeeCost(req.user)?lines
      :lines.map(l=>({...l,buy_price:0,total_buy_price:0}))};
+   if(id(b.purchase_draft_id))await q(`DELETE FROM purchase_drafts WHERE id=? AND branch_id=?`,[id(b.purchase_draft_id),branchId],conn);
    await idemComplete(conn,idem,result,r.insertId);return result;});
   if(!out.idempotent_replay)await audit(req,'Purchase',out.purchase_no,branchId,null,
    {record:out.purchase_no,amount:out.total_amount,payment:out.payment,due:out.due,
@@ -350,6 +354,7 @@ module.exports=async app=>{
     warehouse_id:warehouse?warehouse.id:null,supplier_id:supplierId,
     total_amount:taka(totalC),payment:taka(paymentC),
     initial_payment:taka(initialCashC),due:taka(dueC),allocations,items:lines};
+   await logInvoiceEdit(conn,req,'purchase',pid,pur.purchase_no,branchId);
    await idemComplete(conn,idem,result,pid);return result;});
   if(!out.idempotent_replay)await audit(req,'Purchase Edit',out.purchase_no,out.branch_id);
   return out;});
@@ -409,8 +414,52 @@ module.exports=async app=>{
    const result={ok:true,id:pid,total_amount:taka(totalC),
     due:taka(Math.max(0,totalC-paymentC)),supplier_refund:taka(refundC),
     category:'Supplier'};
+   await logInvoiceEdit(conn,req,'purchase',pid,pur.purchase_no,pur.branch_id);
    await idemComplete(conn,idem,result,pid);return result;});
   await audit(req,'Purchase Price Sync',String(pid));return{ok:true,...out};});
+ // Purchase Draft: half-finished purchase saved in database (no stock,
+ // due or ledger effect until completed as a real purchase).
+ const draftPayload=b=>{
+  const p=b&&b.payload;
+  if(!p||typeof p!=='object'||!Array.isArray(p.items)||!p.items.length)
+   throw bad('Purchase draft items required');
+  if(JSON.stringify(p).length>200000)throw bad('Purchase draft is too large');
+  return p;};
+ const draftTotal=p=>taka(p.items.reduce((a,i)=>a+cents((Number(i.price)||0)*(Number(i.qty)||0)),0)
+  -cents(p.discUnit==='%'?(Number(p.discount)||0)/100*
+    p.items.reduce((a,i)=>a+(Number(i.price)||0)*(Number(i.qty)||0),0)
+    :(Number(p.discount)||0)));
+ app.post('/purchase-drafts',{preHandler:requirePerm('purchase','create')},async(req,reply)=>{
+  const b=req.body||{};const p=draftPayload(b);
+  const branchId=resolveBranch(req,b.branch_id||p.shopId,{required:true});
+  const supplierId=id(b.supplier_id||p.partyId);
+  const r=await q(`INSERT INTO purchase_drafts(branch_id,supplier_id,supplier_name,payload,total,created_by)
+   VALUES(?,?,?,?,?,?)`,[branchId,supplierId,clean(b.supplier_name||p.party,160),
+   JSON.stringify(p),draftTotal(p),req.user.id]);
+  await audit(req,'Purchase Draft Save',String(r.insertId),branchId);
+  reply.code(201);return{ok:true,id:r.insertId};});
+ app.put('/purchase-drafts/:id',{preHandler:requireAnyPerm(
+  [['purchase','create'],['purchase','edit']])},async req=>{
+  const did=reqId(req.params.id,'Purchase draft');const b=req.body||{};
+  const p=draftPayload(b);
+  const row=await one(`SELECT * FROM purchase_drafts WHERE id=?`,[did]);
+  if(!row)throw notFound('Purchase draft not found');
+  resolveBranch(req,row.branch_id);
+  const branchId=resolveBranch(req,b.branch_id||p.shopId||row.branch_id,{required:true});
+  await q(`UPDATE purchase_drafts SET branch_id=?,supplier_id=?,supplier_name=?,payload=?,total=? WHERE id=?`,
+   [branchId,id(b.supplier_id||p.partyId),clean(b.supplier_name||p.party,160),
+    JSON.stringify(p),draftTotal(p),did]);
+  await audit(req,'Purchase Draft Update',String(did),branchId);
+  return{ok:true,id:did};});
+ app.delete('/purchase-drafts/:id',{preHandler:requireAnyPerm(
+  [['draftlist','delete'],['purchase','edit']])},async req=>{
+  const did=reqId(req.params.id,'Purchase draft');
+  const row=await one(`SELECT * FROM purchase_drafts WHERE id=?`,[did]);
+  if(!row)throw notFound('Purchase draft not found');
+  resolveBranch(req,row.branch_id);
+  await q(`DELETE FROM purchase_drafts WHERE id=?`,[did]);
+  await audit(req,'Purchase Draft Delete',String(did),row.branch_id);
+  return{ok:true};});
  app.get('/purchases',{preHandler:requirePerm('purchaseinvoicelist','view')},async req=>{
   resolveBranch(req,req.query.branch_id);const scope=branchScope(req,'p.branch_id');
   const p=paging(req.query);const where=[scope.sql,`p.status!='deleted'`];const args=[...scope.params];

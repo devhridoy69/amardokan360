@@ -126,7 +126,7 @@ module.exports=async app=>{
    openingBalances,openingAdjustments,closingBalances,posTodaySales,counterBalances,exchangesList,
    warehouses,warehouseStock,stockTransfers,stockTransferItems,deliveryMen,cashierShifts,employees,
    attendance,salaryPayments,advanceBookings,advanceBookingItems,quotations,quotationItems,purchaseRequisitions,purchaseRequisitionItems,racks,
-   productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,
+   productRacks,transferBranches,roles,customBarcodes,hrmShiftSettings,leaveRequests,holidays,employeeAdvances,payrolls,payrollItems,shiftSwaps,hrmShifts,invoiceEditLog,purchaseDrafts,
   ]=await Promise.all([
    ['admin','superadmin'].includes(u.role)
     ?q(`SELECT * FROM branches ORDER BY id`)
@@ -994,6 +994,18 @@ module.exports=async app=>{
      WHERE ${sc('s.branch_id').sql} ORDER BY s.id DESC LIMIT 500`,sc('s.branch_id').params)),
    OPT('hrm_shifts',view('attendance'),()=>q(`SELECT * FROM hrm_shifts
      WHERE ${sc('branch_id').sql} ORDER BY branch_id,name`,sc('branch_id').params)),
+   OPT('invoice_edit_log',view('invoiceeditlist'),()=>q(
+     `SELECT el.*,b.name branch_name,COALESCE(u.full_name,u.username) edited_by_name
+      FROM invoice_edit_log el LEFT JOIN branches b ON b.id=el.branch_id
+      LEFT JOIN users u ON u.id=el.edited_by
+      WHERE ${sc('el.branch_id').sql} ORDER BY el.id DESC LIMIT 1000`,
+     sc('el.branch_id').params)),
+   OPT('purchase_drafts',view('draftlist')||view('purchase'),()=>q(
+     `SELECT pd.*,b.name branch_name,COALESCE(u.full_name,u.username) created_by_name
+      FROM purchase_drafts pd JOIN branches b ON b.id=pd.branch_id
+      LEFT JOIN users u ON u.id=pd.created_by
+      WHERE ${sc('pd.branch_id').sql}${u.role==='staff'?` AND pd.created_by=${Number(u.id)}`:''}
+      ORDER BY pd.id DESC LIMIT 200`,sc('pd.branch_id').params)),
   ]);
   // Attach branch stock (+ current-branch convenience fields for POS).
   const stockBy={};for(const s of stock)(stockBy[s.product_id]||=[]).push(s);
@@ -1203,6 +1215,7 @@ module.exports=async app=>{
     amount:Number(r.amount)})),
    invoices,purchases,purchase_returns:purchaseReturns,collections,expenses,
    supplier_payments:supplierPayments,transfers,drafts,
+   invoice_edit_log:invoiceEditLog,purchase_drafts:purchaseDrafts,
    settings,settings_versions:settingsVersions,preferences,loyalty,loyalty_history:loyaltyHistory,
    barcode_history:barcodeHistory,
    product_groups:productGroups,product_units:productUnits,

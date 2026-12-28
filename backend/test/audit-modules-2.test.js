@@ -24,10 +24,10 @@ test('14 helper: Previous Due change is Admin + written cause only',()=>{
  assert.throws(()=>openingDueChange(mgr,100,50,'Customer'),
   e=>e.status===403&&/ask Admin for an adjustment with cause/.test(e.message));
  assert.throws(()=>openingDueChange(
-  {user:{role:'admin'},body:{}},100,50,'Supplier'),
+  {user:{role:'admin',permissions:{openingdue:['view','edit']}},body:{}},100,50,'Supplier'),
   e=>e.status===400&&/Adjustment Cause is required/.test(e.message));
  assert.deepEqual(openingDueChange(
-  {user:{role:'admin'},body:{adjustment_cause:'old entry fix'}},
+  {user:{role:'admin',permissions:{openingdue:['view','edit']}},body:{adjustment_cause:'old entry fix'}},
   100,50,'Customer'),
   {oldC:10000,newC:5000,oldDue:100,newDue:50,cause:'old entry fix'});
  // No movement = no gate (note-only edit, same amount re-save).

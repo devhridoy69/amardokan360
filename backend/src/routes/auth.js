@@ -8,13 +8,13 @@ async function publicUser(u){
   ?await q(`SELECT id,name FROM branches WHERE status='active' ORDER BY id`)
   :await q(`SELECT b.id,b.name FROM user_branches ub JOIN branches b ON b.id=ub.branch_id
      WHERE ub.user_id=? AND b.status='active' ORDER BY b.id`,[u.id]);
- let permissions=['admin','superadmin'].includes(u.role)?preset('all'):null,roleName=null;
+ let permissions=u.role==='superadmin'?preset('all'):null,roleName=null;
  if(u.role_id){const rr=await one(`SELECT name FROM roles WHERE id=?`,[u.role_id]).catch(()=>null);
   if(rr)roleName=rr.name;} // role name only; manual user ticks below
  if(permissions===null){const raw={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    raw[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;
-  permissions=sanitizePerms(raw,u.role);}
+  permissions=u.role==='admin'&&!Object.keys(raw).length?preset('all'):sanitizePerms(raw,u.role);}
  return{id:u.id,username:u.username,full_name:u.full_name,
   email:u.email||null,mobile:u.mobile||null,role:u.role,
   role_id:u.role_id||null,role_name:roleName,

@@ -122,7 +122,7 @@ test('stock set below reserve blocked; cost masked in products',()=>{
 test('rank ceiling + role edit preserves user ticks (source)',()=>{
  const users=read('backend/src/routes/users.js');
  assert.match(users,/cannot create or promote a user above your own rank/);
- assert.match(users,/editing a role NEVER rewrites/);
+ assert.match(users,/Rename title only for every role/);
  assert.ok(!users.includes(
   "await q(`DELETE FROM user_permissions WHERE user_id=?`,[au.id])"));
  assert.match(users,/existing ticks are\s*\n?\s*\/\/ preserved exactly/);

@@ -38,7 +38,11 @@ async function requireAuth(request,reply){
  const storedPerms=Object.fromEntries(Object.entries(parse(user.perms)||{})
   .map(([page,acts])=>[page,typeof acts==='string'?parse(acts):acts]));
  // Role is a name only — manually ticked user_permissions rule.
- user.permissions=['admin','superadmin'].includes(user.role)?preset('all')
+ // Super Admin always all. Admin title alone grants nothing: explicit
+ // saved ticks rule; a legacy Admin with no saved ticks keeps all
+ // until Super Admin saves a tick set for that Admin user.
+ user.permissions=user.role==='superadmin'?preset('all')
+  :user.role==='admin'&&!Object.keys(storedPerms).length?preset('all')
   :sanitizePerms(storedPerms,user.role);
  delete user.perms;delete user.role_permissions;request.user=user;}
 function requirePerm(page,action){return async(request,reply)=>{

@@ -78,12 +78,12 @@ const DASH_LEGACY={
  stockwarning:['stockwarning','stock']};
 function dashCard(user,key){
  if(!user)return false;
- if(['admin','superadmin'].includes(user.role))return true;
+ if(user.role==='superadmin')return true;
  const perms=user.permissions||{};
  const explicit=Object.keys(perms).some(k=>k.startsWith('dashcard_'));
  if(explicit)return hasTick(user,'dashcard_'+key,'view');
  return (DASH_LEGACY[key]||[]).some(pg=>hasTick(user,pg,'view'));}
-const can=(user,page,action)=>['admin','superadmin'].includes(user.role)
+const can=(user,page,action)=>user.role==='superadmin'
  ||hasTick(user,page,action)
  ||(page.startsWith('dashcard_')&&action==='view'&&dashCard(user,page.slice(9)))
  // Legacy users ticked New Product before Product List split out:
@@ -118,7 +118,7 @@ function excessPerms(grant,own){
 // exchange/return toggles) win when present; legacy exchangeproduct /
 // returninvoice / returnlist / invoicelist-edit keep old users working.
 function canExchangeReturn(user,kind){
- if(!user)return false;if(['admin','superadmin'].includes(user.role))return true;
+ if(!user)return false;if(user.role==='superadmin')return true;
  const perms=user.permissions||{},p=perms.exchangereturn||[];
  if(p.length){if(p.includes(kind))return true;
   const hasToggle=p.includes('exchange')||p.includes('return');

@@ -13,9 +13,10 @@ const parsePerms=v=>{try{return typeof v==='string'?JSON.parse(v):(v||{})}catch{
 async function saveAccess(conn,userId,role,branchIds,permissions){
  await q(`DELETE FROM user_branches WHERE user_id=?`,[userId],conn);
  await q(`DELETE FROM user_permissions WHERE user_id=?`,[userId],conn);
- if(!['admin','superadmin'].includes(role)){
-  for(const bid of branchIds)
+ if(role!=='superadmin'){
+  if(role!=='admin')for(const bid of branchIds)
    await q(`INSERT IGNORE INTO user_branches(user_id,branch_id) VALUES(?,?)`,[userId,bid],conn);
+  // Admin ticks are saved exactly as Super Admin selected them.
   const perms=sanitizePerms(permissions||{},role);
   for(const [page,acts]of Object.entries(perms))
    await q(`INSERT INTO user_permissions(user_id,page,actions) VALUES(?,?,?)`,
@@ -94,7 +95,9 @@ async function storedPerms(userId,role){
 // What the target can actually do right now: a custom role grants its
 // full set live; otherwise the stored user_permissions (sanitized).
 async function effectivePerms(target){
- if(['admin','superadmin'].includes(target.role))return preset('all');
+ if(target.role==='superadmin')return preset('all');
+ if(target.role==='admin'){const stored=await storedPerms(target.id,target.role);
+  return Object.keys(stored).length?stored:preset('all');}
  // Role is a name only; the user's manually ticked permissions rule.
  return storedPerms(target.id,target.role);}
 async function targetBranchIds(target){
@@ -118,8 +121,8 @@ module.exports=async app=>{
  app.get('/admin/permissions/catalog',{preHandler:adminOnly},async()=>({modules:PAGES,
   presets:{manager:preset('manager'),staff:preset('staff'),view:preset('view'),all:preset('all')}}));
  const shapeRole=r=>({...r,is_system:!!r.is_system,
-  permissions:r.is_system?preset((r.slug==='admin'||r.slug==='superadmin')?'all':r.slug==='custom'?'clear':r.slug)
-   :sanitizePerms(parsePerms(r.permissions),r.base_role),
+  // Role is a title only; it carries no permissions.
+  permissions:{},
   user_count:Number(r.user_count||0)});
  const roleSlug=name=>'role-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-')
   .replace(/^-|-$/g,'').slice(0,40)+'-'+Date.now().toString(36);
@@ -146,7 +149,7 @@ module.exports=async app=>{
  async function insertCustomRole(conn,req,custom,permissions){
   try{const r=await q(`INSERT INTO roles(slug,name,base_role,is_system,permissions,created_by)
     VALUES(?,?,?,?,?,?)`,[roleSlug(custom.name),custom.name,custom.base,0,
-    JSON.stringify(sanitizePerms(permissions||{},custom.base)),req.user.id],conn);
+    JSON.stringify({}),req.user.id],conn);
    return r.insertId;}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict(
    'This role already exists — select it from the Role dropdown');throw e;}}
@@ -171,7 +174,7 @@ module.exports=async app=>{
  app.post('/roles',{preHandler:adminOnly,schema:{body:roleBody}},async(req,reply)=>{
   const b=req.body,name=reqStr(b.name,'Role name',80);
   const base=b.base_role==='manager'?'manager':'staff';
-  const perms=sanitizePerms(b.permissions||preset(b.preset||base),base);
+  const perms={}; // title only, permissions ticked per user
   const slug=roleSlug(name);
   try{const r=await q(`INSERT INTO roles(slug,name,base_role,is_system,permissions,created_by)
    VALUES(?,?,?,?,?,?)`,[slug,name,base,0,JSON.stringify(perms),req.user.id]);
@@ -184,20 +187,9 @@ module.exports=async app=>{
   if(!row)throw notFound('Role not found');
   const name=b.name!==undefined?reqStr(b.name,'Role name',80):row.name;
   try{
-   if(row.is_system){ // rename display name only; internal role unchanged
-    await q(`UPDATE roles SET name=? WHERE id=?`,[name,rid]);}
-   else{const base=b.base_role==='manager'?'manager':b.base_role==='staff'?'staff':row.base_role;
-    if((b.permissions||b.preset||base!==row.base_role)&&!isSuper(req))
-     throw forbidden('Only Super Admin can change user permission');
-    const perms=(b.permissions||b.preset)
-     ?sanitizePerms(b.permissions||preset(b.preset),base)
-     :sanitizePerms(parsePerms(row.permissions),base);
-    await q(`UPDATE roles SET name=?,base_role=?,permissions=? WHERE id=?`,
-     [name,base,JSON.stringify(perms),rid]);
-    // Keep base role in sync only. Role permissions are a template
-    // for new users: editing a role NEVER rewrites an existing
-    // user's manually ticked permissions (ticks are preserved).
-    await q(`UPDATE users SET role=? WHERE role_id=? AND role NOT IN ('admin','superadmin')`,[base,rid]);}}
+   // Rename title only for every role (system or custom): base role
+   // and every user's manually ticked permissions stay untouched.
+   await q(`UPDATE roles SET name=? WHERE id=?`,[name,rid]);}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('A role with this name already exists');throw e;}
   await audit(req,'Role Update',name);
   return{role:shapeRole(await one(
@@ -237,7 +229,7 @@ module.exports=async app=>{
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    permissions[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;
   let eff=sanitizePerms(permissions,u.role);
-  return{user:{...shape(u),permissions:['admin','superadmin'].includes(u.role)?preset('all'):eff}};});
+  return{user:{...shape(u),permissions:u.role==='superadmin'?preset('all'):u.role==='admin'&&!Object.keys(eff).length?preset('all'):eff}};});
  const body={type:'object',additionalProperties:true,properties:{
   username:{type:'string',minLength:3,maxLength:60},password:{type:'string',minLength:1,maxLength:128},can_create_users:{type:'boolean'},
   full_name:{type:'string',minLength:1,maxLength:120},

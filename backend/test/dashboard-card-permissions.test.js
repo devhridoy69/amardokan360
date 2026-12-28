@@ -12,10 +12,10 @@ test('dashboard cards: catalog, presets, explicit selection wins',()=>{
  for(const k of P.DASH_CARDS){
   assert.deepStrictEqual(P.ALL['dashcard_'+k],['view'],k);
   assert.ok(html.includes('"dashcard_'+k+'"'),'frontend tick '+k);}
- // Super Admin / Admin: every card
- for(const role of ['superadmin','admin'])
-  for(const k of P.DASH_CARDS)
-   assert.ok(P.dashCard({role,permissions:{}},k),role+' '+k);
+ // Super Admin: every card. Admin title alone: no card without ticks.
+ for(const k of P.DASH_CARDS){
+  assert.ok(P.dashCard({role:'superadmin',permissions:{}},k),'superadmin '+k);
+  assert.ok(!P.dashCard({role:'admin',permissions:{}},k),'admin title only '+k);}
  // Explicit selection: only ticked cards, unticked hidden
  const sel={role:'staff',permissions:{home:['view'],
   dashcard_sales:['view'],dashcard_profit:[],dashcard_purchase:[]}};

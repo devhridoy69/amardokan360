@@ -3,8 +3,7 @@
    (database) exactly, legacy hidden routes (openingclosing) must not be
    wiped, an inactive branch in All Branches must not block the save, a
    failed PUT must show an English popup (never fake success), and an
-   Admin/Super Admin target's ticks are locked with an explanation
-   (Admin always has all permissions — unticking could never persist,
+   Super Admin own ticks are locked; Super Admin can change Admin ticks
    which looked like "Update dile kaj kore na"). */
 const test=require('node:test');
 const assert=require('node:assert/strict');
@@ -21,7 +20,10 @@ const bootstrap=fs.readFileSync(path.join(root,'backend/src/routes/bootstrap.js'
 test('static guards: admin lock, inactive branch, bootstrap normalize',()=>{
  assert.equal(html,appHtml,'index.html = frontend/public/app.html');
  assert.match(html,/permAdminLock:function\(isAdminRole\)/);
- assert.match(html,/Admin \/ Super Admin always has all permissions/);
+ assert.match(html,/Super Admin always has all permissions and cannot change their own permission/);
+ assert.match(html,/Only Super Admin can change Admin permission ticks/);
+ assert.match(html,/id="uf-role-search"/);
+ assert.match(html,/App\.roleAddFromUser/);
  assert.match(html,/Preserve saved routes the matrix does not show/);
  assert.match(api,/User was not updated/);
  assert.match(api,/User updated and saved to database/);
@@ -140,7 +142,7 @@ test('failed PUT shows English popup, never silent',
  }finally{close();}
 });
 
-test('admin target ticks locked with explanation',
+test('super admin own ticks locked with explanation',
  {skip:!JSDOM&&'jsdom not installed'},async()=>{
  const{w,close}=await load(200);
  try{
@@ -148,14 +150,14 @@ test('admin target ticks locked with explanation',
   w.App.userModal(target.id);await wait(300);
   const note=w.document.getElementById('perm-admin-note');
   assert.ok(note&&note.style.display!=='none','admin note visible');
-  assert.match(note.textContent,/always has all permissions/);
+  assert.match(note.textContent,/cannot change their own permission/);
   const boxes=[...w.document.querySelectorAll('.perm-act')];
   assert.ok(boxes.length>100&&boxes.every(cb=>cb.disabled),
-   'all permission ticks locked for Admin');
+   'all permission ticks locked for Super Admin own account');
   assert.equal(w.document.getElementById('uf-can-create').disabled,true);
   // switching to Staff unlocks ticks for manual selection
   const role=w.document.getElementById('uf-role');
-  role.value='Staff';w.App.userRoleChange('Staff');
+  role.value='Staff';w.document.getElementById('uf-role-search').value='Staff';w.App.userRoleChange('Staff');
   assert.ok(boxes.some(cb=>!cb.disabled),'staff ticks unlocked');
   assert.equal(w.document.getElementById('uf-can-create').disabled,false);
  }finally{close();}

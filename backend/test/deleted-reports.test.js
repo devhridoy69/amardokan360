@@ -16,7 +16,8 @@ test('delete cause is trimmed and kept',()=>{
  assert.equal(deleteCause({body:{cause:'  Wrong entry  '}}),'Wrong entry');});
 test('deletedreports permission page exists (view/print)',()=>{
  assert.deepEqual(ALL.deletedreports,['view','print']);
- assert.equal(can({role:'admin'},'deletedreports','view'),true);
+ assert.equal(can({role:'admin',permissions:{}},'deletedreports','view'),false);
+ assert.equal(can({role:'admin',permissions:{deletedreports:['view']}},'deletedreports','view'),true);
  assert.equal(can({role:'staff',permissions:{}},'deletedreports','view'),false);
  assert.equal(can({role:'staff',permissions:{deletedreports:['view']}},
   'deletedreports','view'),true);

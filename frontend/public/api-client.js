@@ -959,7 +959,11 @@
           : (u.branch_id ? [sid(u.branch_id)] : [])),
       permissions: (function(){var p=u.permissions;
         if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){p={}}}
-        return p||{};})(),
+        p=p||{};
+        // Legacy Admin with no saved ticks keeps all until Super
+        // Admin saves an explicit tick set for that Admin user.
+        if(role==="Admin"&&!Object.keys(p).length&&window.allPerms)p=window.allPerms();
+        return p;})(),
       canCreateUsers: role === "Admin" || role === "Super Admin" || !!u.can_create_users,
       createdBy: u.created_by, passwordSet: true };
   }
@@ -2249,6 +2253,8 @@
         : (/@/.test(String(r.contact || "")) ? r.contact : undefined),
       role: String(r.role || "Staff").toLowerCase() === "custom" ? "staff" : String(r.role).toLowerCase().replace(/\s+/g, ""),
       role_id: /^\d+$/.test(String(r.roleId || "")) ? Number(r.roleId) : null,
+      custom_role_name: r.customRoleName || undefined,
+      custom_role_base_role: r.customRoleName ? "staff" : undefined,
       status: String(r.status || "Active").toLowerCase(),
       branch_ids: (function () {
         var ids = (r.shopIds || []).indexOf("all") >= 0

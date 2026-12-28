@@ -84,7 +84,7 @@ test('typed custom role name creates role + user with that role',async()=>{
  assert.equal(state.insertedRoles.length,1);
  assert.equal(state.insertedRoles[0].name,'Security');
  assert.equal(state.insertedRoles[0].is_system,0);
- assert.deepEqual(state.insertedRoles[0].permissions.newinvoice,['view','create']);
+ assert.deepEqual(state.insertedRoles[0].permissions,{},'role title carries no permissions');
  assert.equal(state.insertedUsers.length,1);
  assert.equal(state.insertedUsers[0].role_id,state.insertedRoles[0].id);
  assert.equal(r.json().role_id,state.insertedRoles[0].id);
@@ -137,13 +137,17 @@ test('selecting saved role: manual ticks only, role perms not auto-granted',asyn
  assert.deepEqual(state.userPerms[0].actions,['view','create']);
  await app.close();});
 
-test('add user UI: Add Role on users page, select-only dropdown, manual ticks',()=>{
+test('add user UI: role search/select/add title only, manual ticks',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../../index.html'),'utf8');
  const appHtml=fs.readFileSync(
   path.join(__dirname,'../../frontend/public/app.html'),'utf8');
  assert.equal(html,appHtml);
  assert.ok(!html.includes('__new_custom__'));
- assert.ok(!html.includes('+ Create Custom Role'));
+ assert.match(html,/id="uf-role-search"/);
+ assert.match(html,/placeholder="Search role"/);
+ assert.match(html,/App\.roleSearch/);
+ assert.match(html,/App\.roleAddFromUser/);
+ assert.match(html,/Role is a title only/);
  assert.match(html,/App\.addRoleNameModal\(\)[^<]*Add Role/);
  assert.match(html,/id="arn-name"/);
  assert.match(html,/placeholder="Role Name e\.g\. Security"/);
@@ -152,10 +156,18 @@ test('add user UI: Add Role on users page, select-only dropdown, manual ticks',(
  assert.ok(html.includes("Select All</button>"));
  assert.ok(html.includes("Select None</button>"));
  assert.match(html,/x\.slug!=="superadmin"/);
- assert.match(html,/esc\(x\.name\)\+\(x\.isSystem\?"":" \(Custom Role\)"\)/);
+ assert.match(html,/Role title only/);
  const client=fs.readFileSync(
   path.join(__dirname,'../../frontend/public/api-client.js'),'utf8');
- assert.ok(!client.includes('custom_role_name'));
+ assert.match(client,/custom_role_name: r\.customRoleName/);
  assert.match(client,/App\.saveRoleName/);
  assert.match(client,/permissions: \{\}/);
  assert.match(client,/Array\.isArray\(b\.roles\)/);});
+
+test('Admin title alone grants nothing; explicit ticks rule, Super Admin all',()=>{
+ const {can}=require('../src/permissions');
+ const admin={role:'admin',permissions:{newinvoice:['view','create']}};
+ assert.equal(can(admin,'newinvoice','create'),true);
+ assert.equal(can(admin,'users','edit'),false);
+ assert.equal(can({role:'superadmin',permissions:{}},'users','edit'),true);
+});

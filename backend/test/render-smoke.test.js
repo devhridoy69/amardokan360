@@ -502,23 +502,39 @@ test("render smoke: dashboard, every route, POS search, receipt",
       w.App.addRoleNameModal();
       assert.ok(d.getElementById("arn-name"), "role name input");
       w.App.closeModal();
-      // Add User: select-only role dropdown (no create option, no
-      // Super Admin), and permissions never auto-selected.
+      // Add User: role title search/select/add (no Super Admin),
+      // and permissions never auto-selected.
       w.App.userModal();
-      const roleSel = d.getElementById("uf-role");
-      assert.ok(roleSel, "role dropdown renders");
-      const labels = [...roleSel.options].map((o) => o.textContent);
-      assert.ok(labels.includes("Cashier (Custom Role)"), "custom role name in dropdown");
-      assert.ok(!labels.some((x) => x.includes("Create Custom Role")), "no create-custom option");
-      assert.ok(!labels.includes("Super Admin"), "no Super Admin option for new user");
+      const roleSearch = d.getElementById("uf-role-search");
+      assert.ok(roleSearch, "role search renders");
+      roleSearch.focus();
+      roleSearch.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+      const roleLabels = [...d.querySelectorAll("#ddlist-role .dditem")]
+        .map((o) => o.textContent);
+      assert.ok(roleLabels.some((x) => x.includes("Cashier")),
+        "custom role name in role search");
+      assert.ok(!roleLabels.some((x) => x.includes("Super Admin")),
+        "no Super Admin option for new user");
       assert.equal(d.querySelectorAll(".perm-act:checked").length, 0,
         "new user starts with no auto permissions");
-      const cashierOpt = [...roleSel.options].find((o) => o.textContent.includes("Cashier"));
-      roleSel.value = cashierOpt.value;
-      w.App.userRoleChange(cashierOpt.value);
+      const cashierOpt = [...d.querySelectorAll("#ddlist-role .dditem")]
+        .find((o) => o.textContent.includes("Cashier"));
+      cashierOpt.dispatchEvent(new w.MouseEvent("mousedown",
+        { bubbles: true, cancelable: true }));
+      assert.equal(d.getElementById("uf-role-search").value, "Cashier");
       assert.equal(d.querySelectorAll(".perm-act:checked").length, 0,
         "selecting a saved role does not auto-tick permissions");
-      w.App.userRoleChange("Manager");
+      roleSearch.value = "Security";
+      w.App.roleSearch("Security");
+      const addRoleOpt = [...d.querySelectorAll("#ddlist-role .dditem")]
+        .find((o) => o.textContent.includes("Add role"));
+      assert.ok(addRoleOpt, "add typed role option");
+      addRoleOpt.dispatchEvent(new w.MouseEvent("mousedown",
+        { bubbles: true, cancelable: true }));
+      assert.equal(d.getElementById("uf-role").value, "newrole:Security");
+      assert.equal(d.querySelectorAll(".perm-act:checked").length, 0,
+        "adding a role title does not auto-tick permissions");
+      w.App.rolePick("Manager", "Manager");
       assert.equal(d.querySelectorAll(".perm-act:checked").length, 0,
         "selecting Manager does not auto-tick permissions");
       w.App.closeModal();

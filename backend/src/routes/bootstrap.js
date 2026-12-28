@@ -342,7 +342,7 @@ module.exports=async app=>{
      FROM barcode_history bh LEFT JOIN users u ON u.id=bh.created_by
      WHERE ${sc('bh.branch_id').sql} ORDER BY bh.id DESC LIMIT 50`,
      sc('bh.branch_id').params)),
-   OPT('loyalty_history',view('loyaltypoints'),()=>q(`SELECT ph.*,c.name customer_name,
+   OPT('loyalty_history',['admin','superadmin'].includes(u.role)||view('loyaltypoints'),()=>q(`SELECT ph.*,c.name customer_name,
      u.full_name created_by_name FROM point_history ph
      JOIN customers c ON c.id=ph.customer_id
      LEFT JOIN users u ON u.id=ph.created_by ORDER BY ph.id DESC LIMIT 100`)),
@@ -1201,7 +1201,8 @@ module.exports=async app=>{
     branch_ids:asArray(u.branch_ids).map(Number).filter(Boolean),
     // Exact saved ticks as arrays (never raw JSON strings): refresh /
     // relogin shows precisely what Update User saved to the database.
-    permissions:['admin','superadmin'].includes(u.role)?preset('all')
+    permissions:u.role==='superadmin'?preset('all')
+     :u.role==='admin'&&!Object.keys(parseJson(u.permissions)||{}).length?preset('all')
      :sanitizePerms(Object.fromEntries(Object.entries(parseJson(u.permissions)||{})
        .map(([page,acts])=>[page,typeof acts==='string'?parseJson(acts):acts])),u.role)})),
    products,customers,suppliers,accounts,dashboard,totals,
@@ -1239,7 +1240,7 @@ module.exports=async app=>{
    employee_advances:employeeAdvances,payrolls,payroll_items:payrollItems,
    shift_swaps:shiftSwaps,hrm_shifts:hrmShifts,
    roles:(roles||[]).map(r=>({...r,is_system:!!r.is_system,
-    permissions:parseJson(r.permissions)||null,user_count:Number(r.user_count||0)}))};});
+    permissions:{},user_count:Number(r.user_count||0)}))};});
 
  // --- Minimal missing endpoints (settings-backed name lists) ---
  const listRoutes=[

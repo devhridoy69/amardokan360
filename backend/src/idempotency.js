@@ -30,7 +30,7 @@ function canonical(v){
  if(v==null||typeof v!=='object')return JSON.stringify(v);
  if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';
  return '{'+Object.keys(v).sort()
-  .filter(k=>k!=='idempotency_key'&&k!=='client_uuid'&&v[k]!==undefined)
+  .filter(k=>k!=='idempotency_key'&&k!=='client_uuid'&&k!=='password'&&k!=='current_password'&&v[k]!==undefined)
   .map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 }
 const hashOf=(operation,params,body)=>crypto.createHash('sha256')

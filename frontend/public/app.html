@@ -7848,7 +7848,7 @@ function renderStockTransfer(){
  var fromId=f.from||("b:"+operatingShopId());
  var toDef=f.to||("b:"+((transferShops().filter(function(sh){return String(sh.id)!==String(operatingShopId())})[0]||transferShops()[0]||{}).id));
  return card("Stock Transfer","truck",moduleErrorBanner(["stock_transfers","stock_transfer_items","delivery_men","transfer_branches","warehouses"],"Stock Transfer")+
-  '<p class="helper" style="font-size:15px">Create Transfer dilei source branch stock minus, destination branch stock plus — automatic.</p>'+
+  '<p class="helper" style="font-size:15px">Create Transfer moves stock automatically: source branch minus, destination branch plus.</p>'+
   '<div class="st-form">'+
   '<div class="st-col">'+
   modField("From",modSel("st-from",stLocOpts(fromId),'onchange="App.stFromChange()"'))+
@@ -7880,7 +7880,7 @@ function renderStockTransfer(){
      '<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'pos\')">POS Print</button> '+
      '<button type="button" class="pillbtn" onclick="App.stPreview('+jsArg(t.id)+')">Preview</button> ';
    if(can("stocktransfer","edit")&&["draft","pending","in_transit","received","completed"].indexOf(t.status)>=0)
-    act+='<button type="button" class="pillbtn" onclick="App.stCancel('+jsArg(t.id)+')">Cancel</button>';
+    act+='<button type="button" class="pillbtn" onclick="App.stCancel('+jsArg(t.id)+')">Delete</button>';
    var fromLabel=shopName(t.fromShopId)+(t.fromWarehouseName?" / "+t.fromWarehouseName:"");
    var toLabel=shopName(t.toShopId)+(t.toWarehouseName?" / "+t.toWarehouseName:"");
    return [esc(t.no||t.id)+(t.referenceNo?"<br><small>Ref: "+esc(t.referenceNo)+"</small>":""),
@@ -13096,14 +13096,19 @@ App.stPreview=function(id){
 App.stCancel=function(id){
  var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
  if(!t)return toast("Transfer not found");
- openModal("Cancel Stock Transfer — "+(t.no||t.id),
-  '<p class="helper">Cancel korle stock ulta ghure jabe: destination branch minus, source branch plus. Ekbar-i hobe, double hobe na.</p>'+
+ openModal("Delete Stock Transfer — "+(t.no||t.id),
+  '<p class="helper">Deleting reverses the stock: destination branch minus, source branch plus. It happens only once — never double. Enter your login password to confirm. Wrong password — nothing will be deleted and stock will not change.</p>'+
+  '<div class="field"><label class="fl">Your Password</label><input class="in" id="st-del-password" type="password" required maxlength="128" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.stCancelConfirm('+jsArg(id)+')}"></div>'+
   '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
-  '<button type="button" class="btn" onclick="App.stCancelConfirm('+jsArg(id)+')">Cancel Transfer</button></div>')};
+  '<button type="button" class="btn" onclick="App.stCancelConfirm('+jsArg(id)+')">Delete Transfer</button></div>');
+ setTimeout(function(){var el=document.getElementById("st-del-password");if(el)el.focus()},60)};
 App.stCancelConfirm=async function(id){
- var r=await modApi("/api/stock-transfers/"+id+"/cancel",{});
- if(r==="blocked")return;closeModal();
- if(r)return toast("Transfer cancelled — stock reversed");
+ var pwEl=document.getElementById("st-del-password"),pw=pwEl?pwEl.value:"";
+ if(!pw){toast("Enter your password to delete this stock transfer");if(pwEl)pwEl.focus();return}
+ var r=await modApi("/api/stock-transfers/"+id+"/cancel",{password:pw});
+ if(r==="blocked"){if(pwEl){pwEl.value="";pwEl.focus()}return}
+ closeModal();
+ if(r)return toast("Transfer deleted — stock reversed");
  var t=modArr("stockTransfers").filter(function(x){return String(x.id)===String(id)})[0];
  if(!t)return toast("Transfer not found");
  if(["cancelled","rejected"].indexOf(t.status)>=0)return toast("Transfer already "+stStatusLabel(t.status));
@@ -13112,7 +13117,7 @@ App.stCancelConfirm=async function(id){
  else if(t.status==="received"||t.status==="completed")t.items.forEach(function(it){
   var q=it.receivedQty!=null?+it.receivedQty:+it.qty,pp=modProd(it.productId);
   adjustBranchStock(pp,-q,t.toShopId);adjustBranchStock(pp,q,t.fromShopId)});
- t.status="cancelled";modDone("Transfer cancelled — stock reversed")};
+ t.status="cancelled";modDone("Transfer deleted — stock reversed")};
 App.stPrintOffer=function(id){
  if(!can("stocktransfer","print"))return;
  openModal("Stock Transfer Created",

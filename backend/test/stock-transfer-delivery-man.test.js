@@ -55,16 +55,16 @@ test('Stock Transfer two-column form + Delivery Man DB master',()=>{
  assert.match(mods,/else await addBranchStock\(conn,t\.from_branch_id,it\.product_id,-Number\(it\.qty\)\)/);
  assert.match(mods,/else await addBranchStock\(conn,t\.to_branch_id,it\.product_id,qty\)/);
 });
-test('Vehicle removed; Action Print/POS/Preview/Cancel; auto stock + cancel reverse',()=>{
+test('Vehicle removed; Action Print/POS/Preview/Delete; auto stock + delete reverse',()=>{
  assert.doesNotMatch(html,/vehicle/i);
  assert.doesNotMatch(mods,/vehicle/i);
  assert.doesNotMatch(api,/vehicle/i);
  assert.doesNotMatch(boot,/OPT\('vehicles'/);
- // Action: only Print, POS Print, Preview, Cancel
+ // Action: only Print, POS Print, Preview, Delete
  assert.match(html,/App\.stPrint\('\+jsArg\(t\.id\)\+',\\'a4\\'\)">Print<\/button>/);
  assert.match(html,/App\.stPrint\('\+jsArg\(t\.id\)\+',\\'pos\\'\)">POS Print<\/button>/);
  assert.match(html,/App\.stPreview\('\+jsArg\(t\.id\)\+'\)">Preview<\/button>/);
- assert.match(html,/App\.stCancel\('\+jsArg\(t\.id\)\+'\)">Cancel<\/button>/);
+ assert.match(html,/App\.stCancel\('\+jsArg\(t\.id\)\+'\)">Delete<\/button>/);
  const stHtml=html.slice(html.indexOf('function renderStockTransfer()'),html.indexOf('function renderStockTransferReport()'));
  assert.doesNotMatch(stHtml,/>Dispatch<\/button>|>Approve<\/button>|>Reject<\/button>|>Submit<\/button>|>Receive<\/button>|Save Draft/);
  assert.match(html,/App\.stPreview=function/);
@@ -81,5 +81,5 @@ test('Vehicle removed; Action Print/POS/Preview/Cancel; auto stock + cancel reve
  assert.match(mods,/cannot be cancelled again/);
  assert.match(mods,/addBranchStock\(conn,t\.to_branch_id,it\.product_id,-qty\)/);
  assert.match(mods,/addBranchStock\(conn,t\.from_branch_id,it\.product_id,qty\)/);
- assert.match(mods,/Cannot cancel — destination stock/);
+ assert.match(mods,/Cannot delete — destination stock/);
 });

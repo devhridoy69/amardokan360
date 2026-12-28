@@ -12,6 +12,7 @@ const {clean,reqStr,reqId,id,notFound,bad,conflict,forbidden,HttpError,audit,led
 const {openingDueChange,recordDueAdjustment}=require('../due-adjustment');
 const {cents,taka}=require('../money');
 const {can}=require('../permissions');
+const {checkPassword}=require('../auth');
 const {idemBegin,idemComplete}=require('../idempotency');
 const {assertDatesOpen}=require('../locked');
 const {addBranchStock,addWarehouseStock,capRackAssignments,restoreRackAssignments,warehouseQty,branchQty,sendWarehouseToBranch}=require('../stock-location');
@@ -505,6 +506,17 @@ module.exports=async app=>{
     date:today(),userId:req.user.id});}}
  async function transferAction(req,action){
   const tid=reqId(req.params.id,'Stock transfer');
+  // Delete (cancel) is destructive: the current user must re-enter
+  // their login password, verified server-side with bcrypt BEFORE any
+  // stock moves. Wrong/missing password = English error, stock and
+  // transfer untouched. Correct password reverses stock exactly once
+  // (row lock + status flip in the transaction below).
+  if(action==='cancel'){
+   const pw=req.body&&req.body.password;
+   if(!pw)throw bad('Password is required to delete this stock transfer');
+   const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
+   if(!u||!await checkPassword(pw,u.password_hash))
+    throw bad('Incorrect password — stock transfer was not deleted, stock unchanged');}
   const out=await tx(async conn=>{
    const idem=await idemBegin(conn,req,'stock_transfer_'+action,null);
    if(idem.replay)return idem.replay;
@@ -562,7 +574,7 @@ module.exports=async app=>{
          [t.to_branch_id,it.product_id],conn)||{}).qty||0);
       if(avail<Number(it.qty)-0.0001)
        throw new HttpError(400,'NOT_ENOUGH_STOCK',
-        `Cannot cancel — destination stock for ${it.product_name} is ${Math.max(0,avail)}, transfer received ${Number(it.qty)} (already sold or moved)`,
+        `Cannot delete — destination stock for ${it.product_name} is ${Math.max(0,avail)}, transfer received ${Number(it.qty)} (already sold or moved)`,
         {product_id:it.product_id,product_name:it.product_name,
          available:Math.max(0,avail),requested:Number(it.qty)});}
      for(const it of items){
@@ -635,7 +647,11 @@ module.exports=async app=>{
   return maskCost(req,out);}
  for(const action of['submit','dispatch','receive','approve','reject','cancel'])
   app.post(`/stock-transfers/:id/${action}`,
-   {preHandler:requirePerm('stocktransfer','edit')},
+   // Delete re-checks the login password: rate-limit it like
+   // change-password / branch delete so it cannot be brute-forced.
+   {preHandler:requirePerm('stocktransfer','edit'),
+    ...(action==='cancel'
+     ?{config:{rateLimit:{max:10,timeWindow:'15 minutes'}}}:{})},
    async req=>transferAction(req,action));
 
  // Admin direct send: warehouse -> selected branch in one step.

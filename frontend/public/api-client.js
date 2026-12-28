@@ -380,7 +380,7 @@
     if (v == null || typeof v !== "object") return JSON.stringify(v);
     if (Array.isArray(v)) return "[" + v.map(canonical).join(",") + "]";
     return "{" + Object.keys(v).sort().filter(function (k) {
-      return k !== "idempotency_key" && k !== "client_uuid" && v[k] !== undefined; })
+      return k !== "idempotency_key" && k !== "client_uuid" && k !== "password" && k !== "current_password" && v[k] !== undefined; })
       .map(function (k) { return JSON.stringify(k) + ":" + canonical(v[k]); })
       .join(",") + "}";
   }

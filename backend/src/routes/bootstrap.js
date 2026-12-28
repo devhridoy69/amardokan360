@@ -799,7 +799,7 @@ module.exports=async app=>{
        JOIN branches b ON b.id=ws.branch_id
        WHERE ${sc('ws.branch_id').sql} ORDER BY w.name,p.name LIMIT 2000`,
       sc('ws.branch_id').params)),
-   OPT('stock_transfers',view('stocktransfer'),()=>{const ds=branchId
+   OPT('stock_transfers',view('stocktransfer')||view('stocktransferreport'),()=>{const ds=branchId
      ?{sql:'(t.from_branch_id=? OR t.to_branch_id=?)',params:[branchId,branchId]}
      :['admin','superadmin'].includes(u.role)?{sql:'1=1',params:[]}
      :u.branch_ids.length
@@ -824,7 +824,7 @@ module.exports=async app=>{
      LEFT JOIN users du ON du.id=t.dispatched_by
      LEFT JOIN users ru ON ru.id=t.received_by
      WHERE ${ds.sql} ORDER BY t.id DESC LIMIT 200`,ds.params);}),
-   OPT('stock_transfer_items',view('stocktransfer'),()=>{const ds=branchId
+   OPT('stock_transfer_items',view('stocktransfer')||view('stocktransferreport'),()=>{const ds=branchId
      ?{sql:'(from_branch_id=? OR to_branch_id=?)',params:[branchId,branchId]}
      :['admin','superadmin'].includes(u.role)?{sql:'1=1',params:[]}
      :u.branch_ids.length
@@ -935,7 +935,7 @@ module.exports=async app=>{
    // Destination branch list for Stock Transfer only (id/name/address):
    // all active branches with Cross-Branch permission, else assigned only.
    // Kept separate from `branches` so branch switcher stays locked.
-   OPT('transfer_branches',view('stocktransfer'),()=>crossTransfer
+   OPT('transfer_branches',view('stocktransfer')||view('stocktransferreport'),()=>crossTransfer
      ?q(`SELECT id,name,address,mobile,status FROM branches
        WHERE status='active' ORDER BY id`)
      :u.branch_ids.length

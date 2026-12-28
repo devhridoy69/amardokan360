@@ -221,7 +221,7 @@ module.exports=async app=>{
   LEFT JOIN users au ON au.id=t.approved_by
   LEFT JOIN users du ON du.id=t.dispatched_by
   LEFT JOIN users ru ON ru.id=t.received_by`;
- app.get('/stock-transfers',{preHandler:requirePerm('stocktransfer','view')},
+ app.get('/stock-transfers',{preHandler:requireAnyPerm([['stocktransfer','view'],['stocktransferreport','view']])},
   async req=>{
    resolveBranch(req,req.query.branch_id);
    const scope=dualScope(req,'t.from_branch_id','t.to_branch_id');

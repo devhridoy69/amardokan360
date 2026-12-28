@@ -6,10 +6,11 @@ const PAGES={
  accounts:{cashiershift:'vcep',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingclosing:'vp',openingbalance:'vcedp',closingbalance:'vcedp',deletedreports:'vp'},
  invoice:{advancebooking:'vcep',preorderpayment:'vp',bookingcash:'vp',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vcedp',openingdue:'ve',todaysdue:'vcep',supplier:'vcedp',supplierpayment:'vcedp',supplierrefund:'vcedp',newgroup:'vced',customerlist:'vcep',supplierwisesales:'vp'},
- product:{newproduct:'vcedp',productlist:'vedp',barcode:'vcp',manualbarcode:'vcp',stock:'vp',multishopstock:'vcep',stockupdate:'vce',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',stockwarning:'vp',costprice:'v'},
+ product:{newproduct:'vcedp',productlist:'vedp',barcode:'vcp',manualbarcode:'vcp',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',costprice:'v'},
+ stock:{stock:'vp',stocktransfer:'vcepx',stocktransferreport:'vp',stockupdate:'vce',multishopstock:'vcep',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vcedp',supplierstatement:'vp',purchaserequisition:'vcedp',purchasereturnlist:'vcedp'},
  settings:{adminpanel:'vced',businessinfo:'ve',serverinfo:'v',backup:'vce',branches:'vced',branchsales:'vp',users:'vced',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'vced',menulayout:'ve'},
- warehouse:{warehouses:'vcedp',warehousestock:'vp',stocktransfer:'vcepx',rackmanagement:'vcedp'},
+ warehouse:{warehouses:'vcedp',warehousestock:'vp',rackmanagement:'vcedp'},
  hrm:{employees:'vced',attendance:'vced',salary:'vcedp'},
  morefeatures:{stockcheck:'v',quotationbill:'vcedp'},
  logs:{activitylogs:'vp'}};
@@ -42,7 +43,7 @@ function sanitizePerms(input,role){
   if(!Object.hasOwn(ALL,page)||!Array.isArray(acts))continue;
   if((page==='adminpanel'||page==='serverinfo')&&!['admin','superadmin'].includes(role))continue;
   const ok=[...new Set(acts.filter(a=>ALL[page].includes(a)))];
-  if(ok.length||page==='productlist'||page.startsWith('dashcard_'))out[page]=ok;}
+  if(ok.length||page==='productlist'||page==='stocktransferreport'||page.startsWith('dashcard_'))out[page]=ok;}
  return out;}
 const hasTick=(user,page,action)=>Object.hasOwn(ALL,page)
  &&Array.isArray(user.permissions?.[page])

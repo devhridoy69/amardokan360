@@ -3,9 +3,7 @@ const {dhakaToday}=require('../dhaka-date');
 const {q,one,tx}=require('../db');
 const {requireAuth,requirePerm,requireAnyPerm,resolveBranch,branchScope}=require('../middleware');
 const {forbidden}=require('../helpers');
-const {reqStr,clean,reqId,id,notFound,bad,audit,conflict,like,paging,pageOut,dateRange,ledger,supplierDue,resolveAccountId}=require('../helpers');
-const crypto=require('crypto');
-const {openingAllocation}=require('../opening-purchase');
+const {reqStr,clean,reqId,id,notFound,bad,audit,conflict,like,paging,pageOut,dateRange}=require('../helpers');
 const {can}=require('../permissions');
 const {cents,taka}=require('../money');
 const {idemBegin,idemComplete}=require('../idempotency');
@@ -41,55 +39,6 @@ function checkDiscount(sell,buy,discount){
  if(cents(discount)<0||cents(discount)>max)
   throw bad(`Discount cannot exceed ${taka(max)} (final price cannot go below Purchase Price)`);}
 
-async function createOpeningPurchases(conn,req,{product,stocks,buy,sell,opening}){
- const o=opening||{};
- const supplierId=id(o.supplier_id);
- const alloc=openingAllocation(stocks,buy,!!supplierId,o.payment||0);
- if(!alloc.rows.length)return[];
- let supplier=null;
- if(supplierId){
-  supplier=await one(`SELECT * FROM suppliers WHERE id=? FOR UPDATE`,[supplierId],conn);
-  if(!supplier)throw bad('Supplier not found');
-  if(supplier.status!=='active')
-   throw bad('Selected supplier is inactive — activate the supplier or select another supplier');
-  for(const r of alloc.rows)
-   if(supplier.branch_id&&Number(supplier.branch_id)!==r.branch_id)
-    throw bad('Selected supplier belongs to another branch');}
- const date=/^\d{4}-\d{2}-\d{2}$/.test(o.date||'')?o.date:dhakaToday();
- const out=[];
- for(const r of alloc.rows){
-  await assertDatesOpen(conn,{branchId:r.branch_id,
-   accountId:r.cashC>0?id(o.account_id):null,userId:req.user.id,
-   label:'Opening Purchase'},[date]);
-  const accountId=r.cashC>0
-   ?await resolveAccountId(conn,id(o.account_id),r.branch_id):null;
-  const prevDue=supplier?await supplierDue(supplier.id,conn):0;
-  const ins=await q(`INSERT INTO purchases(purchase_no,challan_no,supplier_note,
-    due_collection_date,expense_category,purchase_group,previous_due,branch_id,
-    supplier_id,supplier_name,account_id,warehouse_id,subtotal,discount,vat,
-    transport,total_amount,payment,due,purchase_date,status,created_by)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-   [`TMP-${crypto.randomBytes(8).toString('hex')}`,null,
-    'Opening Stock — New Product',null,'Opening Purchase','Opening Purchase',
-    prevDue,r.branch_id,supplier?supplier.id:null,
-    supplier?supplier.company_name:'Opening Stock',accountId,null,
-    r.total,0,0,0,r.total,r.payment,r.due,date,'completed',req.user.id],conn);
-  const purchaseNo=`PUR-${1000+ins.insertId}`;
-  await q(`UPDATE purchases SET purchase_no=?,challan_no=? WHERE id=?`,
-   [purchaseNo,`CH-${1000+ins.insertId}`,ins.insertId],conn);
-  await q(`INSERT INTO purchase_items(purchase_id,product_id,product_name,
-    buy_price,sell_price,qty,discount,note,line_total) VALUES(?,?,?,?,?,?,?,?,?)`,
-   [ins.insertId,product.id,product.name,buy,sell,r.qty,r.discount,
-    'Opening Stock',r.total],conn);
-  if(r.cashC>0)await ledger(conn,{accountId,branchId:r.branch_id,
-   type:'purchase',amount:-r.cash,refType:'purchase',refId:ins.insertId,
-   date,userId:req.user.id});
-  out.push({id:ins.insertId,purchase_no:purchaseNo,branch_id:r.branch_id,
-   label:'Opening Purchase',qty:r.qty,total_amount:r.total,
-   payment:r.payment,cash_payment:r.cash,due:r.due,
-   supplier_id:supplier?supplier.id:null,
-   supplier_name:supplier?supplier.company_name:'Opening Stock'});}
- return out;}
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  app.get('/products',{preHandler:requireAnyPerm([['newproduct','view'],['productlist','view']])},async req=>{
@@ -145,8 +94,7 @@ module.exports=async app=>{
   description:{type:['string','null'],maxLength:255},
   buy_price:{type:'number',minimum:0},sell_price:{type:'number',minimum:0},
   alert_qty:{type:'number',minimum:0},
-  opening_supplier_id:{type:['integer','null']},opening_payment:{type:'number',minimum:0},
-  opening_account_id:{type:['integer','null']},opening_date:{type:'string',maxLength:10},
+  supplier_name:{type:['string','null'],maxLength:160},
   stocks:{type:'array',items:{type:'object',required:['branch_id'],properties:{
    branch_id:{type:'integer'},qty:{type:'number',minimum:0},discount:{type:'number',minimum:0}}}}}};
  app.post('/products',{preHandler:requirePerm('newproduct','create'),schema:{body}},async(req,reply)=>{
@@ -174,8 +122,10 @@ module.exports=async app=>{
    const merged=await tx(async conn=>{
     const idem=await idemBegin(conn,req,'product_create',null);
     if(idem.replay)return idem.replay;
-    if(canEdit){await q(`UPDATE products SET group_name=?,unit=?,description=?,buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
-     [clean(b.group_name,80)||exist.group_name,clean(b.unit,40)||exist.unit,
+    if(canEdit){await q(`UPDATE products SET group_name=?,supplier_name=?,unit=?,description=?,buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
+     [clean(b.group_name,80)||exist.group_name,
+      b.supplier_name===undefined?exist.supplier_name:clean(b.supplier_name,160),
+      clean(b.unit,40)||exist.unit,
       clean(b.description),buy,sell,b.alert_qty??exist.alert_qty,exist.id],conn);
      await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
       [Math.max(0,Number(sell)-Number(buy)),exist.id],conn);}
@@ -190,13 +140,9 @@ module.exports=async app=>{
      if(!Number(s.qty||0))await q(`INSERT INTO stock_updates(branch_id,product_id,qty_added,new_stock,created_by)
       VALUES(?,?,?,?,?)`,[s.branch_id,exist.id,0,newQty,req.user.id],conn);
     }
-    const openingPurchases=await createOpeningPurchases(conn,req,
-     {product:exist,stocks,buy,sell,opening:{supplier_id:b.opening_supplier_id,
-      payment:b.opening_payment,account_id:b.opening_account_id,
-      date:b.opening_date}});
-    const res={id:exist.id,merged:true,master_updated:canEdit,
-     opening_purchases:openingPurchases,
-     opening_purchase_no:openingPurchases.length?openingPurchases[0].purchase_no:null};
+    // Add Product opening stock is branch stock only: no purchase
+    // invoice, supplier due, payment or ledger row is created here.
+    const res={id:exist.id,merged:true,master_updated:canEdit};
     await idemComplete(conn,idem,res,exist.id);return res;});
    if(!merged.idempotent_replay)
     await audit(req,'Product Stock Merge',exist.name);
@@ -204,22 +150,19 @@ module.exports=async app=>{
   try{const created=await tx(async conn=>{
    const idem=await idemBegin(conn,req,'product_create',null);
    if(idem.replay)return idem.replay;
-   const r=await q(`INSERT INTO products(name,barcode,group_name,unit,description,buy_price,sell_price,alert_qty)
-     VALUES(?,?,?,?,?,?,?,?)`,[reqStr(b.name,'Product name',180),reqStr(b.barcode,'Barcode',64),
-     clean(b.group_name,80)||'General',clean(b.unit,40)||'Pcs',clean(b.description),
+   const r=await q(`INSERT INTO products(name,barcode,group_name,supplier_name,unit,description,buy_price,sell_price,alert_qty)
+     VALUES(?,?,?,?,?,?,?,?,?)`,[reqStr(b.name,'Product name',180),reqStr(b.barcode,'Barcode',64),
+     clean(b.group_name,80)||'General',clean(b.supplier_name,160),
+     clean(b.unit,40)||'Pcs',clean(b.description),
      b.buy_price||0,b.sell_price||0,b.alert_qty||0],conn);
    for(const s of stocks)await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
      VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE qty=VALUES(qty),discount=VALUES(discount)`,
      [s.branch_id,r.insertId,s.qty||0,s.discount||0],conn);
-   const openingPurchases=await createOpeningPurchases(conn,req,
-    {product:{id:r.insertId,name:reqStr(b.name,'Product name',180)},stocks,
-     buy:b.buy_price||0,sell:b.sell_price||0,
-     opening:{supplier_id:b.opening_supplier_id,payment:b.opening_payment,
-      account_id:b.opening_account_id,date:b.opening_date}});
-   const res={id:r.insertId,opening_purchases:openingPurchases,
-    opening_purchase_no:openingPurchases.length?openingPurchases[0].purchase_no:null};
+   // Opening stock above is branch_stock only — deliberately no
+   // Product Purchase/Opening Purchase invoice, due or payment.
+   const res={id:r.insertId};
    await idemComplete(conn,idem,res,r.insertId);return res;});
-   if(!created.idempotent_replay)await audit(req,'Product Create',b.name,null,null,{record:b.name,opening_purchases:created.opening_purchases||[]});
+   if(!created.idempotent_replay)await audit(req,'Product Create',b.name,null,null,{record:b.name});
    reply.code(201);return created;}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Barcode already exists');throw e;}});
  app.put('/products/:id',{preHandler:requireAnyPerm([['newproduct','edit'],['productlist','edit']]),schema:{body}},async req=>{
@@ -235,10 +178,12 @@ module.exports=async app=>{
     throw bad('You can only add stock to your assigned branch');return true;});
   for(const s of stocks)checkDiscount(sell,buy,s.discount||0);
   try{await tx(async conn=>{
-   await q(`UPDATE products SET name=?,barcode=?,group_name=?,unit=?,description=?,
+   await q(`UPDATE products SET name=?,barcode=?,group_name=?,supplier_name=?,unit=?,description=?,
     buy_price=?,sell_price=?,alert_qty=? WHERE id=?`,
    [clean(b.name,180)||cur.name,clean(b.barcode,64)||cur.barcode,
-    clean(b.group_name,80)||cur.group_name,clean(b.unit,40)||cur.unit,
+    clean(b.group_name,80)||cur.group_name,
+    b.supplier_name===undefined?cur.supplier_name:clean(b.supplier_name,160),
+    clean(b.unit,40)||cur.unit,
     clean(b.description),buy,sell,b.alert_qty??cur.alert_qty,pid],conn);
    for(const s of stocks){
     const curStock=await one(`SELECT qty FROM branch_stock WHERE branch_id=? AND product_id=? FOR UPDATE`,

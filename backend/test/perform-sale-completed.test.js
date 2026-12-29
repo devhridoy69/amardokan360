@@ -14,7 +14,7 @@ test('Perform Sale button + Completed status label, internal values preserved',(
  assert.ok(html.includes('if(v==="confirmed"||v==="completed"||v==="converted")return "Completed"'));
  assert.ok(html.includes('esc(statusLabel(s))'));
  // internal status value unchanged
- assert.ok(html.includes('status:"completed"'));
+ assert.ok(html.includes('status==="completed"'));
  assert.ok(html.includes('>Perform Sale</button>'));
  assert.ok(html.includes('button.printbtn{background:#000!important;color:#fff!important'));
  assert.ok(html.includes('button.printbtn:hover{background:#fff!important;color:#000!important'));

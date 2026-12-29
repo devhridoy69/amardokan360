@@ -11,8 +11,10 @@ test("Add Product is form-only, Product List is separate list module",()=>{
  assert.match(html,/productlist:function\(\)\{return renderCrud\("productlist"\)\}/);
  assert.match(html,/\["Add Product","newproduct"\],\["Product List","productlist"\]/);
  assert.match(html,/productlist:"product list products item list"/);
- // Opening Purchase fields preserved on Add Product form
- assert.match(html,/openingPayment.*Opening Payment \(Optional\)/);
+ // Add Product has Discount, not Opening Payment; old Opening
+ // Purchase records still keep their badge/print label.
+ assert.doesNotMatch(html,/Opening Payment|openingPayment|openingAccount/);
+ assert.match(html,/label:editRow\?"Discount Amount":"Discount"/);
  assert.match(html,/Opening Purchase/);
 });
 test("productlist permission: legacy inherit, explicit untick wins",()=>{

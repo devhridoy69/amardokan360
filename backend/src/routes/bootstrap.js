@@ -146,7 +146,7 @@ module.exports=async app=>{
    // with buy_price 0, never the real purchase price.
    P(canTransferProducts,()=>q(canBuyPrice
      ?`SELECT * FROM products WHERE status='active' ORDER BY name LIMIT 10000`
-     :`SELECT id,name,barcode,group_name,unit,description,0 buy_price,
+     :`SELECT id,name,barcode,group_name,supplier_name,unit,description,0 buy_price,
        sell_price,alert_qty,status FROM products WHERE status='active'
        ORDER BY name LIMIT 10000`)),
    // Cross-branch permission: branch-wise stock detail for every branch

@@ -91,5 +91,5 @@ test('Add Product full-screen balanced grid alignment',()=>{
  assert.match(html,/\.product-form-full \.shopchip \.shop-extra\{margin-top:auto/);
  assert.match(html,/@media\(max-width:1150px\)\{\.product-form-full form\{grid-template-columns:repeat\(2/);
  assert.match(html,/@media\(max-width:680px\)\{\.product-form-full form\{grid-template-columns:minmax\(0,1fr\)\}/);
- assert.match(html,/cls:"field-span2",label:"Opening Payment \(Optional\)"/);
+ assert.match(html,/ph:"Discount",cls:editRow\?f\.cls:"field-span2"/);
 });

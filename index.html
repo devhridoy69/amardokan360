@@ -3947,14 +3947,13 @@ function crudFields(route,c,editRow){
  if(BRANCH_STORES.indexOf(c.store)>=0)fields=[{k:"shopId",label:"Shop / Branch",type:"branch",req:1,def:editRow?editRow.shopId:operatingShopId()}].concat(fields);
  if(route==="newcustomer"||route==="supplier")
   fields=fields.concat([{k:"_dueAdjustmentCause",label:"Adjustment Cause",ph:"Adjustment Cause",helper:"Opening Due permission — required if Previous Due is entered or changed"}]);
- if(route==="newproduct"){if(!editRow)fields=fields.filter(function(f){return ["qty","discountAmount"].indexOf(f.k)<0})
+ if(route==="newproduct"){if(!editRow)fields=fields.filter(function(f){return f.k!=="qty"})
    .map(function(f){if(f.k==="buy")return Object.assign({},f,{label:"Buy Price (Optional)",req:0,ph:"Buy Price"});
     if(f.k==="sell")return Object.assign({},f,{label:"Sale Price (Optional)",req:0,ph:"Sale Price"});return f});
-  else fields=fields.filter(function(f){return ["openingPayment","openingAccount"].indexOf(f.k)<0});
   fields=fields.map(function(f){
    if(f.k==="qty"){var _bq=editRow&&editRow.shops&&Object.keys(editRow.shops).length;return Object.assign({},f,{label:"Quantity",readonly:!!_bq,helper:_bq?"Total of branch quantities above":""})}
    if(f.k==="code")return Object.assign({},f,{label:"Product Code / QR / Barcode",type:"code"});
-   if(f.k==="discountAmount"&&editRow)return Object.assign({},f,{after:'<div class="helper" id="final-price-preview">Final Price: ৳'+money(Math.max(0,(+editRow.sell||0)-(+editRow.discountAmount||0)))+'</div>'});
+   if(f.k==="discountAmount")return Object.assign({},f,{label:editRow?"Discount Amount":"Discount",ph:"Discount",cls:editRow?f.cls:"field-span2",after:'<div class="helper" id="final-price-preview">'+(editRow?'Final Price: ৳'+money(Math.max(0,(+editRow.sell||0)-(+editRow.discountAmount||0))):'')+'</div>'});
    return f});
   fields.splice(2,0,{k:"shopIds",type:"shopmulti",product:editRow||null,hideQty:false})}
  return fields}
@@ -4768,7 +4767,7 @@ function renderSupplierPayment(){
  return card(c.title,c.icon,'<div class="grid2"><div>'+form+'</div><div>'+list+'</div></div>');
 }
 CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add Product",listTitle:"Product List",submit:"Save",export:true,formOnly:true,
- fields:[{k:"name",label:"Product Name",req:1},{k:"code",label:"Product Code"},{k:"group",label:"Product Category",type:"category",ph:"Search category",plus:"App.addProdGroupModal()"},{k:"supplier",label:"Supplier",type:"supplier",context:"product",ph:"Search supplier",plus:"App.addSupplierModal()"},{k:"unit",label:"Unit",type:"select",ph:"Select Unit",options:function(){return S.units},plus:"App.addUnitModal()"},{k:"alert",label:"Stock Alert",type:"number",def:0},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"buy",label:"Purchase Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"sell",label:"Sales Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"desc",label:"Description"},{k:"variantType",label:"Variant Type",ph:"e.g. Size"},{k:"variant",label:"Variation",ph:"e.g. L"},{k:"discountAmount",label:"Discount Amount",type:"number",min:0,step:"any",ph:"Discount Amount",oninput:"App.prodFinalPrice()",after:'<div class="helper" id="final-price-preview"></div>'},{k:"openingPayment",cls:"field-span2",label:"Opening Payment (Optional)",type:"number",min:0,step:"any",ph:"Opening Payment",helper:"Opening stock creates a Product Purchase invoice (Opening Purchase). With a supplier, the unpaid part is supplier due; without a supplier, no due is created."},{k:"openingAccount",label:"Payment Account (Optional)",type:"select",ph:"Select Account",options:function(){return S.accounts.map(function(a){return a.name})}}],
+ fields:[{k:"name",label:"Product Name",req:1},{k:"code",label:"Product Code"},{k:"group",label:"Product Category",type:"category",ph:"Search category",plus:"App.addProdGroupModal()"},{k:"supplier",label:"Supplier",type:"supplier",context:"product",ph:"Search supplier",plus:"App.addSupplierModal()"},{k:"unit",label:"Unit",type:"select",ph:"Select Unit",options:function(){return S.units},plus:"App.addUnitModal()"},{k:"alert",label:"Stock Alert",type:"number",def:0},{k:"qty",label:"Quantity",type:"number",def:0,req:1},{k:"buy",label:"Purchase Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"sell",label:"Sales Price",type:"number",req:1,min:0,step:"any",oninput:"App.prodFinalPrice()"},{k:"desc",label:"Description"},{k:"variantType",label:"Variant Type",ph:"e.g. Size"},{k:"variant",label:"Variation",ph:"e.g. L"},{k:"discountAmount",label:"Discount Amount",type:"number",min:0,step:"any",ph:"Discount Amount",oninput:"App.prodFinalPrice()",after:'<div class="helper" id="final-price-preview"></div>'}],
  cols:[{label:"ID",get:function(r){return esc(r.code)},raw:function(r){return r.code}},col("Product Name","name"),col("Category","group"),
   {label:"Image",get:function(r){return productImageHtml(r)},raw:function(){return""}},
   col("Supplier","supplier"),col("Unit","unit"),
@@ -4789,24 +4788,8 @@ CRUD.newproduct={store:"products",title:"Add Product",icon:"box",formTitle:"Add 
    var _rest=Math.max(0,(+r.qty||0)-_given);
    selected.forEach(function(id,ix){var q=qtys[id]!=null?+qtys[id]||0:(_blank.length?Math.floor(_rest/_blank.length)+(ix===selected.indexOf(_blank[_blank.length-1])?_rest%_blank.length:0):0);
     q=Math.max(0,q);r.shops[id]={qty:q,discount:0,discountUnit:"৳"};total+=q});
-   r.qty=total;r.purchaseQty=total;
-   if(total>0){var _payLeft=+r.openingPayment||0;
-    selected.forEach(function(id){var q=+r.shops[id].qty||0;if(!(q>0))return;
-     var _tot=Math.round(q*(+r.buy||0)*100)/100;
-     var _cash=Math.min(_payLeft,_tot);_payLeft-=_cash;
-     var _hasSup=!!String(r.supplier||"").trim();
-     S.purchases.unshift({id:uid("pur"),no:"Opening Purchase",challan:"",
-      date:today(),shopId:id,supplier:_hasSup?r.supplier:"Opening Stock",
-      category:"Opening Purchase",group:"Opening Purchase",
-      note:"Opening Stock — New Product",account:r.openingAccount||"Cash",
-      prevDue:0,discount:0,vat:0,transport:0,lineTotal:_tot,totalBill:_tot,
-      payment:_hasSup?_cash:_tot,due:_hasSup?Math.round((_tot-_cash)*100)/100:0,
-      totalDue:_hasSup?Math.round((_tot-_cash)*100)/100:0,
-      initialPayment:_cash,user:currentUser().name,status:"completed",
-      items:[{productId:r.id,name:r.name,code:r.code||"",qty:q,
-       price:+r.buy||0,buy:+r.buy||0,sell:+r.sell||0,discAmt:0,
-       note:"Opening Stock",returnedQty:0}]});})}
-}else{
+   r.qty=total;r.purchaseQty=0;
+  }else{
    ensureShops(r);
    S.shops.forEach(function(sh){
     var entry=r.shops[sh.id];
@@ -9860,12 +9843,10 @@ var App={
     if(!_raw("qty")||!_raw("buy")||!_raw("sell")){productFormNotice("Quantity, Purchase Price and Sales Price are required when editing a product. Fill them in, then update again.","error","required");return false}}
    if(Object.keys(vals.shopQtys||{}).some(function(k){return (+vals.shopQtys[k]||0)<0})){
     productFormNotice("Stock Quantity cannot be negative. Enter 0 or a positive quantity for every selected shop.","error","required");return false}}
-  if(route==="newproduct"&&!u.editId){vals.discountAmount=0;
+  if(route==="newproduct"&&!u.editId){
    vals.qty=Object.keys(vals.shopQtys||{}).reduce(function(a,k){return a+(+vals.shopQtys[k]||0)},0);
    if((+vals.buy||0)<0||(+vals.sell||0)<0){productFormNotice("Buy Price and Sale Price cannot be negative.","error","required");return false}
-   if((+vals.sell||0)<(+vals.buy||0)){productFormNotice("Sale Price cannot be less than Buy Price. Enter a Sale Price equal to or higher than Buy Price, then save again.","error","required");return false}
-   var _opTotal=(+vals.qty||0)*(+vals.buy||0);
-   if((+vals.openingPayment||0)<0||(+vals.openingPayment||0)>_opTotal+0.004){productFormNotice("Opening Payment cannot exceed opening stock value ৳"+money(_opTotal)+".","error","required");return false}}
+   if((+vals.sell||0)<(+vals.buy||0)){productFormNotice("Sale Price cannot be less than Buy Price. Enter a Sale Price equal to or higher than Buy Price, then save again.","error","required");return false}}
   if(route==="newproduct"&&((+vals.qty||0)<0||(+vals.alert||0)<0)){productFormNotice("Quantity and Stock Alert cannot be negative. Enter 0 or a positive number, then save again.","error","required");return false}
   /* Duplicate product is never created again: load the existing product
      into Edit Product so its information can be updated. */

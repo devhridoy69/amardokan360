@@ -3583,8 +3583,10 @@ function applyMenuLayout(layout){
  return MENU_LAYOUT}
 /* Permission matrix follows the saved Menu Category Layout exactly:
    category order/labels, item order/labels, Direct Sidebar once,
-   inactive in place, deleted at the end, permission-only rows once
-   under their closest module. Permission keys never change. */
+   deleted at the end, permission-only rows once under their closest
+   module. Inactive modules are not shown here at all; their saved
+   ticks travel as hidden inputs so hiding never unticks them.
+   Permission keys never change. */
 var PERM_ONLY_ROUTES={customdiscount:1,costprice:1,selfdashboard:1,branchdashboard:1,openingdue:1};
 function permMatrixSections(){
  var layout=MENU_LAYOUT||defaultMenuLayout();
@@ -3603,9 +3605,17 @@ function permMatrixSections(){
   newinvoice:["customdiscount"],newproduct:["costprice"],
   productlist:["costprice"],newcustomer:["openingdue"],
   supplier:["openingdue"],customerdue:["openingdue"]};
- function pushRow(sec,route,state){var r=row(route,state);if(!r)return;
+ var hiddenRoutes=[];
+ function hideRow(route){var pg=permPage(route);if(!pg||placed[route])return;
+  placed[route]=1;hiddenRoutes.push(route)}
+ function pushRow(sec,route,state){
+  if(state==="inactive"||inactive[route]){hideRow(route);
+   (extras[route]||[]).forEach(hideRow);return}
+  var r=row(route,state);if(!r)return;
   sec.rows.push(r);
-  (extras[route]||[]).forEach(function(x){var er=row(x);if(er)sec.rows.push(er)})}
+  (extras[route]||[]).forEach(function(x){
+   if(inactive[x]){hideRow(x);return}
+   var er=row(x);if(er)sec.rows.push(er)})}
  var sections=[],homeAt=-1;
  cats.forEach(function(c,ci){
   var sec={key:"cat"+ci+"-"+(c.id||ci),label:c.label,rows:[]};
@@ -3632,12 +3642,15 @@ function permMatrixSections(){
  var live=sections.filter(function(x){return x.key!=="deleted-modules"});
  MODULES.forEach(function(m){(PERM_PAGES[m.key]||[]).forEach(function(pg){
   if(placed[pg[0]])return;
+  if(inactive[pg[0]]){hideRow(pg[0]);return}
   var target=live.filter(function(x){
    return x.label.toLowerCase()===m.label.toLowerCase()})[0]||live[live.length-1];
   if(!target){target={key:"cat-"+m.key,label:m.label,rows:[]};
    sections.push(target);live.push(target)}
   var rw=row(pg[0]);if(rw)target.rows.push(rw)})});
- return sections.filter(function(x){return x.rows.length})}
+ var visible=sections.filter(function(x){return x.rows.length});
+ visible.hiddenRoutes=hiddenRoutes;
+ return visible}
 function menuDraft(){if(!MENU_DRAFT)
  MENU_DRAFT=JSON.parse(JSON.stringify(MENU_LAYOUT||defaultMenuLayout()));
  return MENU_DRAFT}
@@ -11858,7 +11871,8 @@ var App={
   /* Exact saved ticks only — no legacy pre-ticking. Migration
      backfills old fallbacks once, so reopen shows the truth. */
   var _editor=currentUser();
-  var matrix=permMatrixSections().map(function(sec){
+  var _permSections=permMatrixSections();
+  var matrix=_permSections.map(function(sec){
    var pages=sec.rows.map(function(pg){
     var route=pg.route,acts=pg.actions;
     var mine=perms[route]||[];
@@ -11884,6 +11898,14 @@ var App={
     '<span class="perm-mod-count" data-mod-count="'+esc(sec.key)+'"></span>'+
     '<button type="button" class="perm-collapse" aria-label="'+esc(sec.label)+' expand/collapse" onclick="App.permCollapse(this)">'+ic("chev")+'</button></div>'+
     '<div class="perm-pages">'+pages+'</div></section>'}).join("");
+  /* Inactive modules are hidden from the matrix; their saved ticks
+     ride along as hidden inputs so save/Select All/None can never
+     erase them. Reactivating the module shows the same ticks. */
+  var _hiddenPerms=(_permSections.hiddenRoutes||[]).map(function(route){
+   var mine=perms[route]||[];
+   return '<input type="hidden" class="perm-hidden-route" data-route="'+route+'">'
+    +mine.map(function(x){
+      return '<input type="hidden" class="perm-hidden-act" data-route="'+route+'" data-action="'+x+'">'}).join("")}).join("");
   var _roleOpts=roleList().filter(function(x){return x.slug!=="custom"&&x.slug!=="superadmin"&&(currentUser().role==="Super Admin"||x.slug!=="admin"||(r&&r.role==="Admin"))});
   var _selRole=r&&r.role==="Super Admin"?null:(_roleOpts.filter(function(x){
    var _known=r&&r.roleId&&roleList().some(function(y){return String(y.id)===String(r.roleId)});
@@ -11927,7 +11949,7 @@ var App={
    '<button type="button" class="btn gray sm perm-preset-btn" onclick="App.permPreset(\'clear\')">Select None</button>'+
    '<input class="in" id="perm-search" aria-label="Search permissions" placeholder="Search permission" oninput="App.permSearch(this.value)">'+
    '<span class="perm-count" id="perm-count"></span></div>'+
-   '<div class="perm-panel" id="perm-panel">'+matrix+'</div>'+
+   '<div class="perm-panel" id="perm-panel">'+matrix+_hiddenPerms+'</div>'+
    '<div class="modalfoot perm-foot"><span class="perm-count" id="perm-count2"></span><div class="sp" style="flex:1"></div>'+
    '<button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
    '<button type="submit" class="btn">'+(r?"Update User":"Create User")+'</button></div></form>';
@@ -12128,11 +12150,12 @@ var App={
   var permissions={};
   /* Exact ticks: every matrix route is sent, empty array when
      unticked, so save/reopen/bootstrap show the same ticks and
-     legacy fallback routes are never preserved. */
-  document.querySelectorAll(".perm-act").forEach(function(cb){
+     legacy fallback routes are never preserved. Hidden inactive
+     module ticks are sent back unchanged. */
+  document.querySelectorAll(".perm-act,.perm-hidden-route").forEach(function(cb){
    var route=cb.getAttribute("data-route");
    if(!permissions[route])permissions[route]=[]});
-  document.querySelectorAll(".perm-act:checked").forEach(function(cb){
+  document.querySelectorAll(".perm-act:checked,.perm-hidden-act").forEach(function(cb){
    permissions[cb.getAttribute("data-route")].push(cb.getAttribute("data-action"))});
   if(role==="Super Admin")permissions=allPerms();
   else if(role!=="Admin"){permissions.adminpanel=[];permissions.serverinfo=[]}

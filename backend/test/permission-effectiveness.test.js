@@ -290,7 +290,10 @@ test('frontend: matrix layout order/renames, Lokman entry, Promo banner',
   assert.equal(byRoute('stock')[0].label,'Stock Direct');
   assert.equal(byRoute('newinvoice')[0].label,'POS Renamed');
   assert.equal(byRoute('multishopdiscount')[0].label,'Discount Renamed');
-  assert.equal(byRoute('invoicelist')[0].state,'inactive');
+  assert.equal(byRoute('invoicelist').length,0); // inactive hidden
+  const hidden=JSON.parse(w.eval(
+   'JSON.stringify(permMatrixSections().hiddenRoutes)'));
+  assert.ok(hidden.includes('invoicelist'));
   assert.equal(byRoute('recyclebin')[0].state,'deleted');
   assert.equal(byRoute('customdiscount').length,1);
   assert.equal(byRoute('costprice').length,1);
@@ -307,6 +310,71 @@ test('frontend: matrix layout order/renames, Lokman entry, Promo banner',
   assert.ok(searchTexts.some(t=>t.includes('pos renamed')&&t.includes('new invoice')));
   assert.ok(doc.getElementById('uf-can-create'));
   assert.ok(doc.querySelector('.perm-tools'));
+  // Inactive modules hidden from matrix/search/counts, ticks kept
+  w.eval(`applyMenuLayout({categories:[
+   {id:'c1',label:'Dashboard',icon:'home',items:[['Dashboard','home',1]]},
+   {id:'c2',label:'Sale',icon:'file',items:[['New Invoice','newinvoice',1],['Draft List','draftlist',0],['Advance Payment','preorderpayment',0]]},
+   {id:'c3',label:'Only Inactive',icon:'file',items:[['Booking Cash','bookingcash',0]]},
+   {id:'c4',label:'Quotation',icon:'file',items:[['Quotation','quotationbill',1]]},
+   {id:'c5',label:'Promo',icon:'percent',items:[['Discount','multishopdiscount',1]]}],
+   directModules:[],deleted:['recyclebin']})`);
+  w.eval(`S.users.filter(u=>u.userId==='sales')[0].permissions=
+   {home:['view'],newinvoice:['view'],draftlist:['view','edit'],
+    preorderpayment:['view'],bookingcash:['view']}`);
+  w.eval("App.userModal(S.users.filter(u=>u.userId==='sales')[0].id)");
+  await wait(300);
+  let pageText=[...doc.querySelectorAll('.perm-page')]
+   .map(el=>el.textContent).join(' ');
+  assert.doesNotMatch(pageText,/Draft List|Booking Cash|Inactive/);
+  assert.ok(!doc.querySelector('.perm-act[data-route="draftlist"]'));
+  assert.ok(!doc.querySelector('.perm-act[data-route="preorderpayment"]'));
+  assert.ok(![...doc.querySelectorAll('.perm-mod-head')]
+   .some(el=>el.textContent.includes('Only Inactive')));
+  assert.ok([...doc.querySelectorAll('.perm-mod-head')]
+   .some(el=>el.textContent.includes('Deleted Modules')));
+  const saleSec=[...doc.querySelectorAll('.perm-mod')]
+   .find(el=>el.querySelector('.perm-mod-head').textContent.includes('Sale'));
+  assert.equal(saleSec.querySelector('.perm-mod-count').textContent,'1 / 3');
+  w.eval("App.permSearch('draft')");
+  assert.ok(![...doc.querySelectorAll('.perm-page')]
+   .some(el=>el.style.display!=='none'&&
+    el.getAttribute('data-search').includes('draft')));
+  w.eval("App.permSearch('')");
+  const hiddenTicks=()=>[...doc.querySelectorAll('.perm-hidden-act')]
+   .map(el=>el.getAttribute('data-route')+':'+el.getAttribute('data-action'));
+  assert.deepEqual(hiddenTicks().sort(),
+   ['bookingcash:view','draftlist:edit','draftlist:view',
+    'preorderpayment:view']);
+  w.eval("App.permPreset('all')");
+  assert.deepEqual(hiddenTicks().sort(),
+   ['bookingcash:view','draftlist:edit','draftlist:view',
+    'preorderpayment:view']);
+  w.eval("App.permPreset('clear')");
+  assert.deepEqual(hiddenTicks().sort(),
+   ['bookingcash:view','draftlist:edit','draftlist:view',
+    'preorderpayment:view']);
+  // save payload keeps hidden inactive ticks exactly
+  w.eval("App.saveUser({preventDefault(){}},"+
+   "S.users.filter(u=>u.userId==='sales')[0].id)");
+  const pending=JSON.parse(w.eval(
+   'JSON.stringify(App._pendingUser.permissions)'));
+  assert.deepEqual(pending.draftlist,['view','edit']);
+  assert.deepEqual(pending.preorderpayment,['view']);
+  assert.deepEqual(pending.bookingcash,['view']);
+  // reactivation shows the same ticks again
+  w.eval(`S.users.filter(u=>u.userId==='sales')[0].permissions=
+   App._pendingUser.permissions`);
+  w.eval(`applyMenuLayout({categories:[
+   {id:'c1',label:'Dashboard',icon:'home',items:[['Dashboard','home',1]]},
+   {id:'c2',label:'Sale',icon:'file',items:[['New Invoice','newinvoice',1],['Draft List','draftlist',1],['Advance Payment','preorderpayment',1]]}],
+   directModules:[],deleted:[]})`);
+  w.eval("App.userModal(S.users.filter(u=>u.userId==='sales')[0].id)");
+  await wait(300);
+  const tick=(route,action)=>doc.querySelector(
+   `.perm-act[data-route="${route}"][data-action="${action}"]`);
+  assert.ok(tick('draftlist','view').checked);
+  assert.ok(tick('draftlist','edit').checked);
+  assert.ok(tick('preorderpayment','view').checked);
   // Promo/Discount banner removed, form kept
   const disc=w.eval('renderMultiDiscount()');
   assert.doesNotMatch(disc,/ms-intro/);

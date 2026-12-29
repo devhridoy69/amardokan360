@@ -6541,7 +6541,7 @@ function renderInvForm(kind){
    var _p=S.products.filter(function(x){return x.name===it.name})[0];var _e=_p?shopEntry(_p,d.shopId):null;var _disc=_p?discountAmount(_p,_e):0;
    if(sale){if(it.rate==null)it.rate=+it.sell||+it.price||0;if(it.discAmt==null)it.discAmt=Math.max(0,(+it.rate||0)-(+it.price||0));it.discAmt=Math.min(maxDiscount(it.rate,it.buy),Math.max(0,+it.discAmt||0));it.price=Math.max(0,(+it.rate||0)-it.discAmt)}
    else{it.discAmt=Math.min(maxDiscount(it.sell,it.price),Math.max(0,+it.discAmt||0));if(it.note==null)it.note=it.desc||""}
-   var qtyCell='<td><span class="qtyctl"><button type="button" aria-label="Decrease quantity" onclick="App.itemQty('+i+',-1)">−</button><input class="cell" type="number" value="'+it.qty+'" min="1" onchange="App.itemField('+i+',\'qty\',this.value)" aria-label="Qty"><button type="button" aria-label="Increase quantity" onclick="App.itemQty('+i+',1)">+</button></span></td>';
+   var qtyCell='<td><span class="qtyctl"><button type="button" aria-label="Decrease quantity" onclick="App.itemQty('+i+',-1)">−</button><input class="cell" type="number" value="'+it.qty+'" min="1" '+(sale?"":'oninput="App.itemField('+i+',\'qty\',this.value,true)" ')+'onchange="App.itemField('+i+',\'qty\',this.value)" aria-label="Qty"><button type="button" aria-label="Increase quantity" onclick="App.itemQty('+i+',1)">+</button></span></td>';
    var removeCell='<td><button type="button" class="act del" aria-label="Remove item" title="Remove" onclick="App.removeItem('+i+')">'+ic("trash")+'</button></td>';
    var _cdLock=sale&&!it.customBarcodeId&&!canCustomDiscount();
    if(sale)return '<tr><td>'+(i+1)+'</td><td><b>'+esc(it.name)+'</b><div class="posmeta">Code: '+esc(it.code||(_p?_p.code:""))+' · '+esc(shopName(d.shopId))+' stock: '+(_p?Math.max(0,branchAvailableQty(_p,d.shopId)):"—")+'</div></td>'+
@@ -6551,9 +6551,9 @@ function renderInvForm(kind){
    var _code=it.code||(_p?_p.code:"");
    return '<tr><td><b>'+esc(it.name)+'</b><div class="posmeta">Stock: <b style="color:#d32f2f">'+(_p?branchStockQty(_p,d.shopId):"—")+'</b></div><div class="posmeta">Pack: 1</div></td>'+
     qtyCell+
-    '<td><input class="cell" type="number" min="0" step="any" value="'+it.price+'" onchange="App.itemField('+i+',\'price\',this.value)" aria-label="Buy Price"></td>'+
+    '<td><input class="cell" type="number" min="0" step="any" value="'+it.price+'" oninput="App.itemField('+i+',\'price\',this.value,true)" onchange="App.itemField('+i+',\'price\',this.value)" aria-label="Buy Price"></td>'+
     '<td id="line-'+i+'"><b>'+money(it.price*it.qty)+'</b></td>'+
-    '<td><input class="cell" type="number" min="0" step="any" value="'+(it.sell||0)+'" onchange="App.itemField('+i+',\'sell\',this.value)" aria-label="Sell Price">'+((+it.discAmt||0)>0?'<div class="posmeta">Discount: ৳'+money(it.discAmt)+' · Final: '+money(Math.max(0,(+it.sell||0)-(+it.discAmt||0)))+'</div>':"")+'</td>'+
+    '<td><input class="cell" type="number" min="0" step="any" value="'+(it.sell||0)+'" oninput="App.itemField('+i+',\'sell\',this.value,true)" onchange="App.itemField('+i+',\'sell\',this.value)" aria-label="Sell Price">'+((+it.discAmt||0)>0?'<div class="posmeta">Discount: ৳'+money(it.discAmt)+' · Final: '+money(Math.max(0,(+it.sell||0)-(+it.discAmt||0)))+'</div>':"")+'</td>'+
     '<td id="sell-line-'+i+'"><b>'+money((+it.sell||0)*it.qty)+'</b></td>'+
     '<td><input class="cell wide" value="'+esc(it.note||"")+'" onchange="App.itemField('+i+',\'note\',this.value)" aria-label="Note" placeholder="Note"></td>'+
     '<td class="pur-barcode-cell">'+(_code?barsHtml(_code,8)+'<div class="posmeta" style="text-align:center">'+esc(_code)+'</div>':"—")+'</td>'+
@@ -6567,7 +6567,7 @@ function renderInvForm(kind){
   '<div class="field"><label class="fl">'+ic("tag")+' Vat</label><div class="withplus"><input class="in" id="inv-vat" type="number" value="'+d.vat+'" oninput="App.recalc()"><select class="in" id="inv-vatunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.vatUnit==="%"?" selected":"")+'>%</option><option'+(d.vatUnit==="৳"?" selected":"")+'>৳</option></select></div></div>'+
   '<div class="field"><label class="fl">Customer Note</label><input class="in" id="inv-note" placeholder="Customer Note" value="'+esc(d.note)+'"></div>'+
   '<div class="field"><label class="fl">Customer Due Collection Date</label><input class="in" id="inv-duedate" type="date" value="'+esc(d.dueDate)+'"></div>')
- :('<div class="field"><label class="fl">Discount</label><div class="withplus"><input class="in" id="inv-discount" type="number" min="0" step="any" value="'+(d.discount||"")+'" placeholder="Discount" oninput="App.recalc()"><select class="in" id="inv-discunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select></div></div>'+
+ :('<div class="field"><label class="fl">Discount</label><div class="withplus"><input class="in" id="inv-discount" type="number" min="0" step="any" value="'+(d.discount||"")+'" placeholder="Discount" oninput="App.recalc()"><select class="in" id="inv-discunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select></div><div class="helper" id="pur-disc-note" style="margin:4px 0 0"></div></div>'+
   '<div class="field"><label class="fl">Select Account</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Category</label><div class="withplus">'+catTypeHtml("inv-category",d.category,"Search category","expenseCats")+'<button type="button" class="plusbtn" aria-label="Add Category" onclick="App.addExpenseCatModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Group</label><div class="withplus">'+catTypeHtml("inv-group",d.group||"","Search group","supplierGroups")+'<button type="button" class="plusbtn" aria-label="Add Group" onclick="App.addSupplierGroupModal()">'+ic("plus")+'</button></div></div>'+
@@ -10568,7 +10568,7 @@ var App={
  itemQty:function(i,delta){var it=DRAFT.items[i];if(!it)return;
   var next=(+it.qty||0)+delta;if(next<1){App.removeItem(i);return}
   App.itemField(i,"qty",next);FOCUS_SCAN=true;syncDraft();render(false)},
- itemField:function(i,k,v){var _it=DRAFT.items[i];if(!_it)return;
+ itemField:function(i,k,v,quiet){var _it=DRAFT.items[i];if(!_it)return;
   if(DRAFT.kind==="sale"&&(k==="rate"||k==="discAmt")&&!_it.customBarcodeId&&!canCustomDiscount()){
    toast("Custom Discount permission required — extra discount is not allowed for your account. Product fixed discount still applies.");render(false);return}
   if(k==="rate"||k==="discAmt"){var _rate=k==="rate"?Math.max(0,parseFloat(v)||0):(+_it.rate||0);
@@ -10593,8 +10593,8 @@ var App={
     if(qty+_other>stock){toast("Stock available: "+stock+" — total quantity in cart cannot exceed stock ("+shopName(DRAFT.shopId)+")");qty=Math.max(1,stock-_other)}}
    DRAFT.items[i].qty=qty}
   else if(DRAFT.kind==="purchase"&&(k==="price"||k==="sell")){var _pv=Math.max(0,parseFloat(v)||0);
-   if(k==="sell"&&_pv<(+_it.price||0)){_pv=+_it.price||0;toast("Sales Price cannot be less than Purchase Price ৳"+money(_pv))}
-   if(k==="price"&&(+_it.sell||0)>0&&_pv>(+_it.sell||0)){_pv=+_it.sell||0;toast("Purchase Price cannot be more than Sales Price ৳"+money(_pv))}
+   if(k==="sell"&&_pv<(+_it.price||0)){_pv=+_it.price||0;if(!quiet)toast("Sales Price cannot be less than Purchase Price ৳"+money(_pv))}
+   if(k==="price"&&(+_it.sell||0)>0&&_pv>(+_it.sell||0)){_pv=+_it.sell||0;if(!quiet)toast("Purchase Price cannot be more than Sales Price ৳"+money(_pv))}
    _it[k]=_pv;if(k==="price")_it.buy=_pv;
    _it.discAmt=Math.min(maxDiscount(_it.sell,_it.price),Math.max(0,+_it.discAmt||0))}
   else DRAFT.items[i][k]=parseFloat(v)||0;
@@ -10841,6 +10841,9 @@ var App={
   setText("sum-prev",money(t.prevDue));setText("sum-currentdue",money(t.currentDue));
   setText("sum-due",money(t.totalDue));setText("pur-total-qty",num(t.totalQty));setText("pur-total-buy",money(t.line));setText("pur-total-sell",money(t.sellTotal||0));setText("sum-totalbar","৳ "+money(t.bill));setText("sum-productbar",t.productText);
   var prow=document.getElementById("sum-prevrow");if(prow)prow.style.color=t.prevDue>0?"#d32f2f":"";
+  var dnote=document.getElementById("pur-disc-note");
+  if(dnote){var _draw=DRAFT.discUnit==="%"?t.line*(+DRAFT.discount||0)/100:(+DRAFT.discount||0);
+   dnote.textContent=_draw>t.disc+0.004?"Discount cannot exceed Subtotal — applied ৳"+money(t.disc):""}
   var pay=document.getElementById("inv-payment");
   if(pay&&!DRAFT.paymentManual)pay.value=Math.round(t.enteredPayment*100)/100;
   var rec=document.getElementById("inv-receive");

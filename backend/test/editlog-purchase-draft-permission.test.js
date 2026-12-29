@@ -47,8 +47,8 @@ test('seed loan leak removed',()=>{
  assert.doesNotMatch(html,/"Loan Return"/);
  assert.match(api,/S\.loansReceive = \[\]; S\.loansReturn = \[\];/);});
 
-test('only Super Admin changes permission, never own',()=>{
- assert.match(users,/Only Super Admin can change user permission/);
+test('hierarchy: only Super Admin changes Admin permission, never own',()=>{
+ assert.match(users,/Only Super Admin can change an Admin user permission/);
  assert.match(users,/Super Admin cannot change their own permission/);
  assert.match(users,/permChanging&&uid===Number\(req\.user\.id\)/);
- assert.match(users,/permChanging&&!isSuper\(req\)/);});
+ assert.match(users,/target\.role==='admin'&&!isSuper\(req\)/);});

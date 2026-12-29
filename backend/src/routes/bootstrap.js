@@ -1194,10 +1194,11 @@ module.exports=async app=>{
     branch_id:u.branch_id,branch_ids:u.branch_ids||[],
     branches:branches.filter(b=>b.status==='active')
      .map(b=>({id:b.id,name:b.name})),
-    permissions:u.permissions,can_create_users:['admin','superadmin'].includes(u.role)||!!u.can_create_users},
+    permissions:u.permissions,can_create_users:u.role==='superadmin'||!!u.can_create_users},
    current_branch_id:branchId,generated_at:new Date().toISOString(),
    section_errors:sectionErrors,
    branches,users:(users||[]).map(u=>({...u,
+    can_create_users:u.role==='superadmin'||!!u.can_create_users,
     branch_ids:asArray(u.branch_ids).map(Number).filter(Boolean),
     // Exact saved ticks as arrays (never raw JSON strings): refresh /
     // relogin shows precisely what Update User saved to the database.

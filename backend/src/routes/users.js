@@ -46,45 +46,72 @@ const userSelect=`SELECT u.id,u.username,u.full_name,u.email,u.mobile,u.role,u.r
  u.status,u.last_login_at,u.created_at,u.can_create_users,u.created_by,b.name branch_name,
  (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids
  FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN roles r ON r.id=u.role_id`;
-const shape=u=>({...u,branch_ids:(()=>{try{return JSON.parse(u.branch_ids||'[]');}catch{return[];}})()});
+const shape=u=>({...u,can_create_users:u.role==='superadmin'||!!u.can_create_users,
+ branch_ids:(()=>{try{return JSON.parse(u.branch_ids||'[]');}catch{return[];}})()});
 const isAdmin=req=>['admin','superadmin'].includes(req.user.role);
-const canCreate=req=>isAdmin(req)||!!req.user.can_create_users
- ||can(req.user,'users','create');
-const canViewUsers=req=>isAdmin(req)||!!req.user.can_create_users
- ||can(req.user,'users','view')||can(req.user,'users','create')
- ||can(req.user,'users','edit');
-const canEditUsers=req=>isAdmin(req)||!!req.user.can_create_users
- ||can(req.user,'users','edit');
-// Server-side delegated limit: non-admin creator grants only what they have.
 const isSuper=req=>req.user.role==='superadmin';
+// Can Create User ID is an explicit stored flag for Admin too. Only
+// Super Admin is always Yes; an Admin role or a users:create tick
+// never silently bypasses an explicit No.
+const hasCreateFlag=req=>isSuper(req)||!!req.user.can_create_users;
+const canCreate=req=>hasCreateFlag(req);
+const canViewUsers=req=>isAdmin(req)||hasCreateFlag(req)
+ ||can(req.user,'users','view')||can(req.user,'users','edit');
+const canEditUsers=req=>isAdmin(req)||hasCreateFlag(req)
+ ||can(req.user,'users','edit');
 const RANK={staff:1,manager:2,admin:3,superadmin:4};
+// Permissions the grantor effectively holds for subset checks. Admin
+// keeps user view/edit management even when Can Create is No; a Yes
+// creator effectively holds user view/create/edit. Legacy Admin with
+// no saved ticks already arrives here with preset('all') from auth.
+function grantorPerms(req){
+ const out={};
+ for(const [page,acts]of Object.entries(req.user.permissions||{}))
+  out[page]=[...acts];
+ const users=new Set(out.users||[]);
+ if(isAdmin(req)){users.add('view');users.add('edit');}
+ if(hasCreateFlag(req)){users.add('view');users.add('create');users.add('edit');}
+ if(users.size)out.users=[...users];
+ return out;}
+// Server-side grant limit. Super Admin is unrestricted (except the
+// one-Super-Admin rule enforced by callers). Admin/Lokman and every
+// other creator may grant only their own permission/branch subset,
+// may pass Can Create Yes only when they hold Yes, and may not create
+// or promote an Admin/Super Admin.
 function enforceGrant(req,role,branchIds,permissions,canCreateFlag){
- if(role==='superadmin'&&!isSuper(req))
-  throw forbidden('Only Super Admin can create a Super Admin user');
- // Nobody creates or promotes a user above their own rank (a staff
- // creator cannot make a manager, a manager cannot make an admin).
+ if(role==='superadmin')
+  throw forbidden('Super Admin already exists — another Super Admin cannot be created');
+ if(isSuper(req))return;
+ if(role==='admin')
+  throw forbidden('Only Super Admin can create or promote an Admin user');
  if((RANK[role]||0)>(RANK[req.user.role]||0))
   throw forbidden('You cannot create or promote a user above your own rank');
- if(isAdmin(req))return;
- if(role==='admin')throw forbidden('Only Admin can create an Admin user');
- for(const bid of branchIds)
+ if(canCreateFlag&&!hasCreateFlag(req))
+  throw forbidden('You cannot grant user-creation permission');
+ if(!isAdmin(req))for(const bid of branchIds)
   if(!req.user.branch_ids.includes(bid))
    throw forbidden('You can only assign branches you have access to');
- const excess=excessPerms(permissions,req.user.permissions);
- if(excess.length)throw forbidden('You cannot grant permissions you do not have: '+excess.slice(0,5).join(', '));
- if(canCreateFlag&&!req.user.can_create_users)
-  throw forbidden('You cannot grant user-creation permission');}
+ const excess=excessPerms(permissions,grantorPerms(req));
+ if(excess.length)throw forbidden('You cannot grant permissions you do not have: '+excess.slice(0,5).join(', '));}
 const permsKey=p=>JSON.stringify(Object.fromEntries(Object.entries(p||{})
  .filter(([,a])=>Array.isArray(a)&&a.length)
  .sort(([a],[b])=>a<b?-1:1).map(([k,a])=>[k,[...a].sort()])));
 function manageGuard(req,target,action){
- if(target.role==='superadmin'&&!isSuper(req)&&Number(target.id)!==Number(req.user.id))
+ if(target.role==='superadmin'&&!isSuper(req))
   throw forbidden('Only Super Admin can manage a Super Admin user');
- if(isAdmin(req))return;
+ if(isSuper(req))return;
+ if(req.user.role==='admin'){
+  // Lokman/Admin manages users below Admin. Another Admin is Super
+  // Admin territory; his own record is basic-edit only (the update
+  // route blocks own role/permission/Can Create changes).
+  if(target.role==='admin'&&Number(target.id)!==Number(req.user.id))
+   throw forbidden('Only Super Admin can manage an Admin user');
+  return;}
  const ok=action==='delete'?can(req.user,'users','delete')
   :action==='edit'?canEditUsers(req):canCreate(req);
  if(!ok)throw forbidden('Permission required: User & Permission Access — ask Admin');
- if(['admin','superadmin'].includes(target.role))throw forbidden('Only Admin can manage an Admin user');
+ if(['admin','superadmin'].includes(target.role))
+  throw forbidden('Only Super Admin can manage an Admin user');
  if(Number(target.created_by)!==Number(req.user.id))
   throw forbidden('You can only manage users you created');}
 async function storedPerms(userId,role){
@@ -113,7 +140,9 @@ async function assertWithinCreatorScope(req,target){
  if(isAdmin(req))return;
  const[perms,branchIds]=await Promise.all(
   [effectivePerms(target),targetBranchIds(target)]);
- try{enforceGrant(req,target.role,branchIds,perms,!!target.can_create_users);}
+ // Existing Can Create Yes is not a new grant during a password
+ // reset, so it is not re-checked against the grantor here.
+ try{enforceGrant(req,target.role,branchIds,perms,false);}
  catch{throw forbidden(
   'You can only manage users within your own permission and branch access');}}
 module.exports=async app=>{
@@ -272,7 +301,7 @@ module.exports=async app=>{
      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,[reqStr(b.username,'Username',60).toLowerCase(),hash,
      reqStr(b.full_name,'Full name',120),clean(b.email,160),clean(b.mobile,30),role,roleId,
      ['admin','superadmin'].includes(role)?null:branchIds[0],b.status||'active',
-     ['admin','superadmin'].includes(role)?0:(b.can_create_users?1:0),req.user.id],conn);
+     b.can_create_users?1:0,req.user.id],conn);
    await saveAccess(conn,r.insertId,role,branchIds,grantPerms);
    return{id:r.insertId,roleId};});
    if(custom)await audit(req,'Role Create',custom.name);
@@ -340,26 +369,44 @@ module.exports=async app=>{
    ||await storedPerms(uid,role);
   const accessChanging=roleChanging||!!b.permissions||!!b.preset
    ||branchSupplied;
-  // Permission rule: ONLY Super Admin can change any user's
-  // permission (ticks, role, branch access, can-create flag), and
-  // Super Admin cannot change their OWN permission. Re-sending the
-  // same ticks (name/password edit) is not a permission change.
+  // Hierarchy: Super Admin is top and cannot change his own role,
+  // ticks or Can Create flag. Only Super Admin changes an Admin
+  // user's role/ticks/Can Create flag. Admin/Lokman manages non-Admin
+  // users below him; a non-Admin creator manages only users they
+  // created (manageGuard). Re-sending the same ticks/flag (name or
+  // password edit) is not a permission change, and preserving an
+  // existing grant is not a new grant — only additions are subset-
+  // checked, so revoking Can Create or removing ticks always works.
   const existingEffective=await effectivePerms(target);
   const branchChanging=branchSupplied
    &&!['admin','superadmin'].includes(role)
    &&JSON.stringify([...branchIds].sort((a,b2)=>a-b2))
     !==JSON.stringify([...existingBranchIds].sort((a,b2)=>a-b2));
+  const existingCanCreate=target.role==='superadmin'?true
+   :!!target.can_create_users;
+  const resultingCanCreate=target.role==='superadmin'?true
+   :b.can_create_users!==undefined?!!b.can_create_users
+   :existingCanCreate;
   const canCreateChanging=b.can_create_users!==undefined
-   &&!['admin','superadmin'].includes(role)
-   &&!!b.can_create_users!==!!target.can_create_users;
+   &&!!b.can_create_users!==existingCanCreate;
   const permChanging=roleChanging||branchChanging||canCreateChanging
    ||(explicitPerms&&permsKey(explicitPerms)!==permsKey(existingEffective));
   if(permChanging&&uid===Number(req.user.id))
-   throw forbidden('Super Admin cannot change their own permission');
-  if(permChanging&&!isSuper(req))
-   throw forbidden('Only Super Admin can change user permission');
-  enforceGrant(req,role,branchIds,accessChanging?resultingPerms:{},
-   !!b.can_create_users);
+   throw forbidden(isSuper(req)
+    ?'Super Admin cannot change their own permission'
+    :'You cannot change your own role, permission or Can Create User ID access');
+  if(permChanging&&target.role==='admin'&&!isSuper(req))
+   throw forbidden('Only Super Admin can change an Admin user permission');
+  const addedPerms={};
+  if(explicitPerms)for(const [page,acts]of Object.entries(explicitPerms)){
+   const added=acts.filter(a=>!(existingEffective[page]||[]).includes(a));
+   if(added.length)addedPerms[page]=added;}
+  const addedBranchIds=branchChanging
+   ?branchIds.filter(bid=>!existingBranchIds.includes(bid)):[];
+  const grantingYes=canCreateChanging&&resultingCanCreate;
+  if(!isSuper(req)&&(roleChanging||grantingYes
+   ||Object.keys(addedPerms).length||addedBranchIds.length))
+   enforceGrant(req,role,addedBranchIds,addedPerms,grantingYes);
   if(custom)assertRolePermsView(resultingPerms);
   let createdRoleId=null;
   await tx(async conn=>{
@@ -373,7 +420,7 @@ module.exports=async app=>{
      b.mobile!==undefined?clean(b.mobile,30):target.mobile,role,
      custom?createdRoleId:resolved.roleId,
      ['admin','superadmin'].includes(role)?null:branchIds[0],b.status||target.status,
-     ['admin','superadmin'].includes(role)?0:(b.can_create_users!==undefined?(b.can_create_users?1:0):target.can_create_users),uid],conn);
+     resultingCanCreate?1:0,uid],conn);
    if(b.password){await q(`UPDATE users SET password_hash=? WHERE id=?`,
     [await hashPassword(b.password),uid],conn);
     await revokeAllSessions(uid,'password',conn);}

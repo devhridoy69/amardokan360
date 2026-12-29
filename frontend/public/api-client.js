@@ -975,7 +975,7 @@
         // Admin saves an explicit tick set for that Admin user.
         if(role==="Admin"&&!Object.keys(p).length&&window.allPerms)p=window.allPerms();
         return p;})(),
-      canCreateUsers: role === "Admin" || role === "Super Admin" || !!u.can_create_users,
+      canCreateUsers: role === "Super Admin" || !!u.can_create_users,
       createdBy: u.created_by, passwordSet: true };
   }
   function mapInvoice(r, kind) {
@@ -2467,9 +2467,13 @@
     damages: "productdamage" };
   function permAllowed(k, action) {
     if (typeof window.can !== "function") return true;
-    if (k === "users")
-      return (typeof window.canManageUsers === "function" && canManageUsers()) ||
-        can("users", action);
+    if (k === "users") {
+      if (action === "create") return can("users", "create");
+      if (action === "edit")
+        return (typeof window.canManageUsers === "function" && canManageUsers()) ||
+          can("users", "edit");
+      return can("users", action);
+    }
     if (k === "collections" && action === "create")
       return can("customerdue", "create") ||
         can("customerlist", "create");

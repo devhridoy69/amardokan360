@@ -18,7 +18,7 @@ async function publicUser(u){
  return{id:u.id,username:u.username,full_name:u.full_name,
   email:u.email||null,mobile:u.mobile||null,role:u.role,
   role_id:u.role_id||null,role_name:roleName,
-  branch_id:u.branch_id,branches,permissions,can_create_users:['admin','superadmin'].includes(u.role)||!!u.can_create_users};}
+  branch_id:u.branch_id,branches,permissions,can_create_users:u.role==='superadmin'||!!u.can_create_users};}
 module.exports=async app=>{
  app.post('/auth/login',{schema:{body:{type:'object',required:['username','password'],
    additionalProperties:false,properties:{username:{type:'string',minLength:1,maxLength:60},

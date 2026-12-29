@@ -155,10 +155,12 @@ test('super admin own ticks locked with explanation',
   assert.ok(boxes.length>100&&boxes.every(cb=>cb.disabled),
    'all permission ticks locked for Super Admin own account');
   assert.equal(w.document.getElementById('uf-can-create').disabled,true);
-  // switching to Staff unlocks ticks for manual selection
+  // switching to Staff unlocks ticks for manual selection, but the
+  // Super Admin own Can Create select stays locked Yes.
   const role=w.document.getElementById('uf-role');
   role.value='Staff';w.document.getElementById('uf-role-search').value='Staff';w.App.userRoleChange('Staff');
   assert.ok(boxes.some(cb=>!cb.disabled),'staff ticks unlocked');
-  assert.equal(w.document.getElementById('uf-can-create').disabled,false);
+  assert.equal(w.document.getElementById('uf-can-create').disabled,true);
+  assert.equal(w.document.getElementById('uf-can-create').value,'1');
  }finally{close();}
 });

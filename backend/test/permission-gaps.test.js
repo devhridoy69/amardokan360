@@ -48,7 +48,10 @@ test('discount own endpoint; stock sync never sends discount',()=>{
 test('users/branches checkbox backend, migration preserves print',()=>{
  const users=fs.readFileSync(path.join(root,'backend/src/routes/users.js'),'utf8');
  const branches=fs.readFileSync(path.join(root,'backend/src/routes/branches.js'),'utf8');
- assert.ok(users.includes("can(req.user,'users','create')"));
+ // Can Create is explicit flag authority; users:create tick alone
+ // does not bypass No. Delete remains a tick-gated action.
+ assert.ok(users.includes('const canCreate=req=>hasCreateFlag(req)'));
+ assert.ok(!users.includes("can(req.user,'users','create')"));
  assert.ok(users.includes("can(req.user,'users','delete')"));
  assert.ok(!branches.includes('adminOnly,requirePerm'));
  const mig=fs.readFileSync(path.join(root,

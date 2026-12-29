@@ -3258,7 +3258,7 @@ migrateDemoState();
 initSecuritySession();
 function isAdminOnlyAction(route,action){
  return route==="adminpanel"||route==="serverinfo"}
-function canManageUsers(u){u=u||currentUser();return !!u&&u.status==="Active"&&(["Admin","Super Admin"].includes(u.role)||!!u.canCreateUsers||can("users","create",u)||can("users","edit",u))}
+function canManageUsers(u){u=u||currentUser();return !!u&&u.status==="Active"&&(["Admin","Super Admin"].includes(u.role)||!!u.canCreateUsers||can("users","edit",u))}
 function requireUserManager(label){if(SESSION_AUTH&&canManageUsers())return true;
  toast("User creation is not allowed for your account — ask Admin");return false}
 function canExchangeReturn(kind,user){var u=user||currentUser();if(!u||u.status!=="Active")return false;
@@ -3292,7 +3292,11 @@ function dashCard(key,user){var u=user||currentUser();if(!u||u.status!=="Active"
  return (DASH_LEGACY[key]||[]).some(function(pg){return (perms[pg]||[]).indexOf("view")>=0})}
 function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user||currentUser();if(!u||u.status!=="Active")return false;
  if(u.role==="Super Admin")return true;
- if(route==="users"&&u.canCreateUsers&&(action==="view"||action==="create"||action==="edit"))return true;
+ /* Can Create User ID is explicit: Admin role or a users:create
+    tick never bypasses No. Admin keeps view/edit management. */
+ if(route==="users"&&action==="create")return !!u.canCreateUsers;
+ if(route==="users"&&(action==="view"||action==="edit")
+  &&(["Admin","Super Admin"].includes(u.role)||u.canCreateUsers))return true;
  if(isAdminOnlyAction(route,action))return false;
  var p=(u.permissions||{})[route];if(p&&p.indexOf(action)>=0)return true;
  if(route.indexOf("dashcard_")===0&&action==="view")return dashCard(route.slice(9),u);
@@ -11767,31 +11771,38 @@ var App={
     return '<div class="perm-page" data-search="'+esc(search)+'">'+
      '<label class="perm-page-name"><input type="checkbox" class="perm-page-check" data-route="'+route+'" aria-label="'+esc(pg[1])+' all permissions"'+(allOn?" checked":"")+' onchange="App.permPageToggle(this)">'+esc(pg[1])+'</label>'+
      '<div class="perm-actions">'+acts.map(function(a){
-       var locked=(!["Admin","Super Admin"].includes(currentUser().role)&&!can(route,a))
+       /* Grant only own subset: ticks the editor does not hold are
+          locked. An existing locked tick stays checked so a Can
+          Create revoke/name edit does not silently strip it. */
+       var locked=(currentUser().role!=="Super Admin"&&!can(route,a))
         ||((route==="adminpanel"||route==="serverinfo")&&!(r&&["Admin","Super Admin"].includes(r.role)));
-       return '<label class="perm-act-lab"><input type="checkbox" class="perm-act" data-route="'+route+'" data-action="'+a+'" aria-label="'+esc(pg[1])+" "+esc(actionLabel(route,a))+'"'+(mine.indexOf(a)>=0&&!locked?" checked":"")+(locked?' disabled data-locked="1"':"")+' onchange="App.permChanged()">'+esc(actionLabel(route,a))+'</label>'}).join("")+'</div></div>'}).join("");
+       return '<label class="perm-act-lab"><input type="checkbox" class="perm-act" data-route="'+route+'" data-action="'+a+'" aria-label="'+esc(pg[1])+" "+esc(actionLabel(route,a))+'"'+(mine.indexOf(a)>=0?" checked":"")+(locked?' disabled data-locked="1"':"")+' onchange="App.permChanged()">'+esc(actionLabel(route,a))+'</label>'}).join("")+'</div></div>'}).join("");
    return '<section class="perm-mod" data-mod="'+m.key+'"><div class="perm-mod-head">'+
     '<label><input type="checkbox" class="perm-mod-check" data-mod="'+m.key+'" aria-label="'+esc(m.label)+' module all permissions" onchange="App.permModuleToggle(this)"><span class="mic">'+ic(m.icon)+'</span>'+esc(m.label)+'</label>'+
     '<span class="perm-mod-count" data-mod-count="'+m.key+'"></span>'+
     '<button type="button" class="perm-collapse" aria-label="'+esc(m.label)+' expand/collapse" onclick="App.permCollapse(this)">'+ic("chev")+'</button></div>'+
     '<div class="perm-pages">'+pages+'</div></section>'}).join("");
-  var _roleOpts=roleList().filter(function(x){return x.slug!=="custom"&&x.slug!=="superadmin"&&(["Admin","Super Admin"].includes(currentUser().role)||x.slug!=="admin")});
+  var _roleOpts=roleList().filter(function(x){return x.slug!=="custom"&&x.slug!=="superadmin"&&(currentUser().role==="Super Admin"||x.slug!=="admin"||(r&&r.role==="Admin"))});
   var _selRole=r&&r.role==="Super Admin"?null:(_roleOpts.filter(function(x){
    var _known=r&&r.roleId&&roleList().some(function(y){return String(y.id)===String(r.roleId)});
    return r?(_known?String(x.id)===String(r.roleId):(x.isSystem&&roleOptionValue(x)===r.role)):roleOptionValue(x)==="Staff"})[0]||_roleOpts[0]);
   var _roleValue=r&&r.role==="Super Admin"?"Super Admin":(_selRole?roleOptionValue(_selRole):"Staff");
   var _roleName=r&&r.role==="Super Admin"?"Super Admin":(_selRole?_selRole.name:"Staff");
   var _permLocked=!!(r&&(r.role==="Super Admin"||(r.role==="Admin"&&currentUser().role!=="Super Admin")));
+  var _roleLocked=!!(r&&(r.role==="Super Admin"||(r.role==="Admin"&&currentUser().role!=="Super Admin")));
+  /* A No grantor cannot grant Yes; if the target already has Yes,
+     the select stays enabled so No can revoke it. */
+  var _canCreateLocked=_permLocked||(!currentUser().canCreateUsers&&!(r&&r.canCreateUsers));
   var body='<form onsubmit="return App.saveUser(event,\''+(id||"")+'\')"><div class="grid2r">'+
    '<div class="field"><label class="fl">User ID*</label><input class="in" id="uf-userid" aria-label="User ID" required placeholder="User ID" value="'+esc(r?r.userId:"")+'"'+(r?" readonly":"")+'><div class="helper">Unique ID — used to search Activity Logs.'+(r?" (ID cannot be changed)":"")+'</div></div>'+
    '<div class="field"><label class="fl">Full Name*</label><input class="in" id="uf-name" aria-label="Full Name" required maxlength="120" placeholder="Full name" value="'+esc(r?r.name:"")+'"></div>'+
    '<div class="field"><label class="fl">Mobile</label><input class="in" id="uf-contact" aria-label="Mobile" maxlength="30" placeholder="Mobile" value="'+esc(r?(r.mobile!=null?r.mobile:(String(r.contact||"").indexOf("@")>=0?"":r.contact||"")):"")+'"></div>'+
    '<div class="field"><label class="fl">Email</label><input class="in" id="uf-email" aria-label="Email" maxlength="160" placeholder="Email" value="'+esc(r?(r.email||(String(r.contact||"").indexOf("@")>=0?r.contact:"")):"")+'"></div>'+
    '<div class="field"><label class="fl">Role*</label><div class="withplus"><div class="ddwrap" style="flex:1;min-width:0">'+
-    '<input class="in" id="uf-role-search" aria-label="Role" placeholder="Search role" autocomplete="off" value="'+esc(_roleName)+'"'+(r&&r.role==="Super Admin"?" disabled":"")+
+    '<input class="in" id="uf-role-search" aria-label="Role" placeholder="Search role" autocomplete="off" value="'+esc(_roleName)+'"'+(_roleLocked?" disabled":"")+
     ' onfocus="App.roleSearch(this.value)" onclick="App.roleSearch(this.value)" oninput="App.roleSearch(this.value)" onkeydown="if(App.ddKey(event,\'ddlist-role\'))return;if(event.key===\'Enter\'){event.preventDefault();App.roleAddFromUser(this.value)}">'+
     '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-role" hidden></div></div>'+
-    (["Admin","Super Admin"].includes(currentUser().role)&&!(r&&r.role==="Super Admin")?'<button type="button" class="plusbtn" aria-label="Add Role" title="Add Role" onclick="App.roleAddFromUser()">'+ic("plus")+'</button>':"")+'</div>'+
+    (["Admin","Super Admin"].includes(currentUser().role)&&!_roleLocked?'<button type="button" class="plusbtn" aria-label="Add Role" title="Add Role" onclick="App.roleAddFromUser()">'+ic("plus")+'</button>':"")+'</div>'+
     '<input type="hidden" id="uf-role" value="'+esc(_roleValue)+'">'+
     '<div class="helper">Role is a title only. Search and select, or type a new name and press + to add it. Permissions are not auto-selected — tick them manually below.</div></div>'+
    '<div class="field"><label class="fl">Branch Access*</label><div class="branch-access" id="uf-branch-access">'+
@@ -11802,10 +11813,10 @@ var App={
    '<div class="field"><label class="fl">Password'+(r?"":"*")+'</label><input class="in" id="uf-password" aria-label="Password" type="password" '+(r?"":"required ")+'placeholder="'+(r?"New password (blank = keep current)":"Password")+'" autocomplete="new-password" oninput="App.passwordMeter(this.value)"><div class="pw-meter"><i id="uf-pw-bar"></i></div><div class="helper" id="uf-pw-help">Use any password you like. Passwords are never shown or saved.</div></div>'+
    '<div class="field"><label class="fl">Status</label><select class="in" id="uf-status" aria-label="Status">'+
     ["Active","Inactive"].map(function(x){return '<option'+(r&&r.status===x?" selected":"")+">"+x+"</option>"}).join("")+'</select></div>'+
-   '<div class="field"><label class="fl">Can Create User ID?</label><select class="in" id="uf-can-create" aria-label="Can create user ID" data-orig-admin="'+(r&&["Admin","Super Admin"].includes(r.role)?"1":"0")+'" data-orig-value="'+(r&&r.canCreateUsers?"1":"0")+'"'+(r&&["Admin","Super Admin"].includes(r.role)?" disabled":"")+'>'+
+   '<div class="field"><label class="fl">Can Create User ID?</label><select class="in" id="uf-can-create" aria-label="Can create user ID" data-orig-value="'+(r&&r.canCreateUsers?"1":"0")+'" data-can-create-locked="'+(_canCreateLocked?"1":"0")+'"'+(_canCreateLocked?" disabled":"")+'>'+
     '<option value="0"'+(!(r&&r.canCreateUsers)?" selected":"")+'>No</option>'+
     '<option value="1"'+(r&&r.canCreateUsers?" selected":"")+'>Yes — can create users (only own permissions/branches)</option>'+
-    '</select><div class="helper">If Yes, this user can create new IDs, but cannot grant anything beyond their own permissions or branches. Only an Admin can grant the Admin role.</div></div></div>'+
+    '</select><div class="helper">If Yes, this user can create new IDs, but cannot grant anything beyond their own permissions or branches. Only Super Admin can grant the Admin role.</div></div></div>'+
    '<div class="modhead"><h2 class="sec" style="margin:0">'+ic("shield")+' Permission Access — Select Individually*</h2></div>'+
    '<p class="helper">Module &gt; Page &gt; Action — the user can only do what you allow. Module checkbox = whole module, page checkbox = all actions on that page, or tick each action separately. Without View, the page is hidden.</p>'+
    '<p class="helper" id="perm-admin-note" style="display:'+(_permLocked?"block":"none")+'"><b>Super Admin always has all permissions and cannot change their own permission.</b> Only Super Admin can change Admin permission ticks — those ticks save to the database.</p>'+
@@ -11829,9 +11840,9 @@ var App={
   var note=document.getElementById("perm-admin-note");
   if(note)note.style.display=isAdminRole?"block":"none";
   var cc=document.getElementById("uf-can-create");
-  if(cc){if(isAdminRole){cc.value="1";cc.disabled=true}
-   else{cc.disabled=false;
-    cc.value=cc.getAttribute("data-orig-admin")==="1"?"0":(cc.getAttribute("data-orig-value")||"0")}}},
+  /* Stored value is never reset here: Admin Yes/No must persist and
+     reopen exactly as saved. */
+  if(cc)cc.disabled=!!isAdminRole||cc.getAttribute("data-can-create-locked")==="1"},
  permCollapse:function(btn){var sec=btn.closest(".perm-mod");if(sec)sec.classList.toggle("closed")},
  permSearch:function(q){q=String(q||"").trim().toLowerCase();
   document.querySelectorAll(".perm-mod").forEach(function(sec){
@@ -11889,7 +11900,7 @@ var App={
  userRoleChange:function(role){
   var all=document.getElementById("uf-all-branches");
   if(["Admin","Super Admin"].includes(role)){if(all){all.checked=true;App.userAllBranchesToggle(all)}
-   App.permAdminLock(role==="Super Admin"||currentUser().role!=="Super Admin");return}
+   App.permAdminLock(role==="Super Admin"||(role==="Admin"&&currentUser().role!=="Super Admin"));return}
   App.permAdminLock(false);
   document.querySelectorAll(".uf-branch").forEach(function(x){x.disabled=false});
   /* Role is a title only: selecting it never auto-ticks or clears
@@ -11902,7 +11913,7 @@ var App={
    :(roleList().filter(function(x){return roleOptionValue(x)===_h.value})[0]||{}).name):"";
   if(q&&q===String(_sel||"").toLowerCase()){q="";qRaw=""}
   var rows=roleList().filter(function(x){return x.slug!=="custom"&&x.slug!=="superadmin"
-   &&(["Admin","Super Admin"].includes(currentUser().role)||x.slug!=="admin")
+   &&(currentUser().role==="Super Admin"||x.slug!=="admin")
    &&(!q||x.name.toLowerCase().indexOf(q)>=0)});
   var exact=roleList().some(function(x){return x.name.toLowerCase()===q});
   list.innerHTML=rows.map(function(x){var v=roleOptionValue(x);
@@ -12032,14 +12043,19 @@ var App={
   if(password.length>128){toast("Password is too long — maximum 128 characters");return false}
   if((!id||password)&&!passwordStrength(password).ok){
    toast("Enter a password (maximum 128 characters)");return false}
-  var canCreateUsers=val("uf-can-create")==="1";
-  if(!["Admin","Super Admin"].includes(currentUser().role)){ /* delegated limit (server also enforces) */
-   if(["Admin","Super Admin"].includes(role)){toast("Only Admin can create an Admin user");return false}
-   Object.keys(permissions).forEach(function(rt){
-    permissions[rt]=permissions[rt].filter(function(a){return can(rt,a)});
-    if(!permissions[rt].length&&rt.indexOf("dashcard_")!==0)delete permissions[rt]});
-   shopIds=shopIds.filter(function(x){return userCanBranch(currentUser(),x)});
-   if(!shopIds.length){toast("Select at least one branch you have access to");return false}}
+  var canCreateUsers=role==="Super Admin"?true:val("uf-can-create")==="1";
+  var _targetForRole=id?S.users.filter(function(u){return u.id===id})[0]:null;
+  if(role==="Admin"&&currentUser().role!=="Super Admin"
+   &&!(_targetForRole&&_targetForRole.role==="Admin")){
+   toast("Only Super Admin can create or promote an Admin user");return false}
+  if(role==="Super Admin"&&!(_targetForRole&&_targetForRole.role==="Super Admin")){
+   toast("Super Admin already exists — another Super Admin cannot be created");return false}
+  if(canCreateUsers&&!currentUser().canCreateUsers
+   &&!(_targetForRole&&_targetForRole.canCreateUsers)){
+   toast("You cannot grant user-creation permission");return false}
+  /* Excess permission/branch is not silently stripped here; locked
+     ticks prevent it in the form and the backend rejects it with a
+     clear English popup if the payload is manipulated. */
   var viewCount=Object.keys(permissions).filter(function(r){return permissions[r].indexOf("view")>=0}).length;
   if(!viewCount){toast("Allow View permission for at least one page");return false}
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
@@ -12052,11 +12068,12 @@ var App={
      S.users.filter(function(u){return ["Admin","Super Admin"].includes(u.role)&&u.status==="Active"}).length<=1){
    toast("The last active Admin cannot be demoted or deactivated");return false}
   var data={id:id,userId:userId,name:name,contact:contact,mobile:mobile,email:email,role:role,roleId:roleId,roleName:roleName,customRoleName:customRoleName,customRoleBase:customRoleBase,password:password,
-   status:status,shopId:shopId,shopIds:shopIds,permissions:permissions,canCreateUsers:["Admin","Super Admin"].includes(role)?false:canCreateUsers};
+   status:status,shopId:shopId,shopIds:shopIds,permissions:permissions,canCreateUsers:canCreateUsers};
   var permChanged=r&&!(["Admin","Super Admin"].includes(r.role)&&["Admin","Super Admin"].includes(role))
    &&JSON.stringify(r.permissions||{})!==JSON.stringify(permissions);
   var branchChanged=r&&JSON.stringify(userShopIds(r))!==JSON.stringify(shopIds);
-  var sensitive=!r&&["Admin","Super Admin"].includes(role)||r&&!["Admin","Super Admin"].includes(r.role)&&["Admin","Super Admin"].includes(role)||permChanged||branchChanged||
+  var canCreateChanged=r&&!!r.canCreateUsers!==canCreateUsers;
+  var sensitive=!r&&["Admin","Super Admin"].includes(role)||r&&!["Admin","Super Admin"].includes(r.role)&&["Admin","Super Admin"].includes(role)||permChanged||branchChanged||canCreateChanged||(r&&r.role!==role)||
    r&&r.status!==status||!!password;
   if(sensitive){
    App._pendingUser=data;

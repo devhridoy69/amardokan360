@@ -338,16 +338,12 @@ test('user PUT partial: contact fields and role/role_id rules',async()=>{
  r=await put({role:'manager'});
  assert.equal(r.statusCode,200,r.body);
  assert.equal(u().role,'manager');assert.equal(u().role_id,10);
- // Permission rule: plain Admin cannot change role/permission;
- // only Super Admin can (and never their own).
- r=await put({role_id:null});
- assert.equal(r.statusCode,403,r.body);
- assert.match(r.body,/Only Super Admin can change user permission/);
- state.users.get(1).role='superadmin';
- // explicit role_id null clears, base role preserved (not forced staff)
+ // Hierarchy: Admin/Lokman can change a non-Admin user below him;
+ // explicit role_id null clears, base role preserved (not forced staff).
  r=await put({role_id:null});
  assert.equal(r.statusCode,200,r.body);
  assert.equal(u().role,'manager');assert.equal(u().role_id,null);
+ state.users.get(1).role='superadmin';
  // reassign custom role, then base-role change clears it
  r=await put({role_id:10});
  assert.equal(u().role,'manager');assert.equal(u().role_id,10);

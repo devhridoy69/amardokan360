@@ -23,17 +23,17 @@ test('permission catalog: new pages match frontend, points removed',()=>{
  assert.equal(PAGES.dashboard.selfdashboard,'v');
  assert.equal(PAGES.dashboard.branchdashboard,'v');
  assert.equal(PAGES.invoice.bookingcash,'vp');
- assert.equal(PAGES.crm.supplierrefund,'vcedp');
- assert.equal(PAGES.crm.openingdue,'ve');
+ assert.equal(PAGES.crm.supplierrefund,'vp');
+ assert.equal(PAGES.crm.openingdue,'e');
  assert.equal(PAGES.purchase.purchaserequisition,'vcedp');
- assert.equal(PAGES.purchase.purchasereturnlist,'vcedp');
- assert.equal(PAGES.settings.backup,'vce');
+ assert.equal(PAGES.purchase.purchasereturnlist,'vp');
+ assert.equal(PAGES.settings.backup,'ve');
  assert.equal(ALL.loyaltypoints,undefined);
  assert.deepEqual(sanitizePerms({loyaltypoints:['view','edit']},'staff'),{});
  assert.deepEqual(sanitizePerms({backup:['view','create','edit','delete']},'staff'),
-  {backup:['view','create','edit']});
+  {backup:['view','edit']});
  assert.deepEqual(sanitizePerms({openingdue:['view','edit','create']},'staff'),
-  {openingdue:['view','edit']});
+  {openingdue:['edit']});
 });
 
 test('dashboard scope: self / branch / both / legacy home',()=>{
@@ -42,12 +42,13 @@ test('dashboard scope: self / branch / both / legacy home',()=>{
  assert.equal(dashboardScope({role:'staff',permissions:
   {selfdashboard:['view'],branchdashboard:['view']}}).mode,'both');
  assert.equal(dashboardScope({role:'staff',permissions:{}}).mode,'none');
- // legacy home-only: staff=self, manager=branch; explicit tick wins
- assert.equal(dashboardScope({role:'staff',permissions:{home:['view']}}).mode,'self');
- assert.equal(dashboardScope({role:'manager',permissions:{home:['view']}}).mode,'branch');
+ // tick only (legacy home derivation is migration-backfilled)
+ assert.equal(dashboardScope({role:'staff',permissions:{home:['view']}}).mode,'none');
+ assert.equal(dashboardScope({role:'manager',permissions:{home:['view']}}).mode,'none');
  assert.equal(dashboardScope({role:'staff',permissions:
   {home:['view'],branchdashboard:['view']}}).mode,'branch');
- assert.equal(dashboardScope({role:'admin',permissions:{}}).mode,'both');
+ assert.equal(dashboardScope({role:'admin',permissions:{}}).mode,'none');
+ assert.equal(dashboardScope({role:'superadmin',permissions:{}}).mode,'both');
  assert.ok(preset('staff').selfdashboard.includes('view'));
  assert.ok(!preset('staff').branchdashboard);
  assert.ok(preset('manager').branchdashboard.includes('view'));
@@ -57,7 +58,7 @@ test('dashboard scope: self / branch / both / legacy home',()=>{
 test('grant beyond own permissions is excess',()=>{
  assert.deepEqual(excessPerms({openingdue:['edit']},
   {openingdue:['view']}),['openingdue:edit']);
- assert.deepEqual(excessPerms({backup:['create']},{}),['backup:create']);
+ assert.deepEqual(excessPerms({backup:['view']},{}),['backup:view']);
  assert.deepEqual(excessPerms({home:['view']},{home:['view']}),[]);
 });
 

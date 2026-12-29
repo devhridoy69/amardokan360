@@ -7,10 +7,7 @@ const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange
  ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId,
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
 const {can,canCustomDiscount}=require('../permissions');
-const canSeeCost=u=>['superadmin','admin'].includes(u.role)
- ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
- ||can(u,'newproduct','create')||can(u,'newproduct','edit')
- ||can(u,'salesprofit','view')||can(u,'costprice','view');
+const canSeeCost=u=>u.role==='superadmin'||can(u,'costprice','view');
 const {cents,taka}=require('../money');
 const {idemBegin,idemComplete}=require('../idempotency');
 const {assertDatesOpen}=require('../locked');
@@ -842,7 +839,7 @@ module.exports=async app=>{
  // Due collection: selected invoice = that invoice only; no selection
  // = opening -> oldest invoice OF THIS BRANCH. Cross-branch party or
  // selected invoice is blocked; cap is this branch's payable due.
- app.post('/collections',{preHandler:requireAnyPerm([['customerdue','create'],['customerlist','create']])},async(req,reply)=>{
+ app.post('/collections',{preHandler:requirePerm('customerdue','create')},async(req,reply)=>{
   const customerId=reqId(req.body.customer_id,'Customer');
   const amountC=cents(req.body.amount);if(amountC<=0)throw bad('Collection amount required');
   const branchId=await moneyBranch(req,req.body.branch_id,[req.body.account_id]);

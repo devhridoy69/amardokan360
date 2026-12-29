@@ -3,6 +3,7 @@
    Stubs src/db in the require cache before loading the app, then drives
    GET /api/bootstrap + supplier-groups via app.inject with real JWTs. */
 const test=require('node:test');const assert=require('node:assert');
+const {preset}=require('../src/permissions');
 const settingsStore={business_info:{name:'Lokman Super Shop'},
  loyalty:{enabled:true,money_amount:50,points:2,validity_days:90,expiry_date:null},
  supplier_groups:['Wholesale'],expense_heads:['Rent'],
@@ -15,7 +16,7 @@ function handler(sql,params=[]){
   return{insertId:99,affectedRows:1};}
  if(s.includes('FROM users u LEFT JOIN roles')){ // middleware requireAuth
   if(params[0]===1)return[{id:1,username:'admin',full_name:'Admin',role:'admin',
-   branch_id:null,status:'active',token_version:0,branch_ids:null,perms:null}];
+   branch_id:null,status:'active',token_version:0,branch_ids:null,perms:preset('all')}];
   return[{id:2,username:'staff1',full_name:'Staff One',role:'staff',
    branch_id:2,status:'active',token_version:0,branch_ids:[2],
    perms:{home:['view'],newinvoice:['view','create'],invoicelist:['view'],
@@ -128,7 +129,7 @@ test('bootstrap: admin gets every section in one response',async()=>{
  assert.deepEqual(b.drafts,[]);
  assert.equal(b.settings.secret_internal_key,'must-not-leak-to-staff');
  assert.equal(b.loyalty.money_amount,50);
- assert.equal(b.loyalty_history.length,1);
+ assert.equal(b.loyalty_history.length,0); // points removed
  assert.deepEqual(b.product_groups,[{id:1,name:'Snacks'}]);
  assert.deepEqual(b.supplier_groups,[{name:'General'},{name:'Wholesale'}]);
  assert.deepEqual(b.expense_heads,[{name:'Rent'}]);

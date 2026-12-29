@@ -8,10 +8,7 @@ const {checkPassword}=require('../auth');
 const {cents,taka}=require('../money');
 // Cost strict: admin/manager, purchase(-list) view, newproduct
 // create/edit, or salesprofit view only.
-const canSeeCost=u=>['superadmin','admin'].includes(u.role)
- ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
- ||can(u,'newproduct','create')||can(u,'newproduct','edit')
- ||can(u,'salesprofit','view')||can(u,'costprice','view');
+const canSeeCost=u=>u.role==='superadmin'||can(u,'costprice','view');
 const maskCost=(req,rows,keys)=>{if(!canSeeCost(req.user))
  for(const r of [].concat(rows||[]))for(const k of keys)if(k in r)r[k]=0;
  return rows;};
@@ -878,7 +875,7 @@ module.exports=async app=>{
   business:'businessinfo',business_info:'businessinfo',shop:'businessinfo',
   logo:'businessinfo',receipt:'businessinfo',vat:'businessinfo',
   currency:'businessinfo',default_account:'businessinfo',
-  default_customer:'businessinfo',loyalty:'loyaltypoints',
+  default_customer:'businessinfo',
   income_heads:'incomehead',expense_heads:'expensehead',
   expense_subheads:'expensesubhead',supplier_groups:'supplier',
   menu_layout:'menulayout'};
@@ -887,17 +884,22 @@ module.exports=async app=>{
   const rows=await q(`SELECT k,v FROM settings`);const out={};
   for(const r of rows){
    const page=settingPage(r.k);
-   if(!['admin','superadmin'].includes(req.user.role)&&!(page&&can(req.user,page,'view')))continue;
+   // Known setting page needs its view tick (Admin included, so
+   // unticking is effective); unknown keys stay Admin/Super Admin.
+   if(page?!can(req.user,page,'view')
+    :!['admin','superadmin'].includes(req.user.role))continue;
    try{out[r.k]=JSON.parse(r.v);}catch{out[r.k]=r.v;}}
-  if(!['admin','superadmin'].includes(req.user.role)&&!Object.keys(out).length
-   &&!Object.values(SETTING_KEY_PAGE).some(p=>can(req.user,p,'view')))
+  if(!Object.keys(out).length
+   &&!Object.values(SETTING_KEY_PAGE).some(p=>can(req.user,p,'view'))
+   &&!['admin','superadmin'].includes(req.user.role))
    throw forbidden('Permission required — ask Admin');
   return{settings:out};});
  app.put('/settings/:key',async req=>{
   const key=clean(req.params.key,80);
   if(!/^[a-z0-9_]+$/i.test(key))throw bad('Invalid setting key');
   const page=settingPage(key);
-  if(!['admin','superadmin'].includes(req.user.role)&&!(page&&can(req.user,page,'edit')))
+  if(page?!can(req.user,page,'edit')
+   :!['admin','superadmin'].includes(req.user.role))
    throw forbidden(page?'Permission required — ask Admin'
     :'Only Admin can change this setting');
   if(key==='menu_layout'&&req.body?.value!=null){
@@ -983,8 +985,6 @@ module.exports=async app=>{
    let curDeleted=[];
    try{const cv=curRow?JSON.parse(curRow.v):null;
     if(cv&&Array.isArray(cv.deleted))curDeleted=cv.deleted;}catch{}
-   if(curDeleted.length&&!['admin','superadmin'].includes(req.user.role))
-    throw forbidden('Only Admin can delete a module');
    // Reset to Default must not restore deleted modules: keep the
    // deleted history list in the stored layout.
    if(curDeleted.length)req.body.value={categories:[],deleted:curDeleted};

@@ -62,23 +62,21 @@ test('numeric/date/array validation helpers reject coercion traps', () => {
   assert.match(mw, /\.map\(id\)\.filter\(Boolean\)/);
 });
 
-test('B5 backup permission split: download view/create, restore edit/delete', () => {
+test('B5 backup permission split: download view, restore edit', () => {
   assert.equal(system.backupActionsAllowed(['view'], 'download'), true);
-  assert.equal(system.backupActionsAllowed(['create'], 'download'), true);
+  assert.equal(system.backupActionsAllowed(['create'], 'download'), false);
   assert.equal(system.backupActionsAllowed(['view'], 'restore'), false);
   assert.equal(system.backupActionsAllowed(['edit'], 'restore'), true);
-  assert.equal(system.backupActionsAllowed(['delete'], 'restore'), true);
+  assert.equal(system.backupActionsAllowed(['delete'], 'restore'), false);
   assert.equal(system.backupActionsAllowed([], 'download'), false);
   assert.equal(system.backupActionsAllowed(null, 'restore'), false);
   const src = read('backend/src/routes/system.js');
   assert.match(src, /requireBackup\('download'\)/);
   assert.match(src, /requireBackup\('restore'\)/);
-  assert.match(src, /page='backup'/);
   assert.match(src, /audit\(req,'Database Backup'/);
   assert.match(src, /audit\(req,'Database Restore'/);
   assert.match(src, /x-restore-confirm/);
   assert.match(src, /checkPassword/);
-  assert.match(src, /MYSQL_PWD:cfg\.db\.password/);
 });
 
 test('B5 backup filename/args safe, password never on command line', () => {

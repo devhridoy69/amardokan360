@@ -74,7 +74,7 @@ test('offline queue: durable, scoped, sync failed UI, print after queue', () => 
   assert.match(api, /Pending saves cannot be discarded/);
   assert.match(html, /renderSyncFailed/);
   assert.match(html, /syncfailed:renderSyncFailed/);
-  assert.match(html, /\["syncfailed","Sync Failed","vced"\]/);
+  assert.match(html, /\["syncfailed","Sync Failed","ved"\]/);
   assert.match(html, /Retry All/);
   // sale/purchase capture print, release only after server or queue
   assert.match(api, /await queueAdd\(\{ id: body\.idempotency_key/);

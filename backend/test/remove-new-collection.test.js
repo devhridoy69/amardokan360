@@ -24,12 +24,12 @@ test('New Collection absent from menus, permissions and routing',()=>{
 });
 
 test('customer due pay remains via Customer Due / Customer List',()=>{
- assert.match(html,/function canPayDue\(\)\{return can\("customerdue","create"\)\|\|can\("customerlist","create"\)\}/);
+ assert.match(html,/function canPayDue\(\)\{return can\("customerdue","create"\)\}/);
  assert.match(html,/App\.custPayModal/);
- assert.match(sales,/app\.post\('\/collections',\{preHandler:requireAnyPerm\(\[\['customerdue','create'\],\['customerlist','create'\]\]\)\}/);
+ assert.match(sales,/app\.post\('\/collections',\{preHandler:requirePerm\('customerdue','create'\)\}/);
  assert.match(sales,/app\.delete\('\/collections\/:id',\{preHandler:requirePerm\('customerdue','delete'\)\}/);
  assert.match(sales,/app\.get\('\/collections',\{preHandler:requireAnyPerm\(\[\['customerdue','view'\],\['todaysdue','view'\],\['customerlist','view'\]\]\)\}/);
  assert.match(bootstrap,/view\('customerdue'\)\|\|view\('todaysdue'\)\|\|view\('customerlist'\)/);
  assert.doesNotMatch(api,/can\("collection"/);
- assert.ok(ALL.customerdue.includes('delete'));
+ assert.ok(!ALL.customerdue.includes('delete'));
 });

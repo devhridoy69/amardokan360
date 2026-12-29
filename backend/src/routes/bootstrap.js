@@ -10,8 +10,8 @@ const {dhakaToday}=require('../dhaka-date');
    GET /transfers, GET /product-damage. */
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope,entityScope}=require('../middleware');
-const {can,sanitizePerms,dashCard,preset}=require('../permissions');
-const {clean,reqStr,notFound,dateRange,audit}=require('../helpers');
+const {can,sanitizePerms,dashCard,preset,dashboardScope}=require('../permissions');
+const {clean,reqStr,notFound,dateRange,audit,conflict}=require('../helpers');
 const {cents,taka}=require('../money');
 const {totalsQueries}=require('../totals');
 const {RESERVED_SQL}=require('../reserve');
@@ -87,15 +87,12 @@ module.exports=async app=>{
    ||view('purchase')||view('advancebooking')
    ||view('purchaserequisition')||can(u,'purchaserequisition','create')
    ||can(u,'purchaserequisition','print');
-  // Cost/buy price strict: admin/manager, purchase(-list) view,
-  // newproduct create/edit, or salesprofit view ONLY. Barcode, stock,
-  // newproduct view, multishopdiscount alone never reveal cost.
-  const canSeeCost=['superadmin','admin'].includes(u.role)
-   ||view('purchase')||view('purchaseinvoicelist')
-   ||can(u,'newproduct','create')||can(u,'newproduct','edit')
-   ||view('salesprofit')||view('costprice');
+  // Cost/buy price strict: Super Admin or explicit Buy/Cost Price
+  // tick ONLY (migration granted it to legacy cost viewers once, so
+  // unticking it now hides cost for Admin/purchase users too).
+  const canSeeCost=u.role==='superadmin'||view('costprice');
   const canBuyPrice=canSeeCost;
-  const canBalanceReport=view('openingclosing')||view('openingbalance')
+  const canBalanceReport=view('openingbalance')
    ||view('closingbalance')||view('statement');
   const canCustomers=view('customerlist')||view('newcustomer')
    ||view('customerdue')||view('todaysdue')||view('newinvoice');
@@ -104,17 +101,36 @@ module.exports=async app=>{
   // other account pickers (POS, due payment, expense, ...) get minimal
   // id/name/branch rows with no balance.
   const canAccountBalance=view('newaccount')||view('statement')
-   ||view('openingclosing')||view('openingbalance')
+   ||view('openingbalance')
    ||view('closingbalance');
   const canAccounts=canAccountBalance||view('newinvoice')
    ||view('expense')||view('transfer')
    ||view('supplierpayment')||view('salary')||view('advancebooking')
    ||view('customerdue')||view('todaysdue')||view('customerlist')
-   ||view('cashiershift')||view('purchase')||view('openingclosing')
+   ||view('cashiershift')||view('purchase')
    ||view('openingbalance')||view('closingbalance');
-  const canUsers=['admin','superadmin'].includes(u.role)||!!u.can_create_users||view('users');
+  const canUsers=['admin','superadmin'].includes(u.role)||!!u.can_create_users
+   ||view('users')||can(u,'users','edit');
+  // Counter boss scope: Admin/Super Admin, or explicit Branch
+  // Dashboard tick (migration grants it to legacy Manager-title
+  // counter users once; role title alone grants nothing).
+  const isBoss=['admin','superadmin'].includes(u.role)
+   ||view('branchdashboard');
+  const dashScope=dashboardScope(u);
+  const selfOnly=dashScope.self&&!dashScope.branch;
+  const selfId=Number(u.id)||0;
+  const sPred=col=>selfOnly?` AND ${col}=${selfId}`:'';
   const dash=view('home');
   const dScope=sc('branch_id'),diScope=sc('i.branch_id'),dsScope=sc('bs.branch_id');
+  const tickViewUsers=view('users')||can(u,'users','edit');
+  const usersWhere=tickViewUsers&&(u.branch_ids||[]).length
+   ?`WHERE u.created_by=? OR u.id=? OR (u.role NOT IN ('admin','superadmin')
+      AND (u.branch_id IN (${u.branch_ids.map(()=>'?').join(',')})
+       OR EXISTS(SELECT 1 FROM user_branches ub2 WHERE ub2.user_id=u.id
+        AND ub2.branch_id IN (${u.branch_ids.map(()=>'?').join(',')}))))`
+   :'WHERE u.created_by=? OR u.id=?';
+  const usersArgs=tickViewUsers&&(u.branch_ids||[]).length
+   ?[u.id,u.id,...u.branch_ids,...u.branch_ids]:[u.id,u.id];
   const [
    branches,users,products,stock,customers,suppliers,accounts,
    invoices,invoiceItems,purchases,purchaseItems,purchaseReturns,collections,expenses,
@@ -140,8 +156,8 @@ module.exports=async app=>{
      (SELECT JSON_ARRAYAGG(ub.branch_id) FROM user_branches ub WHERE ub.user_id=u.id) branch_ids,
      (SELECT JSON_OBJECTAGG(up.page,up.actions) FROM user_permissions up WHERE up.user_id=u.id) permissions
      FROM users u LEFT JOIN branches b ON b.id=u.branch_id LEFT JOIN roles r ON r.id=u.role_id
-     ${['admin','superadmin'].includes(u.role)?'':'WHERE u.created_by=? OR u.id=?'} ORDER BY u.id LIMIT 500`,
-     ['admin','superadmin'].includes(u.role)?[]:[u.id,u.id])),
+     ${['admin','superadmin'].includes(u.role)?'':usersWhere} ORDER BY u.id LIMIT 500`,
+     ['admin','superadmin'].includes(u.role)?[]:usersArgs)),
    // No buy-price permission (e.g. POS-only): minimal product fields
    // with buy_price 0, never the real purchase price.
    P(canTransferProducts,()=>q(canBuyPrice
@@ -342,7 +358,7 @@ module.exports=async app=>{
      FROM barcode_history bh LEFT JOIN users u ON u.id=bh.created_by
      WHERE ${sc('bh.branch_id').sql} ORDER BY bh.id DESC LIMIT 50`,
      sc('bh.branch_id').params)),
-   OPT('loyalty_history',['admin','superadmin'].includes(u.role)||view('loyaltypoints'),()=>q(`SELECT ph.*,c.name customer_name,
+   OPT('loyalty_history',false,()=>q(`SELECT ph.*,c.name customer_name,
      u.full_name created_by_name FROM point_history ph
      JOIN customers c ON c.id=ph.customer_id
      LEFT JOIN users u ON u.id=ph.created_by ORDER BY ph.id DESC LIMIT 100`)),
@@ -353,7 +369,7 @@ module.exports=async app=>{
      COALESCE(SUM(i.total_bill-COALESCE(ex.diff,0)),0)
       -COALESCE((SELECT SUM(r.total_bill) FROM invoices r
          WHERE r.status='returned' AND r.return_date BETWEEN ? AND ?
-          AND ${sc('r.branch_id').sql}),0)
+          AND ${sc('r.branch_id').sql}${sPred('r.returned_by')}),0)
       +COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(
          JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
@@ -362,14 +378,14 @@ module.exports=async app=>{
            CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
            AND inv.status IN ('completed','returned'))
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
-           BETWEEN ? AND ? AND ${sc('l.branch_id').sql}),0)
+           BETWEEN ? AND ? AND ${sc('l.branch_id').sql}${sPred('l.user_id')}),0)
       +COALESCE((SELECT SUM(cl.amount) FROM cash_ledger cl
          JOIN invoices inv ON inv.id=cl.ref_id
           AND inv.status IN ('completed','returned')
          WHERE cl.ref_type='invoice'
           AND cl.type IN ('exchange_payment','exchange_refund')
           AND cl.entry_date BETWEEN ? AND ?
-          AND ${sc('cl.branch_id').sql}
+          AND ${sc('cl.branch_id').sql}${sPred('cl.created_by')}
           AND NOT EXISTS (SELECT 1 FROM activity_logs l2
            WHERE l2.action='Exchange' AND l2.meta IS NOT NULL
             AND CAST(JSON_UNQUOTE(JSON_EXTRACT(l2.meta,'$.invoice_id'))
@@ -379,14 +395,14 @@ module.exports=async app=>{
      COALESCE(SUM(i.total_bill-COALESCE(ex.diff,0)),0) gross_sales,
      COALESCE((SELECT SUM(r.total_bill) FROM invoices r
        WHERE r.status='returned' AND r.return_date BETWEEN ? AND ?
-        AND ${sc('r.branch_id').sql}),0) return_sales,
+        AND ${sc('r.branch_id').sql}${sPred('r.returned_by')}),0) return_sales,
      COALESCE(SUM(i.payment),0) received,COALESCE(SUM(i.due),0) due,
      COUNT(*) invoices,
      COALESCE(SUM((i.total_bill-COALESCE(ex.diff,0))
        -(i.cost_total-COALESCE(ex.cost_diff,0))),0)
       -COALESCE((SELECT SUM(r.total_bill-r.cost_total) FROM invoices r
          WHERE r.status='returned' AND r.return_date BETWEEN ? AND ?
-          AND ${sc('r.branch_id').sql}),0)
+          AND ${sc('r.branch_id').sql}${sPred('r.returned_by')}),0)
       +COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(
          JSON_EXTRACT(l.meta,'$.profit_diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
@@ -395,11 +411,11 @@ module.exports=async app=>{
            CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
            AND inv.status IN ('completed','returned'))
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
-           BETWEEN ? AND ? AND ${sc('l.branch_id').sql}),0) profit,
+           BETWEEN ? AND ? AND ${sc('l.branch_id').sql}${sPred('l.user_id')}),0) profit,
      COALESCE(SUM(i.vat-COALESCE(ex.vat_diff,0)),0)
       -COALESCE((SELECT SUM(r.vat) FROM invoices r
          WHERE r.status='returned' AND r.return_date BETWEEN ? AND ?
-          AND ${sc('r.branch_id').sql}),0)
+          AND ${sc('r.branch_id').sql}${sPred('r.returned_by')}),0)
       +COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(
          JSON_EXTRACT(l.meta,'$.vat_diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
@@ -408,15 +424,15 @@ module.exports=async app=>{
            CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
            AND inv.status IN ('completed','returned'))
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
-           BETWEEN ? AND ? AND ${sc('l.branch_id').sql}),0) vat,
+           BETWEEN ? AND ? AND ${sc('l.branch_id').sql}${sPred('l.user_id')}),0) vat,
      COALESCE(SUM(i.transport-COALESCE(ex.transport_diff,0)),0)
       -COALESCE((SELECT SUM(r.transport) FROM invoices r
          WHERE r.status='returned' AND r.return_date BETWEEN ? AND ?
-          AND ${sc('r.branch_id').sql}),0) transport,
+          AND ${sc('r.branch_id').sql}${sPred('r.returned_by')}),0) transport,
      COALESCE(SUM(i.points_earned-COALESCE(ex.points_diff,0)),0)
       -COALESCE((SELECT SUM(r.points_earned) FROM invoices r
          WHERE r.status='returned' AND r.return_date BETWEEN ? AND ?
-          AND ${sc('r.branch_id').sql}),0)
+          AND ${sc('r.branch_id').sql}${sPred('r.returned_by')}),0)
       +COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(
          JSON_EXTRACT(l.meta,'$.points_diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
@@ -425,7 +441,7 @@ module.exports=async app=>{
            CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
            AND inv.status IN ('completed','returned'))
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
-           BETWEEN ? AND ? AND ${sc('l.branch_id').sql}),0) points
+           BETWEEN ? AND ? AND ${sc('l.branch_id').sql}${sPred('l.user_id')}),0) points
      FROM invoices i LEFT JOIN (SELECT
        CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
        SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff,
@@ -436,7 +452,7 @@ module.exports=async app=>{
       FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
       GROUP BY invoice_id) ex ON ex.invoice_id=i.id
      WHERE i.status IN ('completed','returned')
-      AND i.sale_date BETWEEN ? AND ? AND ${diScope.sql}`,
+      AND i.sale_date BETWEEN ? AND ? AND ${diScope.sql}${sPred('i.created_by')}`,
      [from,to,...sc('r.branch_id').params,from,to,...sc('l.branch_id').params,
       from,to,...sc('cl.branch_id').params,
       from,to,...sc('r.branch_id').params,
@@ -451,26 +467,26 @@ module.exports=async app=>{
      -COALESCE((SELECT SUM(ii2.qty) FROM invoice_items ii2
         JOIN invoices i2 ON i2.id=ii2.invoice_id
         WHERE i2.status='returned' AND i2.return_date BETWEEN ? AND ?
-         AND ${sc('i2.branch_id').sql}),0) qty
+         AND ${sc('i2.branch_id').sql}${sPred('i2.returned_by')}),0) qty
      FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
      WHERE i.status IN ('completed','returned')
-      AND i.sale_date BETWEEN ? AND ? AND ${diScope.sql}`,
+      AND i.sale_date BETWEEN ? AND ? AND ${diScope.sql}${sPred('i.created_by')}`,
      [from,to,...sc('i2.branch_id').params,from,to,...diScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(total_amount),0) total,
      COALESCE(SUM(payment),0) paid FROM purchases
-     WHERE status='completed' AND purchase_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     WHERE status='completed' AND purchase_date BETWEEN ? AND ? AND ${dScope.sql}${sPred('created_by')}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) total FROM expenses
-     WHERE status='active' AND expense_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     WHERE status='active' AND expense_date BETWEEN ? AND ? AND ${dScope.sql}${sPred('created_by')}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(loss_amount),0) total FROM product_damage
-     WHERE damage_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     WHERE damage_date BETWEEN ? AND ? AND ${dScope.sql}${sPred('created_by')}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) total FROM collections
-     WHERE collection_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     WHERE collection_date BETWEEN ? AND ? AND ${dScope.sql}${sPred('created_by')}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) total FROM supplier_payments
-     WHERE payment_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     WHERE payment_date BETWEEN ? AND ? AND ${dScope.sql}${sPred('created_by')}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(amount),0) net,
      COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
@@ -478,7 +494,7 @@ module.exports=async app=>{
       -- Purchase isolation: cash_flow excludes purchase/supplier-payment
       -- ledger rows; balance (net) keeps the full account ledger.
       COALESCE(SUM(CASE WHEN type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete','supplier_refund') THEN amount END),0) flow_net
-     FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND entry_date BETWEEN ? AND ? AND ${dScope.sql}`,
+     FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND entry_date BETWEEN ? AND ? AND ${dScope.sql}${sPred('created_by')}`,
      [from,to,...dScope.params]),null),
    P(dash,()=>one(`SELECT COALESCE(SUM(bs.qty),0) qty,
      COALESCE(SUM(bs.qty*p.buy_price),0) value,COUNT(DISTINCT p.id) products,
@@ -489,7 +505,7 @@ module.exports=async app=>{
      COALESCE(SUM(i.total_bill-COALESCE(ex.diff,0)),0)
       -COALESCE((SELECT SUM(r.total_bill) FROM invoices r
          WHERE r.branch_id=b.id AND r.status='returned'
-          AND r.return_date BETWEEN ? AND ?),0)
+          AND r.return_date BETWEEN ? AND ?${sPred('r.returned_by')}),0)
       +COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(
          JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2)))
          FROM activity_logs l WHERE l.action='Exchange'
@@ -498,11 +514,11 @@ module.exports=async app=>{
            CAST(JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.invoice_id')) AS UNSIGNED)
            AND inv.status IN ('completed','returned')) AND l.branch_id=b.id
           AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
-           BETWEEN ? AND ?),0) today_sales,
+           BETWEEN ? AND ?${sPred('l.user_id')}),0) today_sales,
      COUNT(i.id) today_invoices FROM branches b
      LEFT JOIN invoices i ON i.branch_id=b.id
        AND i.status IN ('completed','returned')
-       AND i.sale_date BETWEEN ? AND ?
+       AND i.sale_date BETWEEN ? AND ?${sPred('i.created_by')}
      LEFT JOIN (SELECT
        CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
        SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff
@@ -519,7 +535,7 @@ module.exports=async app=>{
    // date range or branch switch without another request.
    P(dash,()=>q(`SELECT entry_date,branch_id,account_id,
      COALESCE(SUM(amount),0) net
-     FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND (branch_id IS NULL OR ${dScope.sql})
+     FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND (branch_id IS NULL OR ${dScope.sql})${sPred('created_by')}
      GROUP BY entry_date,branch_id,account_id ORDER BY entry_date`,
      dScope.params),null),
    // Per-account base opening = account opening_balance minus applied
@@ -621,8 +637,7 @@ module.exports=async app=>{
     const bs=sc('o.branch_id');
     const day=/^\d{4}-\d{2}-\d{2}$/.test(req.query.today||'')
      ?req.query.today:dhakaToday();
-    const own=['superadmin','admin','manager'].includes(u.role)
-     ?{sql:'1=1',params:[]}:{sql:'o.salesman_user_id=?',params:[u.id]};
+    const own=isBoss?{sql:'1=1',params:[]}:{sql:'o.salesman_user_id=?',params:[u.id]};
     return q(
     `SELECT o.*,b.name branch_name,a.name account_name,
       COALESCE(su.full_name,su.username) salesman_name,
@@ -716,7 +731,7 @@ module.exports=async app=>{
     return out;},[]),
    OPT('opening_balances',view('openingbalance')||view('newinvoice'),()=>{
     const bs=sc('o.branch_id');
-    const own=view('openingbalance')&&['superadmin','admin','manager'].includes(u.role)
+    const own=view('openingbalance')&&isBoss
      ?{sql:'1=1',params:[]}
      :{sql:`(o.salesman_user_id=? AND o.shift_name IS NOT NULL
         AND o.source_closing_id IS NULL AND o.applied=0
@@ -754,7 +769,7 @@ module.exports=async app=>{
      WHERE ${bs.sql}
      ORDER BY a.created_at DESC,a.id DESC LIMIT 500`,bs.params);}),
    OPT('closing_balances',view('closingbalance'),()=>{const bs=sc('x.branch_id');
-    const own=['superadmin','admin','manager'].includes(u.role)?{sql:'1=1',params:[]}
+    const own=isBoss?{sql:'1=1',params:[]}
      :{sql:'(x.salesman_user_id=? OR (x.salesman_user_id IS NULL AND x.created_by=?))',
        params:[u.id,u.id]};
     return q(
@@ -1100,7 +1115,7 @@ module.exports=async app=>{
    expenses:(dash&&dashCard(u,'expense'))||anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement','salesreport','monthlysales','salesstatement']),
    supplier_payments:(dash&&dashCard(u,'supplierpayment'))||anyView(['supplierpayment','supplier','dailyclosing','statement','newstatement']),
    damages:(dash&&dashCard(u,'profit'))||anyView(['productdamage','salesprofit','branchsales','supplierwisesales']),
-   cash:(dash&&(dashCard(u,'receive')||dashCard(u,'cashflow')||dashCard(u,'opening')||dashCard(u,'closing')))||anyView(['statement','newstatement','dailyclosing','openingclosing','openingbalance','closingbalance','salesreport','monthlysales','salesstatement']),
+   cash:(dash&&(dashCard(u,'receive')||dashCard(u,'cashflow')||dashCard(u,'opening')||dashCard(u,'closing')))||anyView(['statement','newstatement','dailyclosing','openingbalance','closingbalance','salesreport','monthlysales','salesstatement']),
    sale_items:(dash&&(dashCard(u,'soldqty')||dashCard(u,'sales')))||anyView(['productreport','productwisesale','groupwisesales','supplierwisesales','stock','salesreport']),
    return_items:(dash&&dashCard(u,'return'))||anyView(['salesreturnreport','supplierwisesales','stock']),
    purchase_items:(dash&&dashCard(u,'purchase'))||anyView(['purchaseinvoicelist','supplierwisesales','stock']),
@@ -1135,12 +1150,40 @@ module.exports=async app=>{
    for(const r of rows)for(const k of
     ['cost','profit','buy_total','cost_diff','profit_diff','loss'])
     if(k in r)r[k]=0;
+  // Self-Dashboard-only user: a totals section that arrived only
+  // because of a dashboard card (no report view tick for it) carries
+  // only that user's own rows — other users' aggregates never leave
+  // the server. Report-ticked sections keep branch totals.
+  if(selfOnly){
+   const reportGate={
+    sales:anyView(['invoicelist','customerdue','todaysdue','customerlist','salesreport','salesprofit','monthlysales','salesstatement','branchsales','dailyclosing','productreport','productwisesale','groupwisesales']),
+    returns:anyView(['invoicelist','salesreturnreport','returnlist','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
+    exchanges:anyView(['invoicelist','salesreturnreport','returnlist','exchangereturn','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
+    purchases:anyView(['purchaseinvoicelist','supplierpayment','supplier','branchsales','dailyclosing','supplierwisesales']),
+    collections:anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing','salesreport','monthlysales','salesstatement']),
+    expenses:anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement','salesreport','monthlysales','salesstatement']),
+    supplier_payments:anyView(['supplierpayment','supplier','dailyclosing','statement','newstatement']),
+    damages:anyView(['productdamage','salesprofit','branchsales','supplierwisesales']),
+    cash:anyView(['statement','newstatement','dailyclosing','openingbalance','closingbalance','salesreport','monthlysales','salesstatement']),
+    sale_items:anyView(['productreport','productwisesale','groupwisesales','supplierwisesales','stock','salesreport']),
+    return_items:anyView(['salesreturnreport','supplierwisesales','stock']),
+    purchase_items:anyView(['purchaseinvoicelist','supplierwisesales','stock']),
+    purchase_return_items:anyView(['purchaseinvoicelist','supplierwisesales','stock']),
+    exchange_items:anyView(['supplierwisesales','stock','salesreturnreport']),
+    advance_bookings:anyView(['advancebooking','preorderpayment']),
+    booking_cash:anyView(['advancebooking','preorderpayment']),
+    supplier_refunds:anyView(['supplierpayment','supplier','purchaseinvoicelist']),
+    deleted_invoices:view('deletedreports')};
+   for(const [k,rows] of Object.entries(totals))
+    if(!reportGate[k]&&rows.some(r=>'user_id'in r))
+     totals[k]=rows.filter(r=>Number(r.user_id)===selfId);}
   /* Dashboard RECEIVE = cash actually received in range (sale payment
      + collection + exchange extra - refunds/reversals) from the ledger
      on entry_date — not SUM(invoices.payment) by sale_date, which
      counted a later collection on the sale day and again as collection. */
   const cashReceive=(totals.cash||[])
-   .filter(r=>r.date>=from&&r.date<=to&&['sale','collection',
+   .filter(r=>(!selfOnly||Number(r.user_id)===selfId)
+    &&r.date>=from&&r.date<=to&&['sale','collection',
     'exchange_payment','sale_return','exchange_refund','invoice_delete',
     'invoice_restore','collection_delete','sale_return_delete'].includes(r.type))
    .reduce((a,r)=>a+Number(r.net||0),0);
@@ -1175,7 +1218,7 @@ module.exports=async app=>{
     sold_qty:dc('soldqty')?Number(dSold.qty):0,
     due_collection:dc('duecollection')?Number(dCollection.total):0,
     supplier_payment:dc('supplierpayment')?Number(dSupplierPay.total):0,
-    advance_payment:dc('advance')?Number((totals.advance_bookings||[]).filter(r=>r.status==='booked'&&r.date>=from&&r.date<=to).reduce((a,r)=>a+Number(r.advance||0),0)):0,
+    advance_payment:dc('advance')?Number((totals.advance_bookings||[]).filter(r=>(!selfOnly||Number(r.user_id)===selfId)&&r.status==='booked'&&r.date>=from&&r.date<=to).reduce((a,r)=>a+Number(r.advance||0),0)):0,
     return_amount:dc('return')?Number(dSales.return_sales||0):0,
     cash_flow:dc('cashflow')?Number(dCash.flow_net):0,
     balance:(dc('cashflow')||dc('closing'))?Number(dCash.net):0},
@@ -1184,9 +1227,9 @@ module.exports=async app=>{
     date:String(r.entry_date instanceof Date
      ?r.entry_date.toISOString():r.entry_date).slice(0,10),
     branch_id:r.branch_id,account_id:r.account_id,net:Number(r.net)})):[],
-   account_opening:accountOpening,
-   opening_records:balanceAnchors,
-   balance_anchors:balanceAnchors}:null;
+   account_opening:selfOnly?[]:accountOpening,
+   opening_records:selfOnly?[]:balanceAnchors,
+   balance_anchors:selfOnly?[]:balanceAnchors}:null;
   return{
    user:{id:u.id,username:u.username,full_name:u.full_name,role:u.role,
     role_id:u.role_id||null,role_name:u.role_name||null,
@@ -1203,7 +1246,6 @@ module.exports=async app=>{
     // Exact saved ticks as arrays (never raw JSON strings): refresh /
     // relogin shows precisely what Update User saved to the database.
     permissions:u.role==='superadmin'?preset('all')
-     :u.role==='admin'&&!Object.keys(parseJson(u.permissions)||{}).length?preset('all')
      :sanitizePerms(Object.fromEntries(Object.entries(parseJson(u.permissions)||{})
        .map(([page,acts])=>[page,typeof acts==='string'?parseJson(acts):acts])),u.role)})),
    products,customers,suppliers,accounts,dashboard,totals,
@@ -1267,6 +1309,24 @@ module.exports=async app=>{
      list.push(name);await setNameList(key,list,req.user.id);}
     await audit(req,'Category/Head Create',`${key}: ${name}`);
     reply.code(201);return{name};});
+  app.put('/'+route+'/:name',{preHandler:requirePerm(page,'edit')},
+   async req=>{
+    const oldName=clean(req.params.name,80);
+    const name=reqStr(req.body?.name,'Name',80);
+    const list=await getNameList(key);
+    const idx=list.findIndex(n=>n.toLowerCase()===String(oldName).toLowerCase());
+    if(idx<0)throw notFound('Item not found');
+    if(list.some((n,i)=>i!==idx&&n.toLowerCase()===name.toLowerCase()))
+     throw conflict('Already exists');
+    list[idx]=name;await setNameList(key,list,req.user.id);
+    if(key==='supplier_groups')
+     await q(`UPDATE suppliers SET group_name=? WHERE group_name=?`,[name,oldName]);
+    if(key==='expense_heads')
+     await q(`UPDATE expenses SET category=? WHERE category=?`,[name,oldName]);
+    if(key==='expense_subheads')
+     await q(`UPDATE expenses SET subcategory=? WHERE subcategory=?`,[name,oldName]);
+    await audit(req,'Category/Head Update',`${key}: ${oldName} -> ${name}`);
+    return{ok:true,name};});
   app.delete('/'+route+'/:name',{preHandler:requirePerm(page,'delete')},
    async req=>{
     const name=clean(req.params.name,80);

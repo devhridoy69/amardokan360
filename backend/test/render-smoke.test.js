@@ -15,18 +15,21 @@ let JSDOM = null;
 try { ({ JSDOM } = require("jsdom")); } catch (e) { /* optional */ }
 
 const ROOT = path.join(__dirname, "..", "..");
+// Post-migration Admin: explicit all ticks except Server Info.
+const ADMIN_PERMS = (() => { const p = require("../src/permissions").preset("all");
+  delete p.serverinfo; return p; })();
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 const PAST = (() => { const d = new Date(TODAY + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
 const BOOTSTRAP = {
   user: { id: 1, username: "admin", full_name: "Admin", role: "admin",
     status: "active", branch_id: 1, branches: [{ id: 1, name: "Main Branch" }],
-    permissions: {}, can_create_users: true },
+    permissions: ADMIN_PERMS, can_create_users: true },
   current_branch_id: 1,
   branches: [{ id: 1, name: "Main Branch", code: "BR01", status: "active" },
     { id: 2, name: "Second Branch", code: "BR02", status: "active" }],
   users: [{ id: 1, username: "admin", full_name: "Admin", role: "admin",
-    status: "active", branch_id: 1, permissions: {}, can_create_users: true }],
+    status: "active", branch_id: 1, permissions: ADMIN_PERMS, can_create_users: true }],
   products: [{ id: 1, name: "Test Rice", barcode: "1001", group_name: "Snacks",
     unit: "Pcs", buy_price: 50, sell_price: 80,
     stock: [{ branch_id: 1, qty: 20, reserved_qty: 0, discount: 0 }] },

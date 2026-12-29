@@ -236,8 +236,8 @@ test('backend: Admin preserved, explicit untick blocks, Super Admin always',asyn
    items:[{product_id:1,qty:1,discount:20,sell_price:100}]};
   let r=await req(app,2,'POST','/api/sales',saleBody(extra)); // lokman explicit+tick
   assert.equal(r.statusCode,201,r.body);
-  r=await req(app,8,'POST','/api/sales',saleBody(extra)); // legacy admin all
-  assert.equal(r.statusCode,201,r.body);
+  r=await req(app,8,'POST','/api/sales',saleBody(extra)); // admin no ticks
+  assert.equal(r.statusCode,403,r.body);
   r=await req(app,1,'POST','/api/sales',saleBody(extra)); // super admin
   assert.equal(r.statusCode,201,r.body);
   r=await req(app,3,'POST','/api/sales',saleBody(extra)); // admin unticked
@@ -316,7 +316,7 @@ test('frontend: matrix row, presets, POS locks wired',()=>{
  assert.equal(html,appHtml,'index.html identical to app.html');
  assert.ok(html.includes('["customdiscount","Custom Discount","v"]'),
   'Custom Discount tick under Invoice');
- assert.ok(html.includes('if(r!=="customdiscount")o[r]=["view"]'),
+ assert.ok(html.includes('r!=="customdiscount"&&r!=="serverinfo"'),
   'view preset excludes custom discount');
  assert.ok(html.includes('"expensesubhead","customdiscount"'),
   'manager preset excludes custom discount');

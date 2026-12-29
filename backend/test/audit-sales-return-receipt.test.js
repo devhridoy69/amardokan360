@@ -28,7 +28,7 @@ test('statement: anchored math, account scope, global once, page running',()=>{
 
 test('bootstrap: opening_records account scope + balance anchors gated',()=>{
  assert.match(bootstrap,/Anchor scope by ACCOUNT scope, not entry branch/);
- assert.match(bootstrap,/canBalanceReport=view\('openingclosing'\)/);
+ assert.match(bootstrap,/canBalanceReport=view\('openingbalance'\)[\s\S]{0,80}view\('closingbalance'\)[\s\S]{0,40}view\('statement'\)/);
  assert.match(bootstrap,/balance_anchors:canBalanceReport\?balanceAnchors:\[\]/);
  assert.match(bootstrap,/account_opening:canBalanceReport\?accountOpening:\[\]/);
  assert.match(bootstrap,/OPT\('balance_rows',canBalanceReport/);
@@ -36,7 +36,8 @@ test('bootstrap: opening_records account scope + balance anchors gated',()=>{
 
 test('bootstrap counter_balances: salesman own, manager/admin all today',()=>{
  assert.match(bootstrap,/OPT\('counter_balances'/);
- assert.match(bootstrap,/\['superadmin','admin','manager'\]\.includes\(u\.role\)\s*\n?\s*\?\{sql:'1=1'/);
+ assert.match(bootstrap,/isBoss/);
+ assert.match(bootstrap,/view\('branchdashboard'\)/);
  assert.match(bootstrap,/counter_balances:counterBalances/);
  assert.match(bootstrap,/o\.entry_date=\?/);
 });
@@ -117,9 +118,9 @@ test('bootstrap exchanges shape + history dates',()=>{
 test('cost strict: canSeeCost definition + masking everywhere owned',()=>{
  for(const src of [bootstrap,dashboard,reports,sales,accounts]){
   assert.match(src,/canSeeCost/);
-  assert.match(src,/can\(u,'newproduct','create'\)/);
+  assert.match(src,/costprice/);
+  assert.doesNotMatch(src,/can\(u,'newproduct','create'\)\|\|can\(u,'purchase'/);
  }
- assert.doesNotMatch(bootstrap,/canBuyPrice=view\('newproduct'\)\|\|view\('purchase'\)\s*\n?\s*\|\|view\('purchaseinvoicelist'\)\|\|view\('stock'\)/);
  assert.match(bootstrap,/if\(!canSeeCost\)for\(const rows of Object\.values\(totals\)\)/);
  assert.match(bootstrap,/w\.stock_value=0/);
  assert.match(dashboard,/const profit=costOk\?/);

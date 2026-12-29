@@ -190,15 +190,13 @@ test('20 counter-list: joined opening/closing, boss all, salesman own',()=>{
 });
 
 test('cost hidden: canSeeCost rule + masking on warehouse/transfer/rack',()=>{
- const rule=slice('const canSeeCost','const maskCost');
- assert.ok(rule.includes("['superadmin','admin'].includes(req.user.role)"));
+ const rule=slice('const canSeeCost','const maskCost').split('\n').slice(0,2).join('\n');
+ assert.ok(rule.includes("req.user.role==='superadmin'"));
+ assert.ok(rule.includes("can(req.user,'costprice','view')"));
+ assert.ok(!rule.includes("'admin'"),'Admin role alone must not grant cost');
  assert.ok(!rule.includes("'manager'"),'manager role alone must not grant cost');
- for(const perm of["can(req.user,'purchase','view')",
-  "can(req.user,'purchaseinvoicelist','view')",
-  "can(req.user,'newproduct','create')",
-  "can(req.user,'newproduct','edit')",
-  "can(req.user,'salesprofit','view')"])
-  assert.ok(rule.includes(perm),perm);
+ for(const perm of["'purchase'","'purchaseinvoicelist'","'newproduct'","'salesprofit'"])
+  assert.ok(!rule.includes(perm),perm+' must not grant cost');
  const mask=slice('const maskCost','// Merge duplicate');
  assert.ok(mask.includes("'buy_price','total_buy','stock_value'"));
  assert.ok(mask.includes('v[k]=0'));

@@ -148,7 +148,7 @@ function totalsQueries(sc){
         =DATE_FORMAT(cl.entry_date,'%Y-%m-%d'))
    ) ev GROUP BY date,branch_id,customer_id,customer,user_id,user`,
    [...S('l.branch_id').params,...S('cl.branch_id').params]],
-  purchases:[`SELECT ${D('p.purchase_date')} date,p.branch_id,p.supplier_id,
+  purchases:[`SELECT ${D('p.purchase_date')} date,p.branch_id,p.supplier_id,p.created_by user_id,
     COALESCE(p.supplier_name,'') supplier,
     COALESCE(u.full_name,u.username,'') user,COUNT(*) count,
     COALESCE(SUM(p.subtotal),0) line_total,
@@ -169,7 +169,7 @@ function totalsQueries(sc){
    WHERE p.status='completed' AND ${S('p.branch_id').sql}
    GROUP BY p.purchase_date,p.branch_id,p.supplier_id,p.supplier_name,p.created_by,
     u.full_name,u.username`,S('p.branch_id').params],
-  collections:[`SELECT ${D('c.collection_date')} date,c.branch_id,c.customer_id,
+  collections:[`SELECT ${D('c.collection_date')} date,c.branch_id,c.customer_id,c.created_by user_id,
     cu.name customer,'Due Collection' category,
     COALESCE(a.name,'Cash') account,
     COALESCE(u.full_name,u.username,'') user,
@@ -180,31 +180,31 @@ function totalsQueries(sc){
    WHERE ${S('c.branch_id').sql}
    GROUP BY c.collection_date,c.branch_id,c.customer_id,cu.name,a.name,
     c.created_by,u.full_name,u.username`,S('c.branch_id').params],
-  expenses:[`SELECT ${D('e.expense_date')} date,e.branch_id,
+  expenses:[`SELECT ${D('e.expense_date')} date,e.branch_id,e.created_by user_id,
     COALESCE(e.category,'') category,COALESCE(e.subcategory,'') subcategory,
     COALESCE(a.name,'Cash') account,COUNT(*) count,
     COALESCE(SUM(e.amount),0) amount
    FROM expenses e LEFT JOIN accounts a ON a.id=e.account_id
    WHERE e.status='active' AND ${S('e.branch_id').sql}
-   GROUP BY e.expense_date,e.branch_id,e.category,e.subcategory,a.name`,
+   GROUP BY e.expense_date,e.branch_id,e.created_by,e.category,e.subcategory,a.name`,
    S('e.branch_id').params],
-  supplier_payments:[`SELECT ${D('sp.payment_date')} date,sp.branch_id,sp.supplier_id,
+  supplier_payments:[`SELECT ${D('sp.payment_date')} date,sp.branch_id,sp.supplier_id,sp.created_by user_id,
     s.company_name supplier,COALESCE(a.name,'Cash') account,
     COUNT(*) count,COALESCE(SUM(sp.amount),0) amount
    FROM supplier_payments sp JOIN suppliers s ON s.id=sp.supplier_id
    LEFT JOIN accounts a ON a.id=sp.account_id
    WHERE ${S('sp.branch_id').sql}
-   GROUP BY sp.payment_date,sp.branch_id,sp.supplier_id,s.company_name,a.name`,
+   GROUP BY sp.payment_date,sp.branch_id,sp.supplier_id,sp.created_by,s.company_name,a.name`,
    S('sp.branch_id').params],
-  damages:[`SELECT ${D('d.damage_date')} date,d.branch_id,d.product_id,
+  damages:[`SELECT ${D('d.damage_date')} date,d.branch_id,d.product_id,d.created_by user_id,
     p.name product,COUNT(*) count,COALESCE(SUM(d.qty),0) qty,
     COALESCE(SUM(d.loss_amount),0) loss
    FROM product_damage d JOIN products p ON p.id=d.product_id
    WHERE ${S('d.branch_id').sql}
-   GROUP BY d.damage_date,d.branch_id,d.product_id,p.name`,S('d.branch_id').params],
+   GROUP BY d.damage_date,d.branch_id,d.product_id,d.created_by,p.name`,S('d.branch_id').params],
   /* One row per day/branch/account/ledger-type over ALL ledger rows.
      Global (branch_id NULL) rows included like dashboard ledger_daily. */
-  cash:[`SELECT ${D('l.entry_date')} date,l.branch_id,
+  cash:[`SELECT ${D('l.entry_date')} date,l.branch_id,l.created_by user_id,
     COALESCE(a.name,'Cash') account,l.type,COUNT(*) count,
     COALESCE(SUM(CASE WHEN l.amount>0 THEN l.amount END),0) credit,
     COALESCE(SUM(CASE WHEN l.amount<0 THEN -l.amount END),0) debit,
@@ -212,8 +212,8 @@ function totalsQueries(sc){
    FROM cash_ledger l LEFT JOIN accounts a ON a.id=l.account_id
    WHERE l.type NOT IN ('advance_booking','advance_refund')
     AND (l.branch_id IS NULL OR ${S('l.branch_id').sql})
-   GROUP BY l.entry_date,l.branch_id,a.name,l.type`,S('l.branch_id').params],
-  sale_items:[`SELECT ${D('i.sale_date')} date,i.branch_id,ii.product_id,
+   GROUP BY l.entry_date,l.branch_id,l.created_by,a.name,l.type`,S('l.branch_id').params],
+  sale_items:[`SELECT ${D('i.sale_date')} date,i.branch_id,ii.product_id,i.created_by user_id,
     ii.product_name product,COALESCE(p.barcode,'') code,
     COALESCE(p.group_name,'General') group_name,COALESCE(p.unit,'Pcs') unit,
     i.customer_name customer,COUNT(DISTINCT i.id) invoices,
@@ -230,7 +230,7 @@ function totalsQueries(sc){
    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
    LEFT JOIN products p ON p.id=ii.product_id
    WHERE i.status IN ('completed','returned') AND ${S('i.branch_id').sql}
-   GROUP BY i.sale_date,i.branch_id,ii.product_id,ii.product_name,p.barcode,
+   GROUP BY i.sale_date,i.branch_id,ii.product_id,i.created_by,ii.product_name,p.barcode,
     p.group_name,p.unit,i.customer_name`,S('i.branch_id').params],
   return_items:[`SELECT ${D('i.return_date')} date,i.branch_id,ii.product_id,
     ii.product_name product,COALESCE(p.barcode,'') code,
@@ -245,7 +245,7 @@ function totalsQueries(sc){
    WHERE i.status='returned' AND ${S('i.branch_id').sql}
    GROUP BY i.return_date,i.branch_id,ii.product_id,ii.product_name,p.barcode,
     p.group_name,p.unit,i.returned_by,i.customer_name`,S('i.branch_id').params],
-  purchase_items:[`SELECT ${D('p.purchase_date')} date,p.branch_id,
+  purchase_items:[`SELECT ${D('p.purchase_date')} date,p.branch_id,p.created_by user_id,
     pi.product_id,pi.product_name product,COALESCE(pr.barcode,'') code,
     COALESCE(pr.group_name,'General') group_name,
     COALESCE(pr.unit,'Pcs') unit,p.supplier_id,p.warehouse_id,
@@ -257,12 +257,12 @@ function totalsQueries(sc){
    FROM purchase_items pi JOIN purchases p ON p.id=pi.purchase_id
    LEFT JOIN products pr ON pr.id=pi.product_id
    WHERE p.status IN ('completed','returned') AND ${S('p.branch_id').sql}
-   GROUP BY p.purchase_date,p.branch_id,pi.product_id,pi.product_name,pr.barcode,
+   GROUP BY p.purchase_date,p.branch_id,p.created_by,pi.product_id,pi.product_name,pr.barcode,
     pr.group_name,pr.unit,p.supplier_id,p.warehouse_id,
     p.supplier_name`,S('p.branch_id').params],
   /* Purchase returns by actual return date (cumulative returned_qty
      on the purchase line; latest return date carries the total). */
-  purchase_return_items:[`SELECT ${D('p.return_date')} date,p.branch_id,
+  purchase_return_items:[`SELECT ${D('p.return_date')} date,p.branch_id,p.created_by user_id,
     pi.product_id,pi.product_name product,COALESCE(pr.barcode,'') code,
     p.supplier_id,p.warehouse_id,COALESCE(p.supplier_name,'') supplier,
     COUNT(DISTINCT p.id) invoices,
@@ -271,18 +271,18 @@ function totalsQueries(sc){
    LEFT JOIN products pr ON pr.id=pi.product_id
    WHERE p.status IN ('completed','returned') AND p.return_date IS NOT NULL
     AND pi.returned_qty>0 AND ${S('p.branch_id').sql}
-   GROUP BY p.return_date,p.branch_id,pi.product_id,pi.product_name,pr.barcode,
+   GROUP BY p.return_date,p.branch_id,p.created_by,pi.product_id,pi.product_name,pr.barcode,
     p.supplier_id,p.warehouse_id,p.supplier_name`,S('p.branch_id').params],
   /* Exchange item legs by actual exchange date; invoice_date lets the
      UI move new items out of gross sales on the original sale date. */
-  exchange_items:[`SELECT date,invoice_date,branch_id,product_id,product,
+  exchange_items:[`SELECT date,invoice_date,branch_id,product_id,product,user_id,
     kind,COALESCE(SUM(qty),0) qty FROM (
     SELECT JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')) date,
      JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.sale_date')) invoice_date,
      l.branch_id,
      CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_id')) AS UNSIGNED) product_id,
      JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_name')) product,
-     'returned' kind,
+     l.user_id,'returned' kind,
      CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.qty')) AS DECIMAL(14,3)) qty
     FROM activity_logs l
     JOIN JSON_TABLE(l.meta,'$.returned_items[*]'
@@ -298,7 +298,7 @@ function totalsQueries(sc){
      l.branch_id,
      CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_id')) AS UNSIGNED),
      JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.product_name')),
-     'new',
+     l.user_id,'new',
      CAST(JSON_UNQUOTE(JSON_EXTRACT(jt.item,'$.qty')) AS DECIMAL(14,3))
     FROM activity_logs l
     JOIN JSON_TABLE(l.meta,'$.new_items[*]'
@@ -308,24 +308,24 @@ function totalsQueries(sc){
      AND inv.status IN ('completed','returned')
     WHERE l.action='Exchange' AND l.meta IS NOT NULL
      AND ${S('l.branch_id').sql}
-   ) e GROUP BY date,invoice_date,branch_id,product_id,product,kind`,
+   ) e GROUP BY date,invoice_date,branch_id,product_id,product,user_id,kind`,
    [...S('l.branch_id').params,...S('l.branch_id').params]],
   /* Deleted invoice amount by deletion date (initial invoice/due
      invoice delete only; permanent delete of the same invoice is not
      counted again). Dashboard card + Deleted Reports total. */
-  deleted_invoices:[`SELECT ${D('d.deleted_at')} date,d.branch_id,
+  deleted_invoices:[`SELECT ${D('d.deleted_at')} date,d.branch_id,d.deleted_by user_id,
     COUNT(*) count,COALESCE(SUM(d.amount),0) amount,
     COALESCE(SUM(d.due_amount),0) due
    FROM deleted_reports d
    WHERE d.record_type IN ('invoice','due_invoice')
     AND ${S('d.branch_id').sql}
-   GROUP BY DATE(d.deleted_at),d.branch_id`,S('d.branch_id').params],
+   GROUP BY DATE(d.deleted_at),d.branch_id,d.deleted_by`,S('d.branch_id').params],
   /* Income Report: every cash-in source from the single ledger, signed
      so refunds/reversals net against their own head — a collection is
      counted once (ledger), never again via invoice payment. Advance
      booking cash is isolated and excluded; transfers/opening are not
      income. Category = income head shown in the report filter. */
-  income:[`SELECT ${D('l.entry_date')} date,l.branch_id,
+  income:[`SELECT ${D('l.entry_date')} date,l.branch_id,l.created_by user_id,
     CASE l.type WHEN 'sale' THEN 'Sale'
      WHEN 'collection' THEN 'Due Collection'
      WHEN 'collection_delete' THEN 'Due Collection'
@@ -345,7 +345,7 @@ function totalsQueries(sc){
      'invoice_delete','invoice_restore','exchange_payment','exchange_refund',
      'sale_return','sale_return_delete','purchase_return','supplier_refund')
     AND (l.branch_id IS NULL OR ${S('l.branch_id').sql})
-   GROUP BY l.entry_date,l.branch_id,category,a.name`,S('l.branch_id').params],
+   GROUP BY l.entry_date,l.branch_id,l.created_by,category,a.name`,S('l.branch_id').params],
   /* Stock movements the purchase/sale legs miss: transfer in (received
      qty at destination branch), transfer out (dispatched qty from
      source branch; warehouse legs are not branch stock) and manual
@@ -402,7 +402,7 @@ function totalsQueries(sc){
      AND (s.branch_id IS NULL OR ${S('s.branch_id').sql})
    ) d GROUP BY supplier_id,supplier,branch_id`,
    [...S('p.branch_id').params,...S('s.branch_id').params]],
-  advance_bookings:[`SELECT ${D('ab.created_at')} date,ab.branch_id,
+  advance_bookings:[`SELECT ${D('ab.created_at')} date,ab.branch_id,ab.created_by user_id,
     ab.status,COUNT(*) count,COALESCE(SUM(ab.total),0) total,
     COALESCE(SUM(ab.advance),0) advance,COALESCE(SUM(ab.due),0) due,
     COALESCE(SUM(CASE WHEN ab.status='booked' THEN ab.advance END),0)
@@ -410,37 +410,37 @@ function totalsQueries(sc){
     COALESCE(SUM(CASE WHEN ab.status='booked' THEN ab.total END),0)
      active_total
    FROM advance_bookings ab WHERE ${S('ab.branch_id').sql}
-   GROUP BY DATE(ab.created_at),ab.branch_id,ab.status`,
+   GROUP BY DATE(ab.created_at),ab.branch_id,ab.created_by,ab.status`,
    S('ab.branch_id').params],
   /* Booking cash report lines: advance held (active only in
      active_advance), cancel refund and converted-invoice return as
      separate lines with invoice number. Cancelled/converted never
      count in the active total. */
-  booking_cash:[`SELECT date,branch_id,booking_no,customer,kind,status,
+  booking_cash:[`SELECT date,branch_id,booking_no,user_id,customer,kind,status,
     invoice_no,COUNT(*) count,COALESCE(SUM(amount),0) amount,
     COALESCE(SUM(active_amount),0) active_amount FROM (
-    SELECT ${D('ab.created_at')} date,ab.branch_id,ab.booking_no,
+    SELECT ${D('ab.created_at')} date,ab.branch_id,ab.booking_no,ab.created_by user_id,
      ab.customer_name customer,'advance' kind,ab.status,
      COALESCE(i.invoice_no,'') invoice_no,ab.advance amount,
      CASE WHEN ab.status='booked' THEN ab.advance ELSE 0 END active_amount
     FROM advance_bookings ab LEFT JOIN invoices i ON i.id=ab.invoice_id
     WHERE ${S('ab.branch_id').sql}
     UNION ALL
-    SELECT ${D('ab.updated_at')},ab.branch_id,ab.booking_no,
+    SELECT ${D('ab.updated_at')},ab.branch_id,ab.booking_no,ab.created_by,
      ab.customer_name,'refund',ab.status,'',-ab.advance,0
     FROM advance_bookings ab
     WHERE ab.status='cancelled' AND ${S('ab.branch_id').sql}
     UNION ALL
-    SELECT ${D('i.return_date')},ab.branch_id,ab.booking_no,
+    SELECT ${D('i.return_date')},ab.branch_id,ab.booking_no,i.returned_by,
      ab.customer_name,'return',ab.status,i.invoice_no,-i.payment,0
     FROM advance_bookings ab JOIN invoices i ON i.id=ab.invoice_id
     WHERE i.status='returned' AND ${S('ab.branch_id').sql}
-   ) bc GROUP BY date,branch_id,booking_no,customer,kind,status,invoice_no`,
+   ) bc GROUP BY date,branch_id,booking_no,user_id,customer,kind,status,invoice_no`,
    [...S('ab.branch_id').params,...S('ab.branch_id').params,
     ...S('ab.branch_id').params]],
   /* Supplier refund/advance money: Supplier category, separate from
      POS sale/income. */
-  supplier_refunds:[`SELECT ${D('l.entry_date')} date,l.branch_id,
+  supplier_refunds:[`SELECT ${D('l.entry_date')} date,l.branch_id,l.created_by user_id,
     p.supplier_id,COALESCE(p.supplier_name,'') supplier,
     'Supplier' category,l.type,COUNT(*) count,
     COALESCE(SUM(l.amount),0) amount
@@ -448,7 +448,7 @@ function totalsQueries(sc){
    WHERE l.ref_type='purchase'
     AND l.type IN ('purchase_return','supplier_refund')
     AND ${S('l.branch_id').sql}
-   GROUP BY l.entry_date,l.branch_id,p.supplier_id,p.supplier_name,l.type`,
+   GROUP BY l.entry_date,l.branch_id,l.created_by,p.supplier_id,p.supplier_name,l.type`,
    S('l.branch_id').params],
   employees:[`SELECT e.branch_id,e.status,
     COALESCE(e.department,'') department,COUNT(*) count,

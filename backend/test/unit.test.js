@@ -40,9 +40,9 @@ test('crossbranch: grantable action, staff preset lacks it',()=>{
   'stocktransfer','crossbranch'));});
 test('customer due pay: create grantable, staff preset can pay',()=>{
  assert.deepEqual(sanitizePerms({customerdue:['view','create','print','delete']},'staff'),
-  {customerdue:['view','create','print','delete']});
+  {customerdue:['view','create','print']});
  assert.ok(preset('staff').customerdue.includes('create'));
- assert.ok(preset('staff').customerlist.includes('create'));
+ assert.ok(!preset('staff').customerlist.includes('create'));
  assert.ok(can({role:'staff',permissions:{customerdue:['create']}},'customerdue','create'));});
 test('can: admin explicit ticks only, staff granular',()=>{
  assert.ok(!can({role:'admin',permissions:{}},'users','delete'));

@@ -50,13 +50,12 @@ const attach=(rows,items,key)=>{const by={};
 // quantities stay visible so they can still work.
 // Manager preset includes the costprice tick, so managers keep cost
 // visibility unless Admin unticks it — role alone no longer grants it.
-const canSeeCost=req=>['superadmin','admin'].includes(req.user.role)
- ||can(req.user,'costprice','view')
- ||can(req.user,'purchase','view')
- ||can(req.user,'purchaseinvoicelist','view')
- ||can(req.user,'newproduct','create')
- ||can(req.user,'newproduct','edit')
- ||can(req.user,'salesprofit','view');
+const canSeeCost=req=>req.user.role==='superadmin'
+ ||can(req.user,'costprice','view');
+// Counter boss scope: Admin/Super Admin or explicit Branch Dashboard
+// tick (migration grants legacy Manager-title counter users once).
+const isBossUser=req=>['superadmin','admin'].includes(req.user.role)
+ ||can(req.user,'branchdashboard','view');
 const maskCost=(req,obj)=>{
  if(canSeeCost(req)||!obj||typeof obj!=='object')return obj;
  const walk=v=>{if(Array.isArray(v)){v.forEach(walk);return;}
@@ -649,7 +648,8 @@ module.exports=async app=>{
   app.post(`/stock-transfers/:id/${action}`,
    // Delete re-checks the login password: rate-limit it like
    // change-password / branch delete so it cannot be brute-forced.
-   {preHandler:requirePerm('stocktransfer','edit'),
+   {preHandler:requirePerm('stocktransfer',
+     action==='cancel'?'delete':'edit'),
     ...(action==='cancel'
      ?{config:{rateLimit:{max:10,timeWindow:'15 minutes'}}}:{})},
    async req=>transferAction(req,action));
@@ -658,7 +658,7 @@ module.exports=async app=>{
  // Warehouse minus, branch plus, total unchanged. Returns full print
  // details (product/qty/purchase price/sell price/total/branch/date/user).
  app.post('/warehouses/:id/direct-send',
-  {preHandler:requireAnyPerm([['stocktransfer','create'],['warehouses','edit']])},
+  {preHandler:requirePerm('stocktransfer','create')},
   async(req,reply)=>{
    const wid=reqId(req.params.id,'Warehouse');
    await assertWarehouseModuleEnabled();
@@ -673,14 +673,15 @@ module.exports=async app=>{
     if(!wh)throw notFound('Warehouse not found');
     // Permission strict: Admin any branch; others need cross-branch
     // transfer permission plus assigned source warehouse branch.
+    if(req.user.role!=='superadmin'
+     &&!can(req.user,'stocktransfer','edit'))
+     throw new HttpError(403,'FORBIDDEN',
+      'Stock Transfer create and edit permission is required for direct send');
     if(!['admin','superadmin'].includes(req.user.role)){
      assertBranchAccess(req,wh.branch_id);
      if(!canCrossBranch(req)&&!isAssigned(req,toBranchId))
       throw new HttpError(403,'FORBIDDEN',
        'Cross-Branch Transfer permission is required to send stock to another branch');
-     if(!can(req.user,'stocktransfer','create')||!can(req.user,'stocktransfer','edit'))
-      throw new HttpError(403,'FORBIDDEN',
-       'Stock Transfer create and edit permission is required for direct send');
     }
     const toBranch=await one(`SELECT * FROM branches WHERE id=? AND status='active'`,
      [toBranchId],conn);
@@ -1164,7 +1165,7 @@ module.exports=async app=>{
     where.push('s.status=?');args.push(req.query.status);}
    // Staff see only their own shifts (own dashboard data scope);
    // manager/admin see every salesman in their branch.
-   if(!['admin','superadmin','manager'].includes(req.user.role)){
+   if(!isBossUser(req)){
     where.push('s.user_id=?');args.push(req.user.id);}
    else if(id(req.query.user_id)){where.push('s.user_id=?');args.push(id(req.query.user_id));}
    const rows=await q(`SELECT s.*,b.name branch_name,u.full_name user_name,
@@ -1215,8 +1216,7 @@ module.exports=async app=>{
      [sid],conn);
     if(!s)throw notFound('Cashier shift not found');
     resolveBranch(req,s.branch_id);
-    if(!['admin','superadmin','manager'].includes(req.user.role)
-      &&Number(s.user_id)!==Number(req.user.id))
+    if(!isBossUser(req)&&Number(s.user_id)!==Number(req.user.id))
      throw new HttpError(403,'FORBIDDEN','You can only close your own cashier shift');
     if(s.status!=='open')throw bad('Shift is already closed');
     await assertDatesOpen(conn,{branchId:s.branch_id,accountId:s.account_id,
@@ -3112,7 +3112,7 @@ module.exports=async app=>{
  // hand before sitting at the counter and closes his own day/shift.
  // Manager/Admin see every salesman's opening/closing in their branch;
  // a salesman only ever sees/touches his own rows.
- const isBoss=req=>['superadmin','admin','manager'].includes(req.user.role);
+ const isBoss=isBossUser;
  // A counter opening is ONLY a salesman cash-in-hand row: salesman +
  // shift set, not applied to the account, not carried from a closing.
  // Legacy account-opening anchor rows (applied=1 and/or

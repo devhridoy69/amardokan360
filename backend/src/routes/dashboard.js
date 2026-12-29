@@ -3,14 +3,10 @@ const {dhakaToday}=require('../dhaka-date');
 const {q,one}=require('../db');
 const {requireAuth,requirePerm,resolveBranch,branchScope}=require('../middleware');
 const {dateRange}=require('../helpers');const {cents,taka}=require('../money');
-const {can,dashCard}=require('../permissions');
-// Cost/profit visibility: admin/manager, purchase(-list) view,
-// newproduct create/edit, or salesprofit view. Barcode/stock/
-// newproduct-view/multishopdiscount alone never reveal cost.
-const canSeeCost=u=>['superadmin','admin'].includes(u.role)
- ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
- ||can(u,'newproduct','create')||can(u,'newproduct','edit')
- ||can(u,'salesprofit','view')||can(u,'costprice','view');
+const {can,dashCard,dashboardScope}=require('../permissions');
+// Cost/profit visibility: Super Admin or explicit Buy/Cost Price
+// tick only (migration backfilled legacy cost viewers once).
+const canSeeCost=u=>u.role==='superadmin'||can(u,'costprice','view');
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  app.get('/dashboard',{preHandler:requirePerm('home','view')},async req=>{
@@ -18,6 +14,10 @@ module.exports=async app=>{
   const{from,to}=req.query.from||req.query.to?dateRange(req.query)
    :{from:dhakaToday(),to:dhakaToday()};
   const invScope=branchScope(req,'branch_id');
+  const dashScope=dashboardScope(req.user);
+  const selfOnly=dashScope.self&&!dashScope.branch;
+  const selfId=Number(req.user.id)||0;
+  const sPred=col=>selfOnly?` AND ${col}=${selfId}`:'';
   // Net sales/profit: gross original sale by sale_date (completed +
   // returned, minus cumulative exchange diff) MINUS full returns by
   // return_date PLUS exchange net diff by exchange_date. A return
@@ -41,14 +41,14 @@ module.exports=async app=>{
     FROM activity_logs WHERE action='Exchange' AND meta IS NOT NULL
     GROUP BY invoice_id) ex ON ex.invoice_id=i.id
    WHERE i.status IN ('completed','returned')
-    AND i.sale_date BETWEEN ? AND ? AND ${branchScope(req,'i.branch_id').sql}`,
+    AND i.sale_date BETWEEN ? AND ? AND ${branchScope(req,'i.branch_id').sql}${sPred('i.created_by')}`,
    [from,to,...branchScope(req,'i.branch_id').params]);
   const ret=await one(`SELECT COALESCE(SUM(total_bill),0) sales,
     COALESCE(SUM(total_bill-cost_total),0) profit,COUNT(*) invoices,
     COALESCE(SUM(vat),0) vat,COALESCE(SUM(transport),0) transport,
     0 points
    FROM invoices WHERE status='returned'
-    AND return_date BETWEEN ? AND ? AND ${invScope.sql}`,
+    AND return_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('returned_by')}`,
    [from,to,...invScope.params]);
   const exchScope=branchScope(req,'l.branch_id');
   const exch=await one(`SELECT COALESCE(SUM(diff),0) diff,
@@ -66,7 +66,7 @@ module.exports=async app=>{
      AND inv.status IN ('completed','returned')
     WHERE l.action='Exchange' AND l.meta IS NOT NULL
      AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date')) BETWEEN ? AND ?
-     AND ${exchScope.sql}
+     AND ${exchScope.sql}${sPred('l.user_id')}
     UNION ALL
     SELECT cl.amount,cl.amount,0,0,0 FROM cash_ledger cl
     JOIN invoices i ON i.id=cl.ref_id
@@ -74,7 +74,7 @@ module.exports=async app=>{
     WHERE cl.ref_type='invoice'
      AND cl.type IN ('exchange_payment','exchange_refund')
      AND cl.entry_date BETWEEN ? AND ?
-     AND ${branchScope(req,'cl.branch_id').sql}
+     AND ${branchScope(req,'cl.branch_id').sql}${sPred('cl.created_by')}
      AND NOT EXISTS (SELECT 1 FROM activity_logs l2
       WHERE l2.action='Exchange' AND l2.meta IS NOT NULL
        AND CAST(JSON_UNQUOTE(JSON_EXTRACT(l2.meta,'$.invoice_id')) AS UNSIGNED)=cl.ref_id
@@ -97,36 +97,36 @@ module.exports=async app=>{
     -COALESCE((SELECT SUM(ii2.qty) FROM invoice_items ii2
        JOIN invoices i2 ON i2.id=ii2.invoice_id
        WHERE i2.status='returned' AND i2.return_date BETWEEN ? AND ?
-        AND ${branchScope(req,'i2.branch_id').sql}),0) qty
+        AND ${branchScope(req,'i2.branch_id').sql}${sPred('i2.returned_by')}),0) qty
    FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
    WHERE i.status IN ('completed','returned')
-    AND i.sale_date BETWEEN ? AND ? AND ${branchScope(req,'i.branch_id').sql}`,
+    AND i.sale_date BETWEEN ? AND ? AND ${branchScope(req,'i.branch_id').sql}${sPred('i.created_by')}`,
    [from,to,...branchScope(req,'i2.branch_id').params,
     from,to,...branchScope(req,'i.branch_id').params]);
   const purchase=await one(`SELECT COALESCE(SUM(total_amount),0) total,
     COALESCE(SUM(payment),0) paid FROM purchases
-   WHERE status='completed' AND purchase_date BETWEEN ? AND ? AND ${invScope.sql}`,
+   WHERE status='completed' AND purchase_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,
    [from,to,...invScope.params]);
   const expense=await one(`SELECT COALESCE(SUM(amount),0) total FROM expenses
-   WHERE status='active' AND expense_date BETWEEN ? AND ? AND ${invScope.sql}`,
+   WHERE status='active' AND expense_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,
    [from,to,...invScope.params]);
   const damage=await one(`SELECT COALESCE(SUM(loss_amount),0) total FROM product_damage
-   WHERE damage_date BETWEEN ? AND ? AND ${invScope.sql}`,[from,to,...invScope.params]);
+   WHERE damage_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,[from,to,...invScope.params]);
   const collection=await one(`SELECT COALESCE(SUM(amount),0) total FROM collections
-   WHERE collection_date BETWEEN ? AND ? AND ${invScope.sql}`,[from,to,...invScope.params]);
+   WHERE collection_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,[from,to,...invScope.params]);
   const supplierPay=await one(`SELECT COALESCE(SUM(amount),0) total FROM supplier_payments
-   WHERE payment_date BETWEEN ? AND ? AND ${invScope.sql}`,[from,to,...invScope.params]);
+   WHERE payment_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,[from,to,...invScope.params]);
   const cash=await one(`SELECT COALESCE(SUM(amount),0) net,
     COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) total_in,
     COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) total_out,
     -- Purchase isolation: cash_flow excludes purchase/supplier-payment
     -- ledger rows; balance (net) keeps the full account ledger.
     COALESCE(SUM(CASE WHEN type NOT IN ('purchase','purchase_delete','purchase_return','supplier_payment','supplier_payment_delete','supplier_refund') THEN amount END),0) flow_net
-   FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND entry_date BETWEEN ? AND ? AND ${invScope.sql}`,
+   FROM cash_ledger WHERE type NOT IN ('advance_booking','advance_refund') AND entry_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,
    [from,to,...invScope.params]);
   const advancePay=await one(`SELECT COALESCE(SUM(advance),0) total
    FROM advance_bookings WHERE status='booked'
-   AND DATE(created_at) BETWEEN ? AND ? AND ${invScope.sql}`,
+   AND DATE(created_at) BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,
    [from,to,...invScope.params]);
   const stockScope=branchScope(req,'bs.branch_id');
   const stock=await one(`SELECT COALESCE(SUM(bs.qty),0) qty,
@@ -151,7 +151,7 @@ module.exports=async app=>{
     COALESCE(SUM(i.total_bill-COALESCE(ex.diff,0)),0)
      -COALESCE((SELECT SUM(r.total_bill) FROM invoices r
         WHERE r.branch_id=b.id AND r.status='returned'
-         AND r.return_date BETWEEN ? AND ?),0)
+         AND r.return_date BETWEEN ? AND ?${sPred('r.returned_by')}),0)
      +COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(
         JSON_EXTRACT(l.meta,'$.diff')) AS DECIMAL(14,2)))
         FROM activity_logs l
@@ -161,11 +161,11 @@ module.exports=async app=>{
         WHERE l.action='Exchange'
          AND l.meta IS NOT NULL AND l.branch_id=b.id
          AND JSON_UNQUOTE(JSON_EXTRACT(l.meta,'$.exchange_date'))
-          BETWEEN ? AND ?),0) today_sales,
+          BETWEEN ? AND ?${sPred('l.user_id')}),0) today_sales,
     COUNT(i.id) today_invoices
    FROM branches b LEFT JOIN invoices i ON i.branch_id=b.id
      AND i.status IN ('completed','returned')
-     AND i.sale_date BETWEEN ? AND ?
+     AND i.sale_date BETWEEN ? AND ?${sPred('i.created_by')}
    LEFT JOIN (SELECT
      CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.invoice_id')) AS UNSIGNED) invoice_id,
      SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(meta,'$.diff')) AS DECIMAL(14,2))) diff
@@ -185,13 +185,13 @@ module.exports=async app=>{
    FROM cash_ledger WHERE type IN ('sale','collection','exchange_payment',
     'sale_return','exchange_refund','invoice_delete','invoice_restore',
     'collection_delete','sale_return_delete')
-   AND entry_date BETWEEN ? AND ? AND ${invScope.sql}`,
+   AND entry_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,
    [from,to,...invScope.params]);
   const cashPaid=await one(`SELECT COALESCE(-SUM(amount),0) total
    FROM cash_ledger WHERE type IN ('purchase','supplier_payment',
     'purchase_delete','purchase_return','supplier_payment_delete',
     'supplier_refund')
-   AND entry_date BETWEEN ? AND ? AND ${invScope.sql}`,
+   AND entry_date BETWEEN ? AND ? AND ${invScope.sql}${sPred('created_by')}`,
    [from,to,...invScope.params]);
   const costOk=canSeeCost(req.user);
   const profit=costOk?taka(cents(sales.profit)-cents(damage.total)):0;

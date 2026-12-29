@@ -24,7 +24,7 @@ test('static guards: admin lock, inactive branch, bootstrap normalize',()=>{
  assert.match(html,/Only Super Admin can change Admin permission ticks/);
  assert.match(html,/id="uf-role-search"/);
  assert.match(html,/App\.roleAddFromUser/);
- assert.match(html,/Preserve saved routes the matrix does not show/);
+ assert.match(html,/Exact ticks: every matrix route is sent/);
  assert.match(api,/User was not updated/);
  assert.match(api,/User updated and saved to database/);
  assert.match(api,/sh\.status !== "Inactive"/);
@@ -100,7 +100,7 @@ async function submitAndConfirm(w){
  await wait(2200);
 }
 
-test('staff ticks PUT to database, legacy route kept, inactive excluded',
+test('staff ticks PUT to database exact, legacy route dropped, inactive excluded',
  {skip:!JSDOM&&'jsdom not installed'},async()=>{
  const{w,calls,close}=await load(200);
  try{
@@ -119,8 +119,11 @@ test('staff ticks PUT to database, legacy route kept, inactive excluded',
   const body=JSON.parse(put.body);
   assert.deepEqual(body.permissions.stock,['view']);
   assert.ok(body.permissions.newinvoice.includes('create'));
-  assert.deepEqual(body.permissions.openingclosing,['view','print'],
-   'hidden legacy permission preserved');
+  assert.equal(body.permissions.openingclosing,undefined,
+   'legacy fallback route is not preserved');
+  assert.deepEqual(body.permissions.openingbalance,[],
+   'unticked matrix route saved as explicit empty');
+  assert.deepEqual(body.permissions.productlist,[]);
   assert.deepEqual(body.branch_ids,[1],
    'inactive branch excluded from All Branches payload');
  }finally{close();}

@@ -16,10 +16,8 @@ function checkPrices(buy,sell){if(cents(buy)<0||cents(sell)<cents(buy))
 // Cost/buy price is masked in every product response unless the user
 // holds a cost-bearing permission (Admin always). Sell price, final
 // price and quantities stay visible so POS/stock work continues.
-const canSeeCost=req=>['admin','superadmin'].includes(req.user.role)
- ||can(req.user,'costprice','view')||can(req.user,'salesprofit','view')
- ||can(req.user,'purchase','view')||can(req.user,'purchaseinvoicelist','view')
- ||can(req.user,'newproduct','create')||can(req.user,'newproduct','edit');
+const canSeeCost=req=>req.user.role==='superadmin'
+ ||can(req.user,'costprice','view');
 const maskProduct=(req,pr)=>{if(pr&&!canSeeCost(req))pr.buy_price=0;return pr;};
 // Duplicate branch lines in one save: identical repeats collapse to
 // one; conflicting repeats are rejected instead of applying the
@@ -115,7 +113,7 @@ module.exports=async app=>{
    // needs newproduct:edit. A create-only user only adds stock; the
    // existing master data and branch discount stay untouched.
    const canEdit=can(req.user,'newproduct','edit')||can(req.user,'productlist','edit');
-   const buy=canEdit?(b.buy_price??exist.buy_price):exist.buy_price;
+   const buy=canEdit&&canSeeCost(req)?(b.buy_price??exist.buy_price):exist.buy_price;
    const sell=canEdit?(b.sell_price??exist.sell_price):exist.sell_price;
    checkPrices(buy,sell);
    if(canEdit)for(const s of stocks)checkDiscount(sell,buy,s.discount||0);
@@ -169,7 +167,8 @@ module.exports=async app=>{
   const pid=reqId(req.params.id,'Product');const b=req.body;
   const cur=await one(`SELECT * FROM products WHERE id=?`,[pid]);
   if(!cur)throw notFound('Product not found');
-  const buy=b.buy_price??cur.buy_price,sell=b.sell_price??cur.sell_price;
+  const buy=canSeeCost(req)?(b.buy_price??cur.buy_price):cur.buy_price;
+  const sell=b.sell_price??cur.sell_price;
   checkPrices(buy,sell);
   // Existing branch discounts clamp to the new margin in the tx below.
   const stocks=dedupeStocks(b.stocks||[]).filter(s=>{
@@ -418,6 +417,19 @@ module.exports=async app=>{
    try{const r=await q(`INSERT INTO ${table}(name) VALUES(?)`,[reqStr(req.body.name,'Name',80)]);
     reply.code(201);return{id:r.insertId};}
    catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Already exists');throw e;}});
+  app.put('/'+route+'/:id',{preHandler:requirePerm(page,'edit')},async req=>{
+   const rowId=reqId(req.params.id,'Item');
+   const row=await one(`SELECT name FROM ${table} WHERE id=?`,[rowId]);
+   if(!row)throw notFound('Item not found');
+   const name=reqStr(req.body.name,'Name',80);
+   try{await tx(async conn=>{
+    await q(`UPDATE ${table} SET name=? WHERE id=?`,[name,rowId],conn);
+    if(table==='product_groups')await q(
+     `UPDATE products SET group_name=? WHERE group_name=?`,[name,row.name],conn);
+    else await q(`UPDATE products SET unit=? WHERE unit=?`,[name,row.name],conn);});}
+   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Already exists');throw e;}
+   await audit(req,'Category/Unit Update',`${table}: ${row.name} -> ${name}`);
+   return{ok:true,name};});
   app.delete('/'+route+'/:id',{preHandler:requirePerm(page,'delete')},async req=>{
    if(!['admin','superadmin'].includes(req.user.role))
     throw forbidden('This is a global record — only Admin can delete it');

@@ -314,8 +314,14 @@
       });
       if (res.status === 401 && token && !opts._retried &&
           path.indexOf("/api/auth/") !== 0) {
-        if (await tryRefresh())
+        if (await tryRefresh()) {
+          setTimeout(function () {
+            var h = location.hash || "";
+            if (bootLoaded && h.indexOf("newinvoice") < 0 &&
+                h.indexOf("purchase") < 0) refresh(true);
+          }, 300);
           return apiRaw(path, Object.assign({}, opts, { _retried: true }));
+        }
       }
       var data = await res.json().catch(function () { return {}; });
       if (!res.ok) {
@@ -970,11 +976,9 @@
           : (u.branch_id ? [sid(u.branch_id)] : [])),
       permissions: (function(){var p=u.permissions;
         if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){p={}}}
-        p=p||{};
-        // Legacy Admin with no saved ticks keeps all until Super
-        // Admin saves an explicit tick set for that Admin user.
-        if(role==="Admin"&&!Object.keys(p).length&&window.allPerms)p=window.allPerms();
-        return p;})(),
+        // Exact saved ticks only. The deploy migration backfills a
+        // legacy Admin once; after that unticking really removes.
+        return p||{};})(),
       canCreateUsers: role === "Super Admin" || !!u.can_create_users,
       createdBy: u.created_by, passwordSet: true };
   }
@@ -2470,11 +2474,9 @@
       return can("users", action);
     }
     if (k === "collections" && action === "create")
-      return can("customerdue", "create") ||
-        can("customerlist", "create");
+      return can("customerdue", "create");
     if (k === "products" && action === "edit")
-      return can("newproduct", "edit") || can("purchase", "create") ||
-        can("purchase", "edit");
+      return can("newproduct", "edit") || can("productlist", "edit");
     return can(PERM_ROUTE[k], action);
   }
   function permDeniedPopup(k, action) {
@@ -2514,6 +2516,14 @@
       if (k !== "accounts" && !NO_PUT[k] && !permAllowed(k, "edit")) {
         rows.forEach(function (r, i) {
           var isApi = k === "users" ? !!r.apiId : /^\d+$/.test(r.id);
+          if (k === "products" && before[k][r.id]) {
+            var _strip = function (x) { var c = JSON.parse(JSON.stringify(x));
+              delete c.shops; delete c.qty; delete c.purchaseQty;
+              delete c.saleQty; delete c.returnQty; return JSON.stringify(c); };
+            try {
+              if (_strip(JSON.parse(before[k][r.id])) === _strip(r)) return;
+            } catch (e) {}
+          }
           if (before[k][r.id] && isApi &&
               before[k][r.id] !== JSON.stringify(r)) {
             try { rows[i] = JSON.parse(before[k][r.id]); } catch (e) {}
@@ -2657,8 +2667,8 @@
                 };
               } else if (window.toast) toast("User was not created: " + reason);
             } : undefined); });
-        } else if (before[k][idKey] !== JSON.stringify(r) && isApi &&
-            !NO_PUT[k] && !NO_PUT_SIMPLE[k]) {
+        } else if (before[k][idKey] !== JSON.stringify(r) &&
+            (isApi || /^(sg|ic|ec|es)\d+$/.test(idKey)) && !NO_PUT[k]) {
           var putCopy = k === "users" ? JSON.parse(JSON.stringify(r)) : null;
           diffOnce(k + ":put:" + idKey + ":" + JSON.stringify(r), function () {
             return sync(k, async function () {
@@ -2686,8 +2696,18 @@
                     r.date, k);
                 if (lr) { var le = new Error(lr); le.code = "PERIOD_LOCKED"; throw le; }
               }
-              await api(ENDPOINTS[k] + "/" + (k === "users" ? r.apiId : idKey),
-                { method: "PUT", body: body });
+              var putPath = ENDPOINTS[k] + "/" +
+                (k === "users" ? r.apiId : idKey);
+              if (NO_PUT_SIMPLE[k]) { // rename: numeric id or old name
+                var oldSimple = {};
+                try { oldSimple = JSON.parse(before[k][idKey] || "{}"); }
+                catch (e) {}
+                if (oldSimple.name === r.name) return;
+                putPath = ENDPOINTS[k] + "/" + (/^\d+$/.test(idKey)
+                  ? idKey : encodeURIComponent(oldSimple.name || ""));
+                body = { name: r.name };
+              }
+              await api(putPath, { method: "PUT", body: body });
               if (k === "users" && window.toast)
                 toast("User updated and saved to database: " + r.userId);
             }, k === "users" ? function (e) {
@@ -3590,6 +3610,9 @@
   }
   document.addEventListener("visibilitychange", focusRefresh);
   window.addEventListener("focus", focusRefresh);
+  window.addEventListener("hashchange", function () {
+    setTimeout(focusRefresh, 50);
+  });
 
 
   /* ---------- Settings > Backup (AD360.downloadBackup/restoreBackup) --

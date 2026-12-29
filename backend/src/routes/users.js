@@ -60,18 +60,15 @@ const canViewUsers=req=>isAdmin(req)||hasCreateFlag(req)
 const canEditUsers=req=>isAdmin(req)||hasCreateFlag(req)
  ||can(req.user,'users','edit');
 const RANK={staff:1,manager:2,admin:3,superadmin:4};
-// Permissions the grantor effectively holds for subset checks. Admin
-// keeps user view/edit management even when Can Create is No; a Yes
-// creator effectively holds user view/create/edit. Legacy Admin with
-// no saved ticks already arrives here with preset('all') from auth.
+// Permissions the grantor actually holds for subset checks. The
+// user-management hierarchy (Admin / Can Create Yes) gives entry to
+// manage lower users, but it is NOT a grantable extra tick: User1
+// with ABCD can grant only ABCD, never User & Permission ticks they
+// do not themselves hold.
 function grantorPerms(req){
  const out={};
  for(const [page,acts]of Object.entries(req.user.permissions||{}))
   out[page]=[...acts];
- const users=new Set(out.users||[]);
- if(isAdmin(req)){users.add('view');users.add('edit');}
- if(hasCreateFlag(req)){users.add('view');users.add('create');users.add('edit');}
- if(users.size)out.users=[...users];
  return out;}
 // Server-side grant limit. Super Admin is unrestricted (except the
 // one-Super-Admin rule enforced by callers). Admin/Lokman and every
@@ -96,24 +93,42 @@ function enforceGrant(req,role,branchIds,permissions,canCreateFlag){
 const permsKey=p=>JSON.stringify(Object.fromEntries(Object.entries(p||{})
  .filter(([,a])=>Array.isArray(a)&&a.length)
  .sort(([a],[b])=>a<b?-1:1).map(([k,a])=>[k,[...a].sort()])));
-function manageGuard(req,target,action){
+async function targetBranchOverlap(req,target){
+ const mine=req.user.branch_ids||[];
+ if(!mine.length)return false;
+ if(target.branch_id&&mine.includes(Number(target.branch_id)))return true;
+ const rows=await q(`SELECT branch_id FROM user_branches WHERE user_id=?`,
+  [target.id]);
+ return rows.some(r=>mine.includes(Number(r.branch_id)));}
+async function manageGuard(req,target,action){
  if(target.role==='superadmin'&&!isSuper(req))
   throw forbidden('Only Super Admin can manage a Super Admin user');
  if(isSuper(req))return;
  if(req.user.role==='admin'){
   // Lokman/Admin manages users below Admin. Another Admin is Super
   // Admin territory; his own record is basic-edit only (the update
-  // route blocks own role/permission/Can Create changes).
+  // route blocks own role/permission/Can Create changes). Deleting a
+  // user needs the explicit User & Permission Delete tick, so Super
+  // Admin unticking it is effective for Admin too.
   if(target.role==='admin'&&Number(target.id)!==Number(req.user.id))
    throw forbidden('Only Super Admin can manage an Admin user');
+  if(action==='delete'&&Number(target.id)!==Number(req.user.id)
+   &&!can(req.user,'users','delete'))
+   throw forbidden('Permission required: User & Permission Access — Delete');
   return;}
  const ok=action==='delete'?can(req.user,'users','delete')
   :action==='edit'?canEditUsers(req):canCreate(req);
  if(!ok)throw forbidden('Permission required: User & Permission Access — ask Admin');
  if(['admin','superadmin'].includes(target.role))
   throw forbidden('Only Super Admin can manage an Admin user');
- if(Number(target.created_by)!==Number(req.user.id))
-  throw forbidden('You can only manage users you created');}
+ if(Number(target.created_by)===Number(req.user.id))return;
+ // Explicit users:edit / users:delete tick manages lower users in
+ // the editor's assigned branches; Can Create entry alone manages
+ // only users that creator created.
+ const tickScoped=action==='delete'?can(req.user,'users','delete')
+  :can(req.user,'users','edit');
+ if(tickScoped&&await targetBranchOverlap(req,target))return;
+ throw forbidden('You can only manage users you created');}
 async function storedPerms(userId,role){
  const out={};
  for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[userId]))
@@ -123,9 +138,8 @@ async function storedPerms(userId,role){
 // full set live; otherwise the stored user_permissions (sanitized).
 async function effectivePerms(target){
  if(target.role==='superadmin')return preset('all');
- if(target.role==='admin'){const stored=await storedPerms(target.id,target.role);
-  return Object.keys(stored).length?stored:preset('all');}
- // Role is a name only; the user's manually ticked permissions rule.
+ // Role is a name only; the user's manually ticked permissions rule
+ // (Admin included — migration backfilled legacy Admin once).
  return storedPerms(target.id,target.role);}
 async function targetBranchIds(target){
  const rows=await q(`SELECT branch_id FROM user_branches WHERE user_id=?`,[target.id]);
@@ -156,13 +170,14 @@ module.exports=async app=>{
  const roleSlug=name=>'role-'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-')
   .replace(/^-|-$/g,'').slice(0,40)+'-'+Date.now().toString(36);
  // Typed in Add/Edit User: "+ Create Custom Role" + own role name.
- // Admin/Super Admin only (same as Role Management); the role row and
+ // Any authorized user manager/creator may add a title (it grants no
+ // permissions); rename/delete stays Admin/Super Admin. The role row and
  // the user are inserted in ONE transaction by the caller, so a failed
  // user save never leaves an orphan role behind.
  function customRoleRequest(b,req){
   if(b.custom_role_name===undefined||b.custom_role_name===null
    ||String(b.custom_role_name).trim()==='')return null;
-  if(!isAdmin(req))throw forbidden('Only Admin can create a custom role');
+  if(!canEditUsers(req))throw forbidden('Permission required: User & Permission Access — ask Admin');
   if(id(b.role_id))throw bad('Select an existing role or type a new custom role name, not both');
   const base=b.custom_role_base_role==='manager'?'manager'
    :b.custom_role_base_role==='staff'||!b.custom_role_base_role?'staff':null;
@@ -200,7 +215,8 @@ module.exports=async app=>{
   name:{type:'string',minLength:1,maxLength:80},
   base_role:{type:'string',enum:['manager','staff']},
   preset:{type:'string'},permissions:{type:'object'}}};
- app.post('/roles',{preHandler:adminOnly,schema:{body:roleBody}},async(req,reply)=>{
+ app.post('/roles',{schema:{body:roleBody}},async(req,reply)=>{
+  if(!canEditUsers(req))throw forbidden('Permission required — ask Admin');
   const b=req.body,name=reqStr(b.name,'Role name',80);
   const base=b.base_role==='manager'?'manager':'staff';
   const perms={}; // title only, permissions ticked per user
@@ -235,7 +251,16 @@ module.exports=async app=>{
  app.get('/users',async req=>{
   if(!canViewUsers(req))throw forbidden('Permission required — ask Admin');
   const p=paging(req.query);const where=[];const args=[];
-  if(!isAdmin(req)){where.push('(u.created_by=? OR u.id=?)');args.push(req.user.id,req.user.id);}
+  if(!isAdmin(req)){
+   const tickView=can(req.user,'users','view')||can(req.user,'users','edit');
+   const mine=req.user.branch_ids||[];
+   if(tickView&&mine.length){
+    where.push(`(u.created_by=? OR u.id=? OR (u.role NOT IN ('admin','superadmin')
+     AND (u.branch_id IN (${mine.map(()=>'?').join(',')})
+      OR EXISTS(SELECT 1 FROM user_branches ub2 WHERE ub2.user_id=u.id
+       AND ub2.branch_id IN (${mine.map(()=>'?').join(',')})))))`);
+    args.push(req.user.id,req.user.id,...mine,...mine);
+   }else{where.push('(u.created_by=? OR u.id=?)');args.push(req.user.id,req.user.id);}}
   if(req.query.search){where.push('(u.username LIKE ? OR u.full_name LIKE ? OR u.mobile LIKE ?)');
    const l=like(req.query.search);args.push(l,l,l);}
   if(req.query.role){where.push('u.role=?');args.push(req.query.role);}
@@ -249,16 +274,21 @@ module.exports=async app=>{
  app.get('/users/:id',async req=>{
   const u=await one(`${userSelect} WHERE u.id=?`,[reqId(req.params.id,'User')]);
   if(!u)throw notFound('User not found');
-  // Self + Admin always; a delegated creator only while they still hold
-  // can_create_users (revoked creators lose detail access to their users).
-  if(!isAdmin(req)&&u.id!==req.user.id
-   &&!(canViewUsers(req)&&Number(u.created_by)===Number(req.user.id)))
-   throw forbidden('You can only view users you created');
+  // Self + Admin always; a creator sees users they created (even after
+  // Can Create is set No, so they can still revoke); an explicit
+  // users view/edit tick sees lower users in assigned branches.
+  if(!isAdmin(req)&&u.id!==req.user.id){
+   const created=canViewUsers(req)&&Number(u.created_by)===Number(req.user.id);
+   const tickView=(can(req.user,'users','view')||can(req.user,'users','edit'))
+    &&!['admin','superadmin'].includes(u.role)
+    &&await targetBranchOverlap(req,u);
+   if(!created&&!tickView)
+    throw forbidden('You can only view users you created');}
   const permissions={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    permissions[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;
   let eff=sanitizePerms(permissions,u.role);
-  return{user:{...shape(u),permissions:u.role==='superadmin'?preset('all'):u.role==='admin'&&!Object.keys(eff).length?preset('all'):eff}};});
+  return{user:{...shape(u),permissions:u.role==='superadmin'?preset('all'):eff}};});
  const body={type:'object',additionalProperties:true,properties:{
   username:{type:'string',minLength:3,maxLength:60},password:{type:'string',minLength:1,maxLength:128},can_create_users:{type:'boolean'},
   full_name:{type:'string',minLength:1,maxLength:120},
@@ -312,7 +342,7 @@ module.exports=async app=>{
   const uid=reqId(req.params.id,'User');const b=req.body;
   const target=await one(`SELECT * FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
-  manageGuard(req,target,'edit');
+  await manageGuard(req,target,'edit');
   // Partial role update: role_id supplied -> that role wins; explicit
   // role_id null clears the custom role (base role = supplied role, or
   // the target's current one — never a forced 'staff'); role supplied
@@ -435,7 +465,7 @@ module.exports=async app=>{
   const uid=reqId(req.params.id,'User');
   const target=await one(`SELECT * FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
-  manageGuard(req,target,'edit');
+  await manageGuard(req,target,'edit');
   await assertWithinCreatorScope(req,target);
   const pwErr=passwordError(req.body.password,target.username);if(pwErr)throw bad(pwErr);
   const r=await q(`UPDATE users SET password_hash=?,token_version=token_version+1,
@@ -447,9 +477,9 @@ module.exports=async app=>{
  app.delete('/users/:id',async req=>{
   const uid=reqId(req.params.id,'User');
   if(uid===req.user.id)throw bad('You cannot delete your own account');
-  const target=await one(`SELECT role,created_by FROM users WHERE id=?`,[uid]);
+  const target=await one(`SELECT id,role,created_by,branch_id FROM users WHERE id=?`,[uid]);
   if(!target)throw notFound('User not found');
-  manageGuard(req,target,'delete');
+  await manageGuard(req,target,'delete');
   if(['admin','superadmin'].includes(target.role)){
    const c=await one(`SELECT COUNT(*) c FROM users WHERE role IN ('admin','superadmin') AND status='active'`);
    if(c.c<=1)throw bad('Cannot delete the last active Admin');}

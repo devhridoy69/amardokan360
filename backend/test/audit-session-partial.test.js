@@ -10,6 +10,7 @@ process.env.NODE_ENV=process.env.NODE_ENV||'test';
 const test=require('node:test');const assert=require('node:assert');
 const fs=require('node:fs');const path=require('node:path');
 const bcrypt=require('bcryptjs');
+const {preset}=require('../src/permissions');
 const PW='counter-pass';
 const hash=bcrypt.hashSync(PW,10);
 let state;
@@ -88,7 +89,7 @@ function handler(sql,params=[]){
   return[{...u,role_name:r?r.name:null,role_slug:r?r.slug:null,
    role_is_system:r?r.is_system:null,role_permissions:r?r.permissions:null,
    branch_ids:state.userBranches.filter(x=>x.user_id===u.id)
-    .map(x=>x.branch_id),perms:null}];}
+    .map(x=>x.branch_id),perms:u.role==='admin'?preset('all'):null}];}
  if(s.startsWith('SELECT password_hash FROM users')){
   const u=state.users.get(params[0]);
   return u?[{password_hash:u.password_hash}]:[];}

@@ -238,11 +238,12 @@ test('hierarchy protection and Admin subset/legacy behaviour',async()=>{
  r=await req(app,2,'POST','/api/users',createPayload('excess4',{
   permissions:{home:['view'],purchase:['view']}}));
  assert.equal(r.statusCode,403,r.body);
- // Legacy Admin with no saved ticks keeps all until explicit save.
+ // Admin with explicit empty ticks grants nothing beyond them
+ // (legacy all-access is backfilled by migration, not by role).
  state.perms.set(2,{});
  r=await req(app,2,'POST','/api/users',createPayload('legacyok',{
   branch_ids:[2],permissions:{home:['view'],purchase:['view']}}));
- assert.equal(r.statusCode,201,r.body);
+ assert.equal(r.statusCode,403,r.body);
  await app.close();});
 
 const BOOT={

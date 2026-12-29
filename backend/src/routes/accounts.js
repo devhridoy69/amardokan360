@@ -8,10 +8,7 @@ const {clean,reqStr,reqId,id,notFound,bad,forbidden,audit,like,paging,pageOut,da
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
 const {cents,taka}=require('../money');
 const {can}=require('../permissions');
-const canSeeCost=u=>['superadmin','admin'].includes(u.role)
- ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
- ||can(u,'newproduct','create')||can(u,'newproduct','edit')
- ||can(u,'salesprofit','view')||can(u,'costprice','view');
+const canSeeCost=u=>u.role==='superadmin'||can(u,'costprice','view');
 const {idemBegin,idemComplete}=require('../idempotency');
 const {assertDatesOpen}=require('../locked');
 const {allocateSupplier,reverseAllocations,allocRows,supplierBranchDueC}=require('../allocations');

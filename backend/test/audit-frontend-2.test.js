@@ -100,7 +100,8 @@ test('barcode search list: all matching, scroll/keyboard, selected preserved',()
 
 test('cost hidden low-permission; barcode/transfer print strict',()=>{
  assert.match(html,/function canSeeCost\(\)/);
- assert.match(html,/can\("purchase","view"\)\|\|can\("purchaseinvoicelist","view"\)/);
+ assert.match(html,/hasTick\("costprice","view",u\)/);
+ assert.doesNotMatch(html,/canSeeCost[\s\S]{0,200}can\("purchase","view"\)/);
  assert.match(html,/cols\.filter\(function\(x\)\{return x\.label!=="Purchase Price"\}\)/);
  assert.match(html,/canSeeCost\(\)\?\["Purchase Price","Stock Value"\]/);
  assert.match(html,/if\(can\(route,"print"\)\)\{toast\(labels\.length\+" labels ready/);
@@ -182,10 +183,10 @@ test('cost price explicit permission + barcode/transfer print toggles',()=>{
  assert.equal(preset('staff').costprice,undefined);
  assert.deepEqual(sanitizePerms({costprice:['view','print']},'staff'),{costprice:['view']});
  assert.equal(can({role:'staff',permissions:{costprice:['view']}},'costprice','view'),true);
- assert.match(html,/can\("costprice","view"\)/);
+ assert.match(html,/hasTick\("costprice","view",u\)/);
  assert.match(html,/\["costprice","Buy \/ Cost Price","v"\]/);
  assert.match(html,/\["barcode","Product Barcode","vcp"\]/);
- assert.match(html,/\["stocktransfer","Stock Transfer","vcepx"\]/);
+ assert.match(html,/\["stocktransfer","Stock Transfer","vcedpx"\]/);
  assert.match(html,/can\("stocktransfer","print"\)/);
 });
 

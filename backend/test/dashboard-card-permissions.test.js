@@ -41,22 +41,20 @@ test('dashboard cards: catalog, presets, explicit selection wins',()=>{
  for(const k of P.DASH_CARDS)assert.deepStrictEqual(mgr['dashcard_'+k],['view'],k);
 });
 
-test('dashboard cards: legacy user keeps module-derived cards',()=>{
- // No dashcard entry yet: derived from existing module ticks
+test('dashboard cards: tick only, legacy derivation backfilled by migration',()=>{
  const legacy={role:'staff',permissions:{home:['view'],
   invoicelist:['view'],customerdue:['view'],stock:['view']}};
- assert.ok(P.dashCard(legacy,'sales'));
- assert.ok(P.dashCard(legacy,'duecollection'));
- assert.ok(P.dashCard(legacy,'stockqty'));
- assert.ok(!P.dashCard(legacy,'profit'));
- assert.ok(!P.dashCard(legacy,'purchase'));
- assert.ok(!P.dashCard(legacy,'deleted'));
- // Frontend mirrors the same legacy + explicit logic
+ assert.ok(!P.dashCard(legacy,'sales'));
+ assert.ok(!P.dashCard(legacy,'duecollection'));
+ const ticked={role:'staff',permissions:{dashcard_sales:['view']}};
+ assert.ok(P.dashCard(ticked,'sales'));
+ assert.ok(!P.dashCard(ticked,'profit'));
+ assert.ok(P.dashCard({role:'superadmin',permissions:{}},'profit'));
+ assert.ok(!P.dashCard({role:'admin',permissions:{}},'profit'));
  assert.ok(html.includes('function dashCard(key,user)'));
  assert.ok(html.includes('cards=cards.filter(function(c){return !c[5]||dashCard(c[5])})'));
- // Save makes selection explicit (unticked saved empty)
- assert.ok(html.includes('if(!permissions["dashcard_"+k])permissions["dashcard_"+k]=[]'));
- // Dashcards never become menu modules
+ // Exact ticks: every matrix route saved, empty when unticked
+ assert.ok(html.includes('document.querySelectorAll(".perm-act").forEach'));
  assert.ok(html.includes('if(p[0].indexOf("dashcard_")===0)return'));
 });
 

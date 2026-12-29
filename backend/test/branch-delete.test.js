@@ -7,6 +7,7 @@
 process.env.NODE_ENV=process.env.NODE_ENV||'test';
 const test=require('node:test');const assert=require('node:assert');
 const bcrypt=require('bcryptjs');
+const {preset}=require('../src/permissions');
 const ADMIN_PW='AdminPass123';
 const adminHash=bcrypt.hashSync(ADMIN_PW,10);
 let branches,userCounts,dataCounts;
@@ -28,7 +29,7 @@ function handler(sql,params=[]){
  if(s.startsWith('DELETE FROM'))return{affectedRows:0};
  if(s.includes('FROM users u LEFT JOIN roles')){ // middleware requireAuth
   if(params[0]===1)return[{id:1,username:'admin',full_name:'Admin',role:'admin',
-   branch_id:null,status:'active',token_version:0,branch_ids:null,perms:null}];
+   branch_id:null,status:'active',token_version:0,branch_ids:null,perms:preset('all')}];
   return[{id:2,username:'staff1',full_name:'Staff One',role:'staff',
    branch_id:2,status:'active',token_version:0,branch_ids:[2],
    perms:{home:['view']}}];}

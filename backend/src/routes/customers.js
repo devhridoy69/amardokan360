@@ -13,10 +13,8 @@ const customerCode=id=>'CUS-'+String(Number(id)||0).padStart(6,'0');
 const withCode=c=>c?{...c,customer_code:customerCode(c.id),
  unique_id:customerCode(c.id)}:c;
 // Cost mask: invoice cost_total only with cost permission.
-const canSeeCost=req=>['admin','superadmin'].includes(req.user.role)
- ||can(req.user,'costprice','view')||can(req.user,'salesprofit','view')
- ||can(req.user,'purchase','view')||can(req.user,'purchaseinvoicelist','view')
- ||can(req.user,'newproduct','create')||can(req.user,'newproduct','edit');
+const canSeeCost=req=>req.user.role==='superadmin'
+ ||can(req.user,'costprice','view');
 const maskInvoiceCost=(req,rows)=>{if(canSeeCost(req))return rows;
  for(const r of rows||[])if(r&&'cost_total'in r)r.cost_total=0;return rows;};
 // Due shown to a branch user counts only invoices of branches they
@@ -172,6 +170,16 @@ module.exports=async app=>{
   try{const r=await q(`INSERT INTO customer_groups(name) VALUES(?)`,[reqStr(req.body.name,'Category name',80)]);
    reply.code(201);return{id:r.insertId};}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Category already exists');throw e;}});
+ app.put('/customer-groups/:id',{preHandler:requirePerm('newgroup','edit')},async req=>{
+  const g=await one(`SELECT name FROM customer_groups WHERE id=?`,[reqId(req.params.id,'Category')]);
+  if(!g)throw notFound('Category not found');
+  const name=reqStr(req.body.name,'Category name',80);
+  try{await tx(async conn=>{
+   await q(`UPDATE customer_groups SET name=? WHERE id=?`,[name,req.params.id],conn);
+   await q(`UPDATE customers SET group_name=? WHERE group_name=?`,[name,g.name],conn);});}
+  catch(e){if(e.code==='ER_DUP_ENTRY')throw conflict('Category already exists');throw e;}
+  await audit(req,'Customer Category Update',`${g.name} -> ${name}`);
+  return{ok:true,name};});
  app.delete('/customer-groups/:id',{preHandler:requirePerm('newgroup','delete')},async req=>{
   if(!['admin','superadmin'].includes(req.user.role))
    throw forbidden('Customer category is a global record — only Admin can delete it');

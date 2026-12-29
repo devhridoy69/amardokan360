@@ -14,7 +14,7 @@ async function publicUser(u){
  if(permissions===null){const raw={};
   for(const r of await q(`SELECT page,actions FROM user_permissions WHERE user_id=?`,[u.id]))
    raw[r.page]=typeof r.actions==='string'?JSON.parse(r.actions):r.actions;
-  permissions=u.role==='admin'&&!Object.keys(raw).length?preset('all'):sanitizePerms(raw,u.role);}
+  permissions=sanitizePerms(raw,u.role);}
  return{id:u.id,username:u.username,full_name:u.full_name,
   email:u.email||null,mobile:u.mobile||null,role:u.role,
   role_id:u.role_id||null,role_name:roleName,

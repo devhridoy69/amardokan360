@@ -29,7 +29,7 @@ test('purchase return qty is editable within purchased-returned and branch stock
 test('opening/closing cards hidden only in dashboard Today view, modules remain',()=>{
  assert.match(html,/Opening\/Closing Balance cards hidden in Dashboard Today view only/);
  assert.match(html,/if\(_preset!=="today"\)cards\.push\(\["OPENING BALANCE"/);
- assert.match(html,/\["CLOSING BALANCE","৳ "\+money\(dashBalances\(_pStart,_pEnd\)\.closing\)/);
+ assert.match(html,/\["CLOSING BALANCE","৳ "\+money\(dashBalances\(_pStart,_pEnd,_selfDash\)\.closing\)/);
  // modules/routes still present
  assert.match(html,/\["Opening Balance","openingbalance"\]/);
  assert.match(html,/\["Closing Balance","closingbalance"\]/);

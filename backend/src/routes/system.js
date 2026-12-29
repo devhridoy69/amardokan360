@@ -384,17 +384,14 @@ async function computeMetrics(){
  cache={at:Date.now(),data};return data;}
 
 /* ---- Settings > Backup: database backup download / restore ----
-   Permission: Admin/Super Admin always; any other user needs the
-   Settings "backup" permission — view/create to download, edit/delete
-   to restore (restore overwrites the whole database, so it needs the
-   stronger grant). The stored grant is also read directly so the
-   endpoint works as soon as the permission option exists in the UI,
-   even before it is added to the central permission catalogue.
+   Permission: Super Admin always; everyone else (Admin included)
+   needs the exact Settings "backup" tick — view to download, edit
+   to restore (restore overwrites the whole database).
    Secrets: DB host/user/name come from server env config only; the DB
    password reaches mysqldump/mysql via the MYSQL_PWD child env, never
    on the command line, never in a response, filename or audit row. */
-const BACKUP_DOWNLOAD_ACTIONS=['view','create'];
-const BACKUP_RESTORE_ACTIONS=['edit','delete'];
+const BACKUP_DOWNLOAD_ACTIONS=['view'];
+const BACKUP_RESTORE_ACTIONS=['edit'];
 let backupBusy=false;
 function backupActionsAllowed(actions,kind){
  const list=Array.isArray(actions)?actions:[];
@@ -402,18 +399,9 @@ function backupActionsAllowed(actions,kind){
  return need.some(a=>list.includes(a));}
 async function backupPerms(req){
  const u=req.user||{};
- if(['admin','superadmin'].includes(u.role))
-  return{canBackup:true,canRestore:true};
- let actions=[];
- const fromToken=u.permissions&&u.permissions.backup;
- if(Array.isArray(fromToken))actions=actions.concat(fromToken);
- try{const row=await one(
-   `SELECT actions FROM user_permissions WHERE user_id=? AND page='backup'`,
-   [u.id]);
-  if(row){const parsed=typeof row.actions==='string'
-    ?JSON.parse(row.actions):row.actions;
-   if(Array.isArray(parsed))actions=actions.concat(parsed);}}catch{}
- actions=[...new Set(actions.filter(a=>typeof a==='string'))];
+ if(u.role==='superadmin')return{canBackup:true,canRestore:true};
+ const actions=Array.isArray(u.permissions&&u.permissions.backup)
+  ?u.permissions.backup:[];
  return{canBackup:backupActionsAllowed(actions,'download'),
   canRestore:backupActionsAllowed(actions,'restore')};}
 function requireBackup(kind){return async(req,reply)=>{
@@ -580,7 +568,9 @@ async function backupRestore(req){
  }finally{backupBusy=false;}}
 
 module.exports=async app=>{app.addHook('preHandler',requireAuth);
- app.get('/system/metrics',{preHandler:adminOnly,
+ app.get('/system/metrics',{preHandler:async(req,reply)=>{
+   if(req.user.role!=='superadmin')
+    return fail(reply,403,'FORBIDDEN','Server Info is Super Admin only');},
   config:{rateLimit:{max:180,timeWindow:'1 minute'}}},async()=>metrics());
  app.get('/system/backup/status',async req=>backupStatus(req));
  app.get('/system/backup/download',

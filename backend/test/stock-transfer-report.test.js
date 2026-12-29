@@ -9,8 +9,8 @@ const mods=fs.readFileSync(path.join(root,'backend/src/routes/modules.js'),'utf8
 test('Stock category: Stock Transfer branch-to-branch + Report, arrows removed',()=>{
  assert.equal(html,app);
  assert.match(html,/\{label:"Stock",icon:"box",items:\[\["Stock","stock"\],\["Stock Transfer","stocktransfer"\],\["Stock Transfer Report","stocktransferreport"\]/);
- assert.match(html,/stock:\[\["stock","Stock","vp"\],\["stocktransfer","Stock Transfer","vcepx"\],\["stocktransferreport","Stock Transfer Report","vp"\]/);
- assert.match(perms,/stock:\{stock:'vp',stocktransfer:'vcepx',stocktransferreport:'vp'/);
+ assert.match(html,/stock:\[\["stock","Stock","vp"\],\["stocktransfer","Stock Transfer","vcedpx"\],\["stocktransferreport","Stock Transfer Report","vp"\]/);
+ assert.match(perms,/stock:\{stock:'vp',stocktransfer:'vcedpx',stocktransferreport:'vp'/);
  // saved layout migration into Stock category
  assert.match(html,/Stock Transfer \+ Report always live under Stock category/);
  // sidebar: no chevron on category button or submenu items

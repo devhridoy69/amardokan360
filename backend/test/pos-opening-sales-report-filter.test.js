@@ -40,8 +40,8 @@ test('POS header: own opening balance chip beside title, entry modal',()=>{
 test('bootstrap: POS user gets only own counter opening, boss all needs view',()=>{
  assert.match(bootstrap,
   /OPT\('opening_balances',view\('openingbalance'\)\|\|view\('newinvoice'\)/);
- assert.match(bootstrap,
-  /view\('openingbalance'\)&&\['superadmin','admin','manager'\]\.includes\(u\.role\)/);
+ assert.match(bootstrap,/isBoss/);
+ assert.match(bootstrap,/view\('branchdashboard'\)/);
  assert.match(bootstrap,/o\.salesman_user_id=\?/);
 });
 

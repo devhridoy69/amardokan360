@@ -496,7 +496,16 @@ table.tbl tr.redrow td{background:#fdecec;color:#8f2d2d}
 .shop-status{margin-left:auto}
 .stockpill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;white-space:nowrap}
 .stockpill.ok{background:#e2f5e8;color:#14713c}.stockpill.out{background:#fff1d6;color:#8a5a00}.stockpill.none{background:#fdecec;color:#9b3434}.stockpill.disc{background:#e4f2f5;color:var(--deep)}
-.ms-product{display:grid;grid-template-columns:minmax(260px,1.2fr) minmax(220px,.8fr);gap:16px;align-items:stretch}
+.ms-product{display:grid;grid-template-columns:minmax(260px,1.2fr) minmax(220px,.8fr);gap:16px;align-items:stretch;margin-bottom:4px}
+.ms-product .field{margin:0;display:flex;flex-direction:column}
+.ms-product .ddwrap{flex:1}.ms-product .ddwrap .in{height:100%;min-height:46px}
+.product-summary{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:100%}
+.discount-controls{align-items:end;margin-bottom:6px}
+.discount-controls .field{margin:0}.discount-controls .in{min-height:46px}
+.shopchips{align-items:stretch}.shopchip{display:flex;flex-direction:column;height:100%}
+.shopchip .shop-extra{margin-top:auto;padding-top:12px}
+.shopchip .shop-statusrow{min-height:28px;align-content:flex-start}
+.ms-matrix{margin-top:4px}
 .product-summary{background:linear-gradient(135deg,var(--mint2),#e7f5ef);border:1px solid var(--line);border-radius:18px;padding:16px}
 .product-summary .pname{font-size:19px;font-weight:700;color:#174b55}
 .pricebig{font-size:28px;font-weight:700;color:var(--deep);line-height:1.15}
@@ -3150,7 +3159,7 @@ function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw||raw
   u.status=u.status==="Inactive"?"Inactive":"Active";
   if(!isPlainObject(u.permissions))u.permissions={};
   Object.keys(u.permissions).forEach(function(r){u.permissions[r]=Array.isArray(u.permissions[r])?
-   u.permissions[r].filter(function(a){return ["view","create","edit","delete","print","crossbranch"].indexOf(a)>=0}):[]});
+   u.permissions[r].filter(function(a){return ["view","create","edit","delete","print","crossbranch","exchange","return"].indexOf(a)>=0}):[]});
   return u});
  if(!S.shops.length)S.shops=seed.shops;
  if(!S.users.length)S.users=seed.users;
@@ -3191,14 +3200,14 @@ function currentUser(){return S.users.filter(function(u){return u.id===S.current
 /* ===== granular permissions: module -> page -> action (view/create/edit/delete/print) ===== */
 var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"],["crossbranch","Cross-Branch Transfer"],["exchange","Exchange"],["return","Return"]];
 var PERM_PAGES={
- dashboard:[["home","Dashboard","vp"],["selfdashboard","Self Dashboard","v"],["branchdashboard","Branch Dashboard","v"],["dashcard_sales","Dashboard Card — Sales","v"],["dashcard_profit","Dashboard Card — Profit","v"],["dashcard_purchase","Dashboard Card — Purchase","v"],["dashcard_receive","Dashboard Card — Receive","v"],["dashcard_expense","Dashboard Card — Expense","v"],["dashcard_cashflow","Dashboard Card — Cash Flow","v"],["dashcard_invoice","Dashboard Card — Invoice","v"],["dashcard_soldqty","Dashboard Card — Sold Quantity","v"],["dashcard_duecollection","Dashboard Card — Due Collection","v"],["dashcard_supplierpayment","Dashboard Card — Supplier Payment","v"],["dashcard_advance","Dashboard Card — Advance Payment","v"],["dashcard_return","Dashboard Card — Return Amount","v"],["dashcard_deleted","Dashboard Card — Deleted Invoice Amount","v"],["dashcard_opening","Dashboard Card — Opening Balance","v"],["dashcard_closing","Dashboard Card — Closing Balance","v"],["dashcard_stockqty","Dashboard Card — Total Stock Quantity","v"],["dashcard_stockvalue","Dashboard Card — Total Stock Value","v"],["dashcard_totalproduct","Dashboard Card — Total Product","v"],["dashcard_stockwarning","Dashboard Card — Stock Warning","v"]],
- accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"],["openingbalance","Opening Balance","vcedp"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
- invoice:[["newinvoice","New Invoice","vce"],["customdiscount","Custom Discount","v"],["invoicelist","Invoice List","vcedp"],["exchangereturn","Exchange & Return","vcegtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Day Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"],["preorderpayment","Pre Order Payment","vp"],["bookingcash","Booking Cash Report","vp"]],
- crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vcedp"],["todaysdue","Today's Due","vcep"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vced"],["customerlist","Customer List","vcep"],["supplierwisesales","Supplier Wise Sales Report","vp"],["supplierrefund","Supplier Refund / Advance","vcedp"],["openingdue","Opening Due","ve"]],
- product:[["newproduct","Add Product","vcedp"],["productlist","Product List","vedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["costprice","Buy / Cost Price","v"]],
- stock:[["stock","Stock","vp"],["stocktransfer","Stock Transfer","vcepx"],["stocktransferreport","Stock Transfer Report","vp"],["stockupdate","Stock Update","vce"],["multishopstock","Multi Shop Stock Update","vcep"],["stockwarning","Stock Warning","vp"]],
- purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vcedp"],["supplierstatement","Supplier Statement","vp"],["purchaserequisition","Purchase Requisition / Order","vcedp"],["purchasereturnlist","Purchase Return List","vcedp"]],
- settings:[["adminpanel","Admin Panel","vced"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","vced"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["syncfailed","Sync Failed","vced"],["backup","Database Backup","vce"],["menulayout","Menu Category Layout","ve"]],
+ dashboard:[["home","Dashboard","v"],["selfdashboard","Self Dashboard","v"],["branchdashboard","Branch Dashboard","v"],["dashcard_sales","Dashboard Card — Sales","v"],["dashcard_profit","Dashboard Card — Profit","v"],["dashcard_purchase","Dashboard Card — Purchase","v"],["dashcard_receive","Dashboard Card — Receive","v"],["dashcard_expense","Dashboard Card — Expense","v"],["dashcard_cashflow","Dashboard Card — Cash Flow","v"],["dashcard_invoice","Dashboard Card — Invoice","v"],["dashcard_soldqty","Dashboard Card — Sold Quantity","v"],["dashcard_duecollection","Dashboard Card — Due Collection","v"],["dashcard_supplierpayment","Dashboard Card — Supplier Payment","v"],["dashcard_advance","Dashboard Card — Advance Payment","v"],["dashcard_return","Dashboard Card — Return Amount","v"],["dashcard_deleted","Dashboard Card — Deleted Invoice Amount","v"],["dashcard_opening","Dashboard Card — Opening Balance","v"],["dashcard_closing","Dashboard Card — Closing Balance","v"],["dashcard_stockqty","Dashboard Card — Total Stock Quantity","v"],["dashcard_stockvalue","Dashboard Card — Total Stock Value","v"],["dashcard_totalproduct","Dashboard Card — Total Product","v"],["dashcard_stockwarning","Dashboard Card — Stock Warning","v"]],
+ accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vce"],["openingbalance","Opening Balance","vcedp"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
+ invoice:[["newinvoice","New Invoice","vc"],["customdiscount","Custom Discount","v"],["invoicelist","Invoice List","vedp"],["exchangereturn","Exchange & Return","vgtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Day Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"],["preorderpayment","Pre Order Payment","vp"],["bookingcash","Booking Cash Report","vp"]],
+ crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vcp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vcedp"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"],["supplierrefund","Supplier Refund / Advance","vp"],["openingdue","Opening Due","e"]],
+ product:[["newproduct","Add Product","vced"],["productlist","Product List","vedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vcedp"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vp"],["costprice","Buy / Cost Price","v"]],
+ stock:[["stock","Stock","vp"],["stocktransfer","Stock Transfer","vcedpx"],["stocktransferreport","Stock Transfer Report","vp"],["stockupdate","Stock Update","vce"],["multishopstock","Multi Shop Stock Update","vcep"],["stockwarning","Stock Warning","vp"]],
+ purchase:[["purchase","Product Purchase","vce"],["purchaseinvoicelist","Purchase Invoice List","vedp"],["supplierstatement","Supplier Statement","vp"],["purchaserequisition","Purchase Requisition / Order","vcedp"],["purchasereturnlist","Purchase Return List","vp"]],
+ settings:[["adminpanel","Admin Panel","v"],["businessinfo","Business Information","ve"],["serverinfo","Server Info","v"],["branches","Shop / Branch","vced"],["branchsales","Branch Sales Report","vp"],["users","User & Permission Access","ved"],["incomehead","Income Head","vced"],["expensehead","Expense Head","vced"],["expensesubhead","Expense Sub Head","vced"],["syncfailed","Sync Failed","ved"],["backup","Database Backup","ve"],["menulayout","Menu Category Layout","ve"]],
  warehouse:[["warehouses","Warehouses","vcedp"],["warehousestock","Stock","vp"],["rackmanagement","Rack Management","vcedp"]],
  hrm:[["employees","Employees","vced"],["attendance","Attendance","vced"],["salary","Salary Payment","vcedp"]],
  morefeatures:[["stockcheck","Stock Check","v"],["quotationbill","Quotation Bill","vcedp"]],
@@ -3214,14 +3223,14 @@ function allPerms(){var o={};MODULES.forEach(function(m){(PERM_PAGES[m.key]||[])
 function presetPerms(name){
  if(name==="all")return allPerms();
  if(name==="clear")return{};
- if(name==="view"){var o={};Object.keys(allPerms()).forEach(function(r){if(r!=="customdiscount")o[r]=["view"]});return o}
+ if(name==="view"){var o={},all=allPerms();Object.keys(all).forEach(function(r){if(r!=="customdiscount"&&r!=="serverinfo"&&all[r].indexOf("view")>=0)o[r]=["view"]});return o}
  if(name==="manager"){var m=allPerms();
   Object.keys(m).forEach(function(r){m[r]=m[r].filter(function(a){return a!=="delete"})});
   ["adminpanel","serverinfo","menulayout","users","incomehead","expensehead","expensesubhead","customdiscount"].forEach(function(r){delete m[r]});
   m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],selfdashboard:["view"],dashcard_sales:["view"],dashcard_receive:["view"],dashcard_invoice:["view"],dashcard_soldqty:["view"],dashcard_duecollection:["view"],dashcard_advance:["view"],dashcard_stockqty:["view"],dashcard_stockwarning:["view"],newinvoice:["view","create"],invoicelist:["view","print"],
-  newcustomer:["view","create"],customerdue:["view","create","print"],customerlist:["view","create","print"],newproduct:["view"],productlist:["view"],stock:["view"],
+  newcustomer:["view","create"],customerdue:["view","create","print"],customerlist:["view","print"],newproduct:["view"],productlist:["view"],stock:["view"],
   barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],stockcheck:["view"],quotationbill:["view","create","print"],cashiershift:["view","create"],openingbalance:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],preorderpayment:["view","print"],draftlist:["view","edit","delete"],syncfailed:["view","edit"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
 function roleList(){if(!Array.isArray(S.roles)||!S.roles.length)S.roles=[
@@ -3245,7 +3254,6 @@ function migrateUserPerms(u){
  if(["Admin","Super Admin"].includes(u.role)){u.shopId="all";u.shopIds=["all"]}
  else{u.shopIds=userShopIds(u);u.shopId=userShopId(u)}
  if(u.role==="Super Admin")u.permissions=allPerms();
- else if(u.role==="Admin"&&!u.permissions)u.permissions=allPerms();
  else if(!u.permissions){
   if(u.id==="manager001")u.permissions=presetPerms("manager");
   else if(u.id==="user001")u.permissions=presetPerms("staff");
@@ -3256,69 +3264,47 @@ loadDemoState();
 S.users.forEach(migrateUserPerms);
 migrateDemoState();
 initSecuritySession();
-function isAdminOnlyAction(route,action){
- return route==="adminpanel"||route==="serverinfo"}
-function canManageUsers(u){u=u||currentUser();return !!u&&u.status==="Active"&&(["Admin","Super Admin"].includes(u.role)||!!u.canCreateUsers||can("users","edit",u))}
+function hasTick(route,action,user){var u=user||currentUser();if(!u)return false;
+ var p=(u.permissions||{})[route];return !!p&&p.indexOf(action)>=0}
+function canManageUsers(u){u=u||currentUser();return !!u&&u.status==="Active"&&(["Admin","Super Admin"].includes(u.role)||!!u.canCreateUsers||hasTick("users","edit",u))}
 function requireUserManager(label){if(SESSION_AUTH&&canManageUsers())return true;
  toast("User creation is not allowed for your account — ask Admin");return false}
 function canExchangeReturn(kind,user){var u=user||currentUser();if(!u||u.status!=="Active")return false;
- if(["Admin","Super Admin"].includes(u.role))return true;
- var perms=u.permissions||{},p=perms.exchangereturn||[];
- if(p.length){if(p.indexOf(kind)>=0)return true;
-  var hasToggle=p.indexOf("exchange")>=0||p.indexOf("return")>=0;
-  return !hasToggle&&(p.indexOf("create")>=0||p.indexOf("edit")>=0)}
- var legacy=perms[kind==="exchange"?"exchangeproduct":"returninvoice"]||[];
- if(legacy.indexOf("create")>=0||legacy.indexOf("edit")>=0)return true;
- var rp=perms.returnlist||[],ip=perms.invoicelist||[];
- return rp.indexOf("create")>=0||rp.indexOf("edit")>=0||ip.indexOf("edit")>=0}
-var DASH_LEGACY={sales:["salesreport","invoicelist","newinvoice","monthlysales","salesstatement"],
- profit:["salesprofit","costprice"],purchase:["purchase","purchaseinvoicelist"],
- receive:["statement","invoicelist","customerdue","salesreport"],
- expense:["expense","expensereport","expensecatreport"],
- cashflow:["statement","newstatement","dailyclosing"],invoice:["invoicelist","newinvoice"],
- soldqty:["productwisesale","salesreport","invoicelist"],duecollection:["customerdue","todaysdue"],
- supplierpayment:["supplierpayment"],advance:["advancebooking","preorderpayment"],
- return:["salesreturnreport","returnlist"],deleted:["deletedreports"],
- opening:["openingbalance","openingclosing","statement"],
- closing:["closingbalance","openingclosing","statement"],
- stockqty:["stock","productlist","stockwarning"],
- stockvalue:["costprice","purchase","purchaseinvoicelist"],
- totalproduct:["productlist","newproduct","stock"],stockwarning:["stockwarning","stock"]};
+ if(u.role==="Super Admin")return true;
+ return hasTick("exchangereturn",kind,u)}
 function dashCard(key,user){var u=user||currentUser();if(!u||u.status!=="Active")return false;
  if(u.role==="Super Admin")return true;
- var perms=u.permissions||{};
- var explicit=Object.keys(perms).some(function(k){return k.indexOf("dashcard_")===0});
- if(explicit)return (perms["dashcard_"+key]||[]).indexOf("view")>=0;
- return (DASH_LEGACY[key]||[]).some(function(pg){return (perms[pg]||[]).indexOf("view")>=0})}
+ return hasTick("dashcard_"+key,"view",u)}
 function can(route,action,user){if(!SESSION_AUTH&&!user)return false;var u=user||currentUser();if(!u||u.status!=="Active")return false;
  if(u.role==="Super Admin")return true;
+ if(route==="serverinfo")return false;
  /* Can Create User ID is explicit: Admin role or a users:create
-    tick never bypasses No. Admin keeps view/edit management. */
+    tick never bypasses No. Admin/creator keeps view/edit entry;
+    grantable ticks are always the editor's actual saved ticks. */
  if(route==="users"&&action==="create")return !!u.canCreateUsers;
- if(route==="users"&&(action==="view"||action==="edit")
-  &&(["Admin","Super Admin"].includes(u.role)||u.canCreateUsers))return true;
- if(isAdminOnlyAction(route,action))return false;
- var p=(u.permissions||{})[route];if(p&&p.indexOf(action)>=0)return true;
- if(route.indexOf("dashcard_")===0&&action==="view")return dashCard(route.slice(9),u);
- if(route==="productlist"&&!(u.permissions&&Object.prototype.hasOwnProperty.call(u.permissions,"productlist"))){
-  var lp=(u.permissions||{}).newproduct;if(lp&&lp.indexOf(action)>=0)return true}
- if(route==="exchangereturn"||route==="exchangeproduct"||route==="returninvoice"){
-  if(action==="exchange")return canExchangeReturn("exchange",u);
-  if(action==="return")return canExchangeReturn("return",u);
-  if(action==="view"){var ep=(u.permissions||{}).exchangereturn||[];
-   if(ep.length)return true;
-   return canExchangeReturn("exchange",u)||canExchangeReturn("return",u)}
-  var mp=(u.permissions||{}).exchangereturn||[];
-  if(mp.indexOf(action)>=0)return true;
-  if(action==="create"||action==="edit")return canExchangeReturn("exchange",u)||canExchangeReturn("return",u);
-  return false}
- if((route==="openingbalance"||route==="closingbalance")&&(action==="view"||action==="print")){
-  var lp=(u.permissions||{}).openingclosing;return !!lp&&lp.indexOf(action)>=0}
- if(route==="preorderpayment"){var bp=(u.permissions||{}).advancebooking||[];return bp.indexOf(action)>=0||(action==="view"&&bp.indexOf("view")>=0)}
- if(route==="stocktransferreport"&&!(u.permissions&&Object.prototype.hasOwnProperty.call(u.permissions,"stocktransferreport"))){
-  var tp=(u.permissions||{}).stocktransfer;if(tp&&tp.indexOf(action)>=0)return true}
- if(route==="stockcheck"&&action==="view"){var sp=(u.permissions||{}).stock;return !!sp&&sp.indexOf("view")>=0}
- return false}
+ if(route==="users"&&action==="view")
+  return hasTick("users","view",u)||hasTick("users","edit",u)||u.role==="Admin"||!!u.canCreateUsers;
+ if(route==="users"&&action==="edit")
+  return hasTick("users","edit",u)||u.role==="Admin"||!!u.canCreateUsers;
+ if(route==="adminpanel"&&action==="view")
+  return hasTick("adminpanel","view",u)||u.role==="Admin"||canManageUsers(u);
+ if(route==="home"&&action==="view")
+  return hasTick("home","view",u)||hasTick("selfdashboard","view",u)||hasTick("branchdashboard","view",u);
+ return hasTick(route,action,u)}
+function canManageTarget(target,action){var u=currentUser();if(!u||!target||u.status!=="Active")return false;
+ if(u.role==="Super Admin")return true;
+ if(target.role==="Super Admin")return false;
+ var same=String(target.id)===String(u.id)||(target.apiId!=null&&u.apiId!=null&&String(target.apiId)===String(u.apiId));
+ if(same)return false;
+ if(action==="delete"&&!hasTick("users","delete",u))return false;
+ if(u.role==="Admin")return target.role!=="Admin";
+ if(["Admin","Super Admin"].includes(target.role))return false;
+ var mine=target.createdBy!=null&&u.apiId!=null&&String(target.createdBy)===String(u.apiId);
+ if(mine)return true;
+ var tick=action==="delete"?hasTick("users","delete",u):hasTick("users","edit",u);
+ if(!tick)return false;
+ var myShops=userShopIds(u);
+ return userShopIds(target).some(function(id){return myShops.indexOf(id)>=0})}
 function requireAdmin(actionLabel){if(SESSION_AUTH&&currentUser()&&["Admin","Super Admin"].includes(currentUser().role)&&currentUser().status==="Active")return true;
  toast("Admin only — "+(actionLabel||"this action")+" is restricted to Admin");return false}
 function passwordStrength(pw){pw=String(pw||"");var score=pw?Math.min(5,Math.ceil(pw.length/4)):0;
@@ -3329,7 +3315,7 @@ function canAny(route,actions){return actions.some(function(a){return can(route,
 function canCustomDiscount(){return can("customdiscount","view")}
 function canSeeCost(){var u=currentUser();if(!u||u.status!=="Active")return false;
  if(u.role==="Super Admin")return true;
- return can("costprice","view")||can("purchase","view")||can("purchaseinvoicelist","view")||can("newproduct","create")||can("newproduct","edit")||can("salesprofit","view")}
+ return hasTick("costprice","view",u)}
 function ddKeyNav(ev,listId){var list=document.getElementById(listId);if(!list||list.hidden)return false;
  var items=list.querySelectorAll(".dditem");if(!items.length)return false;
  if(ev.key==="ArrowDown"||ev.key==="ArrowUp"||ev.key==="PageDown"||ev.key==="PageUp"){
@@ -3389,9 +3375,15 @@ function permDetailText(perms,role){if(role==="Super Admin")return "All Access (
  return parts.length?parts.join("; "):"No access"}
 function canAccessModule(key){var u=currentUser();if(!u)return false;if(u.role==="Super Admin")return true;
  return (PERM_PAGES[key]||[]).some(function(p){return can(p[0],"view")})}
-function canAccessRoute(route){if(route==="logout")return true;if(!SESSION_AUTH)return false;if(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[route])return false;return can(route,"view")}
+function canAccessRoute(route){if(route==="logout")return true;if(!SESSION_AUTH)return false;
+ /* User management entry must survive inactive/deleted menu state
+    for Super Admin, Lokman/Admin and authorized creators. */
+ if(route==="users"||route==="adminpanel")return can(route,"view");
+ if(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[route])return false;return can(route,"view")}
 function firstPermittedRoute(){for(var i=0;i<MODULES.length;i++){var pages=PERM_PAGES[MODULES[i].key]||[];
-  for(var j=0;j<pages.length;j++)if(can(pages[j][0],"view")&&!(typeof MENU_INACTIVE!=="undefined"&&MENU_INACTIVE[pages[j][0]]))return pages[j][0]}return "logout"}
+  for(var j=0;j<pages.length;j++){var r=pages[j][0];
+   if(typeof PAGES!=="undefined"&&!PAGES[r])continue;
+   if(canAccessRoute(r))return r}}return "logout"}
 function fmtDateTime(ts){if(ts==null||ts==="")return"";
  var m=typeof ts==="string"&&ts.match(/^(\d{4}-\d{2}-\d{2})[ T]\d{1,2}:\d{2}(?::\d{2})?$/);
  if(m)return fmtDate(m[1])+" "+fmtTime12(ts);
@@ -3589,6 +3581,63 @@ function applyMenuLayout(layout){
   SIDE.splice.apply(SIDE,[at,0].concat(JSON.parse(JSON.stringify(directEntries))))}
  SIDE_OPEN=null;SIDE_ROUTE=null;
  return MENU_LAYOUT}
+/* Permission matrix follows the saved Menu Category Layout exactly:
+   category order/labels, item order/labels, Direct Sidebar once,
+   inactive in place, deleted at the end, permission-only rows once
+   under their closest module. Permission keys never change. */
+var PERM_ONLY_ROUTES={customdiscount:1,costprice:1,selfdashboard:1,branchdashboard:1,openingdue:1};
+function permMatrixSections(){
+ var layout=MENU_LAYOUT||defaultMenuLayout();
+ var cats=(layout&&layout.categories)||[];
+ var placed={},renamed={},inactive={};
+ cats.forEach(function(c){(c.items||[]).forEach(function(it){
+  renamed[it[1]]=it[0];if(it[2]===0)inactive[it[1]]=1})});
+ (layout.directModules||[]).forEach(function(dm){renamed[dm.route]=dm.label});
+ function row(route,state){var pg=permPage(route);if(!pg||placed[route])return null;
+  placed[route]=1;
+  return{route:route,label:renamed[route]||pg.label,origLabel:pg.label,
+   actions:pg.actions,module:pg.module,state:state||(inactive[route]?"inactive":"")}}
+ var extras={home:["selfdashboard","branchdashboard"].concat(
+   PERM_PAGES.dashboard.filter(function(x){return x[0].indexOf("dashcard_")===0})
+    .map(function(x){return x[0]})),
+  newinvoice:["customdiscount"],newproduct:["costprice"],
+  productlist:["costprice"],newcustomer:["openingdue"],
+  supplier:["openingdue"],customerdue:["openingdue"]};
+ function pushRow(sec,route,state){var r=row(route,state);if(!r)return;
+  sec.rows.push(r);
+  (extras[route]||[]).forEach(function(x){var er=row(x);if(er)sec.rows.push(er)})}
+ var sections=[],homeAt=-1;
+ cats.forEach(function(c,ci){
+  var sec={key:"cat"+ci+"-"+(c.id||ci),label:c.label,rows:[]};
+  (c.items||[]).forEach(function(it){
+   var route=it[1];if(route==="logout")return;
+   if(PERM_ONLY_ROUTES[route])return;
+   pushRow(sec,route,it[2]===0?"inactive":"")});
+  sections.push(sec);
+  if((c.items||[]).some(function(it){return it[1]==="home"}))homeAt=ci});
+ var direct=(layout.directModules||[]).filter(function(dm){
+  return dm.route!=="logout"&&!PERM_ONLY_ROUTES[dm.route]});
+ if(direct.length){
+  var dsec={key:"direct-sidebar",label:"Direct Sidebar",rows:[]};
+  direct.forEach(function(dm){pushRow(dsec,dm.route)});
+  sections.splice(homeAt>=0?homeAt+1:0,0,dsec)}
+ var deleted=(layout.deleted||[]).filter(function(r){return r!=="logout"});
+ if(deleted.length){
+  var xsec={key:"deleted-modules",label:"Deleted Modules",rows:[]};
+  deleted.forEach(function(r){var rw=row(r,"deleted");if(rw)xsec.rows.push(rw)});
+  if(xsec.rows.length)sections.push(xsec)}
+ /* Anything still unplaced (permission-only rows whose anchor is
+    deleted, or pages added after the layout was saved) goes once
+    under its module section, else the last live section. */
+ var live=sections.filter(function(x){return x.key!=="deleted-modules"});
+ MODULES.forEach(function(m){(PERM_PAGES[m.key]||[]).forEach(function(pg){
+  if(placed[pg[0]])return;
+  var target=live.filter(function(x){
+   return x.label.toLowerCase()===m.label.toLowerCase()})[0]||live[live.length-1];
+  if(!target){target={key:"cat-"+m.key,label:m.label,rows:[]};
+   sections.push(target);live.push(target)}
+  var rw=row(pg[0]);if(rw)target.rows.push(rw)})});
+ return sections.filter(function(x){return x.rows.length})}
 function menuDraft(){if(!MENU_DRAFT)
  MENU_DRAFT=JSON.parse(JSON.stringify(MENU_LAYOUT||defaultMenuLayout()));
  return MENU_DRAFT}
@@ -3930,7 +3979,7 @@ function dueAdjustmentGuard(store,row,vals){
  if(oldDue===newDue)return true;
  var label=store==="customers"?"Customer":"Supplier";
  var cause=String(vals._dueAdjustmentCause||"").trim();
- if(!currentUser()||(!["Admin","Super Admin"].includes(currentUser().role)&&!can("openingdue","edit"))){
+ if(!currentUser()||!can("openingdue","edit")){
   openModal("Previous Due cannot be changed",
    '<p style="margin:0 0 8px">Previous Due ৳'+money(oldDue/100)+' cannot be changed to ৳'+money(newDue/100)+' by editing.</p>'
    +'<p style="margin:0">Collect / pay the due with cash, or ask Admin to adjust it with a written cause. Nothing was changed.</p>'
@@ -3948,7 +3997,9 @@ function crudFields(route,c,editRow){
  if(BRANCH_STORES.indexOf(c.store)>=0)fields=[{k:"shopId",label:"Shop / Branch",type:"branch",req:1,def:editRow?editRow.shopId:operatingShopId()}].concat(fields);
  if(route==="newcustomer"||route==="supplier")
   fields=fields.concat([{k:"_dueAdjustmentCause",label:"Adjustment Cause",ph:"Adjustment Cause",helper:"Opening Due permission — required if Previous Due is entered or changed"}]);
- if(route==="newproduct"){if(!editRow)fields=fields.filter(function(f){return f.k!=="qty"})
+ if(route==="newproduct"){if(editRow&&!canSeeCost())
+   fields=fields.filter(function(f){return f.k!=="buy"});
+  if(!editRow)fields=fields.filter(function(f){return f.k!=="qty"})
    .map(function(f){if(f.k==="buy")return Object.assign({},f,{label:"Buy Price (Optional)",req:0,ph:"Buy Price"});
     if(f.k==="sell")return Object.assign({},f,{label:"Sale Price (Optional)",req:0,ph:"Sale Price"});return f});
   fields=fields.map(function(f){
@@ -3961,7 +4012,9 @@ function crudFields(route,c,editRow){
 function renderCrud(route){
  var c=CRUD[route],u=ui(route),baseRows=BRANCH_STORES.indexOf(c.store)>=0?scopedRows(S[c.store]):S[c.store].slice(),rows=applyFilters(route,baseRows,c.filters);
  var editRow=u.editId?S[c.store].filter(function(r){return r.id===u.editId})[0]:null;
- var canForm=editRow?can(route,"edit"):can(route,"create");
+ var canForm=editRow?(route==="newproduct"
+   ?(can("newproduct","edit")||can("productlist","edit")):can(route,"edit"))
+  :can(route,"create");
  var form=!canForm?((route==="newproduct"?'<div class="product-form-head"><h2 class="sec">Add Product'+(editRow?" (Editing)":"")+'</h2>'+productFormMessageHtml()+'</div>':"")+'<div class="empty">'+ic("lock")+' '+(editRow?"Edit":"Create / Add")+' permission required — you can only view the Product List. Ask Admin for '+esc(pageLabel(route))+' '+(editRow?"Edit":"Create")+' access.</div>')
   :'<form data-preserve-form="crud:'+esc(route)+'"'+(route==="newproduct"?' novalidate':"")+' onsubmit="return App.submitCrud(event,'+jsArg(route)+')">'+(route==="newproduct"?'<div class="product-form-head"><h2 class="sec">Add Product'+(editRow?" (Editing)":"")+'</h2>'+productFormMessageHtml()+'</div>':(c.formTitle?'<h2 class="sec">'+esc(c.formTitle)+(editRow?" (Editing)":"")+'</h2>':""))+
   crudFields(route,c,editRow).map(function(f){return fieldHtml(f,editRow?editRow[f.k]:(route==="supplier"&&SUP_DRAFT?SUP_DRAFT[f.k]:(route==="newcustomer"&&CUS_DRAFT?CUS_DRAFT[f.k]:undefined)))}) .join("")+
@@ -4146,11 +4199,13 @@ function aggRange(f){var a=(f&&f.__start)||today(),b=(f&&f.__end)||today();
 var CASH_RECEIVE_TYPES=["sale","collection","exchange_payment","sale_return","sale_return_delete","exchange_refund","invoice_delete","collection_delete","invoice_restore"];
 var CASH_SUPPLIER_TYPES=["supplier_payment","supplier_payment_delete"];
 var CASH_PURCHASE_TYPES=["purchase","supplier_payment","purchase_delete","purchase_return","supplier_payment_delete","supplier_refund"];
-function cashAgg(start,end,branch,types){return aggSum("cash","net",
- {start:start,end:end,branch:branch,match:function(r){return types.indexOf(r.type)>=0}})}
-function cashFlowAgg(start,end,branch){var rows=aggRows("cash");if(!rows)return null;
+function cashAgg(start,end,branch,types,match){return aggSum("cash","net",
+ {start:start,end:end,branch:branch,match:function(r){
+  return types.indexOf(r.type)>=0&&(!match||match(r))}})}
+function cashFlowAgg(start,end,branch,match){var rows=aggRows("cash");if(!rows)return null;
  return r2(rows.filter(function(r){return aggBranchOk(r,branch)
-   &&r.date>=start&&r.date<=end&&CASH_PURCHASE_TYPES.indexOf(r.type)<0})
+   &&r.date>=start&&r.date<=end&&CASH_PURCHASE_TYPES.indexOf(r.type)<0
+   &&(!match||match(r))})
   .reduce(function(a,r){return a+(+r.net||0)},0))}
 /* invoice-list shell */
 function renderInvList(route,kind){
@@ -4283,7 +4338,20 @@ function anchoredBalance(base,anchors,ledger,date,inclusiveStart){
   bal=base+ledger.filter(function(r){return r.date<=date})
    .reduce(function(s,r){return s+r.net},0);}
  return bal}
-function dashBalances(start,end){
+function dashBalances(start,end,selfMode){
+ if(selfMode){var _u=currentUser(),_mid=_u&&(_u.apiId!=null?_u.apiId:_u.id);
+  var _m=function(r){return r.user_id!=null&&String(r.user_id)===String(_mid)};
+  if(aggRows("cash")){var _pd=new Date(start+"T00:00:00Z");
+   _pd.setUTCDate(_pd.getUTCDate()-1);
+   var _op=aggSum("cash","net",{end:_pd.toISOString().slice(0,10),match:_m})||0;
+   var _net=aggSum("cash","net",{start:start,end:end,match:_m})||0;
+   return{opening:r2(_op),closing:r2(_op+_net)}}
+  var _ev=cashEvents().filter(function(r){return posMineRow(r,_u)});
+  var _op2=_ev.filter(function(r){return r.date<start})
+   .reduce(function(a,r){return a+r.credit-r.debit},0);
+  var _net2=_ev.filter(function(r){return r.date>=start&&r.date<=end})
+   .reduce(function(a,r){return a+r.credit-r.debit},0);
+  return{opening:r2(_op2),closing:r2(_op2+_net2)}}
  var d=(typeof window!=="undefined")?window.AD360_DASHBOARD:null;
  if(d&&d.ledger_daily){
   var a=activeShopId();
@@ -4320,77 +4388,91 @@ function dashBalances(start,end){
  return{opening:r2(op),closing:r2(op+net)}}
 function renderHome(){
  var u=ui("home"),t=today();
- var _cu=currentUser(),_isAdm=["Admin","Super Admin"].includes(_cu.role);
- var _canSelf=_isAdm||can("selfdashboard","view"),_canBranch=_isAdm||can("branchdashboard","view");
- var _dashMode=u.dashMode||(_canBranch&&!_canSelf?"branch":_canSelf&&!_canBranch?"self":_isAdm?"branch":"self");
- if(_dashMode==="self"&&!_canSelf)_dashMode="branch";if(_dashMode==="branch"&&!_canBranch)_dashMode="self";
- u.dashMode=_dashMode;var _selfDash=_dashMode==="self"&&!_isAdm;
+ var _cu=currentUser(),_isSuper=_cu.role==="Super Admin";
+ var _canSelf=_isSuper||hasTick("selfdashboard","view",_cu),
+     _canBranch=_isSuper||hasTick("branchdashboard","view",_cu);
+ var _dashMode=u.dashMode||(_canBranch?"branch":"self");
+ if(_dashMode==="self"&&!_canSelf)_dashMode="branch";
+ if(_dashMode==="branch"&&!_canBranch)_dashMode="self";
+ u.dashMode=_dashMode;var _selfDash=_dashMode==="self";
+ var _myId=_cu.apiId!=null?_cu.apiId:_cu.id;
+ var _selfMatch=_selfDash?function(r){
+  return r.user_id!=null&&String(r.user_id)===String(_myId)}:null;
+ var _agg=function(key,field,opt){opt=Object.assign({},opt||{});
+  if(_selfMatch){var _prev=opt.match;
+   opt.match=function(r){return _selfMatch(r)&&(!_prev||_prev(r))}}
+  return aggSum(key,field,opt)};
+ var _mine=function(r){return !_selfDash||posMineRow(r,_cu)};
  var allInv=scopedRows(S.invoices);if(_selfDash)allInv=allInv.filter(function(r){return posMineRow(r,_cu)});
  var invT=allInv.filter(function(r){return r.date===t});
  var invM=allInv.filter(function(r){return r.date>=monthStart()&&r.date<=t});
  var _preset=u.dashPreset||(u.tab==="Monthly"?"month":u.tab==="Total"?"all":"today");
  var _range=dashRangeDates(_preset,u.f),_pStart=_range[0],_pEnd=_range[1];
  var set=allInv.filter(function(r){return r.date>=_pStart&&r.date<=_pEnd});
- var _retSet=scopedRows(S.returns).filter(function(r){return (r.returnDate||r.date)>=_pStart&&(r.returnDate||r.date)<=_pEnd&&r.date<_pStart});
- var _excSet=scopedRows(S.exchanges||[]).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&(r.invoiceDate||"")<_pStart});
+ var _retSet=scopedRows(S.returns).filter(function(r){return (r.returnDate||r.date)>=_pStart&&(r.returnDate||r.date)<=_pEnd&&r.date<_pStart&&(!_selfDash||posReturnedByMe(r,_cu))});
+ var _excSet=scopedRows(S.exchanges||[]).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&(r.invoiceDate||"")<_pStart&&_mine(r)});
  var sales=r2(sum(set,"totalBill")-sum(_retSet,"totalBill")+sum(_excSet,"diff"));
  var _cash=cashInRange(_pStart,_pEnd);
+ if(_selfDash)_cash={events:_cash.events.filter(function(r){
+  return (r.user_id!=null&&String(r.user_id)===String(_myId))||posMineRow(r,_cu)})};
  var receive=r2(_cash.events.filter(function(r){return r.type==="Invoice Payment"||r.type==="Collection"}).reduce(function(a,r){return a+r.credit},0)
   -_cash.events.filter(function(r){return r.type==="Sales Return Refund"}).reduce(function(a,r){return a+r.debit},0));
  var profit=r2(set.reduce(function(a,r){return a+invoiceProfit(r)},0)-_retSet.reduce(function(a,r){return a+invoiceProfit(r)},0)
   +_excSet.reduce(function(a,r){var nb=(r.newItems||[]).reduce(function(x,i){return x+(+i.buy||0)*(+i.qty||0)},0);
     var rb=(r.returnedItems||[]).reduce(function(x,i){return x+(+i.buy||0)*(+i.qty||0)},0);
     return a+(+r.diff||0)-(nb-rb)},0)
-  -scopedRows(S.damages).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd}).reduce(function(a,r){var pr=S.products.filter(function(x){return x.name===r.product})[0];return a+(+r.qty||0)*(pr?+pr.buy||0:0)},0));
+  -scopedRows(S.damages).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&_mine(r)}).reduce(function(a,r){var pr=S.products.filter(function(x){return x.name===r.product})[0];return a+(+r.qty||0)*(pr?+pr.buy||0:0)},0));
  /* Purchase isolation: purchase amount shows only in Product Purchase
     Report + dashboard PURCHASE card. It never plus/minus income, profit,
     expense, supplier-payment or cash-flow figures (stock + supplier due
     and the account ledger still sync). */
  var duePay=r2(_cash.events.filter(function(r){return r.type.indexOf("Supplier Payment")===0}).reduce(function(a,r){return a+r.debit},0));
  var cashFlow=r2(_cash.events.filter(function(r){return r.type.indexOf("Purchase Payment")!==0&&r.type.indexOf("Supplier Payment")!==0}).reduce(function(a,r){return a+r.credit-r.debit},0));
- var expSet=scopedRows(S.expenses).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd});
- var totalPurchase=r2(sum(scopedRows(S.purchases).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd}),"totalBill"));
+ var expSet=scopedRows(S.expenses).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&_mine(r)});
+ var totalPurchase=r2(sum(scopedRows(S.purchases).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&_mine(r)}),"totalBill"));
  var expense=sum(expSet,"amount");
  var qty=set.reduce(function(a,r){return a+r.items.reduce(function(x,i){return x+i.qty},0)},0)-_retSet.reduce(function(a,r){return a+(r.items||[]).reduce(function(x,i){return x+(+i.qty||0)},0)},0);
- var dueReceive=sum(scopedRows(S.collections).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&r.category!=="Advance Booking"&&r.category!=="Pre Order Payment"}),"amount");
- var advancePayment=r2(sum(scopedRows(modArr("advanceBookings")).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&r.status==="booked"}),"advance"));
- var returnAmount=r2(sum(scopedRows(S.returns).filter(function(r){var d=r.returnDate||r.date;return d>=_pStart&&d<=_pEnd}),"totalBill"));
+ var dueReceive=sum(scopedRows(S.collections).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&r.category!=="Advance Booking"&&r.category!=="Pre Order Payment"&&_mine(r)}),"amount");
+ var advancePayment=r2(sum(scopedRows(modArr("advanceBookings")).filter(function(r){return r.date>=_pStart&&r.date<=_pEnd&&r.status==="booked"&&_mine(r)}),"advance"));
+ var returnAmount=r2(sum(scopedRows(S.returns).filter(function(r){var d=r.returnDate||r.date;return d>=_pStart&&d<=_pEnd&&(!_selfDash||posReturnedByMe(r,_cu))}),"totalBill"));
  var _delSeen={},deletedInvoiceAmount=0;
  scopedRows(S.deletedReports||[]).forEach(function(r){if(r.type!=="invoice"&&r.type!=="due_invoice")return;
+  if(_selfDash&&!_mine(r))return;
   _delSeen[String(r.recordId||r.recordNo||"")]=1;var d=iso(new Date(r.ts));
   if(d>=_pStart&&d<=_pEnd)deletedInvoiceAmount+=+r.amount||0});
- scopedRows(S.recycle||[]).forEach(function(r){if(_delSeen[String(r.id)]||_delSeen[String(r.no||"")])return;
+ scopedRows(S.recycle||[]).forEach(function(r){if(_selfDash&&!_mine(r))return;
+  if(_delSeen[String(r.id)]||_delSeen[String(r.no||"")])return;
   var d=r.deletedDate||r.date;if(d>=_pStart&&d<=_pEnd)deletedInvoiceAmount+=+r.totalBill||0});
  deletedInvoiceAmount=r2(deletedInvoiceAmount);
  /* Server full aggregates override every card total (lists are
     LIMIT 200). Receive/supplier/cash-flow from cash ledger actual
     dates: collection/supplier payment counted once, day paid. */
- var _aggSales=_selfDash?null:aggSum("sales","total_bill",{start:_pStart,end:_pEnd});
+ var _aggSales=_agg("sales","total_bill",{start:_pStart,end:_pEnd});
  var invCount=set.length;
  if(_aggSales!=null){
-  sales=r2(_aggSales-(aggSum("returns","total_bill",{start:_pStart,end:_pEnd})||0)
-   +(aggSum("exchanges","diff",{start:_pStart,end:_pEnd})||0));
-  profit=r2((aggSum("sales","profit",{start:_pStart,end:_pEnd})||0)
-   -(aggSum("returns","profit",{start:_pStart,end:_pEnd})||0)
-   +(aggSum("exchanges","profit_diff",{start:_pStart,end:_pEnd})||0)
-   -(aggSum("damages","loss",{start:_pStart,end:_pEnd})||0));
-  totalPurchase=aggSum("purchases","total_bill",{start:_pStart,end:_pEnd})||0;
-  expense=aggSum("expenses","amount",{start:_pStart,end:_pEnd})||0;
-  qty=(aggSum("sales","qty",{start:_pStart,end:_pEnd})||0)
-   -(aggSum("returns","qty",{start:_pStart,end:_pEnd})||0)
-   +(aggSum("exchanges","qty_diff",{start:_pStart,end:_pEnd})||0);
-  dueReceive=aggSum("collections","amount",{start:_pStart,end:_pEnd})||0;
-  advancePayment=aggSum("advance_bookings","advance",{start:_pStart,end:_pEnd,
+  sales=r2(_aggSales-(_agg("returns","total_bill",{start:_pStart,end:_pEnd})||0)
+   +(_agg("exchanges","diff",{start:_pStart,end:_pEnd})||0));
+  profit=r2((_agg("sales","profit",{start:_pStart,end:_pEnd})||0)
+   -(_agg("returns","profit",{start:_pStart,end:_pEnd})||0)
+   +(_agg("exchanges","profit_diff",{start:_pStart,end:_pEnd})||0)
+   -(_agg("damages","loss",{start:_pStart,end:_pEnd})||0));
+  totalPurchase=_agg("purchases","total_bill",{start:_pStart,end:_pEnd})||0;
+  expense=_agg("expenses","amount",{start:_pStart,end:_pEnd})||0;
+  qty=(_agg("sales","qty",{start:_pStart,end:_pEnd})||0)
+   -(_agg("returns","qty",{start:_pStart,end:_pEnd})||0)
+   +(_agg("exchanges","qty_diff",{start:_pStart,end:_pEnd})||0);
+  dueReceive=_agg("collections","amount",{start:_pStart,end:_pEnd})||0;
+  advancePayment=_agg("advance_bookings","advance",{start:_pStart,end:_pEnd,
    match:function(r){return r.status==="booked"}})||0;
-  returnAmount=aggSum("returns","total_bill",{start:_pStart,end:_pEnd})||0;
-  var _delAgg=aggSum("deleted_invoices","amount",{start:_pStart,end:_pEnd});
+  returnAmount=_agg("returns","total_bill",{start:_pStart,end:_pEnd})||0;
+  var _delAgg=_agg("deleted_invoices","amount",{start:_pStart,end:_pEnd});
   if(_delAgg!=null)deletedInvoiceAmount=_delAgg;
-  invCount=aggSum("sales","count",{start:_pStart,end:_pEnd})||0;
-  var _rcv=cashAgg(_pStart,_pEnd,undefined,CASH_RECEIVE_TYPES);
+  invCount=_agg("sales","count",{start:_pStart,end:_pEnd})||0;
+  var _rcv=cashAgg(_pStart,_pEnd,undefined,CASH_RECEIVE_TYPES,_selfMatch);
   if(_rcv!=null)receive=_rcv;
-  var _sup=cashAgg(_pStart,_pEnd,undefined,CASH_SUPPLIER_TYPES);
+  var _sup=cashAgg(_pStart,_pEnd,undefined,CASH_SUPPLIER_TYPES,_selfMatch);
   if(_sup!=null)duePay=r2(-_sup);
-  var _cf=cashFlowAgg(_pStart,_pEnd);
+  var _cf=cashFlowAgg(_pStart,_pEnd,undefined,_selfMatch);
   if(_cf!=null)cashFlow=_cf}
  var stockQty=S.products.reduce(function(a,p){return a+visibleStockQty(p)},0),stockVal=S.products.reduce(function(a,p){return a+visibleStockQty(p)*p.buy},0);
  var warn=S.products.filter(function(p){return visibleStockQty(p)<=p.alert});
@@ -4402,18 +4484,18 @@ function renderHome(){
   [pre+" INVOICE",num(invCount),"c-blue","invoicelist","Open Invoice List","invoice"],[pre+" SOLD QUANTITY",num(qty),"c-green","productwisesale","Open Product Wise Sales Report","soldqty"],[pre+" DUE COLLECTION","৳ "+money(dueReceive),"c-pink","customerdue","Open Customer Due","duecollection"],[pre+" SUPPLIER PAYMENT","৳ "+money(duePay),"c-orange","supplierpayment","Open Supplier Payment List","supplierpayment"],[pre+" ADVANCE PAYMENT","৳ "+money(advancePayment),"c-teal","preorderpayment","Open Pre Order Payment","advance"],[pre+" RETURN AMOUNT","৳ "+money(returnAmount),"c-pink","salesreturnreport","Open Sales Return Report","return"],[pre+" DELETED INVOICE AMOUNT","৳ "+money(deletedInvoiceAmount),"c-purple","deletedreports","Open Deleted Reports","deleted"]];
   /* Opening/Closing Balance cards hidden in Dashboard Today view only;
      modules and other dashboard ranges remain unchanged. */
-  if(_preset!=="today")cards.push(["OPENING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).opening),"c-blue",can("openingbalance","view")?"openingbalance":"statement","Open Opening Balance","opening"],["CLOSING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd).closing),"c-teal",can("closingbalance","view")?"closingbalance":"statement","Open Closing Balance","closing"])}
+  if(_preset!=="today")cards.push(["OPENING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd,_selfDash).opening),"c-blue",can("openingbalance","view")?"openingbalance":"statement","Open Opening Balance","opening"],["CLOSING BALANCE","৳ "+money(dashBalances(_pStart,_pEnd,_selfDash).closing),"c-teal",can("closingbalance","view")?"closingbalance":"statement","Open Closing Balance","closing"])}
  /* Dashboard cards are permission-based per user: only ticked cards
     show (Dashboard > Dashboard Card — ... in User & Permission). */
  cards=cards.filter(function(c){return !c[5]||dashCard(c[5])});
  var custMap={};invM.forEach(function(r){custMap[r.customer]=(custMap[r.customer]||0)+r.totalBill});
  var _salesAgg=aggRows("sales");
- if(_salesAgg){custMap={};_salesAgg.filter(function(r){return aggBranchOk(r)&&r.date>=monthStart()&&r.date<=t})
+ if(_salesAgg){custMap={};_salesAgg.filter(function(r){return aggBranchOk(r)&&r.date>=monthStart()&&r.date<=t&&(!_selfMatch||_selfMatch(r))})
   .forEach(function(r){custMap[r.customer]=(custMap[r.customer]||0)+(+r.total_bill||0)})}
  var topCust=Object.keys(custMap).map(function(k){return{name:k,amt:custMap[k]}}).sort(function(a,b){return b.amt-a.amt}).slice(0,10);
  var prodMap={};allInv.forEach(function(r){r.items.forEach(function(i){prodMap[i.name]=(prodMap[i.name]||0)+i.qty})});
  var _itemAgg=aggRows("sale_items");
- if(_itemAgg){prodMap={};_itemAgg.filter(function(r){return aggBranchOk(r)})
+ if(_itemAgg){prodMap={};_itemAgg.filter(function(r){return aggBranchOk(r)&&(!_selfMatch||_selfMatch(r))})
   .forEach(function(r){prodMap[r.product]=(prodMap[r.product]||0)+(+r.net_qty||0)})}
  var topProd=Object.keys(prodMap).map(function(k){return{name:k,qty:prodMap[k]}}).sort(function(a,b){return b.qty-a.qty}).slice(0,10);
  var maxQ=Math.max(1,Math.max.apply(null,topProd.map(function(p){return p.qty}).concat([1])));
@@ -4435,18 +4517,18 @@ function renderHome(){
  tableHtml(["#","Name","Amount"],topCust.map(function(c,i){return{cells:[i+1,esc(c.name),money(c.amt)]}}))+'</div>'+
   '<div><h2 class="sec">Top 10 Selling Product Graph</h2><div class="tblwrap"><svg viewBox="0 0 600 235" style="width:100%;min-width:420px" role="img" aria-label="Top selling products bar chart">'+grid+bars+'</svg></div></div></div>'+
   '<h2 class="sec" style="margin-top:20px">Day Closing Report</h2>'+
-  (function(){var dc=cashInRange(t,t);var retT=scopedRows(S.returns).filter(function(r){return (r.returnDate||r.date)===t});
+  (function(){var dc=cashInRange(t,t);var retT=scopedRows(S.returns).filter(function(r){return (r.returnDate||r.date)===t&&(!_selfDash||posReturnedByMe(r,_cu))});
    return tableHtml(["Label","Amount"],[
-   {cells:["Gross Sales",money(aggSum("sales","total_bill",{start:t,end:t})!=null?aggSum("sales","total_bill",{start:t,end:t}):sum(invT,"totalBill"))]},
-   {cells:["Sales Return",money(aggSum("returns","total_bill",{start:t,end:t})!=null?aggSum("returns","total_bill",{start:t,end:t}):sum(retT,"totalBill"))]},
-   {cells:["Total Receive",money(cashAgg(t,t,undefined,CASH_RECEIVE_TYPES)!=null?cashAgg(t,t,undefined,CASH_RECEIVE_TYPES):r2(dc.events.filter(function(r){return r.type==="Invoice Payment"||r.type==="Collection"}).reduce(function(a,r){return a+r.credit},0)-dc.events.filter(function(r){return r.type==="Sales Return Refund"}).reduce(function(a,r){return a+r.debit},0)))]},
-   {cells:["Due Collection",money(aggSum("collections","amount",{start:t,end:t})!=null?aggSum("collections","amount",{start:t,end:t}):sum(scopedRows(S.collections).filter(function(r){return r.date===t}),"amount"))]},
-   {cells:["Total Due",money(S.customers.reduce(function(a,c){return a+Math.max(0,customerDue(c.name))},0))]},
-   {cells:["Total Expense",money(aggSum("expenses","amount",{start:t,end:t})!=null?aggSum("expenses","amount",{start:t,end:t}):sum(scopedRows(S.expenses).filter(function(r){return r.date===t}),"amount"))]},
-   {cells:["Opening Balance",money(dashBalances(t,t).opening)]},
-   {cells:["Closing Balance",money(dashBalances(t,t).closing)]}])})():"");
+   {cells:["Gross Sales",money(_agg("sales","total_bill",{start:t,end:t})!=null?_agg("sales","total_bill",{start:t,end:t}):sum(invT,"totalBill"))]},
+   {cells:["Sales Return",money(_agg("returns","total_bill",{start:t,end:t})!=null?_agg("returns","total_bill",{start:t,end:t}):sum(retT,"totalBill"))]},
+   {cells:["Total Receive",money(cashAgg(t,t,undefined,CASH_RECEIVE_TYPES,_selfMatch)!=null?cashAgg(t,t,undefined,CASH_RECEIVE_TYPES,_selfMatch):r2(dc.events.filter(function(r){return r.type==="Invoice Payment"||r.type==="Collection"}).reduce(function(a,r){return a+r.credit},0)-dc.events.filter(function(r){return r.type==="Sales Return Refund"}).reduce(function(a,r){return a+r.debit},0)))]},
+   {cells:["Due Collection",money(_agg("collections","amount",{start:t,end:t})!=null?_agg("collections","amount",{start:t,end:t}):sum(scopedRows(S.collections).filter(function(r){return r.date===t&&_mine(r)}),"amount"))]},
+   {cells:["Total Due",money(_selfDash?sum(allInv,"due"):S.customers.reduce(function(a,c){return a+Math.max(0,customerDue(c.name))},0))]},
+   {cells:["Total Expense",money(_agg("expenses","amount",{start:t,end:t})!=null?_agg("expenses","amount",{start:t,end:t}):sum(scopedRows(S.expenses).filter(function(r){return r.date===t&&_mine(r)}),"amount"))]},
+   {cells:["Opening Balance",money(dashBalances(t,t,_selfDash).opening)]},
+   {cells:["Closing Balance",money(dashBalances(t,t,_selfDash).closing)]}])})():"");
  var branchSummary="";
- if(["Admin","Super Admin"].includes(currentUser().role)){
+ if(_dashMode==="branch"&&_canBranch){
   branchSummary=card("Branch Summary — "+shopName(activeShopId()),"store",
    '<p class="helper" style="margin-top:0">The Owner Admin can view all branches with one ID. Selecting a branch scopes the dashboard, POS, invoices, stock and reports to that branch; All Branches shows everything together.</p>'+
    '<div class="branchgrid">'+visibleShops().map(function(sh){
@@ -4592,19 +4674,20 @@ function cashEvents(){
    .map(function(r){return{date:r.date,id:String(r.type||"").toUpperCase(),
     type:labels[r.type]||r.type,desc:(r.count>1?r.count+" entries":""),
     account:r.account||"Cash",shopId:r.branch_id==null?operatingShopId():String(r.branch_id),
-    debit:+r.debit||0,credit:+r.credit||0}})
+    debit:+r.debit||0,credit:+r.credit||0,user_id:r.user_id}})
    .sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0})}
  var rows=[];
- function push(date,id,type,desc,account,shopId,debit,credit){rows.push({date:date||today(),id:id,type:type,desc:desc,account:account||"Cash",shopId:shopId,debit:+debit||0,credit:+credit||0})}
+ function push(date,id,type,desc,account,shopId,debit,credit,src){rows.push({date:date||today(),id:id,type:type,desc:desc,account:account||"Cash",shopId:shopId,debit:+debit||0,credit:+credit||0,
+  userId:src&&src.userId,createdById:src&&src.createdById,user:src&&src.user})}
  scopedRows(S.invoices).forEach(function(r){payHist(r).forEach(function(h){if(h.source==="collection")return;
-  push(h.date||r.date,r.no,"Invoice Payment",r.customer,h.account||r.account,r.shopId,0,h.amount)})});
+  push(h.date||r.date,r.no,"Invoice Payment",r.customer,h.account||r.account,r.shopId,0,h.amount,r)})});
  scopedRows(S.purchases).forEach(function(r){payHist(r).forEach(function(h){
    if(h.spId)return; /* supplier payment: separate event on its own date */
-  push(h.date||r.date,r.no,"Purchase Payment",r.supplier,h.account||r.account,r.shopId,h.amount,0)})});
- scopedRows(S.collections).forEach(function(r){push(r.date,"COL-"+r.id.slice(-4).toUpperCase(),"Collection",r.customer+" - "+r.category,r.account,r.shopId,0,r.amount)});
- scopedRows(S.expenses).forEach(function(r){push(r.date,"EXP-"+r.id.slice(-4).toUpperCase(),"Expense",r.category+" - "+(r.desc||""),r.account,r.shopId,r.amount,0)});
+  push(h.date||r.date,r.no,"Purchase Payment",r.supplier,h.account||r.account,r.shopId,h.amount,0,r)})});
+ scopedRows(S.collections).forEach(function(r){push(r.date,"COL-"+r.id.slice(-4).toUpperCase(),"Collection",r.customer+" - "+r.category,r.account,r.shopId,0,r.amount,r)});
+ scopedRows(S.expenses).forEach(function(r){push(r.date,"EXP-"+r.id.slice(-4).toUpperCase(),"Expense",r.category+" - "+(r.desc||""),r.account,r.shopId,r.amount,0,r)});
  scopedRows(S.supplierPayments).forEach(function(r){
-  push(r.date,"SUP-"+r.id.slice(-4).toUpperCase(),"Supplier Payment",r.supplier,r.account,r.shopId,r.amount,0)});
+  push(r.date,"SUP-"+r.id.slice(-4).toUpperCase(),"Supplier Payment",r.supplier,r.account,r.shopId,r.amount,0,r)});
  scopedRows(S.returns).forEach(function(r){
   payHist(r).forEach(function(h){if(h.source!=="collection")push(h.date||r.date,r.no,"Invoice Payment",r.customer,h.account||r.account,r.shopId,0,h.amount)});
   (r.refundPayments||payHist(r)).forEach(function(h){
@@ -5275,7 +5358,7 @@ function custReportExcelRows(d){
   (r.newItems||[]).map(function(y){return y.name+" x "+y.qty}).join(", "),
   +r.returnedValue||0,+r.newValue||0,+r.diff||0,+r.cashDiff||0])});
  return rows}
-function canPayDue(){return can("customerdue","create")||can("customerlist","create")}
+function canPayDue(){return can("customerdue","create")}
 function custActionBtns(name,due,hasHistory){
  var b='<div class="acts no-print">';
  if(due>0.004&&canPayDue())b+='<button type="button" class="pillbtn green" title="Pay customer due" onclick="App.custPayModal('+jsArg(name)+')">Pay</button>';
@@ -6938,8 +7021,15 @@ function renderBranches(){
 }
 function renderUsers(){
  var u=ui("users"),f=u.f||{};
+ var _me=currentUser(),_myShops=userShopIds(_me);
  var visibleUsers=S.users.filter(function(x){
-  return ["Admin","Super Admin"].includes(currentUser().role)||x.id===currentUser().id||userCanBranch(x,activeShopId())});
+  if(["Admin","Super Admin"].includes(_me.role))return true;
+  if(x.id===_me.id)return true;
+  if(x.createdBy!=null&&_me.apiId!=null&&String(x.createdBy)===String(_me.apiId))return true;
+  if(!["Admin","Super Admin"].includes(x.role)
+   &&(hasTick("users","view",_me)||hasTick("users","edit",_me)))
+   return userShopIds(x).some(function(id){return _myShops.indexOf(id)>=0});
+  return false});
  var rows=visibleUsers.filter(function(r){
   if(u.q){var hay=(r.userId+" "+r.name+" "+(r.contact||"")+" "+r.role+" "+r.status+" "+userBranchLabel(r)).toLowerCase();
    if(!u.q.toLowerCase().split(/\s+/).filter(Boolean).every(function(t){return hay.indexOf(t)>=0}))return false}
@@ -6951,8 +7041,8 @@ function renderUsers(){
   if(f.status&&r.status!==f.status)return false;
   return true});
  var head='<div class="toolbar">'+(can("users","create")?'<button type="button" class="btn sm" onclick="App.userModal()">'+ic("plus")+' Add User</button>':"")+
-  (["Admin","Super Admin"].includes(currentUser().role)?'<button type="button" class="btn sm" onclick="App.addRoleNameModal()">'+ic("plus")+' Add Role</button>':"")+
-  '<span class="helper">'+(["Admin","Super Admin"].includes(currentUser().role)?"Admin: can manage all users.":"You can only manage users you created, and cannot grant anything beyond your own permissions or branches.")+'</span></div>'+
+  (canManageUsers()?'<button type="button" class="btn sm" onclick="App.addRoleNameModal()">'+ic("plus")+' Add Role</button>':"")+
+  '<span class="helper">'+(currentUser().role==="Super Admin"?"Super Admin: can manage all users.":currentUser().role==="Admin"?"Admin: can manage users below Admin, within your own permissions and branches.":"You can manage users you created, and cannot grant anything beyond your own permissions or branches.")+'</span></div>'+
   '<div class="admin-filters no-print">'+
   '<div class="field"><label class="fl">Search User</label><input class="in" placeholder="Search user" value="'+esc(u.q)+'" oninput="App.setQ(\'users\',this.value)"></div>'+
   '<div class="field"><label class="fl">Branch</label><select class="in" onchange="App.setFilter(\'users\',\'branch\',this.value)"><option value="">All Branches</option>'+
@@ -6969,10 +7059,10 @@ function renderUsers(){
   return{cells:["<b>"+esc(r.userId)+"</b>",esc(r.name)+(r.contact?'<div class="meta">'+esc(r.contact)+"</div>":""),
    '<span class="rolepill">'+esc(roleDisplayName(r))+"</span>"+(r.canCreateUsers?'<div class="meta">Can create users</div>':""),'<span class="chip">'+esc(userBranchLabel(r))+'</span>',mods+summary,
    '<span class="statuspill '+(r.status==="Active"?"on":"off")+'">'+esc(r.status)+"</span>",
-   '<div class="acts">'+(can("users","edit")?'<button type="button" class="act" title="Edit User & Permissions" aria-label="Edit User & Permissions" onclick="App.userModal('+jsArg(r.id)+')">'+ic("edit")+'</button>'+
+   '<div class="acts">'+(canManageTarget(r,"edit")?'<button type="button" class="act" title="Edit User & Permissions" aria-label="Edit User & Permissions" onclick="App.userModal('+jsArg(r.id)+')">'+ic("edit")+'</button>'+
    '<button type="button" class="act" title="Reset Password" aria-label="Reset Password" onclick="App.resetPasswordModal('+jsArg(r.id)+')">'+ic("lock")+'</button>'+
    '<button type="button" class="act" title="'+(r.status==="Active"?"Deactivate User":"Activate User")+'" aria-label="'+(r.status==="Active"?"Deactivate User":"Activate User")+'" onclick="App.toggleUser('+jsArg(r.id)+')">'+ic(r.status==="Active"?"x":"check")+'</button>':"")+
-   (can("users","delete")?'<button type="button" class="act del" title="Delete User" aria-label="Delete User" onclick="App.delUser('+jsArg(r.id)+')">'+ic("trash")+'</button>':"")+'</div>']}}))+"</div>"+
+   (canManageTarget(r,"delete")?'<button type="button" class="act del" title="Delete User" aria-label="Delete User" onclick="App.delUser('+jsArg(r.id)+')">'+ic("trash")+'</button>':"")+'</div>']}}))+"</div>"+
   (rows.length?"":'<div class="empty">No user found for this filter.</div>');
  return card("User & Permission Access","shield",body);
 }
@@ -6985,17 +7075,25 @@ function renderRoles(){
   var permTxt="Title only — permissions ticked per user";
   return{cells:["<b>"+esc(r.name)+"</b>"+(r.isSystem?' <span class="chip">System</span>':' <span class="chip">Custom Role</span>'),
    esc(r.baseRole),esc(permTxt),String(cnt),
-   '<div class="acts"><button type="button" class="act" title="'+(r.isSystem?"Rename Role":"Edit Role")+'" aria-label="Edit Role" onclick="App.roleModal('+jsArg(r.id)+')">'+ic("edit")+'</button>'+
-   (r.isSystem?"":'<button type="button" class="act del" title="Delete Role" aria-label="Delete Role" onclick="App.delRole('+jsArg(r.id)+')">'+ic("trash")+'</button>')+"</div>"]}});
+   '<div class="acts">'+(["Admin","Super Admin"].includes(currentUser().role)?'<button type="button" class="act" title="'+(r.isSystem?"Rename Role":"Edit Role")+'" aria-label="Edit Role" onclick="App.roleModal('+jsArg(r.id)+')">'+ic("edit")+'</button>'+
+   (r.isSystem?"":'<button type="button" class="act del" title="Delete Role" aria-label="Delete Role" onclick="App.delRole('+jsArg(r.id)+')">'+ic("trash")+'</button>'):"")+"</div>"]}});
  return card("Role Management","shield",
-  '<div class="toolbar"><button type="button" class="btn sm" onclick="App.roleModal()">'+ic("plus")+' Add Role</button>'+
-  '<span class="helper">Rename Admin / Manager / Staff display names, or add custom roles with their own permissions. Editing a custom role updates every assigned user immediately.</span></div>'+
+  '<div class="toolbar">'+(canManageUsers()?'<button type="button" class="btn sm" onclick="App.roleModal()">'+ic("plus")+' Add Role</button>':"")+
+  '<span class="helper">Role is a title only — it never grants permissions. Tick permissions per user. Rename or delete of a role title is Admin / Super Admin only.</span></div>'+
   tableHtml(["Role Name","Base Role","Permissions","Users","Action"],rows));
 }
 function renderAdminPanel(){
- if(!requireAdmin("Admin Panel"))return renderAccessDenied("adminpanel");
+ if(!can("adminpanel","view"))return renderAccessDenied("adminpanel");
  var u=ui("adminpanel"),tab=(u.f&&u.f.tab)||"overview";
- var tabs=[["overview","Overview"],["branches","Branches"],["users","Users & Permissions"],["roles","Role Management"],["audit","Audit Log"]];
+ var _me=currentUser(),_overview=_me.role==="Super Admin"||hasTick("adminpanel","view",_me);
+ var tabs=[];
+ if(_overview)tabs.push(["overview","Overview"]);
+ if(can("branches","view"))tabs.push(["branches","Branches"]);
+ if(can("users","view"))tabs.push(["users","Users & Permissions"]);
+ if(canManageUsers())tabs.push(["roles","Role Management"]);
+ if(can("activitylogs","view"))tabs.push(["audit","Audit Log"]);
+ if(!tabs.some(function(t){return t[0]===tab}))
+  tab=tabs.some(function(t){return t[0]==="users"})?"users":(tabs[0]?tabs[0][0]:"overview");
  var tabHtml='<div class="admin-tabs no-print">'+tabs.map(function(t){
   return '<button type="button" class="'+(tab===t[0]?"on":"")+'" onclick="App.adminTab('+jsArg(t[0])+')">'+esc(t[1])+'</button>'}).join("")+'</div>';
  var body="";
@@ -7024,10 +7122,10 @@ function renderAdminPanel(){
   var recent=adminAuditRows().slice(0,8);
   body='<div class="admin-stats">'+stats.map(function(x){
     return '<div class="admin-stat"><small>'+esc(x[0])+'</small><b>'+num(x[1])+'</b><div class="meta">'+esc(x[2])+'</div></div>'}).join("")+'</div>'+
-   '<div class="toolbar"><button type="button" class="btn" onclick="App.branchModal()">'+ic("plus")+' Open New Branch</button>'+
-   '<button type="button" class="btn" onclick="App.userModal()">'+ic("plus")+' Add New User</button>'+
-   '<button type="button" class="btn gray" onclick="App.adminTab(\'audit\')">'+ic("history")+' View Audit Log</button></div>'+
-   '<p class="helper">Admin Panel is Admin-only. Branch names update everywhere immediately. Permission changes apply immediately on the next screen/action check.</p>'+
+   '<div class="toolbar">'+(can("branches","create")?'<button type="button" class="btn" onclick="App.branchModal()">'+ic("plus")+' Open New Branch</button>':"")+
+   (can("users","create")?'<button type="button" class="btn" onclick="App.userModal()">'+ic("plus")+' Add New User</button>':"")+
+   (can("activitylogs","view")?'<button type="button" class="btn gray" onclick="App.adminTab(\'audit\')">'+ic("history")+' View Audit Log</button>':"")+'</div>'+
+   '<p class="helper">Branch names update everywhere immediately. Permission changes apply immediately on the next screen/action check.</p>'+
    card("Recent Admin Changes","history",recent.length?tableHtml(["Date & Time","User","Action","Details"],
     recent.map(function(l){return{cells:[fmtDateTime(l.ts),esc(l.userId),esc(l.action),esc(l.details)]}}))
     :'<div class="empty">No admin change recorded yet.</div>')}
@@ -7474,11 +7572,11 @@ function stockMatrixHtml(route){
 function renderMultiStock(){
  var st=msState("stock"),p=msProduct(st);
  if(!p)return card("Multi Shop Stock Update","store",'<div class="empty">Add a product first — <a href="#/newproduct">New Product</a></div>');
- var _vs=visibleShops();var intro='<div class="ms-intro"><div><h2>Multi Shop Stock Update</h2><p>Select a product and enter a quantity for each shop'+(_vs.length>1?' — e.g. 10 for '+esc(_vs[0].name)+', 20 for '+esc(_vs[1].name):"")+' — then one save adds stock to all selected shops.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
+ var _vs=visibleShops();
  var shops=shopSelectHtml({id:"ms-stock-shops",title:"Select Shops for Stock Update",
   subtitle:"Select shops and enter a quantity for each — one save updates all selected shops",
-  allBtn:["Admin","Super Admin"].includes(currentUser().role)?"App.msSelectAll('stock',true)":null,
-  clearBtn:["Admin","Super Admin"].includes(currentUser().role)?"App.msSelectAll('stock',false)":null,
+  allBtn:_vs.length>1?"App.msSelectAll('stock',true)":null,
+  clearBtn:_vs.length>1?"App.msSelectAll('stock',false)":null,
   items:visibleShops().map(function(sh){
    var e=shopEntry(p,sh.id),cur=e?+e.qty||0:0,qty=st.qty[sh.id]||"";
    return{shop:sh,checked:!!st.selected[sh.id],
@@ -7490,20 +7588,20 @@ function renderMultiStock(){
   })});
  var body=msLockNoteHtml()+msMessagesHtml(st.messages)+productPickerHtml("stock",st,p)+shops+
  (canAny("multishopstock",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiStock()">'+ic("check")+' Save Stock Update</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required — stock update cannot be saved.</div>');
- return intro+card("Multi Shop Stock Update","store",body)+card("","box",stockMatrixHtml("multishopstock"));
+ return card("Multi Shop Stock Update","store",body)+card("","box",stockMatrixHtml("multishopstock"));
 }
 function renderMultiDiscount(){
  var st=msState("discount"),p=msProduct(st);
  if(!p)return card("Multi Shop Discount","percent",'<div class="empty">Add a product first — <a href="#/newproduct">New Product</a></div>');
- var intro='<div class="ms-intro"><div><h2>Multi Shop Discount</h2><p>Select a product, enter a discount and choose the shops — one save applies the discount to all selected shops. Shops without the product or out of stock show a separate message.</p></div><span class="ms-badge">'+S.shops.length+' shops</span></div>';
  var controls='<h2 class="sec" style="margin-top:20px">Discount</h2><div class="discount-controls">'+
  '<div class="field" style="margin:0"><label class="fl">Discount Amount</label><input class="in" id="ms-discount-amount" type="number" min="0" step="any" value="'+esc(st.amount)+'" placeholder="e.g. 2" oninput="App.msDiscountInput()"></div>'+
  '<div class="field" style="margin:0"><label class="fl">Unit</label><select class="in" id="ms-discount-unit" onchange="App.msDiscountInput()"><option value="৳"'+(st.unit==="৳"?" selected":"")+'>৳ Taka</option><option value="%"'+(st.unit==="%"?" selected":"")+'>% Percent</option></select></div></div>'+
- '<div class="helper">The discount is subtracted from the sales price. Final price cannot be less than purchase price ৳'+money(p.buy)+' — maximum discount ৳'+money(maxDiscount(p.sell,p.buy))+'.</div>';
+ (canSeeCost()?'<div class="helper">The discount is subtracted from the sales price. Final price cannot be less than purchase price ৳'+money(p.buy)+' — maximum discount ৳'+money(maxDiscount(p.sell,p.buy))+'.</div>'
+  :'<div class="helper">The discount is subtracted from the sales price. Final price cannot be less than purchase price.</div>');
  var shops=shopSelectHtml({id:"ms-discount-shops",title:"Select Shops for Discount",
   subtitle:"Select the shops for this discount — one save applies the same discount to all selected shops",
-  allBtn:["Admin","Super Admin"].includes(currentUser().role)?"App.msSelectAll('discount',true)":null,
-  clearBtn:["Admin","Super Admin"].includes(currentUser().role)?"App.msSelectAll('discount',false)":null,
+  allBtn:visibleShops().length>1?"App.msSelectAll('discount',true)":null,
+  clearBtn:visibleShops().length>1?"App.msSelectAll('discount',false)":null,
   items:visibleShops().map(function(sh){
    var e=shopEntry(p,sh.id);
    var preview=!e?esc(p.name)+" isn't available in "+esc(sh.name):+e.qty<=0?"Please add stock — "+esc(p.name)+" is stock out in "+esc(sh.name):
@@ -7515,7 +7613,7 @@ function renderMultiDiscount(){
   })});
  var body=msLockNoteHtml()+msMessagesHtml(st.messages)+productPickerHtml("discount",st,p)+controls+shops+
  (canAny("multishopdiscount",["create","edit"])?'<button type="button" class="btn wide" onclick="App.saveMultiDiscount()">'+ic("percent")+' Save Discount</button>':'<div class="empty">'+ic("lock")+' Create / Edit permission required — discount cannot be saved.</div>');
- return intro+card("Multi Shop Discount","percent",body)+card("","box",stockMatrixHtml("multishopdiscount"));
+ return card("Multi Shop Discount","percent",body)+card("","box",stockMatrixHtml("multishopdiscount"));
 }
 /* ================= POS receipt (fixed standard design) ================= */
 var RCPT_BLOCK_DEFS=[["header","Shop Header"],["meta","Invoice & Customer Info"],["items","Items Table"],["totals","Totals & Payment"],["footer","Footer Note"]];
@@ -7884,7 +7982,7 @@ function renderStockTransfer(){
     act+='<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'a4\')">Print</button> '+
      '<button type="button" class="pillbtn" onclick="App.stPrint('+jsArg(t.id)+',\'pos\')">POS Print</button> '+
      '<button type="button" class="pillbtn" onclick="App.stPreview('+jsArg(t.id)+')">Preview</button> ';
-   if(can("stocktransfer","edit")&&["draft","pending","in_transit","received","completed"].indexOf(t.status)>=0)
+   if(can("stocktransfer","delete")&&["draft","pending","in_transit","received","completed"].indexOf(t.status)>=0)
     act+='<button type="button" class="pillbtn" onclick="App.stCancel('+jsArg(t.id)+')">Delete</button>';
    var fromLabel=shopName(t.fromShopId)+(t.fromWarehouseName?" / "+t.fromWarehouseName:"");
    var toLabel=shopName(t.toShopId)+(t.toWarehouseName?" / "+t.toWarehouseName:"");
@@ -8002,7 +8100,7 @@ var OB_TYPES=[["cash","Cash"],["bank_mfs","Bank / MFS"],["supplier_due","Supplie
 function obTypeLabel(t){var f=OB_TYPES.filter(function(x){return x[0]===t})[0];return f?f[1]:t}
 function obPartyOpts(list,sel){return '<option value="">Select (optional)</option>'+list.map(function(x){
  return '<option value="'+esc(x.id)+'"'+(String(x.id)===String(sel)?" selected":"")+'>'+esc(x.name)+'</option>'}).join("")}
-function isBossUser(){var u=currentUser();return u&&(["Admin","Super Admin"].includes(u.role)||u.role==="Manager")}
+function isBossUser(){var u=currentUser();return !!u&&(["Admin","Super Admin"].includes(u.role)||hasTick("branchdashboard","view",u))}
 function salesmanOpts(sel){return S.users.filter(function(u){return !["Admin","Super Admin"].includes(u.role)})
  .map(function(u){return '<option value="'+esc(u.apiId||"")+'"'
   +(String(u.apiId)===String(sel)?" selected":"")+'>'+esc(u.name)
@@ -8772,7 +8870,7 @@ function renderQuotationBill(){
   '<div class="field" style="max-width:420px"><label class="fl">Search</label><input class="in" id="qt-list-search" placeholder="Search quotation" value="'+esc(q)+'" autocomplete="off" oninput="App.qtListSearch(this.value)"></div>'+
   modTable(["Quotation No","Date","Customer","Mobile","Items","Total","Status","Created By","Action"],
    rows.map(function(x){var act="";
-    if(can("newinvoice","create"))act+='<button type="button" class="pillbtn" onclick="App.qtSelectPos('+jsArg(x.id)+')">Perform Sale</button> ';
+    if(can("newinvoice","create")&&can("quotationbill","edit"))act+='<button type="button" class="pillbtn" onclick="App.qtSelectPos('+jsArg(x.id)+')">Perform Sale</button> ';
     if(can("quotationbill","print"))act+='<button type="button" class="pillbtn" onclick="App.qtPrint('+jsArg(x.id)+',false)">Print</button> <button type="button" class="pillbtn" onclick="App.qtPrint('+jsArg(x.id)+',true)">POS Print</button> ';
     if(can("quotationbill","delete"))act+='<button type="button" class="pillbtn" onclick="App.qtDelete('+jsArg(x.id)+')">Delete</button>';
     return [esc(x.no||x.id),esc(fmtDate(x.date||"")),esc(x.customer||"Walk-in Customer"),esc(x.phone||"—"),
@@ -8940,12 +9038,12 @@ function renderPurchaseReturnList(){
   ["","","","","","","Total",money(sum(shown,"amount")),"",""])+pagerHtml("purchasereturnlist",shown.length,u));
 }
 function renderBackup(){
- var canB=can("backup","view")||["Admin","Super Admin"].includes(currentUser().role);
+ var canB=can("backup","view");
  if(!canB)return card("Database Backup","shield",'<div class="empty">'+ic("lock")+' Backup permission required — ask Admin to grant it.</div>');
  return card("Database Backup","shield",
   '<p class="helper">Download a full database backup file. Keep it safe — it contains all shop data.</p>'+
   '<div class="toolbar no-print"><button type="button" class="btn" onclick="App.downloadBackup()">'+ic("download")+' Download Backup</button></div>'+
-  (can("backup","edit")||["Admin","Super Admin"].includes(currentUser().role)
+  (can("backup","edit")
    ?'<hr><p class="helper"><b>Restore:</b> uploading a backup replaces current database data. Type RESTORE to confirm.</p>'+
     '<div class="toolbar no-print"><input class="in" type="file" id="backup-file" accept=".sql,.gz" style="max-width:320px">'+
     '<input class="in" id="backup-confirm" placeholder="Type RESTORE" style="max-width:180px">'+
@@ -9820,7 +9918,9 @@ var App={
   clearProductFormMessage("discount");
   out.textContent=sell>0?("Final Price: ৳"+money(Math.max(0,sell-disc))+(disc>0?" (Sales Price ৳"+money(sell)+" - Discount ৳"+money(disc)+")":"")+(buy>0?" · Maximum discount ৳"+money(maxDiscount(sell,buy)):"")):""},
  submitCrud:function(e,route){e.preventDefault();var c=CRUD[route],u=ui(route);
-  if(!can(route,u.editId?"edit":"create")){
+  if(!(route==="newproduct"&&u.editId
+    ?(can("newproduct","edit")||can("productlist","edit"))
+    :can(route,u.editId?"edit":"create"))){
    if(route==="newproduct")productFormNotice("Permission required: Add Product — "+(u.editId?"Edit":"Create")+" access is required. Ask Admin to grant it.","error","permission");
    return denyPerm(route,u.editId?"edit":"create"),false}
   var vals=formValues(e.target,crudFields(route,c,u.editId?S[c.store].filter(function(r){return r.id===u.editId})[0]:null));
@@ -9843,7 +9943,9 @@ var App={
     productFormNotice("Supplier not found: "+vals.supplier+" — select a supplier from the list, or add the supplier first with the + button.","error","supplier");return false}
    if(u.editId){
     var _raw=function(k){var el=e.target.querySelector('[name="'+k+'"]');return el?String(el.value||"").trim():""};
-    if(!_raw("qty")||!_raw("buy")||!_raw("sell")){productFormNotice("Quantity, Purchase Price and Sales Price are required when editing a product. Fill them in, then update again.","error","required");return false}}
+    if(!_raw("qty")||(canSeeCost()&&!_raw("buy"))||!_raw("sell")){productFormNotice("Quantity, Purchase Price and Sales Price are required when editing a product. Fill them in, then update again.","error","required");return false}
+    if(!canSeeCost()){var _ex=S.products.filter(function(r){return r.id===u.editId})[0];
+     vals.buy=_ex?+_ex.buy||0:0}}
    if(Object.keys(vals.shopQtys||{}).some(function(k){return (+vals.shopQtys[k]||0)<0})){
     productFormNotice("Stock Quantity cannot be negative. Enter 0 or a positive quantity for every selected shop.","error","required");return false}}
   if(route==="newproduct"&&!u.editId){
@@ -10023,7 +10125,9 @@ var App={
    logout:"logout sign out"};
   var seen={},mods=[];
   function addMod(label,route,cat,icon){
-   if(!route||seen[route]||route==="logout")return;seen[route]=1;
+   if(!route||seen[route]||route==="logout")return;
+   if(PERM_ONLY_ROUTES[route]||route.indexOf("dashcard_")===0)return;
+   seen[route]=1;
    if(!canAccessRoute(route))return;
    var orig=pageLabel(route);
    if(!hit(label+" "+orig+" "+cat+" "+route+" "+(alias[route]||"")))return;
@@ -10044,7 +10148,7 @@ var App={
    ["Quotation Bill","quotationbill","create","quotation estimate"],
    ["Purchase Requisition","purchaserequisition","create","requisition order"],
    ["Stock Check","stockcheck","view","stock price check"],
-   ["Database Backup","backup","create","backup restore database"],
+   ["Database Backup","backup","view","backup restore database"],
    ["Menu Category Layout","menulayout","edit","menu rename module category"],
    ["Logout","logout",null,"logout sign out"]]
    .filter(function(a){return canAccessRoute(a[1])&&(!a[2]||can(a[1],a[2]))&&hit(a[0]+" "+a[3])})
@@ -10559,10 +10663,10 @@ var App={
   var r=modArr("purchaseRequisitions").filter(function(x){return String(x.id)===String(id)})[0];if(r)r.status=st;persistDemo();render(false)},
  requisitionDelete:function(id){if(!can("purchaserequisition","delete"))return denyPerm("purchaserequisition","delete");
   S.purchaseRequisitions=modArr("purchaseRequisitions").filter(function(x){return String(x.id)!==String(id)});persistDemo();render(false);toast("Requisition deleted")},
- downloadBackup:function(){if(!(can("backup","view")||["Admin","Super Admin"].includes(currentUser().role)))return denyPerm("backup","view");
+ downloadBackup:function(){if(!can("backup","view"))return denyPerm("backup","view");
   if(window.AD360&&AD360.downloadBackup)return AD360.downloadBackup();
   toast("Backup is available from the live server only")},
- restoreBackup:function(){if(!(can("backup","edit")||["Admin","Super Admin"].includes(currentUser().role)))return denyPerm("backup","edit");
+ restoreBackup:function(){if(!can("backup","edit"))return denyPerm("backup","edit");
   var f=document.getElementById("backup-file"),c=document.getElementById("backup-confirm");
   if(!f||!f.files||!f.files[0]){toast("Select a backup file first");return}
   if(!c||c.value.trim()!=="RESTORE"){toast("Type RESTORE to confirm");return}
@@ -11236,7 +11340,7 @@ var App={
    if(store==="invoices"){r.deletedDate=today();S.recycle.unshift(r)}
    logActivity(store==="purchases"?"purchase":"invoice","Delete",(store==="purchases"?"Purchase ":"Invoice ")+r.no+(store==="recycle"?" permanently deleted":store==="invoices"?" moved to Recycle Bin":" deleted"));
    toast(store==="invoices"?"Moved to Recycle Bin":"Deleted");render(false)},null,{cause:true})},
- invRestore:function(id){if(!can("recyclebin","edit"))return denyPerm("recyclebin","edit");
+ invRestore:function(id){if(!can("recyclebin","delete"))return denyPerm("recyclebin","delete");
   var i=S.recycle.findIndex(function(r){return r.id===id});if(i<0)return;
   var r=S.recycle[i];
   var _need={};(r.items||[]).forEach(function(x){_need[x.name]=(_need[x.name]||0)+(+x.qty||0)});
@@ -11255,7 +11359,7 @@ var App={
    logActivity("staff","Delete","Staff payment deleted: "+recName(row)+(row?" — ৳"+money(row.amount):""));
    toast("Deleted");render(false)},null,{cause:true})},
  /* barcode */
- createBarcode:function(route,mode){if(!can(route,"create"))return denyPerm(route,"create");var u=ui(route);var labels=[];
+ createBarcode:function(route,mode){if(route==="chalanbarcode"){if(!can(route,"print"))return denyPerm(route,"print")}else if(!can(route,"create"))return denyPerm(route,"create");var u=ui(route);var labels=[];
   if(mode==="manual"){var code=val("bc-code"),qty=Math.min(100,parseInt(val("bc-qty"))||1);
    if(!code){toast("Enter a barcode");return}
    for(var i=0;i<qty;i++)labels.push({name:"Manual Barcode",code:code,price:null});u.showCo=false}
@@ -11742,41 +11846,43 @@ var App={
  clearLogFilters:function(){var u=ui("activitylogs");u.q="";u.f={};u.page=1;render(false);toast("Log filters cleared")},
  userModal:function(id){
   if(!requireUserManager(id?"Edit User":"Add User"))return;
-  if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create");
   var r=id?S.users.filter(function(u){return u.id===id})[0]:null;
+  if(id&&!r){toast("User not found");return}
+  if(id?!canManageTarget(r,"edit"):!can("users","create"))
+   return denyPerm("users",id?"edit":"create");
   var _effRole=r&&r.roleId?roleById(r.roleId):null;
   /* Role is a name only: permissions are ticked manually per user.
      New user starts with nothing selected; edit shows that user's
      own saved ticks (never the role's). */
   var perms=r?(r.role==="Super Admin"?allPerms():(r.permissions||{})):{};
-  if(r&&perms&&!Object.prototype.hasOwnProperty.call(perms,"productlist")&&perms.newproduct)perms=Object.assign({},perms,{productlist:perms.newproduct.filter(function(x){return x!=="create"})});
-  /* Legacy user (no dashboard-card ticks saved yet): pre-tick the
-     cards their current module permissions already imply, so the
-     first save keeps the same dashboard — then Admin adjusts. */
-  if(r&&perms&&r.role!=="Super Admin"
-   &&!Object.keys(perms).some(function(k){return k.indexOf("dashcard_")===0})){
-   perms=Object.assign({},perms);
-   Object.keys(DASH_LEGACY).forEach(function(k){
-    if(dashCard(k,Object.assign({},r,{permissions:perms})))perms["dashcard_"+k]=["view"]})}
-  var matrix=MODULES.map(function(m){
-   var pages=(PERM_PAGES[m.key]||[]).map(function(pg){
-    var route=pg[0],acts=pg[2].split("").map(function(c){return PERM_CODE[c]});
+  /* Exact saved ticks only — no legacy pre-ticking. Migration
+     backfills old fallbacks once, so reopen shows the truth. */
+  var _editor=currentUser();
+  var matrix=permMatrixSections().map(function(sec){
+   var pages=sec.rows.map(function(pg){
+    var route=pg.route,acts=pg.actions;
     var mine=perms[route]||[];
-    var allOn=acts.every(function(a){return mine.indexOf(a)>=0});
-    var search=(m.label+" "+pg[1]+" "+acts.map(function(a){return actionLabel(route,a)}).join(" ")).toLowerCase();
+    var allOn=acts.every(function(x){return mine.indexOf(x)>=0});
+    var search=(sec.label+" "+pg.label+" "+pg.origLabel+" "+route+" "
+     +acts.map(function(x){return actionLabel(route,x)}).join(" ")).toLowerCase();
+    var badge=pg.state==="inactive"?'<span class="chip">Inactive</span>'
+     :pg.state==="deleted"?'<span class="chip">Deleted</span>':"";
+    var sub=pg.label!==pg.origLabel
+     ?'<small class="meta"> ('+esc(pg.origLabel)+')</small>':"";
     return '<div class="perm-page" data-search="'+esc(search)+'">'+
-     '<label class="perm-page-name"><input type="checkbox" class="perm-page-check" data-route="'+route+'" aria-label="'+esc(pg[1])+' all permissions"'+(allOn?" checked":"")+' onchange="App.permPageToggle(this)">'+esc(pg[1])+'</label>'+
-     '<div class="perm-actions">'+acts.map(function(a){
-       /* Grant only own subset: ticks the editor does not hold are
-          locked. An existing locked tick stays checked so a Can
-          Create revoke/name edit does not silently strip it. */
-       var locked=(currentUser().role!=="Super Admin"&&!can(route,a))
-        ||((route==="adminpanel"||route==="serverinfo")&&!(r&&["Admin","Super Admin"].includes(r.role)));
-       return '<label class="perm-act-lab"><input type="checkbox" class="perm-act" data-route="'+route+'" data-action="'+a+'" aria-label="'+esc(pg[1])+" "+esc(actionLabel(route,a))+'"'+(mine.indexOf(a)>=0?" checked":"")+(locked?' disabled data-locked="1"':"")+' onchange="App.permChanged()">'+esc(actionLabel(route,a))+'</label>'}).join("")+'</div></div>'}).join("");
-   return '<section class="perm-mod" data-mod="'+m.key+'"><div class="perm-mod-head">'+
-    '<label><input type="checkbox" class="perm-mod-check" data-mod="'+m.key+'" aria-label="'+esc(m.label)+' module all permissions" onchange="App.permModuleToggle(this)"><span class="mic">'+ic(m.icon)+'</span>'+esc(m.label)+'</label>'+
-    '<span class="perm-mod-count" data-mod-count="'+m.key+'"></span>'+
-    '<button type="button" class="perm-collapse" aria-label="'+esc(m.label)+' expand/collapse" onclick="App.permCollapse(this)">'+ic("chev")+'</button></div>'+
+     '<label class="perm-page-name"><input type="checkbox" class="perm-page-check" data-route="'+route+'" aria-label="'+esc(pg.label)+' all permissions"'+(allOn?" checked":"")+' onchange="App.permPageToggle(this)">'+esc(pg.label)+sub+badge+'</label>'+
+     '<div class="perm-actions">'+acts.map(function(x){
+       /* Grant only own actual subset (ABCD): ticks the editor does
+          not really hold are locked. An existing locked tick stays
+          checked so a revoke/name edit does not silently strip it. */
+       var locked=(_editor.role!=="Super Admin"&&!hasTick(route,x,_editor))
+        ||((route==="adminpanel"||route==="serverinfo")
+          &&!(r&&["Admin","Super Admin"].includes(r.role)));
+       return '<label class="perm-act-lab"><input type="checkbox" class="perm-act" data-route="'+route+'" data-action="'+x+'" aria-label="'+esc(pg.label)+" "+esc(actionLabel(route,x))+'"'+(mine.indexOf(x)>=0?" checked":"")+(locked?' disabled data-locked="1"':"")+' onchange="App.permChanged()">'+esc(actionLabel(route,x))+'</label>'}).join("")+'</div></div>'}).join("");
+   return '<section class="perm-mod" data-mod="'+esc(sec.key)+'"><div class="perm-mod-head">'+
+    '<label><input type="checkbox" class="perm-mod-check" data-mod="'+esc(sec.key)+'" aria-label="'+esc(sec.label)+' module all permissions" onchange="App.permModuleToggle(this)">'+esc(sec.label)+'</label>'+
+    '<span class="perm-mod-count" data-mod-count="'+esc(sec.key)+'"></span>'+
+    '<button type="button" class="perm-collapse" aria-label="'+esc(sec.label)+' expand/collapse" onclick="App.permCollapse(this)">'+ic("chev")+'</button></div>'+
     '<div class="perm-pages">'+pages+'</div></section>'}).join("");
   var _roleOpts=roleList().filter(function(x){return x.slug!=="custom"&&x.slug!=="superadmin"&&(currentUser().role==="Super Admin"||x.slug!=="admin"||(r&&r.role==="Admin"))});
   var _selRole=r&&r.role==="Super Admin"?null:(_roleOpts.filter(function(x){
@@ -11798,7 +11904,7 @@ var App={
     '<input class="in" id="uf-role-search" aria-label="Role" placeholder="Search role" autocomplete="off" value="'+esc(_roleName)+'"'+(_roleLocked?" disabled":"")+
     ' onfocus="App.roleSearch(this.value)" onclick="App.roleSearch(this.value)" oninput="App.roleSearch(this.value)" onkeydown="if(App.ddKey(event,\'ddlist-role\'))return;if(event.key===\'Enter\'){event.preventDefault();App.roleAddFromUser(this.value)}">'+
     '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-role" hidden></div></div>'+
-    (["Admin","Super Admin"].includes(currentUser().role)&&!_roleLocked?'<button type="button" class="plusbtn" aria-label="Add Role" title="Add Role" onclick="App.roleAddFromUser()">'+ic("plus")+'</button>':"")+'</div>'+
+    (canManageUsers()&&!_roleLocked?'<button type="button" class="plusbtn" aria-label="Add Role" title="Add Role" onclick="App.roleAddFromUser()">'+ic("plus")+'</button>':"")+'</div>'+
     '<input type="hidden" id="uf-role" value="'+esc(_roleValue)+'">'+
     '<div class="helper">Role is a title only. Search and select, or type a new name and press + to add it. Permissions are not auto-selected — tick them manually below.</div></div>'+
    '<div class="field"><label class="fl">Branch Access*</label><div class="branch-access" id="uf-branch-access">'+
@@ -11830,8 +11936,16 @@ var App={
   App.permAdminLock(_permLocked);
   App.permChanged()},
  permAdminLock:function(isAdminRole){
+  var _rv=(document.getElementById("uf-role")||{}).value||"";
+  var _adminTarget=["Admin","Super Admin"].includes(_rv);
+  document.querySelectorAll('.perm-act[data-route="adminpanel"],.perm-act[data-route="serverinfo"]').forEach(function(cb){
+   if(_adminTarget&&currentUser().role==="Super Admin"&&!isAdminRole){
+    cb.removeAttribute("data-locked");cb.disabled=false}
+   else if(!_adminTarget){cb.setAttribute("data-locked","1");
+    cb.disabled=true;cb.checked=false}});
   document.querySelectorAll(".perm-act,.perm-page-check,.perm-mod-check").forEach(function(cb){
    cb.disabled=isAdminRole||cb.getAttribute("data-locked")==="1"});
+  App.permChanged&&document.getElementById("perm-count")&&App.permChanged();
   document.querySelectorAll(".perm-preset-btn").forEach(function(b){b.disabled=isAdminRole});
   var note=document.getElementById("perm-admin-note");
   if(note)note.style.display=isAdminRole?"block":"none";
@@ -11858,13 +11972,12 @@ var App={
    var acts=document.querySelectorAll('.perm-act[data-route="'+pc.getAttribute("data-route")+'"]');
    var on=0;acts.forEach(function(a){if(a.checked)on++});
    pc.checked=on===acts.length&&acts.length>0;pc.indeterminate=on>0&&on<acts.length});
-  MODULES.forEach(function(m){
-   var acts=[],on=0;
-   (PERM_PAGES[m.key]||[]).forEach(function(pg){
-    document.querySelectorAll('.perm-act[data-route="'+pg[0]+'"]').forEach(function(a){acts.push(a);if(a.checked)on++})});
-   var mc=document.querySelector('.perm-mod-check[data-mod="'+m.key+'"]');
+  document.querySelectorAll(".perm-mod").forEach(function(sec){
+   var acts=sec.querySelectorAll(".perm-act"),on=0;
+   acts.forEach(function(a){if(a.checked)on++});
+   var mc=sec.querySelector(".perm-mod-check");
    if(mc){mc.checked=acts.length>0&&on===acts.length;mc.indeterminate=on>0&&on<acts.length}
-   var cnt=document.querySelector('[data-mod-count="'+m.key+'"]');
+   var cnt=sec.querySelector(".perm-mod-count");
    if(cnt)cnt.textContent=on+" / "+acts.length})},
  permPageToggle:function(cb){
   document.querySelectorAll('.perm-act[data-route="'+cb.getAttribute("data-route")+'"]').forEach(function(a){if(!a.disabled)a.checked=cb.checked});
@@ -11877,7 +11990,7 @@ var App={
   if(name==="custom"){toast("Custom permissions — tick module, page and action individually");return}
   var perms=presetPerms(name==="admin"?"all":name);
   document.querySelectorAll(".perm-act").forEach(function(cb){
-   if(cb.disabled){cb.checked=false;return}
+   if(cb.disabled)return; /* locked existing tick stays as shown */
    var acts=perms[cb.getAttribute("data-route")]||[];
    cb.checked=acts.indexOf(cb.getAttribute("data-action"))>=0});
   App.permChanged();
@@ -11915,7 +12028,7 @@ var App={
   list.innerHTML=rows.map(function(x){var v=roleOptionValue(x);
    return '<button type="button" class="dditem" onmousedown="event.preventDefault();App.rolePick('+jsArg(v)+','+jsArg(x.name)+')">'+
     '<span class="dd-main"><b>'+esc(x.name)+'</b><small>Role title only</small></span></button>'}).join("")
-   +(q&&!exact&&["Admin","Super Admin"].includes(currentUser().role)
+   +(q&&!exact&&canManageUsers()
     ?'<button type="button" class="dditem" onmousedown="event.preventDefault();App.roleAddFromUser('+jsArg(qRaw)+')"><span class="dd-main"><b>+ Add role &quot;'+esc(q)+'&quot;</b><small>New role title — tick permissions manually</small></span></button>':"")
    +(!rows.length&&(!q||exact)?'<div class="dd-empty">No role found</div>':"");
   list.hidden=false},
@@ -11931,7 +12044,7 @@ var App={
   if(h)h.value="newrole:"+name;if(i)i.value=name;if(l){l.hidden=true;l.innerHTML=""}
   App.userRoleChange("Staff");toast("Role title added: "+name+" — tick permissions manually")},
  addRoleNameModal:function(){
-  if(!requireAdmin("Add Role"))return;
+  if(!requireUserManager("Add Role"))return;
   openModal("Add Role",
    '<form onsubmit="return App.saveRoleName(event)">'+
    '<div class="field"><label class="fl">Role Name*</label>'+
@@ -11940,7 +12053,7 @@ var App={
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
    '<button type="submit" class="btn">Save Role</button></div></form>')},
  saveRoleName:function(e){e.preventDefault();
-  if(!requireAdmin("Add Role"))return false;
+  if(!requireUserManager("Add Role"))return false;
   var name=sanitizeText(val("arn-name"),80);
   if(!name){toast("Enter a role name");return false}
   if(roleList().some(function(x){return x.name.toLowerCase()===name.toLowerCase()})){
@@ -11949,7 +12062,7 @@ var App={
   roleList().push(r);adminAudit("Create","Role added: "+name);
   toast("Role added: "+name);closeModal();render(false);return false},
  roleModal:function(id){
-  if(!requireAdmin("Role Management"))return;
+  if(id?!requireAdmin("Role Management"):!requireUserManager("Add Role"))return;
   var r=id?roleById(id):null;
   var body='<form onsubmit="return App.saveRole(event,\''+(id||"")+'\')">'+
    '<div class="field"><label class="fl">Role Name*</label><input class="in" id="rf-name" aria-label="Role Name" required maxlength="80" placeholder="Role name" value="'+esc(r?r.name:"")+'">'+
@@ -11963,7 +12076,7 @@ var App={
    cb.checked=acts.indexOf(cb.getAttribute("data-action"))>=0});
   toast("Preset applied: "+name)},
  saveRole:function(e,id){e.preventDefault();
-  if(!requireAdmin("Role Management"))return false;
+  if(id?!requireAdmin("Role Management"):!requireUserManager("Add Role"))return false;
   var name=sanitizeText(val("rf-name"),80);
   if(!name){toast("Enter a role name");return false}
   if(roleList().some(function(x){return x.name.toLowerCase()===name.toLowerCase()&&String(x.id)!==String(id)})){
@@ -11986,7 +12099,9 @@ var App={
    adminAudit("Delete","Custom role deleted: "+r.name);toast("Custom role deleted");render(false)})},
  saveUser:function(e,id){e.preventDefault();
   if(!requireUserManager(id?"Edit User":"Add User"))return false;
-  if(id?!can("users","edit"):!can("users","create"))return denyPerm("users",id?"edit":"create"),false;
+  var _guardTarget=id?S.users.filter(function(u){return u.id===id})[0]:null;
+  if(id?!canManageTarget(_guardTarget,"edit"):!can("users","create"))
+   return denyPerm("users",id?"edit":"create"),false;
   var userId=sanitizeText(val("uf-userid"),64),name=sanitizeText(val("uf-name"),120),mobile=sanitizeText(val("uf-contact"),30),email=sanitizeText(val("uf-email"),160),contact=mobile||email,
       role=val("uf-role"),password=val("uf-password"),status=val("uf-status");
   var _roleSearchEl=document.getElementById("uf-role-search");
@@ -12011,23 +12126,16 @@ var App={
    .map(function(cb){return cb.value}).filter(function(x){return shopById(x)});
   var shopId=allBranches?"all":shopIds[0];
   var permissions={};
-  document.querySelectorAll(".perm-act:checked").forEach(function(cb){
+  /* Exact ticks: every matrix route is sent, empty array when
+     unticked, so save/reopen/bootstrap show the same ticks and
+     legacy fallback routes are never preserved. */
+  document.querySelectorAll(".perm-act").forEach(function(cb){
    var route=cb.getAttribute("data-route");
-   if(!permissions[route])permissions[route]=[];
-   permissions[route].push(cb.getAttribute("data-action"))});
+   if(!permissions[route])permissions[route]=[]});
+  document.querySelectorAll(".perm-act:checked").forEach(function(cb){
+   permissions[cb.getAttribute("data-route")].push(cb.getAttribute("data-action"))});
   if(role==="Super Admin")permissions=allPerms();
-  else{if(role!=="Admin"){delete permissions.adminpanel;delete permissions.serverinfo}
-   if(!permissions.productlist)permissions.productlist=[];
-   /* Explicit dashboard-card selection: unticked card = saved empty,
-      so the user sees only the cards ticked here. */
-   Object.keys(DASH_LEGACY).forEach(function(k){
-    if(!permissions["dashcard_"+k])permissions["dashcard_"+k]=[]});
-   /* Preserve saved routes the matrix does not show (legacy
-      openingclosing etc.) — an unrelated edit must not wipe them. */
-   var _existing=id?S.users.filter(function(u){return u.id===id})[0]:null;
-   if(_existing&&_existing.permissions)Object.keys(_existing.permissions).forEach(function(rt){
-    if(!permPage(rt)&&rt!=="adminpanel"&&rt!=="serverinfo"&&!(rt in permissions))
-     permissions[rt]=_existing.permissions[rt]})}
+  else if(role!=="Admin"){permissions.adminpanel=[];permissions.serverinfo=[]}
   if(!userId){toast("Enter a User ID");return false}
   if(userId.length<3||userId.length>60){toast("User ID must be 3 to 60 characters");return false}
   if(!/^[A-Za-z0-9_.-]+$/.test(userId)){toast("User ID can only contain letters, numbers, _ . -");return false}
@@ -12108,8 +12216,9 @@ var App={
     " permissions, "+modules.length+" modules. Details: "+detail);
    toast("User created: "+data.userId+" — "+branchLabel)}
   App._pendingUser=null;closeModal();render(false);return false},
- toggleUser:function(id){if(!requireAdmin("User status change"))return;
+ toggleUser:function(id){
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
+  if(!canManageTarget(r,"edit"))return denyPerm("users","edit");
   var next=r.status==="Active"?"Inactive":"Active";
   if(next==="Inactive"&&r.id===S.currentUserId){toast("You cannot deactivate your own account");return}
   if(next==="Inactive"&&["Admin","Super Admin"].includes(r.role)&&
@@ -12140,8 +12249,9 @@ var App={
   if(nw!==cf){toast("Passwords do not match");return false}
   if(cur===nw){toast("New password must be different from current password");return false}
   toast("Demo mode — password change works in API mode");return false},
- resetPasswordModal:function(id){if(!requireUserManager("Reset Password"))return;
+ resetPasswordModal:function(id){
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
+  if(!canManageTarget(r,"edit"))return denyPerm("users","edit");
   openModal("Reset Password — "+r.userId,
    '<form onsubmit="return App.resetPassword(event,'+jsArg(id)+')">'+
    '<div class="field"><label class="fl">New Password*</label>'+
@@ -12153,8 +12263,8 @@ var App={
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button>'+
    '<button type="submit" class="btn">Reset Password</button></div></form>')},
  resetPassword:function(e,id){e.preventDefault();
-  if(!requireUserManager("Reset Password"))return false;
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return false;
+  if(!canManageTarget(r,"edit"))return denyPerm("users","edit"),false;
   var pw=val("rp-password"),cf=val("rp-confirm");
   if(!passwordStrength(pw).ok){toast("Enter a password (maximum 128 characters)");return false}
   if(pw!==cf){toast("Passwords do not match");return false}
@@ -12166,9 +12276,9 @@ var App={
     toast("Password reset: "+u.userId);closeModal();render(false)},
    "Yes, Reset Password");
   return false},
- delUser:function(id){if(!requireAdmin("Delete User"))return;
-  if(!can("users","delete"))return denyPerm("users","delete");
+ delUser:function(id){
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
+  if(!canManageTarget(r,"delete"))return denyPerm("users","delete");
   if(r.id===S.currentUserId){toast("You cannot delete your own account");return}
   if(["Admin","Super Admin"].includes(r.role)&&S.users.filter(function(u){return ["Admin","Super Admin"].includes(u.role)&&u.status==="Active"}).length<=1){
    toast("The last active Admin cannot be deleted");return}
@@ -13935,6 +14045,7 @@ App.qtDelete=function(id){
     return String(r2.id)!==String(id)});persistDemo();render(false)}
   toast("Quotation deleted")})};
 App.qtSelectPos=function(id){
+ if(!can("quotationbill","edit"))return denyPerm("quotationbill","edit");
  if(!can("newinvoice","create"))return denyPerm("newinvoice","create");
  var x=modArr("quotations").filter(function(r){return String(r.id)===String(id)})[0];
  if(!x)return toast("Quotation not found");

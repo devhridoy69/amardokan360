@@ -54,9 +54,9 @@ test('settings concurrent overwrite blocked, no false saved toast',()=>{
 
 test('permission checkbox/custom role mismatch',()=>{
  assert.match(html,/if\(!a\.disabled\)a\.checked=cb\.checked/);
- assert.match(html,/if\(cb\.disabled\)\{cb\.checked=false;return\}/);
- assert.match(html,/delete permissions\.adminpanel;delete permissions\.serverinfo/);
- assert.match(html,/route==="adminpanel"\|\|route==="serverinfo"\)&&!\(r&&\["Admin","Super Admin"\]\.includes\(r\.role\)\)/);
+ assert.match(html,/if\(cb\.disabled\)return; \/\* locked existing tick stays as shown \*\//);
+ assert.match(html,/permissions\.adminpanel=\[\];permissions\.serverinfo=\[\]/);
+ assert.match(html,/route==="adminpanel"\|\|route==="serverinfo"\)[\s\S]{0,80}!\(r&&\["Admin","Super Admin"\]\.includes\(r\.role\)\)/);
  // frontend/backend page catalogs match (except legacy openingclosing)
  const {PAGES}=require('../src/permissions');
  const fe=[...html.matchAll(/\["([a-z_]+)","[^"]+","[vcedpxgt]+"\]/g)].map(m=>m[1]);

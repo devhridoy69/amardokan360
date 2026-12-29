@@ -17,11 +17,14 @@ test("Add Product is form-only, Product List is separate list module",()=>{
  assert.match(html,/label:editRow\?"Discount Amount":"Discount"/);
  assert.match(html,/Opening Purchase/);
 });
-test("productlist permission: legacy inherit, explicit untick wins",()=>{
+test("productlist permission: exact tick only, explicit untick wins",()=>{
  assert.equal(PAGES.product.productlist,"vedp");
  const legacy={role:"staff",permissions:{newproduct:["view","edit","delete","print"]}};
- assert.equal(can(legacy,"productlist","view"),true);
- assert.equal(can(legacy,"productlist","delete"),true);
+ assert.equal(can(legacy,"productlist","view"),false);
+ assert.equal(can(legacy,"productlist","delete"),false);
+ const ticked={role:"staff",permissions:{productlist:["view","delete"]}};
+ assert.equal(can(ticked,"productlist","view"),true);
+ assert.equal(can(ticked,"productlist","delete"),true);
  const explicit={role:"staff",permissions:{newproduct:["view"],productlist:[]}};
  assert.equal(can(explicit,"productlist","view"),false);
  assert.deepEqual(sanitizePerms({productlist:[]},"staff"),{productlist:[]});

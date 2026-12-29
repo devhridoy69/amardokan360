@@ -39,10 +39,9 @@ async function requireAuth(request,reply){
   .map(([page,acts])=>[page,typeof acts==='string'?parse(acts):acts]));
  // Role is a name only — manually ticked user_permissions rule.
  // Super Admin always all. Admin title alone grants nothing: explicit
- // saved ticks rule; a legacy Admin with no saved ticks keeps all
- // until Super Admin saves a tick set for that Admin user.
+ // saved ticks rule (migration backfills legacy Admin once, so an
+ // explicit empty tick set stays empty and unticking is effective).
  user.permissions=user.role==='superadmin'?preset('all')
-  :user.role==='admin'&&!Object.keys(storedPerms).length?preset('all')
   :sanitizePerms(storedPerms,user.role);
  delete user.perms;delete user.role_permissions;request.user=user;}
 function requirePerm(page,action){return async(request,reply)=>{
@@ -50,7 +49,7 @@ function requirePerm(page,action){return async(request,reply)=>{
 function requireAnyPerm(pairs){return async(request,reply)=>{
  if(!pairs.some(([page,action])=>can(request.user,page,action)))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
 function requireRole(...roles){return async(request,reply)=>{
- if(!roles.includes(request.user.role))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
+ if(request.user.role!=='superadmin'&&!roles.includes(request.user.role))return fail(reply,403,'FORBIDDEN','Permission required — ask Admin');};}
 const adminOnly=requireRole('admin','superadmin');
 // Branch lock: admin any/all; others only assigned branches. Returns branchId
 // or null=all (admin / multi-branch report). Throws 403 on foreign branch.

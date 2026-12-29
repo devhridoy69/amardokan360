@@ -3193,7 +3193,7 @@ var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["de
 var PERM_PAGES={
  dashboard:[["home","Dashboard","vp"],["selfdashboard","Self Dashboard","v"],["branchdashboard","Branch Dashboard","v"],["dashcard_sales","Dashboard Card — Sales","v"],["dashcard_profit","Dashboard Card — Profit","v"],["dashcard_purchase","Dashboard Card — Purchase","v"],["dashcard_receive","Dashboard Card — Receive","v"],["dashcard_expense","Dashboard Card — Expense","v"],["dashcard_cashflow","Dashboard Card — Cash Flow","v"],["dashcard_invoice","Dashboard Card — Invoice","v"],["dashcard_soldqty","Dashboard Card — Sold Quantity","v"],["dashcard_duecollection","Dashboard Card — Due Collection","v"],["dashcard_supplierpayment","Dashboard Card — Supplier Payment","v"],["dashcard_advance","Dashboard Card — Advance Payment","v"],["dashcard_return","Dashboard Card — Return Amount","v"],["dashcard_deleted","Dashboard Card — Deleted Invoice Amount","v"],["dashcard_opening","Dashboard Card — Opening Balance","v"],["dashcard_closing","Dashboard Card — Closing Balance","v"],["dashcard_stockqty","Dashboard Card — Total Stock Quantity","v"],["dashcard_stockvalue","Dashboard Card — Total Stock Value","v"],["dashcard_totalproduct","Dashboard Card — Total Product","v"],["dashcard_stockwarning","Dashboard Card — Stock Warning","v"]],
  accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vcep"],["openingbalance","Opening Balance","vcedp"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
- invoice:[["newinvoice","New Invoice","vce"],["invoicelist","Invoice List","vcedp"],["exchangereturn","Exchange & Return","vcegtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Day Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"],["preorderpayment","Pre Order Payment","vp"],["bookingcash","Booking Cash Report","vp"]],
+ invoice:[["newinvoice","New Invoice","vce"],["customdiscount","Custom Discount","v"],["invoicelist","Invoice List","vcedp"],["exchangereturn","Exchange & Return","vcegtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vedp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Day Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"],["preorderpayment","Pre Order Payment","vp"],["bookingcash","Booking Cash Report","vp"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vcedp"],["todaysdue","Today's Due","vcep"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vced"],["customerlist","Customer List","vcep"],["supplierwisesales","Supplier Wise Sales Report","vp"],["supplierrefund","Supplier Refund / Advance","vcedp"],["openingdue","Opening Due","ve"]],
  product:[["newproduct","Add Product","vcedp"],["productlist","Product List","vedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vced"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vcp"],["costprice","Buy / Cost Price","v"]],
  stock:[["stock","Stock","vp"],["stocktransfer","Stock Transfer","vcepx"],["stocktransferreport","Stock Transfer Report","vp"],["stockupdate","Stock Update","vce"],["multishopstock","Multi Shop Stock Update","vcep"],["stockwarning","Stock Warning","vp"]],
@@ -3214,10 +3214,10 @@ function allPerms(){var o={};MODULES.forEach(function(m){(PERM_PAGES[m.key]||[])
 function presetPerms(name){
  if(name==="all")return allPerms();
  if(name==="clear")return{};
- if(name==="view"){var o={};Object.keys(allPerms()).forEach(function(r){o[r]=["view"]});return o}
+ if(name==="view"){var o={};Object.keys(allPerms()).forEach(function(r){if(r!=="customdiscount")o[r]=["view"]});return o}
  if(name==="manager"){var m=allPerms();
   Object.keys(m).forEach(function(r){m[r]=m[r].filter(function(a){return a!=="delete"})});
-  ["adminpanel","serverinfo","menulayout","users","incomehead","expensehead","expensesubhead"].forEach(function(r){delete m[r]});
+  ["adminpanel","serverinfo","menulayout","users","incomehead","expensehead","expensesubhead","customdiscount"].forEach(function(r){delete m[r]});
   m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],selfdashboard:["view"],dashcard_sales:["view"],dashcard_receive:["view"],dashcard_invoice:["view"],dashcard_soldqty:["view"],dashcard_duecollection:["view"],dashcard_advance:["view"],dashcard_stockqty:["view"],dashcard_stockwarning:["view"],newinvoice:["view","create"],invoicelist:["view","print"],
@@ -3326,6 +3326,7 @@ function passwordStrength(pw){pw=String(pw||"");var score=pw?Math.min(5,Math.cei
   ok:pw.length>0&&pw.length<=128}}
 function adminAudit(action,details){logActivity("settings",action,"Admin Panel: "+details)}
 function canAny(route,actions){return actions.some(function(a){return can(route,a)})}
+function canCustomDiscount(){return can("customdiscount","view")}
 function canSeeCost(){var u=currentUser();if(!u||u.status!=="Active")return false;
  if(u.role==="Super Admin")return true;
  return can("costprice","view")||can("purchase","view")||can("purchaseinvoicelist","view")||can("newproduct","create")||can("newproduct","edit")||can("salesprofit","view")}
@@ -6446,9 +6447,10 @@ function renderInvForm(kind){
    else{it.discAmt=Math.min(maxDiscount(it.sell,it.price),Math.max(0,+it.discAmt||0));if(it.note==null)it.note=it.desc||""}
    var qtyCell='<td><span class="qtyctl"><button type="button" aria-label="Decrease quantity" onclick="App.itemQty('+i+',-1)">−</button><input class="cell" type="number" value="'+it.qty+'" min="1" onchange="App.itemField('+i+',\'qty\',this.value)" aria-label="Qty"><button type="button" aria-label="Increase quantity" onclick="App.itemQty('+i+',1)">+</button></span></td>';
    var removeCell='<td><button type="button" class="act del" aria-label="Remove item" title="Remove" onclick="App.removeItem('+i+')">'+ic("trash")+'</button></td>';
+   var _cdLock=sale&&!it.customBarcodeId&&!canCustomDiscount();
    if(sale)return '<tr><td>'+(i+1)+'</td><td><b>'+esc(it.name)+'</b><div class="posmeta">Code: '+esc(it.code||(_p?_p.code:""))+' · '+esc(shopName(d.shopId))+' stock: '+(_p?Math.max(0,branchAvailableQty(_p,d.shopId)):"—")+'</div></td>'+
-    '<td><input class="cell" type="number" min="0" step="any" value="'+it.rate+'" onchange="App.itemField('+i+',\'rate\',this.value)" aria-label="Price"></td>'+
-    '<td><input class="cell" type="number" min="0" step="any" value="'+it.discAmt+'" onchange="App.itemField('+i+',\'discAmt\',this.value)" aria-label="Discount Amount"></td>'+
+    '<td><input class="cell" type="number" min="0" step="any" value="'+it.rate+'" onchange="App.itemField('+i+',\'rate\',this.value)" aria-label="Price"'+(_cdLock?' disabled title="Custom Discount permission required"':"")+'></td>'+
+    '<td><input class="cell" type="number" min="0" step="any" value="'+it.discAmt+'" onchange="App.itemField('+i+',\'discAmt\',this.value)" aria-label="Discount Amount"'+(_cdLock?' disabled title="Custom Discount permission required"':"")+'></td>'+
     qtyCell+'<td id="line-'+i+'"><b>'+money(it.price*it.qty)+'</b></td>'+removeCell+'</tr>';
    var _code=it.code||(_p?_p.code:"");
    return '<tr><td><b>'+esc(it.name)+'</b><div class="posmeta">Stock: <b style="color:#d32f2f">'+(_p?branchStockQty(_p,d.shopId):"—")+'</b></div><div class="posmeta">Pack: 1</div></td>'+
@@ -6477,7 +6479,8 @@ function renderInvForm(kind){
  var summary=sale?('<div class="summary">'+
   '<div class="sumrow"><span class="k">Line Total :</span><span class="v" id="sum-line">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Item Discount :</span><span class="v" id="sum-itemdisc">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Discount</span><input class="in" id="inv-discount" type="number" value="'+d.discount+'" oninput="App.recalc()"><select class="in" id="inv-discunit" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select><span class="v" id="sum-disc">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Discount</span><input class="in" id="inv-discount" type="number" value="'+d.discount+'" oninput="App.recalc()"'+(canCustomDiscount()?"":' disabled title="Custom Discount permission required"')+'><select class="in" id="inv-discunit" onchange="App.recalc()"'+(canCustomDiscount()?"":' disabled title="Custom Discount permission required"')+'><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select><span class="v" id="sum-disc">0.00</span></div>'+
+  (canCustomDiscount()?"":'<div class="helper" style="margin:0 0 4px">Custom Discount permission required for extra discount. Product fixed discount still applies.</div>')+
   '<div class="sumrow"><span class="k">Transport</span><input class="in" id="inv-transport" type="number" value="'+d.transport+'" oninput="App.recalc()"><select class="in" id="inv-transunit" onchange="App.recalc()"><option'+(d.transUnit==="%"?" selected":"")+'>%</option><option'+(d.transUnit==="৳"?" selected":"")+'>৳</option></select><span class="v" id="sum-trans">0.00</span></div>'+
 
   '<div class="sumrow" id="sum-prevrow"'+(due>0?' style="color:#d32f2f"':'')+'><span class="k">Previous Due :</span><span class="v" id="sum-prev">'+money(due)+'</span></div>'+
@@ -10449,6 +10452,8 @@ var App={
   var next=(+it.qty||0)+delta;if(next<1){App.removeItem(i);return}
   App.itemField(i,"qty",next);FOCUS_SCAN=true;syncDraft();render(false)},
  itemField:function(i,k,v){var _it=DRAFT.items[i];if(!_it)return;
+  if(DRAFT.kind==="sale"&&(k==="rate"||k==="discAmt")&&!_it.customBarcodeId&&!canCustomDiscount()){
+   toast("Custom Discount permission required — extra discount is not allowed for your account. Product fixed discount still applies.");render(false);return}
   if(k==="rate"||k==="discAmt"){var _rate=k==="rate"?Math.max(0,parseFloat(v)||0):(+_it.rate||0);
    var _disc=k==="discAmt"?Math.max(0,parseFloat(v)||0):(+_it.discAmt||0);
    var _prod=S.products.filter(function(x){return x.name===_it.name})[0];
@@ -10785,6 +10790,16 @@ var App={
     if(_need[_nm]>_avail){toast("Low stock: "+_nm+" — "+shopName(d.shopId)+" has "+_avail+"");return}}}
   if(kind==="purchase"){if(!d.challan)d.challan=nextChallanNo();
    if(!d.partyId||!S.suppliers.some(function(x){return String(x.id)===String(d.partyId)})){toast("Select a supplier from the list — a typed name alone cannot be matched safely");var _sp=document.getElementById("inv-party");if(_sp)_sp.focus();return}}
+  if(kind==="sale"&&!canCustomDiscount()){
+   var _cdInv=d.discUnit==="%"?(+d.discount||0):(+d.discount||0);
+   if(_cdInv>0.004){posValidationPopup("Custom Discount permission required",[["Invoice Discount","৳"+money(_cdInv)],["Reason","Extra discount is not allowed for your account. Product fixed discount still applies."]],"inv-discount");return}
+   for(var _ci=0;_ci<d.items.length;_ci++){var _cit=d.items[_ci];if(_cit.customBarcodeId)continue;
+    var _cp=productByIdCode(_cit)||S.products.filter(function(x){return x.name===_cit.name})[0];if(!_cp)continue;
+    var _fixed=discountAmount(_cp,shopEntry(_cp,d.shopId));
+    if(Math.abs((+_cit.rate!=null?+_cit.rate:+_cp.sell||0)-(+_cp.sell||0))>0.004
+     ||Math.abs((+_cit.discAmt||0)-_fixed)>0.004
+     ||(+_cit.price||0)<(+_cp.sell||0)-_fixed-0.004){
+     posValidationPopup("Custom Discount permission required",[["Product",_cit.name],["Fixed Price","৳"+money((+_cp.sell||0)-_fixed)],["Reason","Extra discount is not allowed for your account. Product fixed discount still applies."]]);return}}}
   for(var _di=0;_di<d.items.length;_di++){var _dit=d.items[_di];if(_dit.customBarcodeId)continue;var _dp=S.products.filter(function(x){return x.name===_dit.name})[0];
    var _dbuy=+_dit.buy||(_dp?+_dp.buy||0:0);
    if(kind==="sale"){var _derr=discountError(_dit.rate!=null?_dit.rate:_dit.sell,_dbuy,_dit.discAmt);

@@ -4,7 +4,7 @@
 const PAGES={
  dashboard:{home:'vp',selfdashboard:'v',branchdashboard:'v',dashcard_sales:'v',dashcard_profit:'v',dashcard_purchase:'v',dashcard_receive:'v',dashcard_expense:'v',dashcard_cashflow:'v',dashcard_invoice:'v',dashcard_soldqty:'v',dashcard_duecollection:'v',dashcard_supplierpayment:'v',dashcard_advance:'v',dashcard_return:'v',dashcard_deleted:'v',dashcard_opening:'v',dashcard_closing:'v',dashcard_stockqty:'v',dashcard_stockvalue:'v',dashcard_totalproduct:'v',dashcard_stockwarning:'v'},
  accounts:{cashiershift:'vcep',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingclosing:'vp',openingbalance:'vcedp',closingbalance:'vcedp',deletedreports:'vp'},
- invoice:{advancebooking:'vcep',preorderpayment:'vp',bookingcash:'vp',newinvoice:'vce',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
+ invoice:{advancebooking:'vcep',preorderpayment:'vp',bookingcash:'vp',newinvoice:'vce',customdiscount:'v',invoicelist:'vcedp',exchangereturn:'vcegtp',recyclebin:'vdp',returnlist:'vedp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vcedp',openingdue:'ve',todaysdue:'vcep',supplier:'vcedp',supplierpayment:'vcedp',supplierrefund:'vcedp',newgroup:'vced',customerlist:'vcep',supplierwisesales:'vp'},
  product:{newproduct:'vcedp',productlist:'vedp',barcode:'vcp',manualbarcode:'vcp',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vced',barcodecustom:'vcedp',chalanbarcode:'vcp',costprice:'v'},
  stock:{stock:'vp',stocktransfer:'vcepx',stocktransferreport:'vp',stockupdate:'vce',multishopstock:'vcep',stockwarning:'vp'},
@@ -22,10 +22,10 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 function preset(name){
  if(name==='all')return clone(ALL);
  if(name==='clear')return{};
- if(name==='view'){const o={};for(const p of Object.keys(ALL))o[p]=['view'];return o;}
+ if(name==='view'){const o={};for(const p of Object.keys(ALL))if(p!=='customdiscount')o[p]=['view'];return o;}
  if(name==='manager'){const m=clone(ALL);
   for(const p of Object.keys(m))m[p]=m[p].filter(a=>a!=='delete');
-  for(const p of['adminpanel','serverinfo','backup','menulayout','users','incomehead','expensehead','expensesubhead'])delete m[p];
+  for(const p of['adminpanel','serverinfo','backup','menulayout','users','incomehead','expensehead','expensesubhead','customdiscount'])delete m[p];
   m.businessinfo=['view'];m.branches=['view'];return m;}
  return{home:['view'],selfdashboard:['view'],dashcard_sales:['view'],dashcard_receive:['view'],dashcard_invoice:['view'],dashcard_soldqty:['view'],dashcard_duecollection:['view'],dashcard_advance:['view'],dashcard_stockqty:['view'],dashcard_stockwarning:['view'],purchaserequisition:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','create','print'],
@@ -43,7 +43,7 @@ function sanitizePerms(input,role){
   if(!Object.hasOwn(ALL,page)||!Array.isArray(acts))continue;
   if((page==='adminpanel'||page==='serverinfo')&&!['admin','superadmin'].includes(role))continue;
   const ok=[...new Set(acts.filter(a=>ALL[page].includes(a)))];
-  if(ok.length||page==='productlist'||page==='stocktransferreport'||page.startsWith('dashcard_'))out[page]=ok;}
+  if(ok.length||page==='productlist'||page==='stocktransferreport'||page==='customdiscount'||page.startsWith('dashcard_'))out[page]=ok;}
  return out;}
 const hasTick=(user,page,action)=>Object.hasOwn(ALL,page)
  &&Array.isArray(user.permissions?.[page])
@@ -138,4 +138,10 @@ function dashboardScope(user){
  const self=can(user,'selfdashboard','view');
  const branch=can(user,'branchdashboard','view');
  return{self,branch,mode:self&&branch?'both':branch?'branch':self?'self':'none'};}
-module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms,canExchangeReturn,dashboardScope,DASH_CARDS,dashCard};
+// POS Custom Discount: only a ticked user (or Super Admin) may give
+// extra discount beyond the product's fixed branch discount. Legacy
+// Admin with no saved ticks arrives with preset('all'); explicit
+// Admin rows are granted by migration, then Super Admin may untick.
+const canCustomDiscount=user=>!!user&&(user.role==='superadmin'
+ ||hasTick(user,'customdiscount','view'));
+module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms,canExchangeReturn,dashboardScope,DASH_CARDS,dashCard,canCustomDiscount};

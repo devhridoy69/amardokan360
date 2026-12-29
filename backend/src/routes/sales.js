@@ -6,7 +6,7 @@ const {requireAuth,requirePerm,requireAnyPerm,requireExcRet,resolveBranch,branch
 const {clean,reqId,id,notFound,bad,HttpError,audit,like,paging,pageOut,dateRange,
  ledger,customerDue,defaultAccountId,resolveAccountId,ledgerAccountId,
  moneyBranch,assertMoneyDeleteBranch,deleteCause,logDeleted}=require('../helpers');
-const {can}=require('../permissions');
+const {can,canCustomDiscount}=require('../permissions');
 const canSeeCost=u=>['superadmin','admin'].includes(u.role)
  ||can(u,'purchase','view')||can(u,'purchaseinvoicelist','view')
  ||can(u,'newproduct','create')||can(u,'newproduct','edit')
@@ -34,7 +34,10 @@ async function loyalty(conn){
  let cfg={enabled:true,money_amount:100,points:1,validity_days:365,expiry_date:null};
  if(s)try{cfg={...cfg,...JSON.parse(s.v)};}catch{}
  return cfg;}
-async function buildLines(conn,branchId,items,isDraft,extraAvail={}){
+// opts.salePricing: POS sale/draft submission — Custom Discount
+// permission gates any reduction beyond the product's fixed branch
+// discount. Exchange keeps the old behaviour (no opts passed).
+async function buildLines(conn,branchId,items,isDraft,extraAvail={},opts={}){
  const merged=new Map();
  for(const it of items){
   const qty=Number(it.qty);if(!(qty>0)||qty>100000)throw bad('Invalid quantity');
@@ -44,7 +47,7 @@ async function buildLines(conn,branchId,items,isDraft,extraAvail={}){
    const cur=merged.get(key)||{custom_barcode_id:cid,qty:0,description:it.description};
    cur.qty+=qty;merged.set(key,cur);continue;}
   const pid=reqId(it.product_id,'Product');
-  const cur=merged.get(pid)||{product_id:pid,qty:0,discount:it.discount,description:it.description};
+  const cur=merged.get(pid)||{product_id:pid,qty:0,discount:it.discount,rate:it.rate,sell_price:it.sell_price,price:it.price,description:it.description};
   cur.qty+=qty;merged.set(pid,cur);}
  const lines=[];let subtotalC=0,costC=0;
  for(const it of [...merged.values()].sort((a,b)=>(a.product_id||0)-(b.product_id||0))){
@@ -81,11 +84,33 @@ async function buildLines(conn,branchId,items,isDraft,extraAvail={}){
      ?`Out of stock: ${row.name} — available 0`
      :`Not enough stock for ${row.name} — available ${available}, requested ${it.qty}`,
     {product_id:it.product_id,product_name:row.name,available,requested:it.qty});}
-  const discount=it.discount!==undefined?Number(it.discount):Number(row.discount||0);
-  const maxDisc=cents(row.sell_price)-cents(row.buy_price);
+  const sellC=cents(row.sell_price);
+  const maxDisc=sellC-cents(row.buy_price);
+  let discount=it.discount!==undefined?Number(it.discount):Number(row.discount||0);
+  if(opts.salePricing){
+   // Fixed discount = branch discount set on the product (clamped to
+   // the Buy Price floor). Anything beyond it is custom discount.
+   const fixedDiscC=Math.max(0,Math.min(cents(row.discount||0),Math.max(0,maxDisc)));
+   const subDiscC=it.discount!==undefined?cents(it.discount):fixedDiscC;
+   const subRateC=it.rate!==undefined?cents(it.rate)
+    :it.sell_price!==undefined?cents(it.sell_price):sellC;
+   if(!opts.customDiscount){
+    if(Math.abs(subRateC-sellC)>1||Math.abs(subDiscC-fixedDiscC)>1
+     ||(it.price!==undefined&&Math.abs(cents(it.price)-(sellC-fixedDiscC))>1))
+     throw bad(`Custom Discount permission required — ${row.name} must sell at its fixed price ৳${taka(sellC-fixedDiscC).toFixed(2)}. Extra discount is not allowed for your account.`);
+    discount=taka(fixedDiscC);
+   }else{
+    // Manual rate reduction counts as discount: final = rate - item
+    // discount, effective discount is measured from the sell price.
+    const effDiscC=sellC-(subRateC-subDiscC);
+    if(effDiscC>maxDisc)
+     throw bad(`Discount for ${row.name} cannot take price below Purchase Price`);
+    discount=taka(Math.max(0,effDiscC));
+   }
+  }
   if(cents(discount)<0||cents(discount)>maxDisc)
    throw bad(`Discount for ${row.name} cannot take price below Purchase Price`);
-  const priceC=cents(row.sell_price)-cents(discount);
+  const priceC=sellC-cents(discount);
   const lineC=Math.round(priceC*it.qty);
   lines.push({...it,name:row.name,product_name:row.name,
    code:row.barcode||'',barcode:row.barcode||'',
@@ -167,9 +192,12 @@ module.exports=async app=>{
    const extraAvail={};
    if(resumeDraft&&resumeDraft.stock_reserved&&resumeDraft.branch_id===branchId)
     for(const it of resumeItems)extraAvail[it.product_id]=(extraAvail[it.product_id]||0)+Number(it.qty);
-   const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,isDraft,extraAvail);
+   const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,isDraft,extraAvail,
+    {salePricing:true,customDiscount:canCustomDiscount(req.user)});
    let billDiscountC=b.discount_value!==undefined
     ?amountOf(b.discount_value,b.discount_unit,subtotalC):cents(b.bill_discount||0);
+   if(!canCustomDiscount(req.user)&&billDiscountC>1)
+    throw bad('Custom Discount permission required — invoice discount is not allowed for your account. Product fixed discount still applies.');
    billDiscountC=Math.min(billDiscountC,Math.max(0,subtotalC-costC));
    const transportC=b.transport_value!==undefined
     ?amountOf(b.transport_value,b.transport_unit,subtotalC):cents(b.transport||0);
@@ -342,13 +370,16 @@ module.exports=async app=>{
    const extraAvail={};
    if(dr.stock_reserved&&dr.branch_id===branchId)for(const it of oldItems)
     extraAvail[it.product_id]=(extraAvail[it.product_id]||0)+Number(it.qty);
-   const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,true,extraAvail);
+   const {lines,subtotalC,costC}=await buildLines(conn,branchId,b.items,true,extraAvail,
+    {salePricing:true,customDiscount:canCustomDiscount(req.user)});
    // Legacy draft holds no reserve yet: deduct full qty now and mark
    // reserved, so a later delete releases exactly what was taken.
    if(dr.stock_reserved)await adjustReserve(conn,dr.branch_id,oldItems,branchId,lines);
    else await deductStock(conn,branchId,lines,1);
    let billDiscountC=b.discount_value!==undefined
     ?amountOf(b.discount_value,b.discount_unit,subtotalC):cents(b.bill_discount||0);
+   if(!canCustomDiscount(req.user)&&billDiscountC>1)
+    throw bad('Custom Discount permission required — invoice discount is not allowed for your account. Product fixed discount still applies.');
    billDiscountC=Math.min(billDiscountC,Math.max(0,subtotalC-costC));
    const transportC=b.transport_value!==undefined
     ?amountOf(b.transport_value,b.transport_unit,subtotalC):cents(b.transport||0);

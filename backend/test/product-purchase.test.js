@@ -10,8 +10,7 @@ test('product purchase form spec + discount floor + history/print',()=>{
  assert.strictEqual(html,appHtml);
  for(const label of ['Challan Number','Invoice Number','Search supplier',
   'App.addSupplierModal()','>Barcode Machine</label>','>Product</label>','Search product',
-  '"Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Note","Barcode"',
-  'pur-barcode-cell','pur-totalrow','aria-label="Remove item"',
+  '"Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Discount","Note"','pur-totalrow','aria-label="Remove item"',
   '>Discount</label>','>Select Account</label>','>Category</label>','>Group</label>','catTypeHtml("inv-group"','catTypeHtml("inv-category"','>Payment</label>',
   '>Subtotal</span>','Product Purchase Report','_defStart=today()','def:_defStart',
   '(sale?"Perform Sale":"Purchase")','(sale?"Perform Sale + POS Print":"A4 Print")','>POS Print</button>','>Save as Draft</button>',

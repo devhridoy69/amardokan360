@@ -31,37 +31,6 @@ function purchaseMoneyC(b,pur){
    throw bad(`${label} cannot be negative — enter 0 or a positive amount`);
   out[k+'C']=cents(n);}
  return out;}
-// Per-product purchase Discount = product selling discount for the
-// selected Purchase Branch (branch_stock.discount), separate from the
-// supplier total-bill discount. Absent field (old cached client)
-// preserves the current branch discount — never resets it to 0.
-// Changing it needs Multi Shop Discount create/edit permission;
-// submitting the unchanged value (or the saved value on edit) is fine.
-async function resolveItemDiscount(conn,req,branchId,product,buy,sell,raw,oldDiscount){
- const maxC=Math.max(0,cents(sell)-cents(buy));
- const cur=await one(`SELECT discount FROM branch_stock
-  WHERE branch_id=? AND product_id=? FOR UPDATE`,[branchId,product.id],conn);
- const currentC=cur?cents(cur.discount):0;
- if(raw===undefined||raw===null||raw==='')
-  return{discount:taka(Math.min(currentC,maxC)),apply:true};
- const n=Number(raw);
- if(!Number.isFinite(n)||n<0||cents(n)>maxC)
-  throw bad(`Discount cannot take Sell Price below Purchase Price for ${product.name} — maximum discount is ${taka(maxC)}`);
- const unchanged=cents(n)===currentC
-  ||(oldDiscount!==undefined&&cents(n)===cents(oldDiscount));
- if(!unchanged&&!can(req.user,'multishopdiscount','create')
-   &&!can(req.user,'multishopdiscount','edit'))
-  throw forbidden('Multi Shop Discount permission required to change product discount — ask Admin to grant it');
- // Edit with the saved discount but no discount permission must not
- // revert a newer branch discount set after that purchase.
- const apply=unchanged&&oldDiscount!==undefined&&cents(n)!==currentC
-  &&!can(req.user,'multishopdiscount','create')
-  &&!can(req.user,'multishopdiscount','edit')?false:true;
- return{discount:taka(cents(n)),apply};}
-async function setBranchDiscount(conn,branchId,productId,discount){
- await q(`INSERT INTO branch_stock(branch_id,product_id,qty,discount)
-  VALUES(?,?,0,?) ON DUPLICATE KEY UPDATE discount=VALUES(discount)`,
-  [branchId,productId,discount],conn);}
 async function branchAccountId(conn,accountId,branchId){
  if(!accountId)return accountId;
  const a=await one(`SELECT id,branch_id FROM accounts WHERE id=?`,[accountId],conn);
@@ -97,7 +66,7 @@ module.exports=async app=>{
     if(supplier.status!=='active')
      throw bad('Selected supplier is inactive — activate the supplier or select another supplier');
 }
-   let subtotalC=0;const lines=[];const lineByProduct=new Map();
+   let subtotalC=0;const lines=[];
    for(const it of b.items){const pid=reqId(it.product_id,'Product');
     const qty=Number(it.qty);if(!(qty>0))throw bad('Invalid quantity');
     const p=await one(`SELECT * FROM products WHERE id=? FOR UPDATE`,[pid],conn);
@@ -108,32 +77,18 @@ module.exports=async app=>{
     const sell=it.sell_price!==undefined?Number(it.sell_price):Number(p.sell_price);
     if(!(buy>=0)||!(sell>=0))throw bad(`Invalid price for ${p.name}`);
     if(cents(sell)<cents(buy))throw bad(`Sales Price cannot be less than Purchase Price for ${p.name}`);
-    const rd=await resolveItemDiscount(conn,req,branchId,p,buy,sell,it.discount);
-    const itemDiscount=rd.discount;
-    const note=clean(it.note,255)||null;
-    const prev=lineByProduct.get(pid);
-    if(prev){
-     if(cents(prev.buy_price)!==cents(buy)||cents(prev.sell_price)!==cents(sell)
-       ||cents(prev.discount)!==cents(itemDiscount))
-      throw bad(`Duplicate product ${p.name} has different price or discount — keep one row per product`);
-     prev.qty+=qty;
-     if(note&&!(prev.note||'').split('; ').includes(note))
-      prev.note=prev.note?prev.note+'; '+note:note;
-     prev.total_buy_price=taka(Math.round(cents(buy)*prev.qty));
-     prev.total_sell_price=taka(Math.round(cents(sell)*prev.qty));
-     prev.line_total=prev.total_buy_price;
-    }else{
-     const line={product_id:pid,name:p.name,product_name:p.name,
-      code:p.barcode||'',barcode:p.barcode||'',
-      group_name:p.group_name||'General',group:p.group_name||'General',
-      unit:p.unit||'Pcs',buy_price:buy,sell_price:sell,qty,
-      discount:itemDiscount,apply_discount:rd.apply,note,
-      final_price:taka(Math.max(0,cents(sell)-cents(itemDiscount))),
-      total_buy_price:taka(Math.round(cents(buy)*qty)),
-      total_sell_price:taka(Math.round(cents(sell)*qty)),
-      line_total:taka(Math.round(cents(buy)*qty))};
-     lineByProduct.set(pid,line);lines.push(line);}
-    subtotalC+=Math.round(cents(buy)*qty);}
+    const itemDiscount=it.discount!==undefined?Number(it.discount):0;
+    if(!(itemDiscount>=0)||cents(itemDiscount)>cents(sell)-cents(buy))
+     throw bad(`Discount cannot take Sell Price below Purchase Price for ${p.name} — maximum discount is ${taka(cents(sell)-cents(buy))}`);
+    subtotalC+=Math.round(cents(buy)*qty);
+    lines.push({product_id:pid,name:p.name,product_name:p.name,
+     code:p.barcode||'',barcode:p.barcode||'',
+     group_name:p.group_name||'General',group:p.group_name||'General',
+     unit:p.unit||'Pcs',buy_price:buy,sell_price:sell,qty,
+     discount:itemDiscount,note:clean(it.note,255)||null,
+     total_buy_price:taka(Math.round(cents(buy)*qty)),
+     total_sell_price:taka(Math.round(cents(sell)*qty)),
+     line_total:taka(Math.round(cents(buy)*qty))});}
    const {discountC,vatC,transportC}=purchaseMoneyC(b,null);
    if(discountC>subtotalC)
     throw bad(`Discount cannot be more than the purchase total ${taka(subtotalC)}`);
@@ -168,9 +123,7 @@ module.exports=async app=>{
     // Destination is separate: warehouse purchase adds warehouse stock
     // only; branch purchase adds branch stock only.
     if(warehouse)await addWarehouseStock(conn,warehouse.id,branchId,l.product_id,l.qty);
-    else await addBranchStock(conn,branchId,l.product_id,l.qty,
-     l.apply_discount?l.discount:undefined);
-    if(l.apply_discount)await setBranchDiscount(conn,branchId,l.product_id,l.discount);
+    else await addBranchStock(conn,branchId,l.product_id,l.qty,l.discount);
     await q(`UPDATE products SET buy_price=?,sell_price=? WHERE id=?`,
      [l.buy_price,l.sell_price,l.product_id],conn);
     // Master price changed: no branch discount may take final below buy.
@@ -266,19 +219,8 @@ module.exports=async app=>{
    const merged=new Map();
    for(const it of b.items){const prodId=reqId(it.product_id,'Product');
     const qty=Number(it.qty);if(!(qty>0))throw bad('Invalid quantity');
-    const cur=merged.get(prodId);
-    if(cur){
-     const same=(a,b2)=>a===undefined||b2===undefined
-      ||cents(Number(a))===cents(Number(b2));
-     if(!same(cur.it.buy_price,it.buy_price)
-       ||!same(cur.it.sell_price,it.sell_price)
-       ||!same(cur.it.discount,it.discount))
-      throw bad('Duplicate product has different price or discount — keep one row per product');
-     const note=clean(it.note,255);
-     if(note&&!(cur.it.note||'').split('; ').includes(note))
-      cur.it={...cur.it,note:cur.it.note?cur.it.note+'; '+note:note};
-     cur.qty+=qty;
-    }else merged.set(prodId,{product_id:prodId,qty,it});}
+    const cur=merged.get(prodId)||{product_id:prodId,qty:0,it};
+    cur.qty+=qty;merged.set(prodId,cur);}
    let subtotalC=0;const lines=[];
    for(const m of[...merged.values()].sort((a,b2)=>a.product_id-b2.product_id)){
     const prod=await one(`SELECT * FROM products WHERE id=? FOR UPDATE`,
@@ -294,16 +236,13 @@ module.exports=async app=>{
     if(!(buy>=0)||!(sell>=0))throw bad(`Invalid price for ${prod.name}`);
     if(cents(sell)<cents(buy))
      throw bad(`Sales Price cannot be less than Purchase Price for ${prod.name}`);
-    const oldLine=oldItems.find(x=>Number(x.product_id)===m.product_id);
-    const rd=await resolveItemDiscount(conn,req,branchId,prod,buy,sell,
-     m.it.discount,oldLine?Number(oldLine.discount):undefined);
-    const disc=rd.discount;
+    const disc=m.it.discount!==undefined?Number(m.it.discount):0;
+    if(!(disc>=0)||cents(disc)>cents(sell)-cents(buy))
+     throw bad(`Discount cannot take Sell Price below Purchase Price for ${prod.name} — maximum discount is ${taka(cents(sell)-cents(buy))}`);
     subtotalC+=Math.round(cents(buy)*m.qty);
     lines.push({product_id:m.product_id,name:prod.name,buy_price:buy,
      sell_price:sell,qty:m.qty,returned_qty:returnedBy[m.product_id]||0,
-     discount:disc,apply_discount:rd.apply,
-     final_price:taka(Math.max(0,cents(sell)-cents(disc))),
-     note:clean(m.it.note,255)||null,
+     discount:disc,note:clean(m.it.note,255)||null,
      line_total:taka(Math.round(cents(buy)*m.qty))});}
    for(const it of oldItems)
     if(Number(it.returned_qty||0)>0&&!merged.has(Number(it.product_id)))
@@ -385,9 +324,7 @@ module.exports=async app=>{
     const remain=l.qty-l.returned_qty;
     if(remain>0){
      if(warehouse)await addWarehouseStock(conn,warehouse.id,branchId,l.product_id,remain);
-     else await addBranchStock(conn,branchId,l.product_id,remain,
-      l.apply_discount?l.discount:undefined);}
-    if(l.apply_discount)await setBranchDiscount(conn,branchId,l.product_id,l.discount);
+     else await addBranchStock(conn,branchId,l.product_id,remain,l.discount);}
     await q(`UPDATE products SET buy_price=?,sell_price=? WHERE id=?`,
      [l.buy_price,l.sell_price,l.product_id],conn);
     await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
@@ -436,25 +373,25 @@ module.exports=async app=>{
    if(pur.status==='deleted')throw bad('Purchase already deleted');
    for(const it of items){
     const prodId=reqId(it.product_id,'Product');
-    const row=await one(`SELECT pi.id,pi.discount old_discount,p.id,p.name
-     FROM purchase_items pi
+    const row=await one(`SELECT pi.id,p.name FROM purchase_items pi
      JOIN products p ON p.id=pi.product_id
      WHERE pi.purchase_id=? AND pi.product_id=? FOR UPDATE`,[pid,prodId],conn);
     if(!row)throw bad('Product is not in this purchase');
     const buy=Number(it.buy_price),sell=Number(it.sell_price);
+    const disc=Number(it.discount||0);
     if(!(buy>=0)||!(sell>=0))throw bad(`Invalid price for ${row.name}`);
     if(cents(sell)<cents(buy))
      throw bad(`Sales Price cannot be less than Purchase Price for ${row.name}`);
-    const rd=await resolveItemDiscount(conn,req,pur.branch_id,row,buy,sell,
-     it.discount,Number(row.old_discount));
-    const disc=rd.discount;
+    if(!(disc>=0)||cents(disc)>cents(sell)-cents(buy))
+     throw bad(`Discount cannot take Sell Price below Purchase Price for ${row.name}`);
     await q(`UPDATE purchase_items SET buy_price=?,sell_price=?,discount=?,
      line_total=ROUND(?*qty,2) WHERE id=?`,[buy,sell,disc,buy,row.id],conn);
     await q(`UPDATE products SET buy_price=?,sell_price=? WHERE id=?`,
      [buy,sell,prodId],conn);
     await q(`UPDATE branch_stock SET discount=LEAST(discount,?) WHERE product_id=?`,
      [taka(Math.max(0,cents(sell)-cents(buy))),prodId],conn);
-    if(rd.apply)await setBranchDiscount(conn,pur.branch_id,prodId,disc);}
+    await q(`UPDATE branch_stock SET discount=? WHERE branch_id=? AND product_id=?`,
+     [disc,pur.branch_id,prodId],conn);}
    const sub=await one(`SELECT COALESCE(SUM(line_total),0) s FROM purchase_items
     WHERE purchase_id=?`,[pid],conn);
    const totalC=Math.max(0,cents(sub.s)-cents(pur.discount)

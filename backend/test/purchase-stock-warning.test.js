@@ -17,7 +17,7 @@ const api = fs.readFileSync(
 
 test("purchase save adds branch_stock for selected branch", () => {
   assert.match(accounts,
-    /if\(warehouse\)await addWarehouseStock\(conn,warehouse\.id,branchId,l\.product_id,l\.qty\);\s*else await addBranchStock\(conn,branchId,l\.product_id,l\.qty,\s*l\.apply_discount\?l\.discount:undefined\);/);
+    /if\(warehouse\)await addWarehouseStock\(conn,warehouse\.id,branchId,l\.product_id,l\.qty\);\s*else await addBranchStock\(conn,branchId,l\.product_id,l\.qty,l\.discount\);/);
   assert.match(api, /branch_id: Number\(d\.shopId\)/);
   assert.match(html, /else adjustBranchStock\(p,_rem,d\.shopId\)/);
 });

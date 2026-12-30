@@ -3,7 +3,9 @@
    the small-monitor rules exist in both copies and print CSS is not
    touched by the new screen-only blocks. Rendered-size proof was done
    in headless Chromium (1366x768/1280x720 POS one-screen, zero page
-   horizontal scroll at 1920/1366/1280/1093/911/390/360). */
+   horizontal scroll at 1920/1366/1280/1093/911/390/360).
+   Correction: user chose many-item list grows down + page scrolls,
+   not internal cart scroll. */
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -29,4 +31,10 @@ test("responsive refactor: copies identical, screen-only blocks present", () => 
   assert.ok(block.includes("clamp("), "fluid clamp sizing used");
   assert.ok(block.includes("max-height:820px"), "720p/768 short-height mode");
   assert.ok(block.includes("section.card:has(#inv-barcode)"), "one-screen POS rules");
+  assert.ok(block.includes("list grows down, page scrolls"),
+    "user-chosen many-item behaviour documented");
+  assert.ok(!/\.tblwrap\{max-height:clamp/.test(block),
+    "cart must not internal-scroll via max-height clamp");
+  assert.ok(block.includes(".tblwrap{max-height:none;overflow:visible}"),
+    "cart list grows downward, page scrolls");
 });

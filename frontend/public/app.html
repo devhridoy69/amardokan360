@@ -2671,6 +2671,288 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
 .colsel-panel input{width:16px;height:16px;accent-color:#000}
 .colsel-all{width:100%;margin-top:8px;background:#000;color:#fff;border:1px solid #000;border-radius:999px;padding:7px 12px;font-weight:600;font-size:12.5px;cursor:pointer}
 .colsel-all:hover{background:#fff;color:#000}
+
+/* ===== RESPONSIVE REFACTOR 2026-12-30: 1366x768 / 720p / small monitor
+   first. CSS/layout only — no logic, hisab, permission or print change.
+   Screen-only rules; @media print untouched. ===== */
+@media screen{
+ html,body{overflow-x:clip}
+ main,#content,.card,.tblwrap{min-width:0;max-width:100%}
+ img,svg,video{max-width:100%}
+ .grid2,.grid2r,.grid3,.statgrid,.menu-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--col-min,260px)),1fr))}
+ .grid2{--col-min:420px}.grid2r{--col-min:340px}.grid3{--col-min:260px}
+ .statgrid{--col-min:225px}
+ .menu-grid{--col-min:280px}
+ .invgrid{grid-template-columns:minmax(0,1fr) minmax(300px,400px)}
+ .paygrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+ .card{padding:clamp(14px,1.4vw,24px)}
+ h1.pagetitle{font-size:clamp(18px,1vw + 14px,24px)}
+ .stat{padding:clamp(12px,1.2vw,20px);min-height:clamp(88px,12vh,118px)}
+ .stat .vl{font-size:clamp(19px,1.4vw + 12px,28px)}
+ .srv-hero,.branchbar,.ms-intro{padding:clamp(12px,1.4vw,20px)}
+ .modal{width:min(560px,calc(100vw - 20px));max-height:calc(100dvh - 20px)}
+ .modal.wide{width:min(820px,calc(100vw - 20px))}
+ .modalfoot{position:sticky;bottom:-1px;background:inherit;padding-top:10px;z-index:2}
+ .drop,.userdrop,.gsdrop,.colsel-panel{max-width:calc(100vw - 16px)}
+ #toasts{width:min(92vw,480px)}
+}
+/* --- labelled icon rail up to 1500px: 1366/1280 get content room,
+   full sidebar only on large screens or hamburger overlay --- */
+@media screen and (min-width:861px) and (max-width:1500px){
+ :root{--sidebar-w:84px!important;--gutter:16px!important}
+ body.side-collapsed{--sidebar-w:84px!important}
+ body.side-open #scrim{display:block!important}
+ html body aside#sidebar.side:not(.open){width:84px!important;overflow:hidden!important;transform:none!important;visibility:visible!important}
+ html body aside#sidebar.side:not(.open) .chev,
+ html body aside#sidebar.side:not(.open) .side-meta,
+ html body aside#sidebar.side:not(.open) .brand-logo,
+ html body aside#sidebar.side:not(.open) .submenu{display:none!important}
+ html body aside#sidebar.side:not(.open) .side-head{padding:12px 6px 6px!important}
+ html body aside#sidebar.side:not(.open) .side-logo{background:transparent!important;box-shadow:none!important;padding:0!important;display:flex!important;justify-content:center!important}
+ html body aside#sidebar.side:not(.open) .logo-mark{display:grid!important;width:50px!important;height:50px!important;margin:0 auto!important;place-items:center!important;border-radius:16px!important}
+ html body aside#sidebar.side:not(.open) .side-menu{margin:8px 6px 12px!important;padding:8px 4px!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none!important;max-height:calc(100dvh - 104px)!important;border-radius:20px!important}
+ html body aside#sidebar.side:not(.open) .side-menu::-webkit-scrollbar{display:none!important;width:0!important}
+ html body aside#sidebar.side:not(.open) .sitem{margin:3px 0!important}
+ html body aside#sidebar.side:not(.open) .sitem>button{width:64px!important;height:60px!important;min-height:60px!important;margin:0 auto!important;padding:6px 2px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;border-radius:16px!important;position:relative!important}
+ html body aside#sidebar.side:not(.open) .sitem>button svg.ic{width:22px!important;height:22px!important;flex:0 0 auto!important;margin:0!important}
+ html body aside#sidebar.side:not(.open) .slabel{display:block!important;font-size:10px!important;line-height:1.1!important;font-weight:700!important;white-space:nowrap!important;text-align:center!important;max-width:62px!important;overflow:visible!important}
+ html body aside#sidebar.side.open{width:min(292px,88vw)!important;z-index:95!important}
+ html body header.top{gap:8px!important;padding-left:12px!important;padding-right:12px!important}
+ html body header.top .globalsearch{flex:0 1 clamp(130px,15vw,210px)!important;min-width:110px!important}
+ html body header.top .topnavwrap{flex:1 1 auto!important;min-width:0!important}
+ html body header.top nav.topnav{overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important}
+ html body header.top nav.topnav::-webkit-scrollbar{display:none!important}
+}
+/* --- short-height compact mode: 720p / 768px screens --- */
+@media screen and (min-width:861px) and (max-height:820px){
+ body{font-size:13.5px}
+ main{padding-top:calc(var(--header-h,64px) + 10px)}
+ .card{padding:14px 16px;margin-bottom:10px}
+ h1.pagetitle{font-size:19px;margin-bottom:8px}
+ h2.sec{font-size:16px;margin-bottom:8px}
+ .field{margin-bottom:8px}
+ label.fl{margin-bottom:3px;font-size:12.5px}
+ input.in,select.in,textarea.in{min-height:38px;padding:6px 10px}
+ textarea.in{min-height:64px}
+ .btn{min-height:38px;padding:8px 20px}
+ .btn.sm{min-height:34px;padding:6px 14px}
+ .stat{min-height:86px;padding:12px 14px}
+ .stat .vl{font-size:22px;margin-top:4px}
+ .stat .ft{margin-top:5px;padding:3px 8px}
+ .statgrid{gap:10px;margin-bottom:10px}
+ .dashrange{padding:8px 10px!important;margin-bottom:10px}
+ .dashrange .qlabel,.dashrange .field label.fl{height:38px!important;line-height:38px!important}
+ .dashrange .field .in,.dashrange .quick .pillbtn{height:38px!important;min-height:38px!important}
+ .tabs{margin-bottom:10px}
+ .tabs button{padding:6px 14px;min-height:36px}
+ table.tbl th,table.tbl td{padding:6px 8px}
+ .toolbar{margin:8px 0}
+ .filters .field{margin-bottom:6px}
+ .srv-hero{padding:12px 16px}
+ .srv-hero h3{font-size:19px}
+ .modal{padding:16px 18px}
+ .modal h3{margin-bottom:10px}
+ .perm-panel{max-height:38vh}
+ .previewbox{min-height:200px}
+ .bizhead{padding:10px 14px}
+ .reptitle{margin:8px 0 2px;font-size:17px}
+}
+/* --- one-screen POS / Purchase: cart scrolls inside, totals + action
+   always visible, page itself fits 1366x768 and 1280x720 --- */
+@media screen and (min-width:861px) and (max-height:900px){
+ main:has(>section.card #inv-barcode){padding-bottom:56px}
+ section.card:has(#inv-barcode){padding:10px 14px;margin-bottom:0}
+ section.card:has(#inv-barcode) .inv-head{gap:6px 10px}
+ section.card:has(#inv-barcode) .inv-head .pagetitle{font-size:18px}
+ section.card:has(#inv-barcode) .pos-opening-chip,
+ section.card:has(#inv-barcode) .pos-sales-chip{height:34px;min-height:34px;padding:0 12px;font-size:12.5px}
+ section.card:has(#inv-barcode) .inv-head-actions .btn.sm,
+ section.card:has(#inv-barcode) .inv-head-actions input.in,
+ section.card:has(#inv-barcode) .inv-head-actions .iconbtn{height:36px!important;min-height:36px!important}
+ section.card:has(#inv-barcode) .inv-toprow,
+ section.card:has(#inv-barcode) .pur-toprow{margin-top:6px;gap:10px}
+ section.card:has(#inv-barcode) .inv-col>label.fl{min-height:14px;line-height:14px;margin:0 0 2px;font-size:11.5px}
+ section.card:has(#inv-barcode) .inv-col .in{height:38px!important;min-height:38px!important}
+ section.card:has(#inv-barcode) .inv-col .plusbtn{flex-basis:38px;width:38px;height:38px!important;min-height:38px!important}
+ section.card:has(#inv-barcode) .inv-col .meta{min-height:0;margin-top:2px;font-size:11.5px}
+ section.card:has(#inv-barcode) .scanstrip{margin:6px 0 8px;padding:8px 10px;gap:4px 10px}
+ section.card:has(#inv-barcode) .scan-col>label.fl{min-height:14px;line-height:14px;margin:0 0 2px;font-size:11.5px}
+ section.card:has(#inv-barcode) .scan-col .in,
+ section.card:has(#inv-barcode) .scan-col .btn{height:40px!important;min-height:40px!important}
+ section.card:has(#inv-barcode) .scan-helper{font-size:11px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ section.card:has(#inv-barcode) .tblwrap{max-height:clamp(84px,calc(100dvh - 624px),340px);overflow-y:auto;overflow-x:hidden}
+ section.card:has(#inv-barcode) table.tbl{min-width:0}
+ section.card:has(#inv-barcode) table.tbl thead th{position:sticky;top:0;z-index:3;padding:6px 8px}
+ section.card:has(#inv-barcode) table.tbl td{padding:5px 8px}
+ section.card:has(#inv-barcode) td input.cell{min-height:32px;padding:4px 7px}
+ section.card:has(#inv-barcode) .qtyctl button{height:32px;min-height:32px}
+ section.card:has(#inv-barcode) .invgrid{margin-top:8px;gap:14px;grid-template-columns:minmax(0,1fr) minmax(300px,340px)}
+ section.card:has(#inv-barcode) .invgrid>div:first-child{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-content:start}
+ section.card:has(#inv-barcode) .invgrid .field{margin-bottom:6px}
+ section.card:has(#inv-barcode) .summary{padding:10px 12px}
+ section.card:has(#inv-barcode) .sumrow{padding:2.5px 0;font-size:13px}
+ section.card:has(#inv-barcode) .sumrow input.in,
+ section.card:has(#inv-barcode) .sumrow select.in{min-height:32px;height:32px}
+ section.card:has(#inv-barcode) .summary .helper{margin:0;font-size:11.5px}
+ .stickybar{height:calc(44px + env(safe-area-inset-bottom,0px));min-height:44px}
+}
+/* --- tables fit instead of page sideways scroll --- */
+@media screen and (max-width:1500px){
+ table.tbl{min-width:0}
+ table.tbl th{white-space:normal}
+ .tblwrap{overflow-x:auto;max-width:100%}
+}
+@media screen and (min-width:861px) and (max-width:1366px){
+ table.tbl{font-size:12.5px}
+ table.tbl th,table.tbl td{padding:6px;overflow-wrap:anywhere}
+ td input.cell{min-width:52px}
+ td input.cell.wide{min-width:96px}
+ .filters .field{flex:1 1 150px;min-width:min(150px,100%)}
+}
+/* --- mobile: compact header, tables fit, no sideways page scroll --- */
+@media screen and (max-width:860px){
+ header.top{row-gap:6px;padding-top:6px;padding-bottom:6px}
+ .brandpill{flex:0 1 auto;min-width:0}
+ .globalsearch{order:1!important;flex:1 1 110px!important;min-width:96px!important}
+ .head-tools{order:2!important}
+ .topnavwrap{order:3;flex:1 1 100%;min-width:0}
+ nav.topnav{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none}
+ nav.topnav::-webkit-scrollbar{display:none}
+ .tnav>button{min-height:38px;padding:6px 10px;font-size:12.5px;white-space:nowrap}
+ .branchswitch select{max-width:96px!important;min-width:0!important}
+ table.tbl{min-width:0;font-size:12px}
+ table.tbl th,table.tbl td{padding:6px;overflow-wrap:anywhere}
+ .tblwrap{overflow-x:auto}
+ .grid2,.grid2r,.grid3,.invgrid,.paygrid{grid-template-columns:1fr}
+ .statgrid{grid-template-columns:1fr 1fr;gap:8px}
+ .stat{min-height:88px;padding:12px}
+ .modal{padding:16px 14px}
+ .calc{right:10px;width:min(262px,calc(100vw - 20px))}
+ .drop,.userdrop{max-width:calc(100vw - 16px)}
+}
+@media screen and (max-width:480px){
+ .statgrid{grid-template-columns:1fr 1fr}
+ .sumrow .k{width:96px}
+ .stickybar .btn{min-width:0}
+}
+@media screen and (max-height:500px) and (max-width:900px){
+ header.top{row-gap:4px;padding-top:4px;padding-bottom:4px}
+ .tnav>button{min-height:34px}
+ .card{padding:12px}
+ .stat{min-height:76px}
+ .modal{max-height:calc(100dvh - 12px)}
+}
+/* responsive refactor pass 2: POS fit + rail submenu + table/mobile */
+@media screen and (min-width:861px) and (max-width:1500px){
+ html body aside#sidebar.side:not(.open) .sitem.expanded .submenu{display:none!important}
+ html body aside#sidebar.side:not(.open) .side-meta,
+ html body aside#sidebar.side:not(.open) .brand-logo{display:none!important}
+}
+@media screen and (min-width:861px) and (max-height:900px){
+ main:has(>section.card #inv-barcode){padding-top:calc(var(--header-h,64px) + 6px)}
+ section.card:has(#inv-barcode) .inv-head{flex-wrap:nowrap}
+ section.card:has(#inv-barcode) .inv-head-actions{flex:1 1 auto;flex-wrap:nowrap;justify-content:flex-end}
+ section.card:has(#inv-barcode) .inv-head-actions .btn.sm{font-size:12px;padding:0 10px}
+ section.card:has(#inv-barcode) .inv-head-actions input.in{width:104px}
+ section.card:has(#inv-barcode) .inv-head-actions .iconbtn{width:40px;min-width:40px}
+ section.card:has(#inv-barcode) .branchbar{padding:8px 14px;margin:6px 0}
+ section.card:has(#inv-barcode) .branchbar select{height:34px;min-height:34px}
+ section.card:has(#inv-barcode) .tblwrap{max-height:clamp(72px,calc(100dvh - 676px),340px)}
+ section.card:has(#inv-barcode) .invgrid>div:first-child .grid2r{display:contents}
+ section.card:has(#inv-barcode) .invgrid label.fl{font-size:11.5px;margin-bottom:2px}
+ section.card:has(#inv-barcode) .invgrid .in{height:36px;min-height:36px}
+ section.card:has(#inv-barcode) .invgrid .plusbtn{flex-basis:36px;width:36px;height:36px!important;min-height:36px!important}
+ section.card:has(#inv-barcode) .sumrow{padding:1px 0;font-size:12.5px;line-height:1.3}
+ section.card:has(#inv-barcode) .sumrow .k{width:102px}
+ section.card:has(#inv-barcode) .sumrow input.in,
+ section.card:has(#inv-barcode) .sumrow select.in{height:30px;min-height:30px}
+}
+@media screen and (min-width:861px) and (max-height:820px){
+ section.card:has(#inv-barcode) .scan-helper{display:none}
+}
+@media screen and (max-width:1500px){
+ .tblwrap col{width:auto!important}
+}
+@media screen and (min-width:861px) and (max-width:1366px){
+ table.tbl{font-size:12px}
+ table.tbl th{font-size:11.5px}
+ table.tbl th,table.tbl td{padding:5px}
+}
+@media screen and (max-width:860px){
+ .brandpill{padding:2px 8px 2px 4px}
+ .globalsearch{flex:1 1 84px!important;min-width:84px!important}
+ .head-tools{gap:5px}
+ .branchswitch select{max-width:82px!important}
+ .themebtn{width:36px!important;height:36px!important;flex:0 0 auto}
+ .userbtn{padding:4px!important;min-height:36px}
+}
+@media screen and (max-width:640px){
+ #colorThemeBtn{display:none!important}
+ .branchswitch select{max-width:72px!important}
+}
+/* responsive refactor pass 3: POS head overlap + true fit 720p */
+@media screen and (min-width:861px) and (max-height:820px){
+ html body header.top{height:56px!important;min-height:56px!important;padding-top:6px!important;padding-bottom:6px!important}
+ html body header.top nav.topnav .tnav>button{min-height:34px!important;padding-top:5px!important;padding-bottom:5px!important}
+ html body header.top .brandpill{padding-top:3px!important;padding-bottom:3px!important}
+}
+@media screen and (min-width:861px) and (max-height:900px){
+ main:has(>section.card #inv-barcode){padding-bottom:48px}
+ section.card:has(#inv-barcode){padding:8px 14px}
+ section.card:has(#inv-barcode) .inv-head .pagetitle{white-space:nowrap;font-size:17px}
+ section.card:has(#inv-barcode) .pos-opening-chip,
+ section.card:has(#inv-barcode) .pos-sales-chip{max-width:168px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ section.card:has(#inv-barcode) .inv-head-actions input.in{display:none}
+ section.card:has(#inv-barcode) .inv-head-actions .btn.sm{font-size:11.5px;padding:0 9px}
+ section.card:has(#inv-barcode) .branchbar{padding:6px 12px;margin:5px 0}
+ section.card:has(#inv-barcode) .branchbar select{height:32px;min-height:32px}
+ section.card:has(#inv-barcode) .inv-col .in{height:36px!important;min-height:36px!important}
+ section.card:has(#inv-barcode) .inv-col .plusbtn{flex-basis:36px;width:36px;height:36px!important;min-height:36px!important}
+ section.card:has(#inv-barcode) .inv-col .meta{height:14px;overflow:hidden}
+ section.card:has(#inv-barcode) .scanstrip{padding:6px 10px;margin:5px 0 7px}
+ section.card:has(#inv-barcode) .scan-col .in,
+ section.card:has(#inv-barcode) .scan-col .btn{height:38px!important;min-height:38px!important}
+ section.card:has(#inv-barcode) .invgrid{margin-top:6px}
+ section.card:has(#inv-barcode) .invgrid .in{height:34px;min-height:34px}
+ section.card:has(#inv-barcode) .invgrid .plusbtn{flex-basis:34px;width:34px;height:34px!important;min-height:34px!important}
+ section.card:has(#inv-barcode) .summary{padding:8px 12px}
+ section.card:has(#inv-barcode) .sumrow{line-height:1.2}
+ section.card:has(#inv-barcode) .summary .helper{font-size:11px;line-height:1.25}
+}
+/* responsive refactor pass 4: POS title/summary clip + cart room + mobile header */
+@media screen and (min-width:861px) and (max-height:900px){
+ section.card:has(#inv-barcode) .inv-head .pagetitle{flex:0 0 auto}
+ section.card:has(#inv-barcode) .pos-opening-chip,
+ section.card:has(#inv-barcode) .pos-sales-chip{max-width:142px;font-size:11.5px;padding:0 10px}
+ section.card:has(#inv-barcode) .inv-head-actions .btn.sm{font-size:11px;padding:0 8px}
+ section.card:has(#inv-barcode) .tblwrap{max-height:clamp(120px,calc(100dvh - 560px),360px)}
+ section.card:has(#inv-barcode) .sumrow{gap:6px}
+ section.card:has(#inv-barcode) .sumrow input.in{width:78px;flex:0 0 78px}
+ section.card:has(#inv-barcode) .sumrow select.in{width:56px;flex:0 0 56px}
+ section.card:has(#inv-barcode) .sumrow .v{min-width:50px;text-align:right}
+}
+@media screen and (max-width:860px){
+ .topnav-arrow{display:none!important}
+ .head-tools .branchswitch{max-width:92px;overflow:hidden}
+ .head-tools .branchswitch select{max-width:66px!important}
+ .brandpill .logo-line2{font-size:15px}
+}
+/* responsive refactor pass 5: meta clip + mobile POS density */
+@media screen and (min-width:861px) and (max-height:900px){
+ section.card:has(#inv-barcode) .inv-col .meta{height:auto;line-height:1.2}
+ section.card:has(#inv-barcode) .branchbar{margin:4px 0}
+ section.card:has(#inv-barcode) .scanstrip{margin:4px 0 6px}
+ section.card:has(#inv-barcode) .summary .helper{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media screen and (max-width:860px){
+ section.card:has(#inv-barcode) table.tbl{font-size:11.5px}
+ section.card:has(#inv-barcode) table.tbl th,
+ section.card:has(#inv-barcode) table.tbl td{padding:4px}
+ section.card:has(#inv-barcode) td input.cell{min-width:44px;min-height:34px;padding:4px}
+ section.card:has(#inv-barcode) .qtyctl button{width:28px;min-width:28px}
+ section.card:has(#inv-barcode) .posmeta{font-size:10px}
+ section.card:has(#inv-barcode) .invgrid{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>

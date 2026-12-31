@@ -2984,6 +2984,26 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
  section.card:has(#inv-barcode) .sumrow select.in{height:27px;min-height:27px}
  section.card:has(#inv-barcode) .summary .helper{display:none}
 }
+
+/* ===== rail fit + hover flyout + hide on module select (861-1500) ===== */
+#railFly{position:fixed;left:92px;top:80px;z-index:96;min-width:224px;max-width:min(300px,calc(100vw - 104px));max-height:calc(100dvh - 16px);overflow-y:auto;background:#fff;color:#123;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 44px rgba(4,45,52,.30);padding:8px;opacity:0;transform:translateX(-8px);pointer-events:none;transition:opacity .18s ease,transform .18s ease}
+#railFly.open{opacity:1;transform:translateX(0);pointer-events:auto}
+#railFly h4{margin:4px 8px 8px;font-size:13px;color:var(--deep)}
+#railFly a{display:block;padding:9px 10px;border-radius:10px;color:inherit;text-decoration:none;font-weight:650}
+#railFly a:hover,#railFly a.cur{background:var(--mint);color:var(--deep)}
+html[data-theme="dark"] #railFly{background:#102a30;color:#e6f2f0}
+@media screen and (min-width:861px) and (max-width:1500px){
+ html body main{padding-left:calc(var(--sidebar-w) + var(--gutter))!important}
+ html body header.top{left:var(--sidebar-w)!important}
+ body.side-hidden-rail{--sidebar-w:0px!important}
+ body.side-hidden-rail aside#sidebar.side{transform:translateX(-110%)!important;visibility:hidden!important}
+ body.side-hidden-rail main{padding-left:var(--gutter)!important}
+ body.side-hidden-rail header.top{left:0!important}
+ body.side-hidden-rail .stickybar{left:0!important}
+ body.side-hidden-rail #railFly{display:none!important}
+}
+@media screen and (max-width:860px),screen and (min-width:1501px){#railFly{display:none!important}}
+@media print{#railFly{display:none!important}}
 </style>
 </head>
 <body>
@@ -3004,6 +3024,7 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
 </header>
 <div id="topDrop" class="topdrop" role="menu" aria-label="Top menu"></div>
 <aside class="side" id="sidebar" aria-label="Sidebar"></aside>
+<div id="railFly" role="menu" aria-label="Category modules"></div>
 <div id="scrim" aria-hidden="true"></div>
 <main id="content"></main>
 <div id="printArea"></div>
@@ -4085,7 +4106,7 @@ function renderShell(){
    var items=m.items.filter(function(it){return canAccessRoute(it[1])});
    if(!items.length)return "";
    var has=items.some(function(it){return it[1]===cur});
-   return '<div class="sitem'+(SIDE_OPEN===i?" expanded":"")+(has?" active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" aria-expanded="'+(SIDE_OPEN===i?"true":"false")+'" onclick="App.sideToggle('+i+')">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span></button><div class="submenu">'+
+   return '<div class="sitem'+(SIDE_OPEN===i?" expanded":"")+(has?" active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" aria-expanded="'+(SIDE_OPEN===i?"true":"false")+'" onclick="App.sideToggle('+i+')" onmouseenter="App.railHover('+i+',this)" onfocus="App.railHover('+i+',this)">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span></button><div class="submenu">'+
     items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+esc(it[0])+'</a>'}).join("")
     +'</div></div>'}).join("")+'</div>';
  var _newSideMenu=_sideEl.querySelector(".side-menu");
@@ -4607,15 +4628,11 @@ function renderInvList(route,kind){
   return '<div class="acts">'+b+'</div>'}
  var shown=pageSlice(route,rows);
  INV_PDF[route]={rows:rows,kind:kind,range:dateRangeLabel({__start:_effStart,__end:_effEnd})};
- var pageBtns=kind==="sale"
-  ?'<div class="toolbar no-print"><button type="button" class="pillbtn'+((u.per||10)===100&&!u.viewAll?" green":"")+'" onclick="App.setInvPer('+jsArg(route)+',100)">View 100 Sales</button>'+
-   '<button type="button" class="pillbtn'+((u.per||10)===10&&!u.viewAll?" green":"")+'" onclick="App.setInvPer('+jsArg(route)+',10)">View 10 Sales</button>'+
-   '<button type="button" class="pillbtn" title="All shown sales PDF" onclick="App.invPdf('+jsArg(route)+')">All Shown (PDF)</button></div>'
-  :paginateBtns(route,u);
+ var pageBtns=kind==="sale"?"":paginateBtns(route,u);
  var body=((kind==="exchange"||kind==="returninv")?'<div class="toolbar no-print"><span class="helper">Search for an invoice, then click the <b>'+(kind==="exchange"?"Exchange":"Return")+'</b> button in its row — '+(kind==="exchange"?"this processes a product exchange / partial return, with stock, due and account updated automatically. History: <a href=\"#/salesreturnreport\"><b>Sales Return Report</b></a>.":"this returns the whole invoice, with stock, refund and due updated automatically. Returned invoice list: <a href=\"#/returnlist\"><b>Return List</b></a>.")+'</span></div>':"")+
   (kind==="return"?'<div class="toolbar no-print"><span class="helper">Whole-invoice returns are listed here. For product <b>Exchange</b> or <b>partial return</b>, go to <a href="#/invoicelist"><b>Invoice List</b></a> and click <b>Exchange</b> on the invoice row. Exchange history is in <a href="#/salesreturnreport"><b>Sales Return Report</b></a>.</span></div>':"")+
   (kind==="purchase"?'<div class="toolbar no-print"><span class="helper">To return products to the supplier, click the <b>Return</b> button in the purchase row — partial or whole returns update stock, supplier due and account automatically.</span><div class="sp"></div>'+(can("supplierstatement","view")?'<a class="btn sm" href="#/supplierstatement">Supplier Statement</a>':"")+'</div>':"")+
-  filterHtml(route,filters)+'<div class="toolbar no-print">'+(can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv('+jsArg(route)+')">Download Excel</button><button type="button" onclick="App.copyTable('+jsArg(route)+')">Copy</button></div>':"")+'<div class="sp"></div></div>'+pageBtns+
+  filterHtml(route,filters)+'<div class="toolbar no-print">'+(can(route,"print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint('+jsArg(route)+',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv('+jsArg(route)+')">Download Excel</button>'+(kind==="sale"?'<button type="button" onclick="App.setViewAll('+jsArg(route)+',true)">View All</button>':'<button type="button" onclick="App.copyTable('+jsArg(route)+')">Copy</button>')+'</div>':"")+'<div class="sp"></div></div>'+pageBtns+
   (rows.length?tableHtml(cols,shown.map(function(r,i){return{cells:[(u.viewAll?0:(u.page-1)*(u.per||10))+i+1,fmtDate(r.date)]
     .concat(kind==="return"?[]:[esc(r.no)])
     .concat(kind==="purchase"?[esc(r.challan||"—")]:[])
@@ -4631,7 +4648,7 @@ function renderInvList(route,kind){
     acts(r)])}}),
    _foot)
   :'<div class="empty">'+(kind==="test"?"No Invoice found!":"No data found")+'</div>'+tableHtml(cols,[],_foot))+
-  pagerHtml(route,rows.length,u);
+  (kind==="sale"&&u.viewAll?"":pagerHtml(route,rows.length,u));
  var titles={sale:"Invoice List",exchange:route==="exchangereturn"?"Exchange & Return — Exchange":"Exchange Product",returninv:route==="exchangereturn"?"Exchange & Return — Return":"Return Invoice",recycle:"Recycle Bin",return:"Return List",purchase:"Product Purchase Report"};
  return card(titles[kind],"file",body);
 }
@@ -6858,8 +6875,8 @@ function renderInvForm(kind){
    var removeCell='<td><button type="button" class="act del" aria-label="Remove item" title="Remove" onclick="App.removeItem('+i+')">'+ic("trash")+'</button></td>';
    var _cdLock=sale&&!it.customBarcodeId&&!canCustomDiscount();
    if(sale)return '<tr><td>'+(i+1)+'</td><td><b>'+esc(it.name)+'</b><div class="posmeta">Code: '+esc(it.code||(_p?_p.code:""))+' · '+esc(shopName(d.shopId))+' stock: '+(_p?Math.max(0,branchAvailableQty(_p,d.shopId)):"—")+'</div></td>'+
-    '<td><input class="cell" type="number" min="0" step="any" value="'+it.rate+'" onchange="App.itemField('+i+',\'rate\',this.value)" aria-label="Price"'+(_cdLock?' disabled title="Custom Discount permission required"':"")+'></td>'+
-    '<td><input class="cell" type="number" min="0" step="any" value="'+it.discAmt+'" onchange="App.itemField('+i+',\'discAmt\',this.value)" aria-label="Discount Amount"'+(_cdLock?' disabled title="Custom Discount permission required"':"")+'></td>'+
+    '<td><input class="cell" type="number" value="'+it.rate+'" readonly disabled title="Price is locked" aria-label="Price"></td>'+
+    '<td><input class="cell" type="number" value="'+it.discAmt+'" readonly disabled title="Discount Amount is locked" aria-label="Discount Amount"></td>'+
     qtyCell+'<td id="line-'+i+'"><b>'+money(it.price*it.qty)+'</b></td>'+removeCell+'</tr>';
    var _code=it.code||(_p?_p.code:"");
    return '<tr><td><b>'+esc(it.name)+'</b><div class="posmeta">Stock: <b style="color:#d32f2f">'+(_p?branchStockQty(_p,d.shopId):"—")+'</b></div><div class="posmeta">Pack: 1</div></td>'+
@@ -9718,10 +9735,30 @@ var App={
    sb.classList.add("open");document.body.classList.add("side-open");
    SIDE_OPEN=i;applySideState();return}
   SIDE_OPEN=SIDE_OPEN===i?-1:i;applySideState()},
- sidePick:function(i){SIDE_OPEN=i;applySideState();
-  if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}},
- sideGo:function(r){SIDE_OPEN=-1;applySideState();
-  if(window.innerWidth<=860){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")}
+ _railTimer:null,
+ railClose:function(){clearTimeout(App._railTimer);var f=document.getElementById("railFly");if(f)f.classList.remove("open")},
+ railScheduleClose:function(){clearTimeout(App._railTimer);App._railTimer=setTimeout(function(){App.railClose()},260)},
+ railHover:function(i,btn){if(window.innerWidth<=860||window.innerWidth>1500)return;
+  var sb=document.getElementById("sidebar");
+  if(!sb||sb.classList.contains("open")||document.body.classList.contains("side-hidden-rail"))return;
+  var m=SIDE[i];if(!m||!m.items)return;
+  var items=m.items.filter(function(it){return canAccessRoute(it[1])});if(!items.length)return;
+  clearTimeout(App._railTimer);
+  var f=document.getElementById("railFly");if(!f)return;
+  var cur=currentRoute();
+  f.innerHTML="<h4>"+esc(m.label)+"</h4>"+items.map(function(it){
+   return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+esc(it[0])+"</a>"}).join("");
+  var r=btn.getBoundingClientRect();
+  f.style.top=Math.max(8,Math.min(r.top,window.innerHeight-80))+"px";
+  f.classList.add("open");
+  var fh=f.offsetHeight;
+  if(r.top+fh>window.innerHeight-8)f.style.top=Math.max(8,window.innerHeight-fh-8)+"px"},
+ railHideAfterPick:function(){App.railClose();
+  document.getElementById("sidebar").classList.remove("open");
+  document.body.classList.remove("side-open");
+  if(window.innerWidth>860&&window.innerWidth<=1500)document.body.classList.add("side-hidden-rail")},
+ sidePick:function(i){SIDE_OPEN=i;applySideState();App.railHideAfterPick()},
+ sideGo:function(r){SIDE_OPEN=-1;applySideState();App.railHideAfterPick();
   location.hash="#/"+r},
  cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display=b&&b.style.display==="none"?"none":""},
  cardClose:function(btn){btn.closest(".card").style.display="none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display="none";toast("Card closed — reload the page to show it again")},
@@ -10882,6 +10919,7 @@ var App={
   var next=(+it.qty||0)+delta;if(next<1){App.removeItem(i);return}
   App.itemField(i,"qty",next);FOCUS_SCAN=true;syncDraft();render(false)},
  itemField:function(i,k,v,quiet){var _it=DRAFT.items[i];if(!_it)return;
+  if(DRAFT.kind==="sale"&&(k==="rate"||k==="discAmt")){render(false);return}
   if(DRAFT.kind==="sale"&&(k==="rate"||k==="discAmt")&&!_it.customBarcodeId&&!canCustomDiscount()){
    toast("Custom Discount permission required — extra discount is not allowed for your account. Product fixed discount still applies.");render(false);return}
   if(k==="rate"||k==="discAmt"){var _rate=k==="rate"?Math.max(0,parseFloat(v)||0):(+_it.rate||0);
@@ -14704,7 +14742,9 @@ function render(scroll){
 }
 window.App=App;
 document.getElementById("hamb").addEventListener("click",function(){var sb=document.getElementById("sidebar");
- if(window.innerWidth<=1280){document.body.classList.remove("side-collapsed");sb.classList.toggle("open");document.body.classList.toggle("side-open",sb.classList.contains("open"))}
+ if(window.innerWidth>860&&window.innerWidth<=1500&&document.body.classList.contains("side-hidden-rail")){
+  document.body.classList.remove("side-hidden-rail");sb.classList.remove("open");document.body.classList.remove("side-open")}
+ else if(window.innerWidth<=1500){document.body.classList.remove("side-collapsed");sb.classList.toggle("open");document.body.classList.toggle("side-open",sb.classList.contains("open"));if(window.App)App.railClose()}
  else{sb.classList.remove("open");document.body.classList.remove("side-open");document.body.classList.toggle("side-collapsed")}
  this.setAttribute("aria-expanded",sb.classList.contains("open")||document.body.classList.contains("side-collapsed")?"true":"false")});
 (function(){var head=document.querySelector("header.top");
@@ -14716,7 +14756,7 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
   var w=window.innerWidth;
   if((lastW<=1280)!==(w<=1280)||(lastW<=860)!==(w<=860)){
    document.getElementById("sidebar").classList.remove("open");
-   document.body.classList.remove("side-open","side-collapsed");
+   document.body.classList.remove("side-open","side-collapsed","side-hidden-rail");if(window.App)App.railClose();
    document.querySelectorAll(".tnav").forEach(function(el){el.classList.remove("open")});
    var hb=document.getElementById("hamb");if(hb)hb.setAttribute("aria-expanded","false");
    var us=document.getElementById("userSwitch");if(us)us.classList.remove("open");
@@ -14726,6 +14766,10 @@ document.getElementById("hamb").addEventListener("click",function(){var sb=docum
  window.addEventListener("orientationchange",function(){setTimeout(syncHead,80)});
 })();
 document.getElementById("scrim").addEventListener("click",function(){document.getElementById("sidebar").classList.remove("open");document.body.classList.remove("side-open")});
+(function(){var sb=document.getElementById("sidebar"),f=document.getElementById("railFly");
+ if(sb)sb.addEventListener("mouseleave",function(){if(window.App)App.railScheduleClose()});
+ if(f){f.addEventListener("mouseenter",function(){clearTimeout(App._railTimer)});
+  f.addEventListener("mouseleave",function(){App.railScheduleClose()})}})();
 document.getElementById("calcBtn").addEventListener("click",function(){renderCalc();document.getElementById("calc").classList.toggle("open")});
 document.getElementById("overlay").addEventListener("click",function(e){if(e.target===this&&MODAL_DISMISSIBLE)closeModal()});
 document.addEventListener("click",function(e){if(!e.target.closest(".tnav")&&!e.target.closest("#topDrop"))App.topClose();

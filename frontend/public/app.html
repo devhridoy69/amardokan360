@@ -2993,14 +2993,14 @@ html[data-theme="dark"] .dd-empty{background:#1d1d1d;border-color:#383838}
 #railFly a:hover,#railFly a.cur{background:var(--mint);color:var(--deep)}
 html[data-theme="dark"] #railFly{background:#102a30;color:#e6f2f0}
 @media screen and (min-width:861px) and (max-width:1500px){
- html body main{padding-left:calc(var(--sidebar-w) + var(--gutter))!important}
- html body header.top{left:var(--sidebar-w)!important}
- body.side-hidden-rail{--sidebar-w:0px!important}
- body.side-hidden-rail aside#sidebar.side{transform:translateX(-110%)!important;visibility:hidden!important}
- body.side-hidden-rail main{padding-left:var(--gutter)!important}
- body.side-hidden-rail header.top{left:0!important}
- body.side-hidden-rail .stickybar{left:0!important}
- body.side-hidden-rail #railFly{display:none!important}
+ html body main{padding-left:100px!important}
+ html body header.top{left:84px!important}
+ html body.side-hidden-rail{--sidebar-w:0px!important}
+ html body.side-hidden-rail aside#sidebar.side:not(.open){transform:translateX(-110%)!important;visibility:hidden!important}
+ html body.side-hidden-rail main{padding-left:16px!important}
+ html body.side-hidden-rail header.top{left:0!important}
+ html body.side-hidden-rail .stickybar{left:0!important}
+ html body.side-hidden-rail #railFly{display:none!important}
 }
 @media screen and (max-width:860px),screen and (min-width:1501px){#railFly{display:none!important}}
 @media print{#railFly{display:none!important}}

@@ -4111,7 +4111,7 @@ function renderShell(){
    if(!items.length)return "";
    var has=items.some(function(it){return it[1]===cur});
    return '<div class="sitem'+(SIDE_OPEN===i?" expanded":"")+(has?" active":"")+'" id="sitem'+i+'"><button type="button" title="'+esc(m.label)+'" aria-expanded="'+(SIDE_OPEN===i?"true":"false")+'" onclick="App.sideToggle('+i+')" onmouseenter="App.railHover('+i+',this)" onfocus="App.railHover('+i+',this)">'+ic(m.icon)+'<span class="slabel">'+esc(m.label)+'</span></button><div class="submenu">'+
-    items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+esc(it[0])+'</a>'}).join("")
+    items.map(function(it){return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="return App.sidePick('+i+','+jsArg(it[1])+')">'+esc(it[0])+'</a>'}).join("")
     +'</div></div>'}).join("")+'</div>';
  var _newSideMenu=_sideEl.querySelector(".side-menu");
  if(_newSideMenu&&_sideScroll)_newSideMenu.scrollTop=_sideScroll;
@@ -9785,7 +9785,7 @@ function excBodyHtml(){
 
 var App={
  toast:toast,
- go:function(r){if(!canAccessRoute(r))return denyPerm(r,"view");location.hash="#/"+r},
+ go:function(r){if(!canAccessRoute(r))return denyPerm(r,"view");if(currentRoute()!==r)location.hash="#/"+r;render(true)},
  restock:function(productId,shopId){if(!canAny("multishopstock",["create","edit"]))return denyPerm("multishopstock","create");
   var q=[];if(productId)q.push("product="+encodeURIComponent(productId));
   if(shopId)q.push("shop="+encodeURIComponent(shopId));
@@ -9842,7 +9842,7 @@ var App={
   var f=document.getElementById("railFly");if(!f)return;
   var cur=currentRoute();
   f.innerHTML="<h4>"+esc(m.label)+"</h4>"+items.map(function(it){
-   return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="App.sidePick('+i+')">'+esc(it[0])+"</a>"}).join("");
+   return '<a class="'+(it[1]===cur?"cur":"")+'" href="#/'+it[1]+'" onclick="return App.sidePick('+i+','+jsArg(it[1])+')">'+esc(it[0])+"</a>"}).join("");
   var r=btn.getBoundingClientRect();
   f.style.top=Math.max(8,Math.min(r.top,window.innerHeight-80))+"px";
   f.classList.add("open");
@@ -9853,9 +9853,10 @@ var App={
   document.body.classList.remove("side-open","rail-peek","rail-pinned");
   if(window.innerWidth>1500)document.body.classList.add("side-collapsed");
   else if(window.innerWidth>860)document.body.classList.add("side-hidden-rail")},
- sidePick:function(i){SIDE_OPEN=i;applySideState();App.railHideAfterPick()},
+ sidePick:function(i,r){SIDE_OPEN=i;applySideState();App.railHideAfterPick();
+  if(r){if(currentRoute()!==r)location.hash="#/"+r;render(true)}return false},
  sideGo:function(r,fromSide){SIDE_OPEN=-1;applySideState();if(fromSide)App.railHideAfterPick();
-  location.hash="#/"+r},
+  if(currentRoute()!==r)location.hash="#/"+r;render(true)},
  cardMin:function(btn){var b=btn.closest(".card").querySelector(".card-body");if(b)b.style.display=b.style.display==="none"?"":"none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display=b&&b.style.display==="none"?"none":""},
  cardClose:function(btn){btn.closest(".card").style.display="none";var bar=document.querySelector("body>.stickybar");if(bar&&(currentRoute()==="newinvoice"||currentRoute()==="purchase"))bar.style.display="none";toast("Card closed — reload the page to show it again")},
  topPos:function(btn){var d=document.getElementById("topDrop");if(!d||!btn)return;var r=btn.getBoundingClientRect();
@@ -15038,7 +15039,7 @@ document.addEventListener("keydown",function(e){
 });
 /* focus stays where user put it: scan autofocus only on page entry,
    after product add/scan, F2 or Escape — never on blur/typing */
-window.addEventListener("hashchange",function(){stopScanner();render(true)});
+window.addEventListener("hashchange",function(){try{stopScanner()}catch(e){}render(true)});
 try{render(true)}catch(e){/* stale/corrupt saved state must never blank-hang */
  try{console.warn("Initial render failed; falling back to login.",e)}catch(_){}
  try{markLoggedOut();if(location.hash!=="#/logout")location.hash="#/logout";render(false)}catch(_){}}

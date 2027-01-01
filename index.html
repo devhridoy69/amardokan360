@@ -6899,35 +6899,33 @@ function renderInvForm(kind){
  var left=sale?('<div class="field"><label class="fl">Payment Account</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="grid2r"><div class="field"><label class="fl">Receive</label><input class="in" id="inv-receive" type="number" min="0" step="any" value="'+(d.receive||0)+'" oninput="App.receiveInput(this.value)"></div>'+
   '<div class="field"><label class="fl">Change</label><input class="in" id="inv-change" readonly value="0"></div></div>'+
-  '<div class="field"><label class="fl">'+ic("tag")+' Vat</label><div class="withplus"><input class="in" id="inv-vat" type="number" value="'+d.vat+'" oninput="App.recalc()"><select class="in" id="inv-vatunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.vatUnit==="%"?" selected":"")+'>%</option><option'+(d.vatUnit==="৳"?" selected":"")+'>৳</option></select></div></div>'+
   '<div class="field"><label class="fl">Customer Note</label><input class="in" id="inv-note" placeholder="Customer Note" value="'+esc(d.note)+'"></div>'+
   '<div class="field"><label class="fl">Customer Due Collection Date</label><input class="in" id="inv-duedate" type="date" value="'+esc(d.dueDate)+'"></div>')
  :('<div class="field"><label class="fl">Discount</label><div class="withplus"><input class="in" id="inv-discount" type="number" min="0" step="any" value="'+(d.discount||"")+'" placeholder="Discount" oninput="App.recalc()"><select class="in" id="inv-discunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select></div><div class="helper" id="pur-disc-note" style="margin:4px 0 0"></div></div>'+
   '<div class="field"><label class="fl">Select Account</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Category</label><div class="withplus">'+catTypeHtml("inv-category",d.category,"Search category","expenseCats")+'<button type="button" class="plusbtn" aria-label="Add Category" onclick="App.addExpenseCatModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Group</label><div class="withplus">'+catTypeHtml("inv-group",d.group||"","Search group","supplierGroups")+'<button type="button" class="plusbtn" aria-label="Add Group" onclick="App.addSupplierGroupModal()">'+ic("plus")+'</button></div></div>'+
-  '<div class="field"><label class="fl">Payment</label><div class="withplus"><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+(d.payment===""||d.payment==null?"":d.payment)+'" placeholder="Payment" oninput="App.paymentInput(this.value)"><button type="button" class="btn gray sm" title="Auto payment = Final Bill" onclick="App.paymentAuto()">Auto</button></div></div>');
+  '<div class="field"><label class="fl">Payment</label><div class="withplus"><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+(d.payment===""||d.payment==null?"":d.payment)+'" placeholder="Payment" oninput="App.paymentInput(this.value)"><button type="button" class="btn gray sm" title="Auto payment = Total Bill" onclick="App.paymentAuto()">Auto</button></div></div>');
  var summary=sale?('<div class="summary">'+
-  '<div class="sumrow"><span class="k">Line Total :</span><span class="v" id="sum-line">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">MRP Total :</span><span class="v" id="sum-line">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Item Discount :</span><span class="v" id="sum-itemdisc">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Discount</span><input class="in" id="inv-discount" type="number" value="'+d.discount+'" oninput="App.recalc()"'+(canCustomDiscount()?"":' disabled title="Custom Discount permission required"')+'><select class="in" id="inv-discunit" onchange="App.recalc()"'+(canCustomDiscount()?"":' disabled title="Custom Discount permission required"')+'><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select><span class="v" id="sum-disc">0.00</span></div>'+
   (canCustomDiscount()?"":'<div class="helper" style="margin:0 0 4px">Custom Discount permission required for extra discount. Product fixed discount still applies.</div>')+
-  '<div class="sumrow"><span class="k">Transport</span><input class="in" id="inv-transport" type="number" value="'+d.transport+'" oninput="App.recalc()"><select class="in" id="inv-transunit" onchange="App.recalc()"><option'+(d.transUnit==="%"?" selected":"")+'>%</option><option'+(d.transUnit==="৳"?" selected":"")+'>৳</option></select><span class="v" id="sum-trans">0.00</span></div>'+
 
   '<div class="sumrow" id="sum-prevrow"'+(due>0?' style="color:#d32f2f"':'')+'><span class="k">Previous Due :</span><span class="v" id="sum-prev">'+money(due)+'</span></div>'+
-  '<div class="sumrow"><span class="k">Vat :</span><span class="v" id="sum-vat">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Total Bill :</span><span class="v" id="sum-bill">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Payment</span><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+d.payment+'" oninput="App.paymentInput(this.value)"><button type="button" class="btn gray sm" title="Auto payment = Total Bill" onclick="App.paymentAuto()">Auto</button><span class="v" id="sum-pay">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Final Bill :</span><span class="v" id="sum-bill">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Payment Amount</span><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+d.payment+'" oninput="App.paymentInput(this.value)"><button type="button" class="btn gray sm" title="Auto payment = Final Bill" onclick="App.paymentAuto()">Auto</button><span class="v" id="sum-pay">0.00</span></div>'+
   '<div class="helper" id="payment-auto-note" style="margin:0 0 4px"></div>'+
   '<div class="sumrow"><span class="k">Current Due :</span><span class="v" id="sum-currentdue">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Total Due :</span><span class="v" id="sum-due">0.00</span></div></div>')
  :('<div class="summary" aria-label="Purchase summary">'+
-  '<div class="sumrow"><span class="k">MRP Total :</span><span class="v" id="sum-line">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Item Discount :</span><span class="v" id="sum-itemdisc">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Line Total :</span><span class="v" id="sum-line">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Discount :</span><span class="v" id="sum-disc">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Transport</span><input class="in" id="inv-transport" type="number" min="0" step="any" value="'+(d.transport||0)+'" oninput="App.recalc()"><select class="in" id="inv-transunit" onchange="App.recalc()"><option'+(d.transUnit==="%"?" selected":"")+'>%</option><option'+(d.transUnit==="৳"?" selected":"")+'>৳</option></select><span class="v" id="sum-trans">0.00</span></div>'+
   '<div class="sumrow" id="sum-prevrow"'+(due>0?' style="color:#d32f2f"':'')+'><span class="k">Previous Due :</span><span class="v" id="sum-prev">'+money(due)+'</span></div>'+
-  '<div class="sumrow"><span class="k">Final Bill :</span><span class="v" id="sum-bill">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Payment Amount :</span><span class="v" id="sum-pay">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Vat</span><input class="in" id="inv-vat" type="number" min="0" step="any" value="'+(d.vat||0)+'" oninput="App.recalc()"><select class="in" id="inv-vatunit" onchange="App.recalc()"><option'+(d.vatUnit==="%"?" selected":"")+'>%</option><option'+(d.vatUnit==="৳"?" selected":"")+'>৳</option></select><span class="v" id="sum-vat">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Total Bill :</span><span class="v" id="sum-bill">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Payment :</span><span class="v" id="sum-pay">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Current Due :</span><span class="v" id="sum-currentdue">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Total Due :</span><span class="v" id="sum-due">0.00</span></div>'+
   '</div>');
@@ -11291,7 +11289,7 @@ var App={
    function(pw){App.menuSaveWithPassword(pw)})},
  setDashMode:function(m){ui("home").dashMode=m;render(false)},
  recalc:function(){var t=calcDraft();if(!t)return;
-  setText("sum-line",money(t.line));setText("sum-sell",money(t.sellTotal||0));setText("sum-itemdisc",money(t.itemDisc||0));setText("sum-disc",money(t.disc));setText("sum-trans",money(t.trans));
+  setText("sum-line",money(DRAFT&&DRAFT.kind==="sale"?(t.mrpTotal||0):t.line));setText("sum-sell",money(t.sellTotal||0));setText("sum-itemdisc",money(t.itemDisc||0));setText("sum-disc",money(t.disc));setText("sum-trans",money(t.trans));
   setText("sum-vat",money(t.vat));setText("sum-bill",money(t.bill));setText("sum-pay",money(t.enteredPayment));
   setText("sum-prev",money(t.prevDue));setText("sum-currentdue",money(t.currentDue));
   setText("sum-due",money(t.totalDue));setText("pur-total-qty",num(t.totalQty));setText("pur-total-buy",money(t.line));setText("pur-total-sell",money(t.sellTotal||0));setText("sum-totalbar","৳ "+money(t.bill));setText("sum-productbar",t.productText);
@@ -11305,8 +11303,8 @@ var App={
   if(rec&&!DRAFT.receiveManual)rec.value=Math.round(t.receive*100)/100;
   var note=document.getElementById("payment-auto-note");
   if(note)note.textContent=DRAFT.paymentManual
-   ?"Manual payment — cart changes will not overwrite it. Click Auto to follow Total Bill again."
-   :"Auto payment is on — Payment follows Total Bill. Type a different amount for partial payment.";
+   ?"Manual payment — cart changes will not overwrite it. Click Auto to follow Final Bill again."
+   :"Auto payment is on — Payment follows Final Bill. Type a different amount for partial payment.";
   var ch=document.getElementById("inv-change");if(ch)ch.value=money(t.change)},
 
  setPaperSize:function(z){if(["58mm","80mm","A5","A4","Letter","Legal"].indexOf(z)<0)return;if(!can("newinvoice","view")&&!can("purchase","view"))return denyPerm("newinvoice","view");S.business.paperSize=z;persistState();if(window.AD360&&AD360.syncPreferences)AD360.syncPreferences();toast("Paper size: "+z+" — used for receipt preview; browser print auto-fits any paper")},
@@ -12863,12 +12861,13 @@ function calcDraft(){if(!DRAFT)return null;syncDraftLight();
  var line=DRAFT.items.reduce(function(a,i){return a+i.price*i.qty},0);
  var itemDisc=DRAFT.items.reduce(function(a,i){return a+(+i.discAmt||0)*(+i.qty||0)},0);
  var sellTotal=DRAFT.items.reduce(function(a,i){return a+(+i.sell||0)*(+i.qty||0)},0);
+ var mrpTotal=DRAFT.items.reduce(function(a,i){return a+((+i.rate||((+i.price||0)+(+i.discAmt||0)))*(+i.qty||0))},0);
  var buyTotal=DRAFT.items.reduce(function(a,i){var pp=S.products.filter(function(x){return x.name===i.name})[0];return a+((+i.buy||(pp?+pp.buy||0:0))*(+i.qty||0))},0);
  var discRaw=DRAFT.discUnit==="%"?line*DRAFT.discount/100:DRAFT.discount;
  var disc=Math.min(DRAFT.kind==="sale"?Math.max(0,line-buyTotal):line,Math.max(0,discRaw));
  var _pur=DRAFT.kind==="purchase";
- var trans=_pur?0:Math.max(0,DRAFT.transUnit==="%"?line*(+DRAFT.transport||0)/100:(+DRAFT.transport||0));
- var vat=_pur?0:Math.max(0,DRAFT.vatUnit==="%"?Math.max(0,line-disc)*(+DRAFT.vat||0)/100:(+DRAFT.vat||0));
+ var trans=_pur?Math.max(0,DRAFT.transUnit==="%"?line*(+DRAFT.transport||0)/100:(+DRAFT.transport||0)):0;
+ var vat=_pur?Math.max(0,DRAFT.vatUnit==="%"?Math.max(0,line-disc)*(+DRAFT.vat||0)/100:(+DRAFT.vat||0)):0;
  var bill=Math.max(0,line-disc+trans+vat),prevDue=draftPrevDue(),sale=DRAFT.kind==="sale";
  /* POS sale: Payment auto-follows Total Bill until the salesman types a
     manual amount (partial payment / extra toward previous due). */
@@ -12880,7 +12879,7 @@ function calcDraft(){if(!DRAFT)return null;syncDraftLight();
  var currentDue=Math.max(0,bill-appliedPayment);
  var totalDue=sale?Math.max(0,prevDue+bill-appliedPayment):Math.max(0,prevDue+currentDue);
  var change=Math.max(0,receive-appliedPayment),cart=cartProductSummary(DRAFT.items);
- return{line:line,sellTotal:sellTotal,itemDisc:itemDisc,disc:disc,trans:trans,vat:vat,bill:bill,prevDue:prevDue,
+ return{line:line,mrpTotal:mrpTotal,sellTotal:sellTotal,itemDisc:itemDisc,disc:disc,trans:trans,vat:vat,bill:bill,prevDue:prevDue,
   totalQty:cart.qty,itemCount:cart.items,productText:cart.text,
   enteredPayment:enteredPayment,payment:appliedPayment,receive:receive,change:change,
   currentDue:currentDue,totalDue:totalDue,due:currentDue}}

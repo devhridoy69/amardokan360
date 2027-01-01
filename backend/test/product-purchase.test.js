@@ -13,7 +13,7 @@ test('product purchase form spec + discount floor + history/print',()=>{
   '"Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Discount","Barcode"',
   'pur-barcode-cell','pur-totalrow','aria-label="Remove item"',
   '>Discount</label>','>Select Account</label>','>Category</label>','>Group</label>','catTypeHtml("inv-group"','catTypeHtml("inv-category"','>Payment</label>',
-  '>MRP Total :</span>','>Item Discount :</span>','>Final Bill :</span>','>Payment Amount :</span>','>Current Due :</span>','>Total Due :</span>','Product Purchase Report','_defStart=today()','def:_defStart',
+  '>Line Total :</span>','>Discount :</span>','>Transport</span>','>Previous Due :</span>','>Vat</span>','>Total Bill :</span>','>Payment :</span>','>Current Due :</span>','>Total Due :</span>','Product Purchase Report','_defStart=today()','def:_defStart',
   '(sale?"Perform Sale":"Purchase")','(sale?"Perform Sale + POS Print":"A4 Print")','>POS Print</button>','>Save as Draft</button>',
   '"Challan No"','Total Buy: ','Total Sell: '])
   assert.ok(html.includes(label),label);
@@ -42,6 +42,25 @@ test('product purchase form spec + discount floor + history/print',()=>{
  assert.ok(html.includes('readonly value="'));
  assert.ok(html.includes('id="inv-date" type="date"'));
  assert.ok(html.includes('deletedreports'),'Deleted Reports preserved');
+});
+
+test('POS summary MRP/Final Bill no Transport/Vat; purchase summary restored',()=>{
+ const saleStart=html.indexOf('var summary=sale?');
+ const purStart=html.indexOf('aria-label="Purchase summary"',saleStart);
+ const formRoute=html.indexOf('var formRoute=sale?',purStart);
+ assert.ok(saleStart>0&&purStart>saleStart&&formRoute>purStart);
+ const sale=html.slice(saleStart,purStart),pur=html.slice(purStart,formRoute);
+ const saleOrder=['MRP Total :','Item Discount :','>Discount</span>','Previous Due :','Final Bill :','Payment Amount','Current Due :','Total Due :'];
+ let at=-1;for(const label of saleOrder){const next=sale.indexOf(label,at+1);assert.ok(next>at,'POS order '+label);at=next}
+ assert.ok(!sale.includes('>Transport</span>')&&!sale.includes('Vat :'),'POS no transport/vat rows');
+ assert.ok(!html.slice(html.indexOf('var left=sale?'),saleStart).includes('id="inv-vat"'),'POS no vat field');
+ const purOrder=['Line Total :','Discount :','>Transport</span>','Previous Due :','>Vat</span>','Total Bill :','Payment :','Current Due :','Total Due :'];
+ at=-1;for(const label of purOrder){const next=pur.indexOf(label,at+1);assert.ok(next>at,'Purchase order '+label);at=next}
+ assert.ok(pur.includes('id="inv-transport"')&&pur.includes('id="inv-vat"'));
+ assert.ok(html.includes('var mrpTotal=DRAFT.items.reduce'));
+ assert.ok(html.includes('var trans=_pur?Math.max(0'));
+ assert.ok(html.includes('var vat=_pur?Math.max(0'));
+ assert.ok(api.includes('transport_value: 0')&&api.includes('vat: 0'));
 });
 
 test('purchase invoice view: screenshot style, supplier totals, words, edit/print/POS',()=>{

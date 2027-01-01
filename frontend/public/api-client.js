@@ -1996,9 +1996,8 @@
       status: mode === "draft" ? "draft" : "completed",
       sale_date: dhakaToday(),
       discount_value: num(d.discount), discount_unit: d.discUnit === "%" ? "%" : "tk",
-      transport_value: num(d.transport), transport_unit: d.transUnit === "%" ? "%" : "tk",
-      vat: d.vatUnit === "%" ? undefined : num(d.vat),
-      vat_percent: d.vatUnit === "%" ? num(d.vat) : undefined,
+      transport_value: 0, transport_unit: "tk",
+      vat: 0, vat_percent: undefined,
       payment: num(d.payment), receive: num(d.receive), items: items,
       draft_id: mode !== "draft" && /^\d+$/.test(String(d.draftId || ""))
         ? Number(d.draftId) : undefined,

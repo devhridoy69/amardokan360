@@ -1882,10 +1882,12 @@
       var bootOk = await refresh(true, true);
       if (!bootOk) return false; // bootError/API DOWN already shown
       if (window.startSession) startSession();
-      if (window.render) render(false);
+      /* Move off #/logout BEFORE rendering: render() on the logout
+         route with an active session logs the user straight back out.
+         startSession() first so firstPermittedRoute() sees the auth. */
+      location.hash = "#/" + (window.firstPermittedRoute ? firstPermittedRoute() : "home");
       authBroadcast({ type: "login", username: username });
       if (window.toast) toast("Welcome back, " + (r.user.full_name || r.user.username));
-      location.hash = "#/" + (window.firstPermittedRoute ? firstPermittedRoute() : "home");
       if (window.render) render(false);
       return false;
     } catch (err) {
@@ -3846,6 +3848,8 @@
     if (token) { await syncQueue();
       if (await refresh(true, true)) {
         if (window.startSession) startSession();
+        if (!location.hash || location.hash === "#/logout")
+          location.hash = "#/" + (window.firstPermittedRoute ? firstPermittedRoute() : "home");
         if (window.render) render(false); } }
   }
   window.addEventListener("online", reconnectSync);
@@ -3871,6 +3875,8 @@
       await queueLoad(); await syncQueue();
       if (await refresh(true, true)) {
         if (window.startSession) startSession();
+        if (!location.hash || location.hash === "#/logout")
+          location.hash = "#/" + (window.firstPermittedRoute ? firstPermittedRoute() : "home");
         if (window.render) render(false);
       } else if (!(await snapshotRestore())) bootError();
     }

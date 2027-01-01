@@ -39,6 +39,16 @@ function validDate(v){
  if(y<1970||y>2100||m<1||m>12||d<1||d>31)return null;
  const dt=new Date(Date.UTC(y,m-1,d));
  return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d?v:null;}
+/* DD/MM/YY display/input -> ISO, unambiguous (day first). */
+function parseDateInput(v){
+ if(v==null||v==='')return null;
+ v=String(v).trim();
+ let m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/),y,mo,d;
+ if(m){y=+m[1];mo=+m[2];d=+m[3];}
+ else{m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/);
+  if(!m)return null;d=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000;}
+ const iso=y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+ return validDate(iso)?iso:null;}
 const reqDate=(v,name)=>{const d=validDate(v);
  if(!d)throw bad(`${name} must be a valid date (YYYY-MM-DD)`);return d;};
 const optDate=(v,name)=>v==null||v===''?null:reqDate(v,name);
@@ -279,5 +289,5 @@ async function logDeleted(conn,req,{branchId,type,recordId,recordNo,party,amount
 module.exports={HttpError,bad,notFound,forbidden,conflict,clean,reqStr,id,reqId,deleteCause,logDeleted,
  paging,pageOut,dateRange,like,audit,auditModule,auditMeta,ledger,customerDue,supplierDue,defaultAccountId,
  resolveAccountId,ledgerAccountId,moneyBranch,assertMoneyDeleteBranch,
- validDate,reqDate,optDate,validNum,reqNum,optNum,reqInt,optInt,
+ validDate,parseDateInput,reqDate,optDate,validNum,reqNum,optNum,reqInt,optInt,
  reqAmount,optAmount,validBool,reqBool,reqArray,optArray,idArray,strArray};

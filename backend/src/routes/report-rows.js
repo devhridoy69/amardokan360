@@ -10,7 +10,7 @@
 const {q,one}=require('../db');
 const {requireAuth,resolveBranch,branchScope,entityScope}=require('../middleware');
 const {can}=require('../permissions');
-const {clean,id,like,paging,validDate,forbidden,notFound,bad}=require('../helpers');
+const {clean,id,like,paging,validDate,parseDateInput,forbidden,notFound,bad}=require('../helpers');
 const {totalsQueries}=require('../totals');
 const {dhakaToday}=require('../dhaka-date');
 
@@ -70,10 +70,12 @@ function parseFilters(req){
   if(typeof v!=='string'&&typeof v!=='number')continue;
   out[k]=clean(v,120);}
  return out;}
+/* Date system: DD/MM/YY input parsed by helpers.parseDateInput. */
 function rangeOf(f,query){
- let from=f.__start||query.from||null,to=f.__end||query.to||null;
- if(from&&!validDate(from))throw bad('Invalid start date');
- if(to&&!validDate(to))throw bad('Invalid end date');
+ let from=parseDateInput(f.__start||f.start||query.from||null);
+ let to=parseDateInput(f.__end||f.end||query.to||null);
+ if((f.__start||f.start||query.from)&&!from)throw bad('Invalid start date');
+ if((f.__end||f.end||query.to)&&!to)throw bad('Invalid end date');
  if(!from&&!to){from=dhakaToday();to=dhakaToday();}
  if(from&&!to)to=from;if(to&&!from)from=to;
  if(from>to)[from,to]=[to,from];
@@ -396,3 +398,5 @@ module.exports=async app=>{
  });
 };
 module.exports.REGISTRY=REGISTRY;
+module.exports.rangeOf=rangeOf;
+module.exports.parseDateInput=parseDateInput;

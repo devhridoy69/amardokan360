@@ -3251,7 +3251,26 @@ function fmtTime12(v,seconds){if(v==null||v==="")return"";
  try{var o={timeZone:"Asia/Dhaka",hour:"2-digit",minute:"2-digit",hour12:true};if(seconds)o.second="2-digit";
   return new Intl.DateTimeFormat("en-US",o).format(d)}catch(e){return d.toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hour12:true})}}
 function dhakaStampLocal(){var o=dhakaParts();return o.year+"-"+o.month+"-"+o.day+" "+dhakaTimeValue()}
-function fmtDate(s){if(!s)return"";var d=new Date(s+"T00:00:00");if(isNaN(d))return s;return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})}
+/* Date system: display/input DD/MM/YY everywhere (reports, invoice),
+   internal/storage/server always ISO YYYY-MM-DD. parseDateInput is
+   unambiguous: first number is always the day. */
+function fmtDate(s){if(!s)return"";var m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+ if(m)return m[3]+"/"+m[2]+"/"+m[1].slice(2);
+ var d=new Date(s);if(isNaN(d))return s;
+ return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+String(d.getFullYear()).slice(2)}
+function parseDateInput(v){
+ if(v==null)return null;v=String(v).trim();if(!v)return null;
+ var m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+ var y,mo,d;
+ if(m){y=+m[1];mo=+m[2];d=+m[3]}
+ else{m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/);
+  if(!m)return null;d=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000}
+ if(mo<1||mo>12||d<1||d>31)return null;
+ var dt=new Date(Date.UTC(y,mo-1,d));
+ if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return null;
+ return y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0")}
+function dateInputHtml(value,onchange,extra){
+ return '<input class="in" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YY" maxlength="10" data-iso="'+esc(value||"")+'" value="'+esc(value?fmtDate(value):"")+'" onchange="App.dateInput(this,function(v){'+onchange+'})"'+(extra||"")+'>'}
 function uid(p){return p+"-"+Math.random().toString(36).slice(2,8)}
 var _seq=1000;function seq(){return ++_seq}
 /* ================= state (empty until real API bootstrap) ================= */
@@ -4243,7 +4262,9 @@ function fieldHtml(f,val){
  else if(f.type==="iconfile"){inner='<input type="hidden" name="'+esc(f.k)+'" value="'+esc(v)+'"><input class="in" type="file" accept="image/png,image/jpeg,image/webp" onchange="App.accountIconPick(this)">'+(v?'<div style="margin-top:6px">'+payIcon(v,48)+'</div>':"")}
  else if(f.type==="faviconfile"){inner='<input class="in" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload favicon" onchange="App.faviconPick(this)"'+(can("businessinfo","edit")?"":" disabled")+'>'+(S.business.favicon?'<div style="margin-top:6px">'+payIcon(S.business.favicon,32)+'</div>':"")}
  else if(f.type==="file"){inner='<input class="in" type="file" name="'+esc(f.k)+'">'}
- else{var _ft=["text","number","date","email","tel","password","search","url"].indexOf(f.type)>=0?f.type:"text";inner='<input class="in" type="'+_ft+'" name="'+esc(f.k)+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" autocomplete="off"'+(f.step?' step="'+esc(f.step)+'"':"")+(f.min!=null?' min="'+esc(f.min)+'"':"")+(f.oninput?' oninput="'+f.oninput+'"':"")+(f.readonly?' readonly style="background:var(--mint);opacity:.75"':"")+req+'>'}
+ else if(f.type==="date"){inner='<input type="hidden" name="'+esc(f.k)+'" value="'+esc(parseDateInput(v)||v||"")+'">'
+   +dateInputHtml(parseDateInput(v)||v,"this.previousElementSibling.value=v",req)}
+ else{var _ft=["text","number","email","tel","password","search","url"].indexOf(f.type)>=0?f.type:"text";inner='<input class="in" type="'+_ft+'" name="'+esc(f.k)+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" autocomplete="off"'+(f.step?' step="'+esc(f.step)+'"':"")+(f.min!=null?' min="'+esc(f.min)+'"':"")+(f.oninput?' oninput="'+f.oninput+'"':"")+(f.readonly?' readonly style="background:var(--mint);opacity:.75"':"")+req+'>'}
  var _plus=f.plus&&plusAllowed(f.plus)?f.plus:"",_minus=f.minus&&plusAllowed(f.minus)?f.minus:"";
  if(_plus||_minus)inner='<div class="withplus">'+inner+(_plus?'<button type="button" class="plusbtn" aria-label="Add" title="Add Category" onclick="'+_plus+'">'+ic("plus")+'</button>':"")+(_minus?'<button type="button" class="plusbtn" aria-label="Delete Category" title="Delete Category" style="background:#d32f2f" onclick="'+_minus+'">'+ic("trash")+'</button>':"")+'</div>';
  return '<div class="field'+(f.cls?" "+esc(f.cls):"")+'"><label class="fl">'+esc(f.label)+star+'</label>'+inner+(f.after||"")+(f.helper?'<div class="helper">'+esc(f.helper)+'</div>':"")+'</div>';
@@ -4341,6 +4362,7 @@ function filterHtml(route,filters){
   else if(f.type==="catsearch")inner=catFilterHtml(route,f,v);
   else if(f.type==="suppliersearch")inner=supplierSearchHtml("filter:"+route+":"+f.k,"",v,f.ph||"Search supplier");
   else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" onchange="App.setFilter('+jsArg(route)+','+jsArg(f.k)+',this.value)">'+opts(list,v,(typeof f.noPh==="function"?f.noPh():f.noPh)?"":(f.ph||"Select"))+'</select>'}
+  else if(f.type==="date")inner=dateInputHtml(v,"App.setFilter("+jsArg(route)+","+jsArg(f.k)+",v)");
   else if(f.live)inner='<input class="in" type="text" data-f="'+route+':'+f.k+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" oninput="App.setFilterLive('+jsArg(route)+','+jsArg(f.k)+',this.value)">';
   else inner='<input class="in" type="'+(f.type||"text")+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" onchange="App.setFilter('+jsArg(route)+','+jsArg(f.k)+',this.value)">';
   if(f.plus&&plusAllowed(f.plus))inner='<div class="withplus">'+inner+'<button type="button" class="plusbtn" aria-label="Add" onclick="'+f.plus+'">'+ic("plus")+'</button></div>';
@@ -4482,6 +4504,9 @@ function srParams(route,u,mode){
  var f={};Object.keys(u.f||{}).forEach(function(k){if(k!=="__quick")f[k]=u.f[k]});
  if(f.start&&f.__start==null)f.__start=f.start;
  if(f.end&&f.__end==null)f.__end=f.end;
+ f.__start=parseDateInput(f.__start)||f.__start;
+ f.__end=parseDateInput(f.__end)||f.__end;
+ if(f.__start&&f.__end&&f.__start>f.__end){var _t=f.__start;f.__start=f.__end;f.__end=_t}
  if(f.__start==null&&f.__end==null){f.__start=today();f.__end=today()}
  var branch=f.branch||(activeShopId()!=="all"?activeShopId():"");
  var params={page:u.page||1,limit:u.per||10,
@@ -4997,8 +5022,8 @@ function renderHome(){
  var _quick=[["today","Today"],["7","Last 7 Days"],["30","Last 30 Days"],["month","This Month"],["all","All"]];
  var _rangeBar='<div class="dashrange no-print"><span class="qlabel">'+ic("cal")+' Date Range</span><div class="quick">'+
   _quick.map(function(q){return '<button type="button" class="pillbtn'+(_preset===q[0]?" green":"")+'" onclick="App.setDashPreset(\''+q[0]+'\')">'+q[1]+'</button>'}).join("")+'</div>'+
-  '<div class="field"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(_pStart==="0000-01-01"?"":_pStart)+'" onchange="App.setDashRange(\'__start\',this.value)"></div>'+
-  '<div class="field"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(_pEnd)+'" onchange="App.setDashRange(\'__end\',this.value)"></div>'+
+  '<div class="field"><label class="fl">Start Date</label>'+dateInputHtml(_pStart==="0000-01-01"?"":_pStart,"App.setDashRange('__start',v)")+'</div>'+
+  '<div class="field"><label class="fl">End Date</label>'+dateInputHtml(_pEnd,"App.setDashRange('__end',v)")+'</div>'+
   '<span class="helper">'+esc(_preset==="all"?"Showing all dates":fmtDate(_pStart)+" to "+fmtDate(_pEnd))+'</span></div>';
  var _modeBar=(_canSelf&&_canBranch)?'<div class="tabs no-print" role="tablist" aria-label="Dashboard mode"><button type="button" class="'+(_dashMode==="self"?"cur":"")+'" onclick="App.setDashMode(\'self\')">Self Dashboard</button><button type="button" class="'+(_dashMode==="branch"?"cur":"")+'" onclick="App.setDashMode(\'branch\')">Branch Dashboard</button></div>':"";
  var body=_modeBar+_rangeBar+'<div class="tabs" role="tablist">'+tabs.map(function(x){return '<button type="button" class="'+(u.tab===x?"cur":"")+'" onclick="App.setTab('+jsArg(x)+')">'+x+(x==="Stock Warning"&&warn.length?' <span class="badge">'+warn.length+'</span>':"")+'</button>'}).join("")+'</div>'+
@@ -5316,7 +5341,7 @@ function renderSupplierPayment(){
  :'<form onsubmit="return App.submitSupplierPayment(event)"><h2 class="sec">Supplier Payment'+(editRow?" (Editing)":"")+'</h2>'+
   (userAllowedShops().length>1?fieldHtml({k:"shopId",label:"Shop / Branch",type:"branch",req:1},SP.shopId):"")+
   selField("Select Account","account",S.accounts,SP.account,"","account","App.spSet('account',this.value)")+
-  '<div class="field"><label class="fl">Date</label><input class="in" type="date" name="date" value="'+esc(SP.date)+'" required onchange="App.spSet(\'date\',this.value)"></div>'+
+  '<div class="field"><label class="fl">Date</label>'+dateInputHtml(SP.date,"App.spSet('date',v)",' required')+'</div>'+
   '<div class="field"><label class="fl">Supplier</label><div class="withplus">'+supplierSearchHtml("supplierpayment","supplier",SP.supplier,"Search supplier")+'<button type="button" class="plusbtn" aria-label="Add Supplier" title="Add Supplier" onclick="App.spPlus(\'supplier\')">'+ic("plus")+'</button></div></div>'+
   (SP.supplier?'<div style="color:#d32f2f;font-weight:700;margin:2px 0 10px">Total Due: '+money(totalDue)+'</div>'+
    '<div class="field"><label class="fl">Search Invoice</label><input class="in" type="text" data-spsearch="1" value="'+esc(SP.invSearch)+'" placeholder="Search invoice ID, amount" oninput="App.spInvSearch(this.value)"></div>'+
@@ -7035,7 +7060,7 @@ function renderInvForm(kind){
   '<div class="meta" id="inv-party-meta">'+(sale&&(!d.partyId||isWalkInCustomer(d.party))?'<span>'+ic("user")+' Walk-in Customer</span>':'<span>'+ic("msg")+' '+esc(party.mobile||"—")+'</span><span>'+ic("home")+' '+esc(party.address||"—")+'</span>')+(due>0?'<span class="duewarn">⚠ Due Warning: '+(sale&&!isWalkInCustomer(d.party)?"Previous Due":"Due")+' ৳'+money(due)+'</span>':'<span>Due ৳'+money(due)+'</span>')+'</div></div>';
  var challanCol=sale?"":'<div class="grow inv-col"><label class="fl">Challan Number</label><input class="in" id="inv-challan" value="'+esc(d.challan||nextChallanNo())+'" placeholder="Challan Number"></div>';
  var invoiceCol='<div class="grow inv-col"><label class="fl">'+(sale?"ID":"Invoice Number")+'</label><input class="in" readonly value="'+(d.editId?esc((S[sale?"invoices":"purchases"].filter(function(r){return r.id===d.editId})[0]||{}).no||"Editing"):nextDocNo(kind,sale?"invoices":"purchases"))+'"></div>';
- var dateCol='<div class="grow inv-col"><label class="fl">Date</label>'+(sale?'<input class="in" readonly value="'+fmtDate(today())+'">':'<input class="in" id="inv-date" type="date" value="'+esc(d.date||today())+'" onchange="DRAFT.date=this.value">')+'</div>';
+ var dateCol='<div class="grow inv-col"><label class="fl">Date</label>'+(sale?'<input class="in" readonly value="'+fmtDate(today())+'">':dateInputHtml(d.date||today(),"DRAFT.date=v",' id="inv-date"'))+'</div>';
  var barcodeCol='<div class="grow inv-col"><label class="fl">Barcode Machine</label><input class="in" id="inv-barcode" autocomplete="off" placeholder="Scan barcode" onkeydown="if(event.key===\'Enter\'){event.preventDefault();App.addItem('+jsArg(kind)+',this.value,{fromScanner:true})}"></div>';
  var productCol='<div class="grow inv-col"><label class="fl">Product</label><div class="withplus"><div class="ddwrap" style="flex:1;min-width:0"><input class="in" id="inv-prod" autocomplete="off" placeholder="Search product" oninput="App.posSearch('+jsArg(kind)+',this.value)" onfocus="App.posSearch('+jsArg(kind)+',this.value,true)" onclick="App.posSearchOpen('+jsArg(kind)+',this)" onkeydown="if(App.ddKey(event,\'ddlist-pos\'))return;if(event.key===\'Enter\'){event.preventDefault();App.addItem('+jsArg(kind)+',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()"><span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-pos" hidden></div></div><button type="button" class="plusbtn" aria-label="Add Product" title="Add Product" onclick="App.quickProductModal(\'\','+jsArg(kind)+')">'+ic("plus")+'</button></div></div>';
  var top=sale?'<div class="row inv-toprow">'+partyCol+invoiceCol+dateCol+'</div>'
@@ -7691,8 +7716,8 @@ function renderLogs(){
    actions.map(function(a){return '<option value="'+esc(a)+'"'+(fa===a?" selected":"")+">"+esc(a)+"</option>"}).join("")+"</select></div>"+
   '<div class="field narrow"><label class="fl">Branch</label><select class="in" onchange="App.setLogFilter(\'branch\',this.value)"><option value="">All Branches</option>'+
    visibleShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(fb)===String(sh.id)?" selected":"")+">"+esc(sh.name)+"</option>"}).join("")+"</select></div>"+
-  '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(fs)+'" onchange="App.setLogFilter(\'start\',this.value)"></div>'+
-  '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(fe)+'" onchange="App.setLogFilter(\'end\',this.value)"></div>'+
+  '<div class="field narrow"><label class="fl">Start Date</label>'+dateInputHtml(fs,"App.setLogFilter('start',v)")+'</div>'+
+  '<div class="field narrow"><label class="fl">End Date</label>'+dateInputHtml(fe,"App.setLogFilter('end',v)")+'</div>'+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearLogFilters()">Clear Filter</button></div></div>';
  var body='<p class="helper" style="margin-top:0">Monitoring / history — who did what, in which module and branch, with record, amount, IP and device. Total '+rows.length+' entries found.</p>'+
   filters+'<div class="toolbar no-print">'+(can("activitylogs","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'activitylogs\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'activitylogs\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'activitylogs\')">Download Excel</button><button type="button" onclick="App.copyTable(\'activitylogs\')">Copy</button></div>':"")+'</div>'+
@@ -7736,8 +7761,8 @@ function renderDeletedReports(){
   '<div class="field wide"><label class="fl">Search</label><input class="in" data-q="deletedreports" placeholder="Search record, party, user, cause" value="'+esc(u.q)+'" oninput="App.setQ(\'deletedreports\',this.value)"></div>'+
   '<div class="field narrow"><label class="fl">Type</label><select class="in" onchange="App.setDelFilter(\'type\',this.value)"><option value="">All Types</option>'+
    Object.keys(DEL_TYPES).map(function(k){return '<option value="'+k+'"'+(ft===k?" selected":"")+">"+DEL_TYPES[k]+"</option>"}).join("")+"</select></div>"+
-  '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(fs)+'" onchange="App.setDelFilter(\'start\',this.value)"></div>'+
-  '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(fe)+'" onchange="App.setDelFilter(\'end\',this.value)"></div>'+
+  '<div class="field narrow"><label class="fl">Start Date</label>'+dateInputHtml(fs,"App.setDelFilter('start',v)")+'</div>'+
+  '<div class="field narrow"><label class="fl">End Date</label>'+dateInputHtml(fe,"App.setDelFilter('end',v)")+'</div>'+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearDelFilters()">Clear Filter</button></div></div>';
  var body='<p class="helper" style="margin-top:0">Every deleted invoice, due invoice, purchase, expense, due collection and opening/closing balance — who deleted it, when, and the Cause of Delete. Total '+rows.length+' entries found. <b>Deleted Invoice Amount: ৳'+money(_delInvTotal)+'</b> ('+_delInvRows.length+' invoice'+(_delInvRows.length===1?"":"s")+').</p>'+
   filters+'<div class="toolbar no-print">'+(can("deletedreports","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'deletedreports\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'deletedreports\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'deletedreports\')">Download Excel</button><button type="button" onclick="App.copyTable(\'deletedreports\')">Copy</button></div>':"")+'</div>'+
@@ -8552,8 +8577,8 @@ function renderStockTransferReport(){
  return card("Stock Transfer Report","truck",bizHead("Stock Transfer Report")+
   '<p class="helper">Branch to branch stock transfer history. Create Transfer-e source stock minus, destination stock plus automatic.</p>'+
   '<div class="filters no-print"><div class="field"><label class="fl">Search</label><input class="in" placeholder="Search transfer" value="'+esc(u.q)+'" oninput="App.setQ(\'stocktransferreport\',this.value)"></div>'+
-  '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(u.f.start||"")+'" onchange="App.setFilter(\'stocktransferreport\',\'start\',this.value)"></div>'+
-  '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(u.f.end||"")+'" onchange="App.setFilter(\'stocktransferreport\',\'end\',this.value)"></div>'+
+  '<div class="field narrow"><label class="fl">Start Date</label>'+dateInputHtml(u.f.start||"","App.setFilter('stocktransferreport','start',v)")+'</div>'+
+  '<div class="field narrow"><label class="fl">End Date</label>'+dateInputHtml(u.f.end||"","App.setFilter('stocktransferreport','end',v)")+'</div>'+
   '<div class="field narrow"><label class="fl">Status</label><select class="in" onchange="App.setFilter(\'stocktransferreport\',\'status\',this.value)">'+statuses.map(function(x){return '<option value="'+x[0]+'"'+(u.f.status===x[0]?" selected":"")+'>'+x[1]+'</option>'}).join("")+'</select></div>'+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.setFilter(\'stocktransferreport\',\'start\',\'\');App.setFilter(\'stocktransferreport\',\'end\',\'\');App.setFilter(\'stocktransferreport\',\'status\',\'\')">Clear Filter</button></div></div>'+
   (can("stocktransferreport","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'stocktransferreport\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'stocktransferreport\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'stocktransferreport\')">Download Excel</button><button type="button" onclick="App.copyTable(\'stocktransferreport\')">Copy</button></div>':"")+
@@ -8688,8 +8713,8 @@ function counterListHtml(){
   +' Prior advance is not expected again in closing — only cash received that day counts.</p>'
   +'<div class="toolbar no-print" style="flex-wrap:wrap;gap:8px">'
   +'<input class="in" style="max-width:240px" placeholder="Search user" value="'+esc(f.q||"")+'" oninput="App.obListFilter(\'q\',this.value)">'
-  +'<input class="in" type="date" style="max-width:170px" value="'+esc(f.from||"")+'" onchange="App.obListFilter(\'from\',this.value)">'
-  +'<input class="in" type="date" style="max-width:170px" value="'+esc(f.to||"")+'" onchange="App.obListFilter(\'to\',this.value)">'
+  +dateInputHtml(f.from||"","App.obListFilter('from',v)",' style="max-width:170px"')
+  +dateInputHtml(f.to||"","App.obListFilter('to',v)",' style="max-width:170px"')
   +'<select class="in" style="max-width:200px" onchange="App.obListFilter(\'branch\',this.value)"><option value="">All Branch</option>'
   +userAllowedShops().map(function(sh){return '<option value="'+esc(sh.id)+'"'+(String(f.branch)===String(sh.id)?" selected":"")+'>'+esc(sh.name)+'</option>'}).join("")+'</select>'
   +'<select class="in" style="max-width:160px" onchange="App.obListFilter(\'shift\',this.value)"><option value="">All Shift</option>'
@@ -8859,8 +8884,7 @@ function renderOpeningDaySheet(){
   +'the dashboard or main account hisab. Final Cash = Opening Balance '
   +'+ Total Sales + Due Collection − Expense.</p>'
   +'<div class="formgrid">'
-  +modField("Date",'<input class="in" type="date" value="'+esc(u.date)
-   +'" onchange="App.daySheetFilter(\'date\',this.value)">')
+  +modField("Date",dateInputHtml(u.date,"App.daySheetFilter('date',v)"))
   +modField("Branch",modSel("ds-shop",modShopOpts(u.shopId),
    'onchange="App.daySheetFilter(\'shopId\',this.value)"'))
   +(isBossUser()?modField("Salesman",
@@ -9209,7 +9233,7 @@ function renderAttendance(){
  var swaps=scopedRows(modArr("shiftSwaps"));
  return card("Attendance","users",moduleErrorBanner(["employees","attendance","hrm_shift_settings","leave_requests","holidays","shift_swaps","hrm_shifts"],"HRM — Attendance")+hrmSummaryCards()
   +'<div class="hrm-bar">'
-  +modField("Date",'<input class="in" type="date" value="'+date+'" onchange="App.hrmFilter(\'attendance\',\'date\',this.value)">')
+  +modField("Date",dateInputHtml(date,"App.hrmFilter('attendance','date',v)"))
   +modField("Shift",'<select class="in" onchange="App.hrmFilter(\'attendance\',\'shift\',this.value)">'
     +hrmSelOpts(["All Shifts","Morning","Evening","Full-Day"],shiftFilter)+'</select>')
   +modField("Import CSV / Biometric",'<input class="in" id="att-csv" type="file" accept=".csv">')
@@ -9282,7 +9306,7 @@ function renderSalary(){
  var steps=["1. Select Month / Cycle","2. Review Adjustments","3. Lock & Pay"];
  var periodInput=cycle==="Monthly"
   ?'<input class="in" id="pay-month" type="month" value="'+esc(period)+'" onchange="App.hrmFilter(\'salary\',\'period\',this.value)">'
-  :'<input class="in" id="pay-month" type="date" value="'+esc(period)+'" onchange="App.hrmFilter(\'salary\',\'period\',this.value)">';
+  :dateInputHtml(period,"App.hrmFilter('salary','period',v)",' id="pay-month"');
  return card("Salary Payment","wallet",moduleErrorBanner(["employees","salary_payments","employee_advances","payrolls","payroll_items"],"HRM — Salary Payment")+hrmSummaryCards()
   +'<div class="hrm-steps">'+steps.map(function(s,i){
     return '<div class="hrm-step '+(step===i+1?"cur":step>i+1?"done":"")+'">'+s+'</div>'}).join("")+'</div>'
@@ -9617,8 +9641,8 @@ function renderPurchaseRequisition(){
   '<div class="helper">Separate module — requisition amount never touches dashboard, shop account, stock or due.</div>'+
   '<h2 class="sec" style="margin-top:18px">Requisition History</h2>'+
   '<div class="toolbar no-print"><input class="in" id="req-hist-search" style="max-width:260px" placeholder="Search requisition" value="'+esc(u.q||"")+'" autocomplete="off" oninput="App.reqHistSearch(this.value)">'+
-  '<input class="in" type="date" style="max-width:170px" value="'+esc(u.start||"")+'" onchange="App.reqHistDate(\'start\',this.value)">'+
-  '<input class="in" type="date" style="max-width:170px" value="'+esc(u.end||"")+'" onchange="App.reqHistDate(\'end\',this.value)">'+
+  dateInputHtml(u.start||"","App.reqHistDate('start',v)",' style="max-width:170px"')+
+  dateInputHtml(u.end||"","App.reqHistDate('end',v)",' style="max-width:170px"')+
   '<button type="button" class="btn gray" onclick="App.reqHistClear()">Clear Filter</button></div>'+
   modTable(histCols,pageSlice("purchaserequisition",rows).map(function(r){
    var act='<button type="button" class="pillbtn" onclick="App.reqView('+jsArg(r.id)+')">View</button> ';
@@ -10136,8 +10160,8 @@ var App={
   var d=customerReportData(name,CUST_RPT.start,CUST_RPT.end);
   if(!d){toast("Customer not found");return}
   var bar='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px">'+
-   '<div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(CUST_RPT.start)+'" onchange="App.custRptDate(\'start\',this.value)"></div>'+
-   '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(CUST_RPT.end)+'" onchange="App.custRptDate(\'end\',this.value)"></div>'+
+   '<div class="field narrow"><label class="fl">Start Date</label>'+dateInputHtml(CUST_RPT.start,"App.custRptDate('start',v)")+'</div>'+
+   '<div class="field narrow"><label class="fl">End Date</label>'+dateInputHtml(CUST_RPT.end,"App.custRptDate('end',v)")+'</div>'+
    '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn sm gray" onclick="App.custRptDate(\'clear\',\'\')">Clear Filter</button> '+
    '<button type="button" class="btn sm gray" onclick="App.custRptDate(\'all\',\'\')">All Dates</button></div></div>';
   var foot='<div class="modalfoot">'+
@@ -10201,6 +10225,11 @@ var App={
    if(!wrap.classList.contains("open")){App.catFilterOpen(inp);return}
    var vis2=App.catFilterVisible(wrap);var b=vis2[wrap._catHi||0];
    if(b)App.catFilterSelect(inp.getAttribute("data-route"),inp.getAttribute("data-key"),b.getAttribute("data-val")||"")}},
+ dateInput:function(el,fn){var raw=String(el.value||"").trim();
+  if(!raw){el.dataset.iso="";fn.call(el,"");return}
+  var iso=parseDateInput(raw);
+  if(!iso){toast("Enter date as DD/MM/YY");el.value=el.dataset.iso?fmtDate(el.dataset.iso):"";return}
+  el.dataset.iso=iso;el.value=fmtDate(iso);fn.call(el,iso)},
  setFilter:function(r,k,v){clearTimeout(App._ft);clearTimeout(App._qt);var f=ui(r).f;f[k]=v;
   if(k==="__quick"){var map={"Today":"today","Last 7 Days":"7","Last 30 Days":"30","This Month":"month","All":"all"};
    if(map[v]){var rg=dashRangeDates(map[v],f);f.__start=rg[0];f.__end=rg[1]}}
@@ -10870,8 +10899,8 @@ var App={
  supView:function(name){if(!can("supplier","view"))return denyPerm("supplier","view");SUP_RPT={name:name,start:today(),end:today()};App.supRender()},
  supRender:function(){if(!can("supplier","view"))return denyPerm("supplier","view");var d=supplierReportData(SUP_RPT.name,SUP_RPT.start,SUP_RPT.end);if(!d){toast("Supplier not found");return}
   openModal("Supplier Report — "+d.sup.name,
-   '<div class="filters no-print"><div class="field narrow"><label class="fl">Start Date</label><input class="in" type="date" value="'+esc(SUP_RPT.start)+'" onchange="App.supRptDate(\'start\',this.value)"></div>'+
-   '<div class="field narrow"><label class="fl">End Date</label><input class="in" type="date" value="'+esc(SUP_RPT.end)+'" onchange="App.supRptDate(\'end\',this.value)"></div>'+
+   '<div class="filters no-print"><div class="field narrow"><label class="fl">Start Date</label>'+dateInputHtml(SUP_RPT.start,"App.supRptDate('start',v)")+'</div>'+
+   '<div class="field narrow"><label class="fl">End Date</label>'+dateInputHtml(SUP_RPT.end,"App.supRptDate('end',v)")+'</div>'+
    '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.supRptDate(\'clear\',\'\')">Clear Filter</button> '+
    '<button type="button" class="btn gray sm" onclick="App.supRptDate(\'all\',\'\')">All Dates</button></div></div>'+
    supReportHtml(d,false)+

@@ -51,3 +51,22 @@ test('report indexes migration mirrored in schema',()=>{
 test('route registered in app',()=>{
  assert.ok(read('backend/src/app.js').includes("'report-rows'"));
 });
+test('DD/MM/YY date system + cross-year range regression',()=>{
+ const vm=require('node:vm');
+ const hsrc=read('backend/src/helpers.js');
+ const fn=hsrc.match(/function validDate[\s\S]*?\nconst reqDate/)[0].replace(/\nconst reqDate$/,'');
+ const ctx={DATE_RE:/^\d{4}-\d{2}-\d{2}$/};vm.runInNewContext(fn+';this.parseDateInput=parseDateInput',ctx);
+ const parseDateInput=ctx.parseDateInput;
+ assert.strictEqual(parseDateInput('01/12/26'),'2026-12-01');
+ assert.strictEqual(parseDateInput('01/01/27'),'2027-01-01');
+ assert.strictEqual(parseDateInput('01/12/2026'),'2026-12-01');
+ assert.strictEqual(parseDateInput('2026-12-01'),'2026-12-01');
+ assert.strictEqual(parseDateInput('31/02/26'),null);
+ assert.strictEqual(parseDateInput('12/13/26'),null);
+ const idx=read('index.html');
+ assert.ok(idx.includes('placeholder="DD/MM/YY"'));
+ assert.ok(idx.includes('function parseDateInput'));
+ assert.ok(!idx.includes('type="date"'),'no native locale date inputs');
+ const src=read('backend/src/routes/report-rows.js');
+ assert.ok(src.includes('parseDateInput(f.__start'));
+});

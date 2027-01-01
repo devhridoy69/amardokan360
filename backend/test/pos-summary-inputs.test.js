@@ -12,3 +12,8 @@ test('POS summary inputs wider, no spin arrows, alignment kept',()=>{
  assert.match(html,/\.summary \.sumrow \.v\{flex:0 0 auto;min-width:64px;text-align:right\}/);
  assert.match(html,/@media\(max-width:480px\)\{\.summary \.sumrow\{flex-wrap:wrap\}/);
 });
+test('POS Discount/Payment default blank not 0',()=>{
+ assert.match(html,/id="inv-discount" type="number" value="'\+\(d\.discount\?d\.discount:""\)\+'"/);
+ assert.match(html,/id="inv-payment"[^>]*value="'\+\(d\.payment\?d\.payment:""\)\+'"/);
+ assert.match(html,/pay\.value=t\.enteredPayment\?Math\.round\(t\.enteredPayment\*100\)\/100:""/);
+});

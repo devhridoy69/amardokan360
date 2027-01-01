@@ -7124,12 +7124,12 @@ function renderInvForm(kind){
  var summary=sale?('<div class="summary">'+
   '<div class="sumrow"><span class="k">MRP Total :</span><span class="v" id="sum-line">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Item Discount :</span><span class="v" id="sum-itemdisc">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Discount</span><input class="in" id="inv-discount" type="number" value="'+d.discount+'" oninput="App.recalc()"'+(canCustomDiscount()?"":' disabled title="Custom Discount permission required"')+'><select class="in" id="inv-discunit" onchange="App.recalc()"'+(canCustomDiscount()?"":' disabled title="Custom Discount permission required"')+'><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select><span class="v" id="sum-disc">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Discount</span><input class="in" id="inv-discount" type="number" value="'+(d.discount?d.discount:"")+'" oninput="App.recalc()"'+(canCustomDiscount()?"":' disabled title="Custom Discount permission required"')+'><select class="in" id="inv-discunit" onchange="App.recalc()"'+(canCustomDiscount()?"":' disabled title="Custom Discount permission required"')+'><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select><span class="v" id="sum-disc">0.00</span></div>'+
   (canCustomDiscount()?"":'<div class="helper" style="margin:0 0 4px">Custom Discount permission required for extra discount. Product fixed discount still applies.</div>')+
 
   '<div class="sumrow" id="sum-prevrow"'+(due>0?' style="color:#d32f2f"':'')+'><span class="k">Previous Due :</span><span class="v" id="sum-prev">'+money(due)+'</span></div>'+
   '<div class="sumrow"><span class="k">Final Bill :</span><span class="v" id="sum-bill">0.00</span></div>'+
-  '<div class="sumrow"><span class="k">Payment Amount</span><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+d.payment+'" oninput="App.paymentInput(this.value)"><button type="button" class="btn gray sm" title="Auto payment = Final Bill" onclick="App.paymentAuto()">Auto</button><span class="v" id="sum-pay">0.00</span></div>'+
+  '<div class="sumrow"><span class="k">Payment Amount</span><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+(d.payment?d.payment:"")+'" oninput="App.paymentInput(this.value)"><button type="button" class="btn gray sm" title="Auto payment = Final Bill" onclick="App.paymentAuto()">Auto</button><span class="v" id="sum-pay">0.00</span></div>'+
   '<div class="helper" id="payment-auto-note" style="margin:0 0 4px"></div>'+
   '<div class="sumrow"><span class="k">Current Due :</span><span class="v" id="sum-currentdue">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Total Due :</span><span class="v" id="sum-due">0.00</span></div></div>')
@@ -11769,7 +11769,7 @@ var App={
   if(dnote){var _draw=DRAFT.discUnit==="%"?t.line*(+DRAFT.discount||0)/100:(+DRAFT.discount||0);
    dnote.textContent=_draw>t.disc+0.004?"Discount cannot exceed Subtotal — applied ৳"+money(t.disc):""}
   var pay=document.getElementById("inv-payment");
-  if(pay&&!DRAFT.paymentManual)pay.value=Math.round(t.enteredPayment*100)/100;
+  if(pay&&!DRAFT.paymentManual)pay.value=t.enteredPayment?Math.round(t.enteredPayment*100)/100:"";
   var rec=document.getElementById("inv-receive");
   if(rec&&!DRAFT.receiveManual)rec.value=Math.round(t.receive*100)/100;
   var note=document.getElementById("payment-auto-note");

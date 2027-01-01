@@ -1,5 +1,5 @@
 'use strict';
-// POS header Today Sales chip: own sales today in branch only.
+// POS header Today Sales chip removed; calculation retained.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -13,13 +13,10 @@ const bootstrap=fs.readFileSync(
 const apiClient=fs.readFileSync(
  path.join(root,'frontend/public/api-client.js'),'utf8');
 
-test('chip beside Opening Balance, sale form only',()=>{
+test('Today Sales chip removed from POS header',()=>{
  assert.equal(html,appHtml,'index.html and app.html identical');
- assert.match(html,
-  /sale\?posOpeningChipHtml\(d\.shopId\)\+posSalesChipHtml\(d\.shopId\):""/);
- assert.match(html,/id="pos-sales-chip"/);
- assert.match(html,/Today Sales: ৳'\+money\(posOwnTodaySales\(shopId\)\)/);
- assert.match(html,/Your total sales today in this branch/);
+ assert.match(html,/sale\?posOpeningChipHtml\(d\.shopId\):""/);
+ assert.doesNotMatch(html,/posOpeningChipHtml\(d\.shopId\)\+posSalesChipHtml/);
 });
 
 test('own today branch net: sale, return, exchange; others excluded',()=>{

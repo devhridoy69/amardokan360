@@ -7048,7 +7048,7 @@ function renderInvForm(kind){
  var due=draftPrevDue();
  var title=sale?"New Invoice — POS Sale":"Product Purchase";
  var head='<div class="row inv-head"><h1 class="pagetitle">'+ic(sale?"file":"cart")+title+'</h1>'
-  +(sale?posOpeningChipHtml(d.shopId)+posSalesChipHtml(d.shopId):"")+
+  +(sale?posOpeningChipHtml(d.shopId):"")+
    '<div class="inv-head-actions">'+(sale?'<button type="button" class="btn gray sm" title="Refresh this module" onclick="App.refreshModule(this)">'+ic("refresh")+' Refresh</button>':"")+'<input class="in" type="time" style="width:150px" value="'+dhakaTimeValue()+'" aria-label="Time">'+
   (sale?'<button type="button" class="iconbtn" title="Default Customer" aria-label="Default Customer" onclick="App.defaultCustomerModal()">'+ic("user")+ic("plus")+'</button>'+
   '<button type="button" class="btn gray sm" onclick="App.defaultAccountModal()">'+ic("gear")+' Default Account</button>':"")+

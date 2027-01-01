@@ -180,6 +180,16 @@ function totalsQueries(sc){
    WHERE ${S('c.branch_id').sql}
    GROUP BY c.collection_date,c.branch_id,c.customer_id,cu.name,a.name,
     c.created_by,u.full_name,u.username`,S('c.branch_id').params],
+  pay_channels:[`SELECT ${D('i.sale_date')} date,i.branch_id,
+    i.account_id,COALESCE(a.name,'Cash') account,COUNT(*) count,
+    COALESCE(SUM(i.total_bill),0) sales_amount,
+    COALESCE(SUM(i.payment-COALESCE((SELECT SUM(ip.amount)
+      FROM invoice_payments ip WHERE ip.invoice_id=i.id),0)),0)
+     sale_payment
+   FROM invoices i LEFT JOIN accounts a ON a.id=i.account_id
+   WHERE i.status='completed' AND ${S('i.branch_id').sql}
+   GROUP BY i.sale_date,i.branch_id,i.account_id,a.name`,
+   S('i.branch_id').params],
   expenses:[`SELECT ${D('e.expense_date')} date,e.branch_id,e.created_by user_id,
     COALESCE(e.category,'') category,COALESCE(e.subcategory,'') subcategory,
     COALESCE(a.name,'Cash') account,COUNT(*) count,

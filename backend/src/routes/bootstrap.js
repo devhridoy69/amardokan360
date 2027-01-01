@@ -102,7 +102,7 @@ module.exports=async app=>{
   // id/name/branch rows with no balance.
   const canAccountBalance=view('newaccount')||view('statement')
    ||view('openingbalance')
-   ||view('closingbalance');
+   ||view('closingbalance')||view('paychannelreport');
   const canAccounts=canAccountBalance||view('newinvoice')
    ||view('expense')||view('transfer')
    ||view('supplierpayment')||view('salary')||view('advancebooking')
@@ -1111,7 +1111,8 @@ module.exports=async app=>{
    returns:(dash&&(dashCard(u,'return')||dashCard(u,'sales')))||anyView(['invoicelist','salesreturnreport','returnlist','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
    exchanges:(dash&&dashCard(u,'sales'))||anyView(['invoicelist','salesreturnreport','returnlist','exchangereturn','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
    purchases:(dash&&dashCard(u,'purchase'))||anyView(['purchaseinvoicelist','supplierpayment','supplier','branchsales','dailyclosing','supplierwisesales']),
-   collections:(dash&&(dashCard(u,'duecollection')||dashCard(u,'receive')))||anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing','salesreport','monthlysales','salesstatement']),
+   collections:(dash&&(dashCard(u,'duecollection')||dashCard(u,'receive')))||anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing','salesreport','monthlysales','salesstatement','paychannelreport']),
+   pay_channels:view('paychannelreport'),
    expenses:(dash&&dashCard(u,'expense'))||anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement','salesreport','monthlysales','salesstatement']),
    supplier_payments:(dash&&dashCard(u,'supplierpayment'))||anyView(['supplierpayment','supplier','dailyclosing','statement','newstatement']),
    damages:(dash&&dashCard(u,'profit'))||anyView(['productdamage','salesprofit','branchsales','supplierwisesales']),
@@ -1160,7 +1161,8 @@ module.exports=async app=>{
     returns:anyView(['invoicelist','salesreturnreport','returnlist','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
     exchanges:anyView(['invoicelist','salesreturnreport','returnlist','exchangereturn','branchsales','dailyclosing','salesreport','monthlysales','salesprofit']),
     purchases:anyView(['purchaseinvoicelist','supplierpayment','supplier','branchsales','dailyclosing','supplierwisesales']),
-    collections:anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing','salesreport','monthlysales','salesstatement']),
+    collections:anyView(['customerdue','todaysdue','customerlist','incomereport','statement','newstatement','dailyclosing','salesreport','monthlysales','salesstatement','paychannelreport']),
+    pay_channels:view('paychannelreport'),
     expenses:anyView(['expense','expensereport','expensecatreport','dailyclosing','statement','newstatement','salesreport','monthlysales','salesstatement']),
     supplier_payments:anyView(['supplierpayment','supplier','dailyclosing','statement','newstatement']),
     damages:anyView(['productdamage','salesprofit','branchsales','supplierwisesales']),

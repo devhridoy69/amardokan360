@@ -790,10 +790,24 @@ module.exports=async app=>{
   // without a branch_id creates a global account.
   const branchId=newEntityBranch(req,req.body.branch_id,'Account');
   const icon=accountIcon(req.body.icon);
+  const name=reqStr(req.body.name,'Account name',100);
+  const type=clean(req.body.type,40)||'cash';
+  const openingC=cents(Number(req.body.opening_balance)||0);
+  // Deleted account = inactive row (name UNIQUE). Re-adding the same
+  // name restores that row so ledger history stays attached; the
+  // entered opening is added on top of the old opening so the
+  // restored balance = old balance (0 at delete time) + entered.
+  const prev=await one(`SELECT * FROM accounts WHERE name=?`,[name]);
+  if(prev&&prev.status!=='active'){
+   assertAccountEntity(req,prev);
+   await q(`UPDATE accounts SET status='active',type=?,icon=?,
+     opening_balance=? WHERE id=?`,
+    [type,icon||prev.icon,taka(cents(prev.opening_balance)+openingC),prev.id]);
+   await audit(req,'Account Restore',name,prev.branch_id);
+   reply.code(201);return{id:prev.id,restored:true};}
   try{const r=await q(`INSERT INTO accounts(name,type,opening_balance,icon,branch_id) VALUES(?,?,?,?,?)`,
-    [reqStr(req.body.name,'Account name',100),clean(req.body.type,40)||'cash',
-     Number(req.body.opening_balance)||0,icon,branchId]);
-   await audit(req,'Account Create',req.body.name,branchId);reply.code(201);return{id:r.insertId};}
+    [name,type,taka(openingC),icon,branchId]);
+   await audit(req,'Account Create',name,branchId);reply.code(201);return{id:r.insertId};}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw bad('Account name already exists');throw e;}});
  app.put('/accounts/:id',{preHandler:requirePerm('newaccount','edit')},async req=>{
   const aid=reqId(req.params.id,'Account');

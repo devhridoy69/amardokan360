@@ -11,9 +11,9 @@ const mig=fs.readFileSync(path.join(root,
 test('separate Settings permission, backend enforced',()=>{
  assert.strictEqual(perms.PAGES.settings.openingdaysheet,'vcedp');
  assert.ok(perms.preset('staff').openingdaysheet.includes('view'));
- assert.match(modules,/requirePerm\('openingdaysheet','view'\)/);
- assert.match(modules,/requirePerm\('openingdaysheet','create'\)/);
- assert.match(modules,/requirePerm\('openingdaysheet','delete'\)/);
+ assert.match(modules,/requireAnyPerm\(\[\['openingdaysheet','view'\],\['openingbalance','view'\]\]\)/);
+ assert.match(modules,/requireAnyPerm\(\[\['openingdaysheet','create'\],\['openingbalance','create'\]\]\)/);
+ assert.match(modules,/requireAnyPerm\(\[\['openingdaysheet','delete'\],\['openingbalance','delete'\]\]\)/);
  assert.match(html,/\["openingdaysheet","Opening Balance Day Sheet","vcedp"\]/);
  const no={role:'staff',permissions:{}};
  const yes={role:'staff',permissions:{openingdaysheet:['view']}};

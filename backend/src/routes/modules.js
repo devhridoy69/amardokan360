@@ -3429,6 +3429,10 @@ module.exports=async app=>{
   for(const r of led){const a=cents(r.amt);
    if(['sale','exchange_payment'].includes(r.type))salesC+=a;
    else collC+=a;}
+  const manual=await one(`SELECT amount FROM manual_total_sales
+   WHERE branch_id=? AND salesman_user_id=? AND entry_date=?
+   AND shift_name<=>? ORDER BY id DESC LIMIT 1`,
+   [branchId,salesmanId,date,shiftName]).catch(()=>null);
   const adv=await one(`SELECT COALESCE(SUM(LEAST(ab.advance,l.amount)),0) amt
    FROM cash_ledger l JOIN advance_bookings ab ON ab.invoice_id=l.ref_id
    WHERE l.branch_id=? AND l.created_by=? AND l.entry_date=?
@@ -3437,6 +3441,11 @@ module.exports=async app=>{
     OR ab.created_by IS NULL OR ab.created_by<>?)`,
    [branchId,salesmanId,date,salesmanId]);
   salesC-=Math.min(cents(adv&&adv.amt),Math.max(0,salesC));
+  // Manual Total Sales module is isolated: when the user entered a
+  // manual total it replaces auto sales on this sheet only; it posts
+  // nothing to ledger/dashboard/account hisab.
+  const manualSalesC=manual?cents(manual.amount):null;
+  if(manualSalesC!=null)salesC=manualSalesC;
   const expenses=await q(`SELECT * FROM opening_day_expenses
    WHERE branch_id=? AND salesman_user_id=? AND expense_date=?
    AND shift_name<=>? ORDER BY id`,[branchId,salesmanId,date,shiftName]);
@@ -3454,7 +3463,8 @@ module.exports=async app=>{
    opening_id:open?open.id:null,opening:taka(openingC),
    received_from:open?open.received_from||'':'',
    opening_note:open?open.note||'':'',
-   sales:taka(salesC),due_collection:taka(collC),
+   sales:taka(salesC),manual_sales:manualSalesC==null?null:taka(manualSalesC),
+   due_collection:taka(collC),
    expense_total:taka(expC),
    final_cash:taka(openingC+salesC+collC-expC),
    expenses:expenses.map(r=>({id:r.id,paid_to:r.paid_to,
@@ -3507,10 +3517,10 @@ module.exports=async app=>{
   return{ok:true,entered:true,id:r.insertId,date:today(),
    branch_id:branchId,shift_name:shiftName,amount:taka(amountC)};});
  app.get('/opening-day-sheet',
-  {preHandler:requirePerm('openingdaysheet','view')},
+  {preHandler:requireAnyPerm([['openingdaysheet','view'],['openingbalance','view']])},
   async req=>daySheetData(req,req.query||{}));
  app.post('/opening-day-sheet/opening',
-  {preHandler:requirePerm('openingdaysheet','create')},async(req,reply)=>{
+  {preHandler:requireAnyPerm([['openingdaysheet','create'],['openingbalance','create']])},async(req,reply)=>{
    const b=req.body||{};
    const{branchId,date,shiftName,salesmanId}=await daySheetParams(req,b);
    const amountC=cents(b.amount);
@@ -3557,7 +3567,7 @@ module.exports=async app=>{
     {branch_id:branchId,date,shift_name:shiftName,
      salesman_user_id:salesmanId})};});
  app.delete('/opening-day-sheet/expenses/:id',
-  {preHandler:requirePerm('openingdaysheet','delete')},async req=>{
+  {preHandler:requireAnyPerm([['openingdaysheet','delete'],['openingbalance','delete']])},async req=>{
    const eid=reqId(req.params.id,'Expense note');
    const row=await one(`SELECT * FROM opening_day_expenses WHERE id=?`,[eid]);
    if(!row)throw notFound('Expense note not found');
@@ -3572,6 +3582,60 @@ module.exports=async app=>{
     {branch_id:row.branch_id,
      date:String(row.expense_date).slice(0,10),
      shift_name:row.shift_name,salesman_user_id:row.salesman_user_id})};});
+
+ // Manual Total Sales: totally separate isolated module. User enters
+ // his total sales by hand; it never posts to cash_ledger, dashboard,
+ // account or any report hisab. Opening day sheet reads it only.
+ app.get('/manual-total-sales',
+  {preHandler:requirePerm('manualtotalsales','view')},async req=>{
+   resolveBranch(req,req.query.branch_id);
+   const scope=branchScope(req,'m.branch_id');
+   const date=optDate(req.query.date);
+   const rows=await q(`SELECT m.*,b.name branch_name,
+     COALESCE(su.full_name,su.username) salesman_name
+    FROM manual_total_sales m
+    JOIN branches b ON b.id=m.branch_id
+    LEFT JOIN users su ON su.id=m.salesman_user_id
+    WHERE ${scope.sql}${date?' AND m.entry_date=?':''}
+    ${isBoss(req)?'':' AND m.salesman_user_id=?'}
+    ORDER BY m.entry_date DESC,m.id DESC LIMIT 500`,
+    [...scope.params,...(date?[date]:[]),
+     ...(isBoss(req)?[]:[req.user.id])]);
+   return{data:rows.map(r=>({...r,amount:taka(cents(r.amount)),
+     entry_date:String(r.entry_date).slice(0,10)}))};});
+ app.post('/manual-total-sales',
+  {preHandler:requireAnyPerm([['manualtotalsales','create'],
+   ['manualtotalsales','edit']])},async(req,reply)=>{
+   const b=req.body||{};
+   const{branchId,date,shiftName,salesmanId}=await daySheetParams(req,b);
+   const amountC=cents(b.amount);
+   if(b.amount===''||b.amount==null||amountC<0)
+    throw bad('Total Sales amount is required (0 is allowed)');
+   const r=await q(`INSERT INTO manual_total_sales(branch_id,
+     salesman_user_id,entry_date,shift_name,amount,note,created_by)
+    VALUES(?,?,?,?,?,?,?)
+    ON DUPLICATE KEY UPDATE amount=VALUES(amount),note=VALUES(note),
+     created_by=VALUES(created_by)`,
+    [branchId,salesmanId,date,shiftName,taka(amountC),
+     clean(b.note,500)||null,req.user.id]);
+   await audit(req,'Manual Total Sales',
+    `${date} ${shiftName} ${taka(amountC)}`,branchId);
+   reply.code(201);
+   return{ok:true,id:r.insertId,amount:taka(amountC),date,
+    branch_id:branchId,shift_name:shiftName,
+    salesman_user_id:salesmanId};});
+ app.delete('/manual-total-sales/:id',
+  {preHandler:requirePerm('manualtotalsales','delete')},async req=>{
+   const mid=reqId(req.params.id,'Manual Total Sales');
+   const row=await one(`SELECT * FROM manual_total_sales WHERE id=?`,[mid]);
+   if(!row)throw notFound('Manual Total Sales entry not found');
+   resolveBranch(req,row.branch_id);
+   if(!isBoss(req)&&Number(row.salesman_user_id)!==Number(req.user.id))
+    throw new HttpError(403,'FORBIDDEN',
+     'You can only delete your own Manual Total Sales entries');
+   await q(`DELETE FROM manual_total_sales WHERE id=?`,[mid]);
+   await audit(req,'Manual Total Sales Delete',String(mid),row.branch_id);
+   return{ok:true,id:mid};});
  app.post('/opening-balances',{preHandler:requirePerm('openingbalance','create'),
   schema:{body:obBody}},
   async(req,reply)=>{const v=await obValidate(req);let dueAdj=[];

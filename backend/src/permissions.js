@@ -3,7 +3,7 @@
 // v=view c=create e=edit d=delete p=print
 const PAGES={
  dashboard:{home:'v',selfdashboard:'v',branchdashboard:'v',dashcard_sales:'v',dashcard_profit:'v',dashcard_purchase:'v',dashcard_receive:'v',dashcard_expense:'v',dashcard_cashflow:'v',dashcard_invoice:'v',dashcard_soldqty:'v',dashcard_duecollection:'v',dashcard_supplierpayment:'v',dashcard_advance:'v',dashcard_return:'v',dashcard_deleted:'v',dashcard_opening:'v',dashcard_closing:'v',dashcard_stockqty:'v',dashcard_stockvalue:'v',dashcard_totalproduct:'v',dashcard_stockwarning:'v'},
- accounts:{cashiershift:'vce',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingbalance:'vcedp',dayopencash:'v',closingbalance:'vcedp',deletedreports:'vp'},
+ accounts:{cashiershift:'vce',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingbalance:'vcedp',manualtotalsales:'vcedp',dayopencash:'v',closingbalance:'vcedp',deletedreports:'vp'},
  invoice:{advancebooking:'vcep',preorderpayment:'vp',bookingcash:'vp',paychannelreport:'vp',newinvoice:'vc',customdiscount:'v',invoicelist:'vedp',exchangereturn:'vgtp',recyclebin:'vdp',returnlist:'vp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vcp',openingdue:'e',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',supplierrefund:'vp',newgroup:'vcedp',customerlist:'vp',supplierwisesales:'vp'},
  product:{newproduct:'vced',productlist:'vedp',barcode:'vcp',manualbarcode:'vcp',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vcedp',barcodecustom:'vcedp',chalanbarcode:'vp',costprice:'v'},
@@ -31,7 +31,7 @@ function preset(name){
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','print'],
   newproduct:['view'],productlist:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
   stockcheck:['view'],quotationbill:['view','create','print'],
-  cashiershift:['view','create'],openingdaysheet:['view','create','edit','delete','print'],openingbalance:['view','create','edit','print'],
+  cashiershift:['view','create'],openingdaysheet:['view','create','edit','delete','print'],openingbalance:['view','create','edit','print'],manualtotalsales:['view','create','edit','print'],
   closingbalance:['view','create','edit','print'],advancebooking:['view','create'],preorderpayment:['view','print'],draftlist:['view','edit','delete'],syncfailed:['view','edit']};}
 // Validate/sanitize a permission map from Admin input. Unknown pages/actions
 // dropped; adminpanel can never be granted to a non-admin.

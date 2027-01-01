@@ -19,3 +19,9 @@ test('barcode digit centered on screen and print, taller bar reserve',()=>{
  assert.match(html,/\.plabel \.label \.lcode\{[^}]*align-self:center;text-align:center/);
  assert.match(html,/H\*0\.42/);
 });
+
+test('print auto-fits selected label paper size full width/height',()=>{
+ assert.match(html,/@page\{size:'\+z\.w\+'mm '\+z\.h\+'mm;margin:0\}/);
+ assert.match(html,/\.plabel\{width:'\+z\.w\+'mm;height:'\+\(z\.h-0\.2\)\+'mm/);
+ assert.match(html,/\.plabel \.label\{[^}]*width:100%!important;height:100%!important/);
+});

@@ -7274,7 +7274,7 @@ function labelLayout(l,showCo,showPrice,z,fluid){
     and label height (field lines + barcode space), so nothing clips or
     overlaps at any selected size/orientation or print-dialog paper. */
  var W=fluid?100:z.w,H=fluid?100*z.h/z.w:z.h,unit=fluid?"vw":"mm";
- var padX=W*0.025,padY=H*0.025,innerW=W-padX*2;
+ var padX=W*0.018,padY=H*0.018,innerW=W-padX*2;
  var shop=showCo?String(S.business.name||""):"",name=String(l.name||""),code=String(l.code||"");
  var d=+l.discount||0,final=+l.price||0,orig=+l.originalPrice||(final+d);
  var mrp=showPrice===false?"":"MRP: ৳ "+money(orig>0?orig:final);
@@ -7305,14 +7305,14 @@ function labelHtml(l,showCo,showPrice,sizeKey,fluid){var z=sizeKey?labelDims(siz
   '<div class="lcode">'+esc(l.code)+'</div>'+
   labelPriceHtml(l,showPrice)+'</div>'}
 function labelsPrintHtml(labels,showCo,showPrice,sizeKey){var z=labelDims(sizeKey);
- /* Fluid auto-sync browser print, exactly like the POS receipt: @page size:auto, label width:100%,
-    height from the selected label aspect ratio in vw, all type/bars/QR in vw. Whatever paper size
-    the user selects in the print dialog, each label fills/syncs to it proportionally — no JS.
-    Height is a hair under the exact ratio so rounding never spills a blank sticker/page. */
- var hv=(100*z.h/z.w).toFixed(2);
- return '<style>@page{size:auto;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important}'+
- '.plabels{display:block;margin:0;padding:0}'+
- '.plabel{width:100%;height:calc('+hv+'vw - .5vw);margin:0;padding:0;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+ /* Selected label paper auto-fit, POS-like: @page is exactly the chosen
+    label size (e.g. 60x40mm) and each label fills the full page
+    width/height; type/bars scale in vw from that width, barcode flexes
+    to the remaining height. Height is a hair under exact so rounding
+    never spills a blank sticker/page. */
+ return '<style>@page{size:'+z.w+'mm '+z.h+'mm;margin:0}html,body{margin:0!important;padding:0!important;background:#fff}#printArea{margin:0!important;padding:0!important;width:'+z.w+'mm}'+
+ '.plabels{display:block;margin:0;padding:0;width:'+z.w+'mm}'+
+ '.plabel{width:'+z.w+'mm;height:'+(z.h-0.2)+'mm;margin:0;padding:0;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
  '.plabel:last-child{page-break-after:auto;break-after:auto}'+
  '.plabel .label{border:0!important;border-radius:0;width:100%!important;height:100%!important;max-width:none!important;box-sizing:border-box;margin:0;background:#fff;color:#000;font-family:"Hind Siliguri","Noto Sans Bengali","Segoe UI",Arial,sans-serif;font-weight:700;line-height:1.18;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
  '.plabel .label.sized{gap:.6vw}.plabel .label b{font-size:1.14em;font-weight:900;color:#000}'+
@@ -7377,7 +7377,7 @@ function renderBarcode(route,mode){
    '<div class="field"><label class="fl">Label Size</label><select class="in" id="bc-size" onchange="App.bcSize(this.value)">'+Object.keys(LABEL_SIZES).map(function(k){return '<option value="'+k+'"'+(k===sizeKey?" selected":"")+'>'+LABEL_SIZES[k].label+'</option>'}).join("")+'</select></div>'+
    '<div class="field"><label class="fl">Orientation</label>'+orientSelectHtml("bc-orient","App.labelOrient(this.value)")+'</div></div>'+
    '<label style="display:flex;gap:9px;align-items:center;min-height:40px"><input type="checkbox" id="bc-company" '+(u.showCo===false?"":"checked")+' style="width:18px;height:18px" onchange="App.bcCompany(this.checked)"> Show Company Name</label>'+
-   '<p class="helper">Label shows shop name, product name, barcode, barcode number, MRP and discount price when discounted. Create opens the browser print dialog — browser print auto-fits any paper size — scale 100%, margins None.</p>';
+   '<p class="helper">Label shows shop name, product name, barcode, barcode number, MRP and discount price when discounted. Create opens the browser print dialog — label auto-fits the selected label paper size — scale 100%, margins None.</p>';
   var right='<h2 class="sec">Live Preview</h2><div class="previewbox"><div id="bc-preview">'+bcPreviewHtml(u)+'</div></div>';
   form='<div class="grid2r"><div>'+left+'</div><div>'+right+'</div></div>';
   if(!can(route,"create"))form+='<div class="empty">'+ic("lock")+' Create permission required.</div>';

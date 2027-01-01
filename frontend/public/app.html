@@ -3732,6 +3732,11 @@ function markLoggedOut(){SESSION_AUTH=false;DRAFT=null;
  sessionStore("ad360-session",null);sessionStore("ad360-logged-out","1");
  if(typeof closeModal==="function")closeModal();if(typeof stopScanner==="function")stopScanner()}
 function initSecuritySession(){
+ /* Production fail-closed: never render the in-memory demo state.
+    api-client starts the session only after a validated bootstrap
+    (or a verified real offline snapshot). Demo auto-session is
+    localhost/file only. */
+ if(!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){SESSION_AUTH=false;return}
  if(sessionStore("ad360-logged-out")==="1"){SESSION_AUTH=false;return}
  try{var raw=sessionStore("ad360-session"),sess=raw?JSON.parse(raw):null;
   if(sess&&sess.userId===S.currentUserId){SESSION_AUTH=true;return}}catch(e){}
@@ -12872,7 +12877,12 @@ var App={
  loginCaps:function(e){var n=document.getElementById("capsNote");if(n&&e.getModifierState)n.classList.toggle("on",!!e.getModifierState("CapsLock"))},
  loginError:function(msg){var n=document.getElementById("loginError");if(n){n.textContent=msg||"";n.classList.toggle("on",!!msg)}if(msg)toast(msg)},
  loginBusy:function(on){var b=document.getElementById("loginSubmit");if(!b)return;b.disabled=!!on;b.innerHTML=on?'<span class="loginspin" aria-hidden="true"></span><span>Please wait</span>':ic("lock")+'<span>Login</span>'},
- login:function(e){e.preventDefault();if(App._loginBusy)return false;var fd=new FormData(e.target);
+ login:function(e){e.preventDefault();if(App._loginBusy)return false;
+  /* Production: demo login must never authenticate. If the API
+     layer did not load, fail closed instead of demo Shop A/B. */
+  if(!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&!(window.AD360&&AD360.api)){
+   App.loginError("API DOWN — no server connection.");return false}
+  var fd=new FormData(e.target);
   var q=sanitizeText(fd.get("username"),60).toLowerCase();
   var pass=String(fd.get("password")||"");
   if(!q||!pass||pass.length>128){App.loginError("Enter your User ID and password.");return false}

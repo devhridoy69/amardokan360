@@ -574,7 +574,10 @@
   }
   var snapshotTimer = null;
   function snapshotSave() {
-    if (!S.currentUserId || !sessionExpiresAt) return Promise.resolve(false);
+    /* Only a validated real bootstrap may become the offline
+       snapshot — never the in-memory demo state. */
+    if (!bootLoaded || !S.currentUserId || !sessionExpiresAt)
+      return Promise.resolve(false);
     clearTimeout(snapshotTimer);
     return new Promise(function (resolve) {
       snapshotTimer = setTimeout(function () {
@@ -608,6 +611,17 @@
         return st.get("offline-session"); });
       if (!row || !row.state || !row.expiresAt ||
           row.expiresAt <= Date.now() || !csrfFromCookie()) return false;
+      /* Reject a demo-state snapshot: real branch ids are numeric,
+         demo shops are shop-a/shop-b with Demo products. */
+      var st8 = row.state;
+      if (!Array.isArray(st8.shops) || !st8.shops.length ||
+          !Array.isArray(st8.users) || !st8.users.length ||
+          !Array.isArray(st8.products) || !st8.currentUserId ||
+          st8.shops.some(function (s) {
+            return s && (s.id === "shop-a" || s.id === "shop-b"); }) ||
+          st8.products.some(function (p) {
+            return p && p.id === "p1" && p.name === "Demo T-Shirt"; }))
+        return false;
       Object.keys(S).forEach(function (k) { delete S[k]; });
       Object.assign(S, row.state);
       sessionExpiresAt = row.expiresAt;
@@ -1019,7 +1033,24 @@
       returnedById: r.returned_by_resolved != null ? r.returned_by_resolved : (r.returned_by != null ? r.returned_by : null),
       returnedByUsername: r.returned_by_username || "" };
   }
+  function validateBootstrap(b) {
+    /* Atomic gate: a partial/malformed bootstrap must fail closed
+       instead of leaving demo fields on screen. */
+    var ok = b && typeof b === "object" &&
+      b.user && typeof b.user === "object" && !!b.user.username &&
+      Array.isArray(b.branches) && b.branches.length > 0 &&
+      Array.isArray(b.users) && b.users.length > 0 &&
+      Array.isArray(b.products) && Array.isArray(b.customers) &&
+      b.settings && typeof b.settings === "object" &&
+      !Array.isArray(b.settings);
+    if (!ok) {
+      var e = new Error(DOWN_MSG); e.code = "BAD_BOOTSTRAP";
+      throw e;
+    }
+    return b;
+  }
   function applyBootstrap(b) {
+    validateBootstrap(b);
     // Optional-module failures arrive as safe per-section reasons;
     // the module page shows the exact cause, everything else works.
     window.AD360_SECTION_ERRORS = b.section_errors || {};
@@ -1632,14 +1663,16 @@
       try {
         var b = await api("/api/bootstrap?today=" +
           dhakaToday(), { timeout: 15000 });
-        // Server answered: a screen-apply/render error is NOT API DOWN.
+        validateBootstrap(b); // partial data = fail closed, no demo
         try { applyBootstrap(b); offlineMode = false;
-          if (window.render) render(false); snapshotSave(); }
+          if (window.render) render(false); }
         catch (renderErr) {
           if (window.console) console.error("bootstrap apply/render", renderErr);
+          if (!bootLoaded) { bootError(); return false; }
           if (window.toast) toast("Data loaded, but the screen could not update. Please refresh the page.");
+          return true;
         }
-        setOnline(true); bootLoaded = true; bootHide();
+        setOnline(true); bootLoaded = true; bootHide(); snapshotSave();
         return true;
       } catch (e) {
         if (e.status === 401) { forceLogin(true); return false; } // stale/expired token -> login
@@ -1831,7 +1864,13 @@
       armSessionTimer(r.session_expires_in);
       try { sessionStorage.removeItem("ad360-session-expired"); } catch (e2) {}
       setOnline(true);
-      await refresh(true, true);
+      var bootOk = await refresh(true, true);
+      if (!bootOk) {
+        /* Bootstrap failed: never open the demo state. Boot overlay
+           (Retry) or login screen stays; token kept for Retry. */
+        if (App.loginError) App.loginError(DOWN_MSG);
+        return false;
+      }
       if (window.startSession) startSession();
       authBroadcast({ type: "login", username: username });
       if (window.toast) toast("Welcome back, " + (r.user.full_name || r.user.username));
@@ -3815,9 +3854,17 @@
     if (up && !token) await tryRefresh(); // httpOnly cookie session restore
     if (up && token) {
       try { sessionStorage.removeItem("ad360-logged-out"); } catch (e) {}
-      if (window.startSession) startSession();
-      queueLoad().then(function () { return syncQueue(); })
-        .then(function () { refresh(true, true); });
+      /* Session/dashboard only after a validated bootstrap; if it
+         fails, fall back to a verified real snapshot or API DOWN. */
+      var bootOk = await refresh(true, true);
+      if (bootOk) {
+        if (window.startSession) startSession();
+        if (window.render) render(false);
+        queueLoad().then(function () { return syncQueue(); })
+          .then(function () { refresh(true, true); });
+      } else if (token && await snapshotRestore()) {
+        /* verified real offline snapshot */
+      } else if (token) bootError();
     }
     else if (!up && csrfFromCookie() && !bootLoaded) {
       if (!(await snapshotRestore())) bootError();

@@ -64,6 +64,14 @@ elif [ -f "$DEST/public/app.html" ]; then
 fi
 rm -f "$DEST/public/app.html"
 
+# Fail closed: a deploy without the API layer would leave the demo
+# login/state reachable in production. Verify before restart.
+[ -s "$DEST/public/api-client.js" ] || { echo "DEPLOY FAILED: public/api-client.js missing/empty" >&2; exit 1; }
+[ -s "$DEST/public/config.js" ] || { echo "DEPLOY FAILED: public/config.js missing/empty" >&2; exit 1; }
+grep -q 'api-client.js' "$DEST/public/index.html" || { echo "DEPLOY FAILED: api-client.js not injected into public/index.html" >&2; exit 1; }
+grep -q 'config.js' "$DEST/public/index.html" || { echo "DEPLOY FAILED: config.js not injected into public/index.html" >&2; exit 1; }
+echo "  API layer verified: config.js + api-client.js present and injected"
+
 # App-root startup + dependencies (templates live in deploy/ so a root
 # package.json never disturbs the Vercel demo deployment of this repo).
 cp "$SRC/deploy/app.js"       "$DEST/app.js"

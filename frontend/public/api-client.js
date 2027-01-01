@@ -1527,6 +1527,8 @@
     if (b.preferences) applyPreferences(b.preferences);
     if (st.business && typeof st.business === "object") Object.assign(S.business, st.business);
     if (st.logo) S.business.logo = st.logo;
+    if (st.invoice_template && typeof st.invoice_template === "object")
+      S.invoiceTemplate = st.invoice_template;
     if (st.favicon) { S.business.favicon = st.favicon; if (window.applyFavicon) applyFavicon(); }
     /* Whole-account menu layout: same sidebar/top menu for all users. */
     if (window.applyMenuLayout) applyMenuLayout(st.menu_layout || null);
@@ -1799,6 +1801,17 @@
     sync("Logo", async function () {
       await api("/api/settings/logo", { method: "PUT",
         body: { value: S.business.logo || "" } }); });
+  }
+  function syncInvoiceTemplate() {
+    if (!online || !token) return;
+    sync("Invoice Design", async function () {
+      var rr = await api("/api/settings/invoice_template", { method: "PUT",
+        body: { value: S.invoiceTemplate || null,
+          base_updated_at: (window.AD360_SETTINGS_VERSIONS || {})
+            .invoice_template || null } });
+      if (rr && rr.updated_at) (window.AD360_SETTINGS_VERSIONS =
+        window.AD360_SETTINGS_VERSIONS || {}).invoice_template =
+        rr.updated_at; });
   }
   function syncFavicon() {
     if (!online || !token) return;
@@ -3971,7 +3984,8 @@
     downloadBackup: downloadBackup, restoreBackup: restoreBackup,
     saveMenuLayout: saveMenuLayout,
     backupStatus: backupStatus,
-    syncLogo: syncLogo, syncFavicon: syncFavicon, syncPreferences: syncPreferences,
+    syncLogo: syncLogo, syncFavicon: syncFavicon,
+    syncInvoiceTemplate: syncInvoiceTemplate, syncPreferences: syncPreferences,
     syncBarcodeHistory: syncBarcodeHistory, refresh: refresh, refreshStock: refreshStock, retry: retry, safeExit: safeExit,
     closeStockPopup: closeStockPopup,
     checkHealth: checkHealth, refreshMetrics: refreshMetrics, get online() { return online; },

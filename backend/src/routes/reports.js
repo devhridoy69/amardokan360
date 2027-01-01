@@ -873,7 +873,7 @@ module.exports=async app=>{
  // account through the generic key route.
  const SETTING_KEY_PAGE={
   business:'businessinfo',business_info:'businessinfo',shop:'businessinfo',
-  logo:'businessinfo',receipt:'businessinfo',vat:'businessinfo',
+  logo:'businessinfo',receipt:'businessinfo',invoice_template:'invoiceedit',vat:'businessinfo',
   currency:'businessinfo',default_account:'businessinfo',
   default_customer:'businessinfo',
   income_heads:'incomehead',expense_heads:'expensehead',
@@ -974,6 +974,11 @@ module.exports=async app=>{
    const u=await one(`SELECT password_hash FROM users WHERE id=?`,[req.user.id]);
    if(!u||!await checkPassword(pw,u.password_hash))
     throw bad('Incorrect password — menu layout was not saved');}
+  if(key==='invoice_template'&&req.body?.value!=null){
+   const v=req.body.value;
+   if(!v||typeof v!=='object'||Array.isArray(v)
+    ||JSON.stringify(v).length>100000)
+    throw bad('Invalid invoice design');}
   if(key==='logo'&&req.body?.value){
    const v=String(req.body.value);
    if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(v)||v.length>2_800_000)

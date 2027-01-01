@@ -9,7 +9,7 @@ const PAGES={
  product:{newproduct:'vced',productlist:'vedp',barcode:'vcp',manualbarcode:'vcp',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vcedp',barcodecustom:'vcedp',chalanbarcode:'vp',costprice:'v'},
  stock:{stock:'vp',stocktransfer:'vcedpx',stocktransferreport:'vp',stockupdate:'vce',multishopstock:'vcep',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vedp',supplierstatement:'vp',purchaserequisition:'vcedp',purchasereturnlist:'vp'},
- settings:{openingdaysheet:'vcedp',adminpanel:'v',businessinfo:'ve',serverinfo:'v',backup:'ve',branches:'vced',branchsales:'vp',users:'ved',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'ved',menulayout:'ve'},
+ settings:{openingdaysheet:'vcedp',adminpanel:'v',businessinfo:'ve',invoiceedit:'vep',serverinfo:'v',backup:'ve',branches:'vced',branchsales:'vp',users:'ved',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'ved',menulayout:'ve'},
  warehouse:{warehouses:'vcedp',warehousestock:'vp',rackmanagement:'vcedp'},
  hrm:{employees:'vced',attendance:'vced',salary:'vcedp'},
  morefeatures:{stockcheck:'v',quotationbill:'vcedp'},
@@ -25,7 +25,7 @@ function preset(name){
  if(name==='view'){const o={};for(const p of Object.keys(ALL))if(p!=='customdiscount'&&p!=='serverinfo'&&ALL[p].includes('view'))o[p]=['view'];return o;}
  if(name==='manager'){const m=clone(ALL);
   for(const p of Object.keys(m))m[p]=m[p].filter(a=>a!=='delete');
-  for(const p of['adminpanel','serverinfo','backup','menulayout','users','incomehead','expensehead','expensesubhead','customdiscount'])delete m[p];
+  for(const p of['adminpanel','serverinfo','backup','menulayout','invoiceedit','users','incomehead','expensehead','expensesubhead','customdiscount'])delete m[p];
   m.businessinfo=['view'];m.branches=['view'];return m;}
  return{home:['view'],selfdashboard:['view'],dashcard_sales:['view'],dashcard_receive:['view'],dashcard_invoice:['view'],dashcard_soldqty:['view'],dashcard_duecollection:['view'],dashcard_advance:['view'],dashcard_stockqty:['view'],dashcard_stockwarning:['view'],purchaserequisition:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','print'],

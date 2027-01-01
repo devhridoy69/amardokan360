@@ -9,7 +9,7 @@ import Branches from './pages/Branches';
 import Users from './pages/Users';
 import BrandLogo from './components/BrandLogo';
 
-/* Old AmarDokan360 demo design shell: deep-teal/green gradient sidebar with
+/* AmarDokan360 design shell: deep-teal/green gradient sidebar with
    white logo card + mint menu panel, glass topbar with brand pill and pill
    top-nav, branch switch, manual dark-mode toggle, user menu. */
 
@@ -142,7 +142,7 @@ export default function App() {
               <Ic n="chev" />
             </button>
             <div className="userdrop" role="menu">
-              <h4>{auth.preview ? 'Preview mode — demo data' : 'Account'}</h4>
+              <h4>Account</h4>
               <button type="button" onClick={() => go('branches')}><Ic n="store" /> Shop / Branch</button>
               {canUsers && <button type="button" onClick={() => go('users')}><Ic n="shield" /> User &amp; Permission Access</button>}
               <div className="sep" />

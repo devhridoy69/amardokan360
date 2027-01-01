@@ -3,7 +3,7 @@
    refresh / browser reopen / PC restart with no internet still opens
    POS + Settings > Sync Failed. /api/ is NEVER cached: money data
    only syncs through the IndexedDB queue + server client_uuid check. */
-const CACHE = 'amardokan360-shell-v1';
+const CACHE = 'amardokan360-shell-v2';
 const SHELL = ['/', '/index.html', '/config.js', '/api-client.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))

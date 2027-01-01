@@ -10,9 +10,9 @@
   "name": "amardokan360-frontend",
   "private": true,
   "scripts": {
-    "sync-demo": "node scripts/sync-demo.mjs",
-    "dev": "node scripts/sync-demo.mjs && vite",
-    "build": "node scripts/sync-demo.mjs && vite build && cp dist/app.html dist/index.html",
+    "sync-ui": "node scripts/sync-ui.mjs",
+    "dev": "node scripts/sync-ui.mjs && vite",
+    "build": "node scripts/sync-ui.mjs && vite build && cp dist/app.html dist/index.html",
     "preview": "vite preview"
   },
   "type": "module",

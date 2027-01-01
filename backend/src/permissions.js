@@ -1,5 +1,5 @@
 'use strict';
-// Granular page permissions — same pages/actions as the demo Admin Panel.
+// Granular page permissions — same pages/actions as the Admin Panel.
 // v=view c=create e=edit d=delete p=print
 const PAGES={
  dashboard:{home:'v',selfdashboard:'v',branchdashboard:'v',dashcard_sales:'v',dashcard_profit:'v',dashcard_purchase:'v',dashcard_receive:'v',dashcard_expense:'v',dashcard_cashflow:'v',dashcard_invoice:'v',dashcard_soldqty:'v',dashcard_duecollection:'v',dashcard_supplierpayment:'v',dashcard_advance:'v',dashcard_return:'v',dashcard_deleted:'v',dashcard_opening:'v',dashcard_closing:'v',dashcard_stockqty:'v',dashcard_stockvalue:'v',dashcard_totalproduct:'v',dashcard_stockwarning:'v'},

@@ -1,4 +1,4 @@
-/* ===== AmarDokan360 — old demo design ported to React =====
+/* ===== AmarDokan360 — design =====
    Deep teal + green logo palette, Hind Siliguri, gradient sidebar,
    mint menu panel, glass topbar, pill buttons, white/light default. */
 :root{--teal:#159a78;--teal2:#35b558;--deep:#0f5f6b;--deep2:#14586a;--dark:#0f5f6b;
@@ -192,7 +192,7 @@ tfoot td{font-weight:800;background:#eaf6f0;color:#124b55}
  font-weight:800;flex:0 0 28px;color:var(--deep)}
 .qty-btn:hover{background:var(--mint)}
 
-/* ===== dashboard stat cards (old demo) ===== */
+/* ===== dashboard stat cards ===== */
 .kpis{grid-template-columns:repeat(4,1fr)}
 .stat{border-radius:20px;color:#fff;padding:20px;min-height:112px;display:flex;
  flex-direction:column;justify-content:space-between;box-shadow:0 14px 28px rgba(15,95,107,.16)}

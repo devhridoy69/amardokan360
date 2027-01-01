@@ -3227,73 +3227,35 @@ function dhakaStampLocal(){var o=dhakaParts();return o.year+"-"+o.month+"-"+o.da
 function fmtDate(s){if(!s)return"";var d=new Date(s+"T00:00:00");if(isNaN(d))return s;return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})}
 function uid(p){return p+"-"+Math.random().toString(36).slice(2,8)}
 var _seq=1000;function seq(){return ++_seq}
-/* ================= state (in-memory demo data) ================= */
+/* ================= state (empty until real API bootstrap) ================= */
 var EXP_CATS=["Ad Cost","Advertisement","Business Expense","Courier Expense","Delivery Charge","Domain & Hosting","Electricity Bill","Entertainment","Food Cost","Internet Bill","Marketing Cost","Mobile Recharge","Office Rent","Purchase Cost","Salary Expense","Software","Transport","Utility bill"];
 var S={
- shops:[{id:"shop-a",name:"Shop A",address:"Demo Market, Dhaka",mobile:"01XXX-400001",status:"Active"},{id:"shop-b",name:"Shop B",address:"Demo Road, Gazipur",mobile:"01XXX-400002",status:"Active"}],
+ shops:[],
  activeShopId:"all",
- business:{name:"লোকমান সুপার শপ",subtitle:"",email:"demo@example.com",mobile:"01740717154",address:"",currency:"৳",sender:"",stockWarn:0,backDate:"All",access:"Admin",posTheme:"Old",paperSize:"80mm",invTextShow:"Show Hide",invText:"",invNote:"Thank you for shopping with us.",logo:"",loyalty:{enabled:true,money:100,points:1,expiryDays:365,expiryDate:""}},
- accounts:[{id:"a1",name:"Cash",number:"",balance:25000,desc:""},{id:"a2",name:"Bkash",number:"01XXX-XXXXXX",balance:8200,desc:""},{id:"a3",name:"Nagad",number:"01XXX-XXXXXX",balance:5400,desc:""},{id:"a4",name:"Rocket",number:"01XXX-XXXXXX",balance:2100,desc:""},{id:"a5",name:"Bank",number:"XXXX-XXXX",balance:60000,desc:""}],
- customers:[{id:"c0",name:"Walk-in Customer",group:"General",type:"Retail",email:"",mobile:"",address:"",idcard:"",opening:0,point:0},
-  {id:"c1",name:"Demo Customer 1",group:"General",type:"Retail",email:"customer1@example.com",mobile:"01XXX-000001",address:"Demo Road, Dhaka",idcard:"",opening:500,point:12},
-  {id:"c2",name:"Demo Customer 2",group:"VIP",type:"Wholesale",email:"customer2@example.com",mobile:"01XXX-000002",address:"Demo Market, Chattogram",idcard:"",opening:0,point:30},
-  {id:"c3",name:"Demo Customer 3",group:"General",type:"Retail",email:"",mobile:"01XXX-000003",address:"Demo Lane, Khulna",idcard:"",opening:1200,point:5}],
- suppliers:[{id:"s1",name:"Demo Supplier 1",company:"Demo Supplier 1",proprietor:"Demo Proprietor 1",group:"Garments",type:"Garments",email:"supplier1@example.com",mobile:"01XXX-100001",address:"Demo Industrial Area",idcard:"",opening:3000,previousDue:3000},
-  {id:"s2",name:"Demo Supplier 2",company:"Demo Supplier 2",proprietor:"Demo Proprietor 2",group:"Fabric",type:"Fabric",email:"",mobile:"01XXX-100002",address:"Demo Market",idcard:"",opening:0,previousDue:0}],
- supplierGroups:[{id:"sg1",name:"Garments"},{id:"sg2",name:"Fabric"},{id:"sg3",name:"Accessories"},{id:"sg4",name:"Other"}],
- groups:[{id:"g1",name:"General",desc:"Regular customers"},{id:"g2",name:"VIP",desc:"VIP customers"},{id:"g3",name:"Wholesale",desc:"Wholesale buyers"}],
- prodGroups:[{id:"pg1",name:"T-Shirt"},{id:"pg2",name:"Shirt"},{id:"pg3",name:"Pant"},{id:"pg4",name:"Shoes"},{id:"pg5",name:"Accessories"},{id:"pg6",name:"Snacks"}],
+ business:{name:"লোকমান সুপার শপ",subtitle:"",email:"",mobile:"01740717154",address:"",currency:"৳",sender:"",stockWarn:0,backDate:"All",access:"Admin",posTheme:"Old",paperSize:"80mm",invTextShow:"Show Hide",invText:"",invNote:"Thank you for shopping with us.",logo:"",loyalty:{enabled:false,money:100,points:1,expiryDays:365,expiryDate:""}},
+ accounts:[],
+ customers:[{id:"c0",name:"Walk-in Customer",group:"General",type:"Retail",email:"",mobile:"",address:"",idcard:"",opening:0,point:0}],
+ suppliers:[],
+ supplierGroups:[],
+ groups:[],
+ prodGroups:[],
  units:[{id:"u1",name:"KG"},{id:"u2",name:"Pcs"},{id:"u3",name:"Grams"},{id:"u4",name:"Packet"},{id:"u5",name:"Bag"},{id:"u6",name:"Box"},{id:"u7",name:"ML"},{id:"u8",name:"L"}],
- products:[
-  {id:"p1",name:"Demo T-Shirt",code:"1001",group:"T-Shirt",supplier:"Demo Supplier 1",unit:"Pcs",alert:10,qty:120,purchaseQty:150,saleQty:30,damageQty:0,returnQty:0,buy:350,sell:650,desc:"Cotton t-shirt",variant:"",shops:{"shop-a":{qty:70,discount:0,discountUnit:"৳"},"shop-b":{qty:50,discount:0,discountUnit:"৳"}}},
-  {id:"p2",name:"Demo Formal Shirt",code:"1002",group:"Shirt",supplier:"Demo Supplier 1",unit:"Pcs",alert:10,qty:8,purchaseQty:60,saleQty:52,damageQty:0,returnQty:0,buy:700,sell:1250,desc:"Formal shirt",variant:"",shops:{"shop-a":{qty:8,discount:0,discountUnit:"৳"},"shop-b":{qty:0,discount:0,discountUnit:"৳"}}},
-  {id:"p3",name:"Demo Jeans Pant",code:"1003",group:"Pant",supplier:"Demo Supplier 2",unit:"Pcs",alert:10,qty:64,purchaseQty:80,saleQty:16,damageQty:1,returnQty:1,buy:900,sell:1650,desc:"Denim pant",variant:"",shops:{"shop-a":{qty:64,discount:0,discountUnit:"৳"}}},
-  {id:"p4",name:"Demo Sneakers",code:"1004",group:"Shoes",supplier:"Demo Supplier 2",unit:"Pcs",alert:5,qty:3,purchaseQty:40,saleQty:37,damageQty:0,returnQty:0,buy:1400,sell:2450,desc:"Running shoes",variant:"",shops:{"shop-a":{qty:0,discount:0,discountUnit:"৳"},"shop-b":{qty:3,discount:0,discountUnit:"৳"}}},
-  {id:"p5",name:"Demo Cap",code:"1005",group:"Accessories",supplier:"Demo Supplier 1",unit:"Pcs",alert:10,qty:90,purchaseQty:100,saleQty:10,damageQty:0,returnQty:0,buy:180,sell:380,desc:"Cap",variant:"",shops:{"shop-a":{qty:45,discount:0,discountUnit:"৳"},"shop-b":{qty:45,discount:0,discountUnit:"৳"}}},
-  {id:"p6",name:"Pran Chips",code:"1006",group:"Snacks",supplier:"Demo Supplier 1",unit:"Pcs",alert:10,qty:50,purchaseQty:50,saleQty:0,damageQty:0,returnQty:0,buy:7,sell:10,desc:"Pran potato chips",variant:"",shops:{"shop-a":{qty:25,discount:2,discountUnit:"৳"},"shop-b":{qty:25,discount:2,discountUnit:"৳"}}}],
- incomeCats:[{id:"ic1",name:"COD"},{id:"ic2",name:"Expense"},{id:"ic3",name:"Founder"},{id:"ic4",name:"sale"}],
+ products:[],
+ incomeCats:[],
  expenseCats:EXP_CATS.map(function(n,i){return{id:"ec"+i,name:n}}),
- expenseSubCats:[{id:"es1",cat:"Transport",name:"Rickshaw"},{id:"es2",cat:"Marketing Cost",name:"Facebook Ads"}],
- staff:[{id:"st1",shopId:"shop-a",name:"Demo Staff 1",empId:"EMP-01",dept:"Sales",desig:"Sales Executive",join:monthStart(),mobile:"01XXX-200001",email:"staff1@example.com",address:"Demo Address",salary:22000,status:"Active"},
-  {id:"st2",shopId:"shop-b",name:"Demo Staff 2",empId:"EMP-02",dept:"Accounts",desig:"Accountant",join:monthStart(),mobile:"01XXX-200002",email:"staff2@example.com",address:"Demo Address",salary:28000,status:"Active"}],
- users:[
-  {id:"admin",userId:"admin",name:"Admin",contact:"demo@example.com",role:"Super Admin",shopId:"all",shopIds:["all"],status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","settings","logs"]},
-  {id:"manager001",userId:"manager001",name:"Demo Manager",contact:"01XXX-300001",role:"Manager",shopId:"shop-a",shopIds:["shop-a"],status:"Active",passwordSet:true,modules:["dashboard","accounts","invoice","crm","product","purchase","logs"]},
-  {id:"user001",userId:"user001",name:"Demo Staff 1",contact:"01XXX-300002",role:"Staff",shopId:"shop-b",shopIds:["shop-b"],status:"Active",passwordSet:true,modules:["dashboard","invoice","product"]}],
+ expenseSubCats:[],
+ staff:[],
+ users:[],
  roles:[{id:"sys-superadmin",slug:"superadmin",name:"Super Admin",baseRole:"Super Admin",isSystem:true,permissions:null},{id:"sys-admin",slug:"admin",name:"Admin",baseRole:"Admin",isSystem:true,permissions:null},
   {id:"sys-manager",slug:"manager",name:"Manager",baseRole:"Manager",isSystem:true,permissions:null},
   {id:"sys-staff",slug:"staff",name:"Staff",baseRole:"Staff",isSystem:true,permissions:null},
   {id:"sys-custom",slug:"custom",name:"Custom",baseRole:"Staff",isSystem:true,permissions:null}],
- currentUserId:"admin",logs:[],deletedReports:[],
+ currentUserId:"",logs:[],deletedReports:[],
  invoices:[],purchases:[],returns:[],recycle:[],editLog:[],exchanges:[],
  collections:[],expenses:[],transfers:[],loansReceive:[],loansReturn:[],supplierPayments:[],damages:[],
  staffPayments:[],salaries:[],attendance:[],
- pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],warehouses:[],warehouseStock:[],stockTransfers:[],deliveryMen:[],cashierShifts:[],advanceBookings:[],racks:[],productRacks:[],customBarcodes:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:"Demo balance"
+ pointHistory:[],drafts:[],barcodeHistory:[],stockUpdates:[],discountUpdates:[],warehouses:[],warehouseStock:[],stockTransfers:[],deliveryMen:[],cashierShifts:[],advanceBookings:[],racks:[],productRacks:[],customBarcodes:[],defaultAccount:"Cash",defaultCustomer:"Walk-in Customer",smsBalance:""
 };
-(function seed(){
- var t=today(),ms=monthStart();
- function inv(no,date,cust,items,disc,pay,shopId){var lt=items.reduce(function(a,i){return a+i.price*i.qty},0);var bill=lt-disc;
-  return{id:uid("inv"),shopId:shopId||"shop-a",no:no,date:date,customer:cust,pointEarned:cust==="Walk-in Customer"?0:Math.floor(bill/100),contact:(S.customers.filter(function(c){return c.name===cust})[0]||{}).mobile||"",group:"General",user:"Admin",items:items,prevDue:0,discount:disc,transport:0,vat:0,lineTotal:lt,totalBill:bill,payment:pay,due:bill-pay,account:"Cash",note:""}}
- S.invoices.push(inv("INV-1001",t,"Demo Customer 1",[{name:"Demo T-Shirt",code:"1001",desc:"Cotton t-shirt",price:650,qty:2,buy:350},{name:"Demo Cap",code:"1005",desc:"Cap",price:380,qty:1,buy:180}],80,1500,"shop-a"));
- S.invoices.push(inv("INV-1002",t,"Walk-in Customer",[{name:"Demo Jeans Pant",code:"1003",desc:"Denim pant",price:1650,qty:1,buy:900}],0,1650,"shop-a"));
- S.invoices.push(inv("INV-1004",t,"Walk-in Customer",[{name:"Pran Chips",code:"1006",desc:"Pran potato chips (Discounted price)",price:8,qty:5,buy:7},{name:"Demo Cap",code:"1005",desc:"Cap",price:380,qty:1,buy:180}],0,420,"shop-b"));
- S.invoices.push(inv("INV-1003",ms,"Demo Customer 2",[{name:"Demo Formal Shirt",code:"1002",desc:"Formal shirt",price:1250,qty:4,buy:700},{name:"Demo Sneakers",code:"1004",desc:"Running shoes",price:2450,qty:1,buy:1400}],250,5000,"shop-b"));
- var pur=inv("PUR-1001",ms,"Demo Supplier 1",[{name:"Demo T-Shirt",code:"1001",desc:"Cotton t-shirt",price:350,qty:50,buy:350}],0,15000,"shop-a");pur.supplier="Demo Supplier 1";pur.challan="CH-01";S.purchases.push(pur);
- S.collections.push({id:uid("col"),shopId:"shop-a",customer:"Demo Customer 1",date:t,category:"sale",account:"Cash",amount:600,desc:"Due collection"});
- S.collections.push({id:uid("col"),shopId:"shop-b",customer:"Demo Customer 2",date:ms,category:"COD",account:"Bkash",amount:2200,desc:"COD receive"});
- S.expenses.push({id:uid("exp"),shopId:"shop-a",date:t,account:"Cash",desc:"Shop transport",amount:450,category:"Transport"});
- S.expenses.push({id:uid("exp"),shopId:"shop-b",date:ms,account:"Cash",desc:"Internet bill",amount:1200,category:"Internet Bill"});
- S.expenses.push({id:uid("exp"),shopId:"shop-a",date:ms,account:"Bank",desc:"Office rent",amount:15000,category:"Office Rent"});
- S.transfers.push({id:uid("tr"),shopId:"shop-a",date:ms,from:"Cash",to:"Bank",method:"",amount:10000,desc:"Cash deposit",ref:""});
- S.supplierPayments.push({id:uid("sp"),shopId:"shop-a",supplier:"Demo Supplier 1",date:ms,account:"Bank",amount:5500,desc:"Purchase payment",category:"Purchase",sub:""});
- S.damages.push({id:uid("dm"),shopId:"shop-a",product:"Demo Jeans Pant",date:ms,qty:1,user:"Admin",desc:"Damaged in store"});
- var mn=dhakaMonthName(),yr=today().slice(0,4);
- S.staffPayments.push({id:uid("stp"),shopId:"shop-a",staff:"Demo Staff 1",date:ms,month:mn,year:yr,category:"Salary",account:"",amount:22000,desc:"Monthly salary",desig:"Sales Executive"});
- S.salaries.push({id:uid("sal"),shopId:"shop-a",staff:"Demo Staff 1",month:mn,year:yr,salary:22000});
- S.salaries.push({id:uid("sal"),shopId:"shop-b",staff:"Demo Staff 2",month:mn,year:yr,salary:28000});
- S.attendance.push({id:uid("at"),shopId:"shop-a",staff:"Demo Staff 1",date:t,status:"Present"});
- S.attendance.push({id:uid("at"),shopId:"shop-b",staff:"Demo Staff 2",date:t,status:"Present"});
-})();
 
 /* ================= multi-shop helpers ================= */
 function ensureShops(p){if(!p.shops)p.shops={};if(!Object.keys(p.shops).length&&S.shops.length)p.shops[S.shops[0].id]={qty:+p.qty||0,discount:0,discountUnit:"৳"};return p.shops}
@@ -3355,7 +3317,7 @@ function scopedRows(rows){var a=activeShopId();
   var ids=userAssignedShopIds();
   return rows.filter(function(r){return ids.indexOf(r.shopId||operatingShopId())>=0})}
  return rows.filter(function(r){return (r.shopId||operatingShopId())===a})}
-function branchRows(rows,shopId){return rows.filter(function(r){return (r.shopId||"shop-a")===shopId})}
+function branchRows(rows,shopId){return rows.filter(function(r){return String(r.shopId||"")===String(shopId)})}
 /* Master entity (customer/supplier/account) visibility: global
    (no shopId) or an assigned branch — never another branch's row,
    even if stale local data still holds it. */
@@ -3367,7 +3329,7 @@ function userBranchLabel(u){if(!u)return "—";if(userAllBranches(u))return "All
 function branchStockQty(p,shopId){var e=shopEntry(p,shopId);return e?+e.qty||0:0}
 /* Advance-booking reserve: physical stock minus booked booking qty.
    Server sends reserved_qty (authoritative, POS-only users included);
-   local/demo bookings are summed here. Reports/stock-update keep
+   offline bookings are summed here. Reports/stock-update keep
    physical branchStockQty; POS/exchange/transfer/damage use available. */
 function branchReservedQty(p,shopId){var e=shopEntry(p,shopId);
  var local=(S.advanceBookings||[]).filter(function(b){return b.status==="booked"&&String(b.shopId)===String(shopId)}).reduce(function(a,b){return a+(b.items||[]).filter(function(i){return String(i.productId)===String(p.id)}).reduce(function(x,i){return x+(+i.qty||0)},0)},0);
@@ -3419,12 +3381,16 @@ function addStockEntries(p,entries,discountAmt){
 function productBranchStockRows(p,shops){
  return (shops||userAllowedShops()).map(function(sh){var e=p.shops?p.shops[sh.id]:null;
   return{shop:sh,entry:e||null,qty:e?+e.qty||0:null}})}
-/* demo persistence: changes survive reload on the same browser */
-var DEMO_KEY="amardokan360-demo-v3";
+/* Local state persistence: only the real API session shell/preferences.
+   The old demo key is always purged and never read. */
+var STATE_KEY="amardokan360-state-v1";
+var OLD_DEMO_KEY="amardokan360-demo-v3";
 var _saveWarnAt=0;
-function persistDemo(){
+function persistState(){
+ try{localStorage.removeItem(OLD_DEMO_KEY)}catch(e){}
  if(typeof SESSION_AUTH!=="undefined"&&!SESSION_AUTH){
-  try{localStorage.removeItem(DEMO_KEY)}catch(e){} return true}
+  try{localStorage.removeItem(STATE_KEY)}catch(e){} return true}
+ if(!(window.AD360&&AD360.api))return true; /* no API layer: persist nothing */
  try{var data=S;
   if(window.AD360&&AD360.api){/* API mode: server is the truth, so do not
      persist business data (invoices, customers, buy prices, salaries,
@@ -3436,7 +3402,7 @@ function persistDemo(){
    data.defaultCustomer=S.defaultCustomer;data.barcodeHistory=S.barcodeHistory||[];
    var me=S.users.filter(function(u){return u.id===S.currentUserId})[0];
    data.users=me?[me]:[];data.roles=[]}
-  localStorage.setItem(DEMO_KEY,JSON.stringify(data,function(k,v){
+  localStorage.setItem(STATE_KEY,JSON.stringify(data,function(k,v){
   return (k==="__proto__"||k==="constructor"||k==="prototype"||/^(password|pass|token|secret|apiKey|api_key)$/i.test(k))?undefined:v}));return true}catch(e){
  var now=Date.now();if(now-_saveWarnAt>30000){_saveWarnAt=now;
   if(typeof toast==="function")toast("Warning: data could not be saved in this browser (storage full). Export/backup now, then free space.")}
@@ -3486,20 +3452,20 @@ function expireLoyaltyPoints(){var changed=0,t=today();
    pointHistoryAdd(cust,-expired,"Expired","Point expiry date passed")}});
  return changed}
 function customerPointBalance(cust){expireLoyaltyPoints();return cust?+cust.point||0:0}
-function migrateDemoState(){
+function migrateState(){
  ["warehouses","warehouseStock","stockTransfers","cashierShifts","advanceBookings","racks","productRacks","staff","attendance","staffPayments"].forEach(function(k){if(!Array.isArray(S[k]))S[k]=[]});
- if(!Array.isArray(S.shops)||!S.shops.length)S.shops=[{id:"shop-a",name:"Shop A",address:"",mobile:"",status:"Active"}];
+ if(!Array.isArray(S.shops))S.shops=[];
  S.shops.forEach(function(sh){sh.address=sh.address||"";sh.mobile=sh.mobile||"";sh.status=sh.status||"Active"});
- (S.users||[]).forEach(function(u){if(["Admin","Super Admin"].includes(u.role))u.shopId="all";else if(!shopById(u.shopId))u.shopId=S.shops[0].id});
- (S.staff||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops[0].id});
+ (S.users||[]).forEach(function(u){if(["Admin","Super Admin"].includes(u.role))u.shopId="all";else if(!shopById(u.shopId))u.shopId=S.shops.length?S.shops[0].id:""});
+ (S.staff||[]).forEach(function(r){if(!shopById(r.shopId))r.shopId=S.shops.length?S.shops[0].id:""});
  ["invoices","purchases","returns","recycle","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","logs","pointHistory","drafts","barcodeHistory","stockUpdates","discountUpdates","roles"].forEach(function(k){
-  (S[k]||[]).forEach(function(r){if(r&&!shopById(r.shopId))r.shopId=S.shops[0].id})});
+  (S[k]||[]).forEach(function(r){if(r&&!shopById(r.shopId)&&S.shops.length)r.shopId=S.shops[0].id})});
  (S.products||[]).forEach(function(p){ensureShops(p);syncProductQty(p);
   /* Discount Amount (formerly Variation Price): migrate old value; otherwise derive a common branch discount */
   if(p.discountAmount==null){var ds=Object.keys(p.shops).map(function(k){return p.shops[k]}).filter(function(e){return e&&e.discountUnit!=="%"&&+e.discount>0}).map(function(e){return +e.discount});
    p.discountAmount=+p.variantPrice||(ds.length&&ds.every(function(x){return x===ds[0]})?ds[0]:0)}
   p.discountAmount=Math.min(maxDiscount(p.sell,p.buy),Math.max(0,+p.discountAmount||0));delete p.variantPrice});
- if(!Array.isArray(S.supplierGroups)||!S.supplierGroups.length)S.supplierGroups=[{id:"sg1",name:"Garments"},{id:"sg2",name:"Fabric"},{id:"sg3",name:"Accessories"},{id:"sg4",name:"Other"}];
+ if(!Array.isArray(S.supplierGroups))S.supplierGroups=[];
  (S.suppliers||[]).forEach(function(r){r.company=r.company||r.name||"";r.proprietor=r.proprietor||"";r.group=r.group||r.type||"";if(r.opening==null)r.opening=+r.previousDue||0;r.previousDue=+r.opening||0;if(!r.name)r.name=r.company||r.proprietor});
  (S.suppliers||[]).forEach(function(r){if(r.group&&!S.supplierGroups.some(function(g){return g.name===r.group}))S.supplierGroups.push({id:uid("sg"),name:r.group})});
  if(!Array.isArray(S.groups))S.groups=[];
@@ -3509,7 +3475,7 @@ function migrateDemoState(){
  if(S.business){delete S.business.receiptTemplates;delete S.business.defaultReceiptTemplateId}
  if(S.activeShopId!=="all"&&!shopById(S.activeShopId))S.activeShopId="all";
  if(S.business&&S.business.name==="AmarDokan360"&&S.business.mobile==="01XXX-XXXXXX"){S.business.name="লোকমান সুপার শপ";S.business.mobile="01740717154";S.business.address=""}
- /* sync migration for seed / pre-sync-core saved data (idempotent via flags) */
+ /* sync migration for pre-sync-core saved real data (idempotent via flags) */
  (S.invoices||[]).forEach(function(r){if(r.pointEarned==null)r.pointEarned=isWalkInCustomer(r.customer)?0:pointsForBill(r.totalBill)});
  (S.damages||[]).forEach(function(r){if(!r.user)r.user="Admin"});
  (S.collections||[]).slice().sort(function(a,b){return String(a.date).localeCompare(String(b.date))})
@@ -3520,15 +3486,15 @@ function migrateDemoState(){
   if(bal>0&&!(S.pointHistory||[]).some(function(h){return h.customer===c.name}))
    pointHistoryAdd(c,bal,"Opening","Opening point balance")});
 }
-function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw||raw.length>8000000)return;
+function loadState(){try{localStorage.removeItem(OLD_DEMO_KEY);var raw=localStorage.getItem(STATE_KEY);if(!raw||raw.length>8000000)return;
  var saved=sanitizeLoadedValue(JSON.parse(raw));
  if(!isPlainObject(saved))return;
- var seed=S,clean={};Object.keys(seed).forEach(function(k){if(Object.prototype.hasOwnProperty.call(saved,k))clean[k]=saved[k]});
- S=Object.assign({},seed,clean);
+ var empty=S,clean={};Object.keys(empty).forEach(function(k){if(Object.prototype.hasOwnProperty.call(saved,k))clean[k]=saved[k]});
+ S=Object.assign({},empty,clean);
  ["shops","accounts","customers","suppliers","supplierGroups","groups","prodGroups","units","products","incomeCats","expenseCats","expenseSubCats","staff","users","logs","invoices","purchases","returns","recycle","editLog","exchanges","collections","expenses","transfers","loansReceive","loansReturn","supplierPayments","damages","staffPayments","salaries","attendance","pointHistory","drafts","barcodeHistory","stockUpdates","discountUpdates"].forEach(function(k){
-  if(!Array.isArray(S[k]))S[k]=Array.isArray(seed[k])?seed[k]:[]});
- if(!S.business||typeof S.business!=="object")S.business=seed.business;
- else S.business=Object.assign({},seed.business,S.business);
+  if(!Array.isArray(S[k]))S[k]=Array.isArray(empty[k])?empty[k]:[]});
+ if(!S.business||typeof S.business!=="object")S.business=empty.business;
+ else S.business=Object.assign({},empty.business,S.business);
  S.shops=S.shops.filter(function(sh){return isPlainObject(sh)&&sanitizeText(sh.id,80)&&sanitizeText(sh.name,200)});
  S.users=S.users.filter(function(u){return isPlainObject(u)&&sanitizeText(u.id,80)&&sanitizeText(u.userId,80)&&sanitizeText(u.name,200)}).map(function(u){
   u.role=["Super Admin","Admin","Manager","Staff"].indexOf(u.role)>=0?u.role:"Staff";
@@ -3537,13 +3503,11 @@ function loadDemoState(){try{var raw=localStorage.getItem(DEMO_KEY);if(!raw||raw
   Object.keys(u.permissions).forEach(function(r){u.permissions[r]=Array.isArray(u.permissions[r])?
    u.permissions[r].filter(function(a){return ["view","create","edit","delete","print","crossbranch","exchange","return"].indexOf(a)>=0}):[]});
   return u});
- if(!S.shops.length)S.shops=seed.shops;
- if(!S.users.length)S.users=seed.users;
  if(!S.users.some(function(u){return u.id===S.currentUserId&&u.status==="Active"}))
-  S.currentUserId=(S.users.filter(function(u){return u.status==="Active"})[0]||S.users[0]).id;
+  S.currentUserId=S.users.length?(S.users.filter(function(u){return u.status==="Active"})[0]||S.users[0]).id:"";
  if(S.activeShopId!=="all"&&!S.shops.some(function(sh){return sh.id===S.activeShopId}))S.activeShopId="all";
  if(S.business.logo&&!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(S.business.logo))S.business.logo="";
-}catch(e){try{console.warn("Saved data could not be loaded; demo data restored.",e)}catch(_){}}}
+}catch(e){try{console.warn("Saved data could not be loaded; starting with empty state.",e)}catch(_){}}}
 
 /* ================= modules / user access / activity logs ================= */
 var MODULES=[
@@ -3631,14 +3595,12 @@ function migrateUserPerms(u){
  else{u.shopIds=userShopIds(u);u.shopId=userShopId(u)}
  if(u.role==="Super Admin")u.permissions=allPerms();
  else if(!u.permissions){
-  if(u.id==="manager001")u.permissions=presetPerms("manager");
-  else if(u.id==="user001")u.permissions=presetPerms("staff");
-  else{var o={},all=allPerms();(u.modules||[]).forEach(function(k){(PERM_PAGES[k]||[]).forEach(function(p){o[p[0]]=all[p[0]].slice()})});u.permissions=o}}
+  {var o={},all=allPerms();(u.modules||[]).forEach(function(k){(PERM_PAGES[k]||[]).forEach(function(p){o[p[0]]=all[p[0]].slice()})});u.permissions=o}}
  if(!["Admin","Super Admin"].includes(u.role)&&u.permissions){delete u.permissions.adminpanel;delete u.permissions.serverinfo}
  u.modules=modulesFromPerms(u.permissions)}
-loadDemoState();
+loadState();
 S.users.forEach(migrateUserPerms);
-migrateDemoState();
+migrateState();
 initSecuritySession();
 function hasTick(route,action,user){var u=user||currentUser();if(!u)return false;
  var p=(u.permissions||{})[route];return !!p&&p.indexOf(action)>=0}
@@ -3720,22 +3682,21 @@ function plusAllowed(handler){if(!handler)return true;var h=String(handler);
  ["spPlus('category')","expensehead","create"],["addAccountModal","newaccount","create"],["spPlus('account')","newaccount","create"],
  ["addCustomerModal","newcustomer","create"],["addSupplierModal","supplier","create"],["spPlus('supplier')","supplier","create"]];
  for(var i=0;i<map.length;i++)if(h.indexOf(map[i][0])>=0)return can(map[i][1],map[i][2]);return true}
-/* ===== session security: explicit logout gate (frontend demo only) ===== */
-var SESSION_AUTH=true;
+/* ===== session security: closed until real API bootstrap/snapshot ===== */
+var SESSION_AUTH=false;
 function sessionStore(k,v){try{if(v===undefined)return sessionStorage.getItem(k);
  if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){return null}}
 function writeSession(){sessionStore("ad360-session",JSON.stringify({userId:S.currentUserId}))}
 function startSession(){SESSION_AUTH=true;
  sessionStore("ad360-logged-out",null);writeSession()}
 function markLoggedOut(){SESSION_AUTH=false;DRAFT=null;
- try{localStorage.removeItem(DEMO_KEY)}catch(e){}
+ try{localStorage.removeItem(STATE_KEY);localStorage.removeItem(OLD_DEMO_KEY)}catch(e){}
  sessionStore("ad360-session",null);sessionStore("ad360-logged-out","1");
  if(typeof closeModal==="function")closeModal();if(typeof stopScanner==="function")stopScanner()}
 function initSecuritySession(){
- if(sessionStore("ad360-logged-out")==="1"){SESSION_AUTH=false;return}
- try{var raw=sessionStore("ad360-session"),sess=raw?JSON.parse(raw):null;
-  if(sess&&sess.userId===S.currentUserId){SESSION_AUTH=true;return}}catch(e){}
- startSession()}
+ /* Never auto-authenticate from local state. api-client opens the
+    session only after a validated bootstrap or real offline snapshot. */
+ SESSION_AUTH=false}
 function loginGuard(key){try{var all=JSON.parse(localStorage.getItem("ad360-login-guard")||"{}");
  return isPlainObject(all)&&isPlainObject(all[key])?all[key]:{count:0,until:0}}catch(e){return{count:0,until:0}}}
 function loginGuardSave(key,g){try{var all=JSON.parse(localStorage.getItem("ad360-login-guard")||"{}");
@@ -3776,7 +3737,7 @@ function logActivity(module,action,details,user){
  S.logs.unshift({id:uid("log"),shopId:["Admin","Super Admin"].includes(u.role)?activeShopId():userShopId(u),ts:Date.now(),userId:u.userId||u.id,userName:u.name,role:u.role||"",module:module,action:action,details:String(details||"")});
  if(S.logs.length>500)S.logs.length=500;
 }
-/* No demo/seed logs: Logs show real audit rows only. */
+/* Logs show real audit rows only. */
 /* theme (in-memory app state; first load follows device setting) */
 var THEME=(typeof document!=="undefined"&&document.documentElement.getAttribute("data-theme")==="dark")?"dark":"light";
 var COLOR_THEMES=[
@@ -4561,7 +4522,7 @@ function sum(rows,k){return rows.reduce(function(a,r){return a+(+r[k]||0)},0)}
 /* ===== Server full aggregates (bootstrap totals) =====
    Detail lists are LIMIT 200 for display; totals must never derive
    from them. aggSum sums SQL-grouped rows over ALL records for the
-   given date/branch/filter. Returns null in demo mode (no totals),
+   given date/branch/filter. Returns null before bootstrap totals load,
    so callers fall back to local rows only then.
    opt.branch: undefined = active branch scope, "" = all allowed
    branches, otherwise that branch id. Global rows (branch_id null,
@@ -4706,7 +4667,7 @@ function dashRangeDates(preset,f){var t=today();f=f||{};
 /* Opening = account opening balances + ledger net before range start;
    Closing = Opening + ledger net inside range. Server mode reads the
    single cash ledger daily series from bootstrap (branch-scoped, global
-   account/ledger rows included in every branch view); demo mode derives
+   account/ledger rows included in every branch view); offline snapshot mode derives
    the same from account balances + cashEvents so statement reconciles. */
 /* Per-account balance with Opening Balance anchoring: an opening
    entry dated D sets that account's balance at D; ledger before D
@@ -4886,7 +4847,7 @@ function renderHome(){
  var topProd=Object.keys(prodMap).map(function(k){return{name:k,qty:prodMap[k]}}).sort(function(a,b){return b.qty-a.qty}).slice(0,10);
  var maxQ=Math.max(1,Math.max.apply(null,topProd.map(function(p){return p.qty}).concat([1])));
  var bars=topProd.map(function(p,i){var h=Math.round(p.qty/maxQ*170);var x=46+i*54;
-  return '<rect x="'+x+'" y="'+(200-h)+'" width="36" height="'+h+'" rx="4" fill="#262626"/><text x="'+(x+18)+'" y="'+(192-h)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#111111">'+p.qty+'</text><text x="'+(x+18)+'" y="220" text-anchor="middle" font-size="10.5" fill="#666666">'+esc(p.name.replace("Demo ",""))+'</text>'}).join("");
+  return '<rect x="'+x+'" y="'+(200-h)+'" width="36" height="'+h+'" rx="4" fill="#262626"/><text x="'+(x+18)+'" y="'+(192-h)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#111111">'+p.qty+'</text><text x="'+(x+18)+'" y="220" text-anchor="middle" font-size="10.5" fill="#666666">'+esc(p.name)+'</text>'}).join("");
  var grid=[0,0.25,0.5,0.75,1].map(function(f){var y=200-f*170;return '<line x1="40" x2="580" y1="'+y+'" y2="'+y+'" stroke="#e5e5e5"/><text x="34" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="#737373">'+(f*maxQ).toFixed(1)+'</text>'}).join("");
  var tabs=["Today","Monthly","Total","Total Stock","Stock Warning"];
  var _quick=[["today","Today"],["7","Last 7 Days"],["30","Last 30 Days"],["month","This Month"],["all","All"]];
@@ -5504,7 +5465,7 @@ REPORTS.expensecatreport={title:"Expense Categories",icon:"chart",reportTitle:"E
    Total row reconciles with the dashboard Opening/Closing cards for the
    same branch scope + date range. Server mode reads bootstrap
    balance_rows (cash_ledger grouped by date/branch/account/type);
-   demo mode derives the same from cashEvents. */
+   offline snapshot mode derives the same from cashEvents. */
 function balanceCat(type){
  if(["sale","collection","exchange_payment","collection_delete","Invoice Payment","Collection"].indexOf(type)>=0)return "receive";
  if(["expense","expense_delete","Expense"].indexOf(type)>=0)return "expense";
@@ -7970,7 +7931,7 @@ function renderMultiStock(){
     attrs:'id="ms-stock-check-'+sh.id+'" onchange="App.msToggle(\'stock\','+jsArg(sh.id)+',this.checked);App.shopSelectCount(\'ms-stock-shops\')" aria-label="Select '+esc(sh.name)+'"',
     statusHtml:shopStatusHtml(p,sh),
     extraHtml:'<label class="fl">Add Quantity — '+esc(sh.name)+'</label>'+
-     '<input class="in" id="ms-qty-'+sh.id+'" type="number" min="0" step="any" value="'+esc(qty)+'" placeholder="e.g. '+(sh.id==="shop-b"?"20":"10")+'" oninput="App.msQty('+jsArg(sh.id)+',this.value)">'+
+     '<input class="in" id="ms-qty-'+sh.id+'" type="number" min="0" step="any" value="'+esc(qty)+'" placeholder="e.g. 10" oninput="App.msQty('+jsArg(sh.id)+',this.value)">'+
      '<div class="helper" id="ms-preview-'+sh.id+'" data-current="'+cur+'">'+(e?"Current stock: "+num(cur):"This product is not in this shop yet — enter a quantity to create an entry.")+(qty&&+qty>0?" · New stock: "+num(cur+(+qty)):"")+'</div>'};
   })});
  var body=msLockNoteHtml()+msMessagesHtml(st.messages)+productPickerHtml("stock",st,p)+shops+
@@ -8162,9 +8123,9 @@ async function modApi(path,body,method){
       '<p style="margin:0 0 10px">'+esc(e.message)+'</p><p style="margin:12px 0 0;color:#666">Press <b>Esc</b> to close this message. Nothing was saved or changed.</p><div class="modalfoot"><button type="button" class="btn blue" onclick="App.closeModal()">OK, Fix Amount</button></div>',false,{dismissible:true});
      return "blocked"}
     if(e.code==="PERIOD_LOCKED"&&window.openModal){openModal("Period is locked",'<p class="helper" id="locked-msg"></p><div class="modalfoot"><button type="button" class="btn" onclick="App.closeModal()">OK</button></div>');var _le=document.getElementById("locked-msg");if(_le)_le.textContent=e.message}else toast(e.message||"Save failed");return "blocked"}}
- return null; /* demo mode: caller applies local logic */
+ toast("API DOWN — no server connection.");return "blocked"; /* no API layer: never apply local-only logic */
 }
-function modDone(msg){persistDemo();render(false);toast(msg)}
+function modDone(msg){persistState();render(false);toast(msg)}
 function modStatusAction(page,kind,row){
  if(!canAny(page,["edit","delete"]))return "";
  var inactive=row.status==="Inactive";
@@ -10782,7 +10743,7 @@ var App={
  draftDelete:function(id){if(!can("draftlist","delete"))return denyPerm("draftlist","delete");var d=(S.drafts||[]).filter(function(x){return x.id===id})[0];if(!d)return;
   confirmModal("Cancel held draft — "+d.party+", "+(d.items||[]).length+" item(s), total ৳"+money(draftTotal(d))+"? Held stock will go back. No money was taken, so no account will change.",function(){
    if(d.kind!=="purchase")(d.items||[]).forEach(function(i){var _pp=S.products.filter(function(x){return x.name===i.name})[0];if(_pp)adjustBranchStock(_pp,+i.qty||0,d.shopId)});
-   S.drafts=S.drafts.filter(function(x){return x.id!==id});persistDemo();
+   S.drafts=S.drafts.filter(function(x){return x.id!==id});persistState();
    if(window.DRAFT&&DRAFT.draftId===id){var _dk=DRAFT.kind||"sale",_ds=DRAFT.shopId;DRAFT=newDraft(_dk);if(_ds)DRAFT.shopId=_ds;FORM_RESET_PENDING=true}
    logActivity("invoice","Delete","Draft cancelled — "+d.party+", ৳"+money(draftTotal(d))+" (held stock released, no money moved)");
    toast("Draft cancelled — held stock released");render(false)})},
@@ -10794,7 +10755,7 @@ var App={
     :cb?{name:cb.name,code:cb.code,price:Math.max(0,(+cb.price||0)-(+cb.discount||0)),discount:+cb.discount||0,originalPrice:+cb.price||0}
     :{name:h.name,code:h.code,price:null};
    labels=[];for(var i=0;i<Math.max(1,+h.qty||1);i++)labels.push(Object.assign({},one))}
-  recordBarcodeHistory(labels,h.size,h.type);persistDemo();
+  recordBarcodeHistory(labels,h.size,h.type);persistState();
   printHtml(labelsPrintHtml(labels,true,true,h.size),true);
   setTimeout(function(){render(false)},400)},
  lastInvoicePrint:function(){if(!can("invoicelist","print"))return denyPerm("invoicelist","print");
@@ -11151,7 +11112,7 @@ var App={
   S.purchaseRequisitions=modArr("purchaseRequisitions").filter(function(x){
    return String(x.id)!==String(saved.id)});
   S.purchaseRequisitions.unshift(saved);
-  if(!r||!r.id)persistDemo();
+  if(!r||!r.id)persistState();
   var hu=ui("purchaserequisition");hu.q="";hu.start=today();hu.end=today();hu.page=1;
   REQ.items=[];REQ.productId="";REQ.customBarcodeId="";REQ.name="";
   REQ.code="";REQ.price=0;REQ.manual=false;REQ.qty=1;REQ.amount="";REQ.note="";
@@ -11160,9 +11121,9 @@ var App={
   if(printMode&&can("purchaserequisition","print"))
    printHtml(reqPrintHtml(saved,printMode==="pos"),true)},
  requisitionStatus:function(id,st){if(!can("purchaserequisition","edit"))return denyPerm("purchaserequisition","edit");
-  var r=modArr("purchaseRequisitions").filter(function(x){return String(x.id)===String(id)})[0];if(r)r.status=st;persistDemo();render(false)},
+  var r=modArr("purchaseRequisitions").filter(function(x){return String(x.id)===String(id)})[0];if(r)r.status=st;persistState();render(false)},
  requisitionDelete:function(id){if(!can("purchaserequisition","delete"))return denyPerm("purchaserequisition","delete");
-  S.purchaseRequisitions=modArr("purchaseRequisitions").filter(function(x){return String(x.id)!==String(id)});persistDemo();render(false);toast("Requisition deleted")},
+  S.purchaseRequisitions=modArr("purchaseRequisitions").filter(function(x){return String(x.id)!==String(id)});persistState();render(false);toast("Requisition deleted")},
  downloadBackup:function(){if(!can("backup","view"))return denyPerm("backup","view");
   if(window.AD360&&AD360.downloadBackup)return AD360.downloadBackup();
   toast("Backup is available from the live server only")},
@@ -11341,7 +11302,7 @@ var App={
    :"Auto payment is on — Payment follows Total Bill. Type a different amount for partial payment.";
   var ch=document.getElementById("inv-change");if(ch)ch.value=money(t.change)},
 
- setPaperSize:function(z){if(["58mm","80mm","A5","A4","Letter","Legal"].indexOf(z)<0)return;if(!can("newinvoice","view")&&!can("purchase","view"))return denyPerm("newinvoice","view");S.business.paperSize=z;persistDemo();if(window.AD360&&AD360.syncPreferences)AD360.syncPreferences();toast("Paper size: "+z+" — used for receipt preview; browser print auto-fits any paper")},
+ setPaperSize:function(z){if(["58mm","80mm","A5","A4","Letter","Legal"].indexOf(z)<0)return;if(!can("newinvoice","view")&&!can("purchase","view"))return denyPerm("newinvoice","view");S.business.paperSize=z;persistState();if(window.AD360&&AD360.syncPreferences)AD360.syncPreferences();toast("Paper size: "+z+" — used for receipt preview; browser print auto-fits any paper")},
  saveInvoice:function(kind,mode){if(kind==="sale")App.customerResolveForSave();syncDraft();var d=DRAFT;
   var _fr=kind==="purchase"?"purchase":"newinvoice",_lr=kind==="purchase"?"purchaseinvoicelist":"invoicelist";
   if(d.editId){if(!can(_fr,"edit")&&!can(_lr,"edit"))return denyPerm(_lr,"edit")}
@@ -11373,7 +11334,7 @@ var App={
      var _diff=(_newMap[nm]||0)-(_oldMap[nm]||0);
      if(_oldD&&_oldD.shopId!==d.shopId){adjustBranchStock(_pp,_oldMap[nm]||0,_oldD.shopId);adjustBranchStock(_pp,-(_newMap[nm]||0),d.shopId)}
      else if(_diff)adjustBranchStock(_pp,-_diff,d.shopId)})}
-   S.drafts=S.drafts.filter(function(x){return x.id!==_rec.id});S.drafts.unshift(_rec);persistDemo();
+   S.drafts=S.drafts.filter(function(x){return x.id!==_rec.id});S.drafts.unshift(_rec);persistState();
    logActivity(kind==="purchase"?"purchase":"invoice","Draft",(kind==="purchase"?"Purchase":"Invoice")+" draft saved — "+d.party+", "+d.items.length+" item, ৳"+money(draftTotal(_rec)));
    /* Draft stays in Draft Sales; POS/purchase form starts fully fresh
       (cart, customer/supplier, payment, discount all cleared). */
@@ -11879,14 +11840,14 @@ var App={
    var co=document.getElementById("bc-company");u.showCo=co?co.checked:false;
    sel.forEach(function(p){for(var j=0;j<qty2;j++)
     labels.push({name:p.name,code:p.code,price:bestPrice(p,operatingShopId()),discount:discountAmount(p,shopEntry(p,operatingShopId())),originalPrice:+p.sell||0,qr:!!u.bcQr})});
-   u.labels=labels;recordBarcodeHistory(labels,u.bcSize,u.bcQr?"QR Code":"Barcode");persistDemo();
+   u.labels=labels;recordBarcodeHistory(labels,u.bcSize,u.bcQr?"QR Code":"Barcode");persistState();
    logActivity("product","Barcode",(u.bcQr?"QR":"Barcode")+" labels created: "+labels.length+" ("+sel.map(function(p){return p.name}).join(", ")+" × "+qty2+", "+labelSize(u.bcSize).label+")");
    render(false);
    if(can(route,"print")){toast(labels.length+" labels ready — print opening");
     printHtml(labelsPrintHtml(labels,u.showCo,true,u.bcSize),true)}
    else toast(labels.length+" labels ready — Print permission required to print");
    return}
-  u.labels=labels;recordBarcodeHistory(labels,u.bcSize||"38x25","Barcode");persistDemo();logActivity("product","Barcode","Barcode labels created: "+labels.length+" ("+(labels[0]?labels[0].name:"")+")");render(false);toast(labels.length+" labels created")},
+  u.labels=labels;recordBarcodeHistory(labels,u.bcSize||"38x25","Barcode");persistState();logActivity("product","Barcode","Barcode labels created: "+labels.length+" ("+(labels[0]?labels[0].name:"")+")");render(false);toast(labels.length+" labels created")},
  chalanSearch:function(q){q=String(q||"").trim().toLowerCase();
   document.querySelectorAll(".chalan-row").forEach(function(row){
    row.hidden=!!q&&(row.getAttribute("data-search")||"").indexOf(q)<0})},
@@ -11930,7 +11891,7 @@ var App={
   var u=ui("chalanbarcode");u.bcSize=val("chalan-label-size")||"38x25";
   setLabelOrient(val("chalan-label-orient"));
   var co=document.getElementById("chalan-company");u.showCo=co?co.checked:true;
-  u.labels=labels;recordBarcodeHistory(labels,u.bcSize,"Challan Barcode");persistDemo();
+  u.labels=labels;recordBarcodeHistory(labels,u.bcSize,"Challan Barcode");persistState();
   logActivity("product","Barcode","Challan barcode labels printed: "+(r.challan||r.no)+" — "+labels.length+" labels");
   closeModal();render(false);toast(labels.length+" challan labels ready — print opening");
   printHtml(labelsPrintHtml(labels,u.showCo,true,u.bcSize),true)},
@@ -12029,7 +11990,7 @@ var App={
   var co=document.getElementById("lc-company"),pr=document.getElementById("lc-price");
   u.showCo=co?co.checked:true;u.showPrice=pr?pr.checked:true;u.cbSelected=c.id;u.lcQty=qty;u.lcSize=sizeKey;
   u.labels=Array.from({length:qty},function(){return{name:c.name,code:c.code,price:cbFinal(c),discount:+c.discount||0,originalPrice:+c.price||0}});
-  recordBarcodeHistory(u.labels,sizeKey,"Barcode");persistDemo();
+  recordBarcodeHistory(u.labels,sizeKey,"Barcode");persistState();
   logActivity("product","Barcode","Custom barcode labels generated: "+c.name+" × "+qty+" ("+labelSize(sizeKey).label+")");
   render(false);
   if(can("barcodecustom","print")){toast(qty+" labels ready — print opening");
@@ -12072,8 +12033,7 @@ var App={
   if(!to){toast("Select a recipient first");return}
   if(!text){toast("Write an SMS");return}
   var names=Array.prototype.map.call(document.querySelectorAll(".sms-to:checked"),function(x){return x.value}).join(", ");
-  logActivity("sms","SMS","SMS sent to "+to+" recipients: "+names+" (frontend demo)");
-  toast(to+" recipients (frontend only)")},
+  toast("API DOWN — no server connection.")},
  /* shop multi-select + product dropdown */
  shopSelectCount:function(id){var box=document.getElementById(id);if(!box)return;
   var boxes=box.querySelectorAll('input[type=checkbox]'),sel=box.querySelectorAll('input[type=checkbox]:checked');
@@ -12309,10 +12269,9 @@ var App={
   if(!requireAdmin("Delete Branch"))return false;
   if(!can("branches","delete"))return denyPerm("branches","delete"),false;
   if(!val("bd-password")){toast("Enter your password to delete this branch");return false}
-  /* Demo mode only — no server password exists to verify against.
-     In API mode api-client overrides this and the server checks the
-     password with bcrypt before deleting anything. */
-  App.applyDelBranch(id);return false},
+  /* api-client overrides this and the server checks the password
+     with bcrypt before deleting anything. Without it: fail closed. */
+  toast("API DOWN — no server connection.");return false},
  applyDelBranch:function(id){
   var r=shopById(id);if(!r)return;
   S.shops=S.shops.filter(function(sh){return sh.id!==id});
@@ -12761,7 +12720,7 @@ var App={
   if(!passwordStrength(nw).ok){toast("Enter a password (maximum 128 characters)");return false}
   if(nw!==cf){toast("Passwords do not match");return false}
   if(cur===nw){toast("New password must be different from current password");return false}
-  toast("Demo mode — password change works in API mode");return false},
+  toast("API DOWN — no server connection.");return false},
  resetPasswordModal:function(id){
   var r=S.users.filter(function(u){return u.id===id})[0];if(!r)return;
   if(!canManageTarget(r,"edit"))return denyPerm("users","edit");
@@ -12824,17 +12783,17 @@ var App={
      if(data.length>850000)data=cv.toDataURL("image/jpeg",0.75);
      if(data.length>850000||!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data)){toast("Logo is still too large after resizing — use a simpler image");input.value="";return}
      S.business.logo=data;
-     if(!persistDemo()){S.business.logo="";toast("Logo could not be saved — browser storage is full");input.value="";return}
+     if(!persistState()){S.business.logo="";toast("Logo could not be saved — browser storage is full");input.value="";return}
      applyLogoEverywhere();renderShell();if(window.AD360&&AD360.syncLogo)AD360.syncLogo();
-     logActivity("settings","Settings","Business logo updated");persistDemo();
+     logActivity("settings","Settings","Business logo updated");persistState();
      toast("Logo updated — header, sidebar, login, reports and receipt will use it");
     }catch(err){toast("Logo could not be processed — try another image")}
     input.value=""};
    img.src=reader.result};
   reader.readAsDataURL(file)},
  logoReset:function(){if(!can("businessinfo","edit"))return denyPerm("businessinfo","edit");
-  S.business.logo="";persistDemo();applyLogoEverywhere();renderShell();if(window.AD360&&AD360.syncLogo)AD360.syncLogo();
-  logActivity("settings","Settings","Business logo reset to default");persistDemo();
+  S.business.logo="";persistState();applyLogoEverywhere();renderShell();if(window.AD360&&AD360.syncLogo)AD360.syncLogo();
+  logActivity("settings","Settings","Business logo reset to default");persistState();
   toast("Default logo restored")},
  saveBusiness:function(e){e.preventDefault();if(!can("businessinfo","edit"))return denyPerm("businessinfo","edit"),false;var fd=new FormData(e.target);
   var _biz={};["name","subtitle","email","mobile","address","currency","stockWarn","backDate","access","posTheme","invTextShow","invText","invNote"].forEach(function(k){_biz[k]=sanitizeText(fd.get(k),k==="address"||k==="invNote"?1000:300,k==="address"||k==="invNote")});
@@ -12856,21 +12815,10 @@ var App={
  loginCaps:function(e){var n=document.getElementById("capsNote");if(n&&e.getModifierState)n.classList.toggle("on",!!e.getModifierState("CapsLock"))},
  loginError:function(msg){var n=document.getElementById("loginError");if(n){n.textContent=msg||"";n.classList.toggle("on",!!msg)}if(msg)toast(msg)},
  loginBusy:function(on){var b=document.getElementById("loginSubmit");if(!b)return;b.disabled=!!on;b.innerHTML=on?'<span class="loginspin" aria-hidden="true"></span><span>Please wait</span>':ic("lock")+'<span>Login</span>'},
- login:function(e){e.preventDefault();if(App._loginBusy)return false;var fd=new FormData(e.target);
-  var q=sanitizeText(fd.get("username"),60).toLowerCase();
-  var pass=String(fd.get("password")||"");
-  if(!q||!pass||pass.length>128){App.loginError("Enter your User ID and password.");return false}
-  App._loginBusy=true;App.loginBusy(true);App.loginError("");
-  var done=function(){App._loginBusy=false;App.loginBusy(false)};
-  var guard=loginGuard(q);
-  if(guard.until>Date.now()){done();App.loginError("Too many failed attempts. Please try again later.");return false}
-  var u=S.users.filter(function(x){return x.userId.toLowerCase()===q||x.name.toLowerCase()===q})[0];
-  if(!u||u.status!=="Active"){loginFailed(q);done();App.loginError("Invalid User ID or password.");var p=document.getElementById("loginPassword");if(p){p.value="";p.focus()}return false}
-  loginGuardSave(q,{count:0,until:0});try{sessionStorage.removeItem("ad360-session-expired")}catch(e){}
-  S.currentUserId=u.id;S.activeShopId=["Admin","Super Admin"].includes(u.role)?"all":userShopId(u);DRAFT=null;startSession();
-  logActivity("settings","Login",u.name+" ("+u.userId+") logged in — Branch: "+userBranchLabel(u),u);
-  toast("Welcome back, "+u.name);
-  location.hash="#/"+firstPermittedRoute();render(false);return false}
+ login:function(e){e.preventDefault();
+  /* Real API login is installed by api-client.js. Without it there
+     is no local/demo login — fail closed. */
+  App.loginError("API DOWN — no server connection.");return false}
 };
 function val(id){var el=document.getElementById(id);return el?el.value:""}
 function setText(id,t){var el=document.getElementById(id);if(el)el.textContent=t}
@@ -13306,7 +13254,7 @@ App.obSave=async function(){
  var r=await modApi(id?"/api/opening-balances/"+id:"/api/opening-balances",
   body,id?"PUT":"POST");
  if(r==="blocked")return;
- if(!r){ /* demo mode */
+ if(!r){ /* unreachable without API: modApi blocks first */
   var rows=modArr("openingBalances");
   var row={id:id||("ob"+Date.now()),shopId:String(body.branch_id),
    accountId:String(body.account_id||""),account:modAcctName(body.account_id),
@@ -13406,7 +13354,7 @@ App.posOpeningSave=async function(){
  if(isBossUser()&&u&&u.apiId!=null)body.salesman_user_id=+u.apiId;
  var r=await modApi("/api/opening-balances",body,"POST");
  if(r==="blocked")return;
- if(!r){ /* demo mode: keep the chip truthful locally */
+ if(!r){ /* unreachable without API: modApi blocks first */
   var rows=modArr("openingBalances");
   var row={id:"ob"+Date.now(),shopId:String(shopId),
    accountId:"",account:"Cash",type:"cash",date:today(),
@@ -14618,7 +14566,7 @@ App.qtSave=async function(printMode){
    items:JSON.parse(JSON.stringify(QT.items)),
    createdBy:currentUser().name,
    createdByUsername:currentUser().userId||currentUser().name};
-  modArr("quotations").unshift(saved);persistDemo()}
+  modArr("quotations").unshift(saved);persistState()}
  QT.items=[];QT.customer="";QT.customerId="";QT.phone="";QT.note="";
  render(false);toast("Quotation saved — "+saved.no);
  if(printMode&&can("quotationbill","print"))
@@ -14636,7 +14584,7 @@ App.qtDelete=function(id){
   var r=await modApi("/api/quotations/"+id,{}, "DELETE");
   if(r==="blocked")return;
   if(!r){S.quotations=modArr("quotations").filter(function(r2){
-    return String(r2.id)!==String(id)});persistDemo();render(false)}
+    return String(r2.id)!==String(id)});persistState();render(false)}
   toast("Quotation deleted")})};
 App.qtSelectPos=function(id){
  if(!can("quotationbill","edit"))return denyPerm("quotationbill","edit");
@@ -14955,7 +14903,7 @@ function render(scroll){
    '<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">Close</button></div>',true)}
  if(scroll!==false)window.scrollTo(0,0);
  secureInputs(document);
- persistDemo();
+ persistState();
 }
 window.App=App;
 document.getElementById("hamb").addEventListener("click",function(){var sb=document.getElementById("sidebar");

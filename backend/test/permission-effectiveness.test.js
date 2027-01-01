@@ -256,9 +256,9 @@ test('frontend: matrix layout order/renames, Lokman entry, Promo banner',
  const w=dom.window;
  try{
   w.eval(api);
-  for(let i=0;i<40&&w.eval('currentUser().userId')!=='lokman';i++)
+  for(let i=0;i<40&&w.eval('(currentUser()||{}).userId')!=='lokman';i++)
    await wait(250);
-  assert.equal(w.eval('currentUser().userId'),'lokman');
+  assert.equal(w.eval('(currentUser()||{}).userId'),'lokman');
   w.eval('startSession()'); // as after a real login
   // Lokman/Admin entry: Admin Panel + Users + Add User visible
   assert.equal(w.eval('canAccessRoute("adminpanel")'),true,

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { api, auth, backendUnreachable } from '../api';
+import { useState } from 'react';
+import { api, auth } from '../api';
 import BrandLogo from '../components/BrandLogo';
 
 export default function Login({ onLogin }) {
@@ -7,14 +7,6 @@ export default function Login({ onLogin }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  // Preview is offered only when no backend answers (standalone preview file).
-  const [previewAvailable, setPreviewAvailable] = useState(false);
-
-  useEffect(() => { backendUnreachable().then(setPreviewAvailable); }, []);
-
-  function openPreview() {
-    onLogin(auth.savePreview());
-  }
 
   async function submit(e) {
     e.preventDefault();
@@ -24,9 +16,8 @@ export default function Login({ onLogin }) {
       auth.save(data.token, data.user);
       onLogin(data.user);
     } catch (err) {
-      if (err.offline) setPreviewAvailable(true);
       setError(err.offline
-        ? 'Backend is offline. Use Open Preview below to see the demo.'
+        ? 'API DOWN — no server connection.'
         : (err.message || 'Login failed'));
     } finally { setBusy(false); }
   }
@@ -50,17 +41,6 @@ export default function Login({ onLogin }) {
           </div>
           <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
         </form>
-        {previewAvailable && (
-          <div style={{ marginTop: 16, textAlign: 'center' }}>
-            <button className="btn" type="button" onClick={openPreview}
-              style={{ width: '100%', padding: '12px 16px', fontSize: 16 }}>
-              ▶ Open Preview
-            </button>
-            <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }}>
-              Preview mode — demo data, no server needed.
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

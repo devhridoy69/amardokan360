@@ -1,6 +1,9 @@
 'use strict';
-/* Integration test against a real MariaDB (schema+seed+seed:users loaded).
-   Env: DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME JWT_SECRET */
+/* Integration test against a DISPOSABLE MariaDB test DB only.
+   Env: DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME JWT_SECRET
+        TEST_ADMIN_PASSWORD TEST_STAFF_PASSWORD (fixture users only) */
+if(!process.env.TEST_ADMIN_PASSWORD||!process.env.TEST_STAFF_PASSWORD)
+ throw new Error('Set TEST_ADMIN_PASSWORD and TEST_STAFF_PASSWORD for the disposable test DB');
 process.env.JWT_SECRET=process.env.JWT_SECRET||'integration-test-secret-at-least-32-chars';
 const assert=require('node:assert');
 const {buildApp}=require('../src/app');const {pool}=require('../src/db');
@@ -13,9 +16,9 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
   return{status:r.statusCode,body:r.json()};};
  const login=async(u,p)=>call('POST','/api/auth/login',null,{username:u,password:p});
  let r=await login('admin','wrong');ok('wrong password 401',r.status===401);
- r=await login('admin','admin123');ok('admin login',r.status===200&&r.body.token);
+ r=await login('admin',process.env.TEST_ADMIN_PASSWORD);ok('admin login',r.status===200&&r.body.token);
  const admin=r.body.token;ok('admin permissions all',!!r.body.user.permissions.adminpanel);
- r=await login('staff1','staff123');const staff=r.body.token;
+ r=await login('staff1',process.env.TEST_STAFF_PASSWORD);const staff=r.body.token;
  ok('staff login branch 2',r.body.user.branches[0].id===2);
  r=await call('GET','/api/users',staff);ok('staff blocked admin users 403',r.status===403);
  r=await call('GET','/api/products/barcode/1006?branch_id=1',staff);
@@ -1133,9 +1136,9 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('GET','/api/branches',admin);
  ok('branch still exists after wrong password',
   r.body.branches.some(b=>b.id===dbId));
- r=await call('DELETE','/api/branches/'+dbId,admin,{password:'admin123'});
+ r=await call('DELETE','/api/branches/'+dbId,admin,{password:process.env.TEST_ADMIN_PASSWORD});
  ok('empty branch delete with password',r.status===200);
- r=await call('DELETE','/api/branches/1',admin,{password:'admin123'});
+ r=await call('DELETE','/api/branches/1',admin,{password:process.env.TEST_ADMIN_PASSWORD});
  ok('branch with data delete blocked clear',r.status===400&&noGeneric(r));
  // Branch with an existing user can never be deleted: user must be
  // deleted/moved first, only then delete (with password) succeeds.
@@ -1144,12 +1147,12 @@ let pass=0;const ok=(name,cond)=>{assert.ok(cond,name);pass++;console.log('PASS'
  r=await call('POST','/api/users',admin,{username:'branchuser',password:'Branchuser123',
   full_name:'Branch User',role:'staff',branch_ids:[ubId],permissions:{home:['view']}});
  const buId=r.body.id||r.body.user?.id;
- r=await call('DELETE','/api/branches/'+ubId,admin,{password:'admin123'});
+ r=await call('DELETE','/api/branches/'+ubId,admin,{password:process.env.TEST_ADMIN_PASSWORD});
  ok('branch with existing user delete blocked with count',r.status===400
   &&/This branch has 1 user\(s\) — delete or move all users/.test(r.body.error.message));
  r=await call('PUT','/api/users/'+buId,admin,{branch_ids:[1]});
  ok('branch user moved to branch 1',r.status===200);
- r=await call('DELETE','/api/branches/'+ubId,admin,{password:'admin123'});
+ r=await call('DELETE','/api/branches/'+ubId,admin,{password:process.env.TEST_ADMIN_PASSWORD});
  ok('branch delete ok after user moved',r.status===200);
  r=await callDel('/api/users/'+buId,admin);
  ok('moved user cleanup delete',r.status===200);

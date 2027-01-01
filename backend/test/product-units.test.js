@@ -9,8 +9,8 @@ test("product units: migration seeds defaults idempotently",()=>{
  assert.ok(mig.includes("INSERT IGNORE INTO product_units"));
  for(const u of UNITS)assert.ok(mig.includes(`('${u}')`),u);
  assert.ok(!/DELETE|UPDATE|DROP/i.test(mig),"existing units preserved");
- const seed=read("database/seed.sql"),mig2=read("backend/src/migrate.js");
- for(const u of UNITS){assert.ok(seed.includes(`('${u}')`),u);assert.ok(mig2.includes(`('${u}')`),u);}
+ const mig2=read("backend/src/migrate.js");
+ for(const u of UNITS)assert.ok(mig2.includes(`('${u}')`),u);
 });
 test("product units: frontend defaults + bootstrap for product/purchase/POS users",()=>{
  const html=read("index.html");assert.equal(html,read("frontend/public/app.html"));

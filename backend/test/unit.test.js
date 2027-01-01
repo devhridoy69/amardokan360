@@ -118,7 +118,7 @@ test('login rate limit: 100/5min per IP, account lockout kept',()=>{
  // Per-account lockout security is unchanged.
  assert.ok(src.includes('cfg.loginMaxFails'));
  assert.ok(src.includes('locked_until'));});
-test('seed users: SEED_DEMO=0 never creates demo users',async()=>{
+test('initial Admin: env only, SEED_DEMO never creates users',async()=>{
  const {seedUsersIfEmpty}=require('../src/migrate');
  const log={info(){},warn(){},error(){}};
  const fakeConn=()=>{const inserts=[];
@@ -138,11 +138,11 @@ test('seed users: SEED_DEMO=0 never creates demo users',async()=>{
   assert.equal(userInserts.length,1);
   assert.equal(userInserts[0][1][0],'owner');
   assert.equal(userInserts[0][1][3],'superadmin');
-  // Explicit SEED_DEMO=1 still seeds the three demo users.
+  // SEED_DEMO=1 is ignored: no demo users, nobody without env Admin.
   process.env.SEED_DEMO='1';delete process.env.ADMIN_PASSWORD;
   delete process.env.ADMIN_USERNAME;
   conn=fakeConn();await seedUsersIfEmpty(conn,log);
-  assert.equal(conn.inserts.filter(([sql])=>sql.includes('INSERT INTO users')).length,3);
+  assert.equal(conn.inserts.filter(([sql])=>sql.includes('INSERT INTO users')).length,0);
  }finally{process.env={...saved};}});
 test('api-client: no ?api=/localStorage API override',()=>{
  const fs=require('node:fs');const path=require('node:path');
@@ -184,11 +184,7 @@ test('login enumeration: dummy bcrypt timing + no locked response',async()=>{
  assert.ok(!src.includes('Too many failed attempts'));
  assert.ok(!src.includes("'LOCKED'"));
  assert.ok(src.includes("message:'Invalid User ID or password'"));});
-test('seed-users script refuses production / non-demo env',()=>{
- const {execFileSync}=require('node:child_process');
- const run=env=>{try{execFileSync(process.execPath,
-   ['scripts/seed-users.js'],{cwd:require('path').join(__dirname,'..'),
-   env:{PATH:process.env.PATH,...env},stdio:'pipe'});return 0;}
-  catch(e){return e.status;}};
- assert.notEqual(run({NODE_ENV:'production',SEED_DEMO:'1'}),0);
- assert.notEqual(run({NODE_ENV:'development'}),0);});
+test('demo seed script removed',()=>{
+ const fs=require('node:fs');const path=require('node:path');
+ assert.equal(fs.existsSync(path.join(__dirname,'../scripts/seed-users.js')),false);
+ assert.equal(fs.existsSync(path.join(__dirname,'../../database/seed.sql')),false);});

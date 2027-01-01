@@ -1,6 +1,6 @@
 -- AmarDokan360 production schema — MariaDB 10.6+ ONLY (InnoDB, utf8mb4).
 -- Fresh install:  mariadb -u root -p < database/schema.sql
---                 mariadb -u root -p amardokan360 < database/seed.sql
+--                 (auto-migration then adds Main Branch + Cash + env Admin)
 -- Existing DB:    apply database/migrations/2026-12-19-backend-v2.sql instead.
 -- Optimized: composite indexes match API query patterns (branch+date+status,
 -- barcode, mobile, search), DECIMAL money, FK integrity, CHECK guards.

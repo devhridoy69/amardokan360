@@ -14,7 +14,7 @@ export function savedPrintProfile() {
   return PRINT_PROFILES[v] ? v : '80mm';
 }
 
-// Receipt, Lokman Super Shop style (from the demo sample), auto-scaled
+// Receipt, Lokman Super Shop style , auto-scaled
 // to the selected print profile.
 export default function Receipt({ invoice, branchName, username, onClose,
                                   profile: profileProp, onProfileChange }) {

@@ -1,9 +1,9 @@
 /* AmarDokan360 API client layer.
-   Keeps the approved demo UI/design; login + data + writes go through
-   the Node/MariaDB API. If the API is DOWN there is NO demo fallback:
+   Login + data + writes go through the Node/MariaDB API.
+   If the API is DOWN there is NO local fallback data:
    badge shows API DOWN, login is blocked, and every work action
    (save/edit/delete/POS sale/...) is blocked with an error + safe
-   exit — nothing changes in local/demo data. Read-only viewing,
+   exit — nothing changes in local data. Read-only viewing,
    search and print of already-loaded data still work. There is NO
    background health poll (Entry-Process friendly): health is checked
    once at boot, on manual Retry, and every 10s only while the Server
@@ -190,7 +190,8 @@
   }
   function forceLogin(expired) { // clean session -> login screen, never blank shell
     clearTimeout(sessionTimer); sessionTimer = null;
-    try { localStorage.removeItem("amardokan360-demo-v3"); } catch (e) {}
+    try { localStorage.removeItem("amardokan360-demo-v3");
+      localStorage.removeItem("amardokan360-state-v1"); } catch (e) {}
     offlineMode = false; sessionExpiresAt = 0;
     if (typeof snapshotClear === "function") snapshotClear();
     try { if (expired) sessionStorage.setItem("ad360-session-expired", "1"); } catch (e) {}
@@ -573,8 +574,26 @@
     });
   }
   var snapshotTimer = null;
+  function isRealState(st) {
+    if (!st || typeof st !== "object") return false;
+    if (!Array.isArray(st.shops) || !st.shops.length) return false;
+    if (!Array.isArray(st.users) || !st.users.length) return false;
+    if (!st.currentUserId) return false;
+    if (!st.users.some(function (u) {
+      return u && (u.id === st.currentUserId || u.userId === st.currentUserId); }))
+      return false;
+    var demoShop = st.shops.some(function (sh) {
+      return sh && (sh.id === "shop-a" || sh.id === "shop-b" ||
+        sh.name === "Shop A" || sh.name === "Shop B"); });
+    if (demoShop) return false;
+    var demoRows = ["products", "customers", "suppliers", "staff"].some(
+      function (k) { return (st[k] || []).some(function (r) {
+        return r && /^Demo\b/.test(String(r.name || r.company || "")); }); });
+    return !demoRows;
+  }
   function snapshotSave() {
-    if (!S.currentUserId || !sessionExpiresAt) return Promise.resolve(false);
+    if (!bootLoaded || !isRealState(S) || !sessionExpiresAt)
+      return Promise.resolve(false);
     clearTimeout(snapshotTimer);
     return new Promise(function (resolve) {
       snapshotTimer = setTimeout(function () {
@@ -608,6 +627,7 @@
         return st.get("offline-session"); });
       if (!row || !row.state || !row.expiresAt ||
           row.expiresAt <= Date.now() || !csrfFromCookie()) return false;
+      if (!isRealState(row.state)) { snapshotClear(); return false; }
       Object.keys(S).forEach(function (k) { delete S[k]; });
       Object.assign(S, row.state);
       sessionExpiresAt = row.expiresAt;
@@ -948,7 +968,7 @@
     return promise;
   }
 
-  /* ---------- mapping API rows -> demo state shapes ---------- */
+  /* ---------- mapping API rows -> UI state shapes ---------- */
   var sid = function (v) { return v == null ? "" : String(v); };
   /* Mirror of backend auditModule(): action prefix -> module key. */
   function logModuleFromAction(action) {
@@ -1019,12 +1039,28 @@
       returnedById: r.returned_by_resolved != null ? r.returned_by_resolved : (r.returned_by != null ? r.returned_by : null),
       returnedByUsername: r.returned_by_username || "" };
   }
+  function validateBootstrap(b) {
+    var bad = function () {
+      var e = new Error(DOWN_MSG); e.isDown = true; return e; };
+    if (!b || typeof b !== "object" || Array.isArray(b)) throw bad();
+    if (!b.user || typeof b.user !== "object" || !b.user.username) throw bad();
+    if (!Array.isArray(b.branches) || !b.branches.length) throw bad();
+    // Core identity/branch shape is mandatory. Optional sections,
+    // when present, must be arrays; a missing section stays empty
+    // (initial state has no demo rows to leak).
+    ["users", "products", "customers", "suppliers", "accounts",
+     "invoices", "purchases", "collections", "expenses"].forEach(
+      function (k) { if (b[k] != null && !Array.isArray(b[k])) throw bad(); });
+    if (b.settings != null && (typeof b.settings !== "object" ||
+        Array.isArray(b.settings))) throw bad();
+    return b;
+  }
   function applyBootstrap(b) {
     // Optional-module failures arrive as safe per-section reasons;
     // the module page shows the exact cause, everything else works.
     window.AD360_SECTION_ERRORS = b.section_errors || {};
-    // Loans module was removed: seed/demo loan rows must never leak
-    // into Statement/cash events from old local state.
+    // Loans module was removed: old local loan rows must never leak
+    // into Statement/cash events.
     S.loansReceive = []; S.loansReturn = [];
     if (b.branches && b.branches.length)
       S.shops = b.branches.map(function (x) { return { id: sid(x.id), name: x.name,
@@ -1575,7 +1611,7 @@
         opening: num(r.opening) }; });
     /* Purchase requisitions / purchase returns / supplier refunds:
        these stores are NOT in diff-sync ENDPOINTS, so a local create
-       (S.purchaseRequisitions + persistDemo) is never re-POSTed and a
+       (S.purchaseRequisitions + persistState) is never re-POSTed and a
        local delete never fires a DELETE. If bootstrap sends server
        rows, merge by id: server rows win for numeric ids, local-only
        uid rows (not on the server yet) are preserved, and an absent
@@ -1630,16 +1666,28 @@
     if (!bootLoaded) bootLoading("Please wait");
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        var b = await api("/api/bootstrap?today=" +
-          dhakaToday(), { timeout: 15000 });
-        // Server answered: a screen-apply/render error is NOT API DOWN.
+        var b = validateBootstrap(await api("/api/bootstrap?today=" +
+          dhakaToday(), { timeout: 15000 }));
+        // Apply atomically: on any apply/render error restore the
+        // previous real state; first load stays closed (API DOWN).
+        var prevState = null, prevTotals = window.AD360_TOTALS,
+          prevDash = window.AD360_DASHBOARD;
+        try { prevState = JSON.parse(JSON.stringify(S)); } catch (e2) {}
         try { applyBootstrap(b); offlineMode = false;
-          if (window.render) render(false); snapshotSave(); }
+          if (window.render) render(false); }
         catch (renderErr) {
+          if (prevState) {
+            Object.keys(S).forEach(function (k) { delete S[k]; });
+            Object.assign(S, prevState);
+            window.AD360_TOTALS = prevTotals;
+            window.AD360_DASHBOARD = prevDash;
+          }
           if (window.console) console.error("bootstrap apply/render", renderErr);
+          if (!bootLoaded) { bootError(); return false; }
           if (window.toast) toast("Data loaded, but the screen could not update. Please refresh the page.");
+          return false;
         }
-        setOnline(true); bootLoaded = true; bootHide();
+        setOnline(true); bootLoaded = true; bootHide(); snapshotSave();
         return true;
       } catch (e) {
         if (e.status === 401) { forceLogin(true); return false; } // stale/expired token -> login
@@ -1831,8 +1879,10 @@
       armSessionTimer(r.session_expires_in);
       try { sessionStorage.removeItem("ad360-session-expired"); } catch (e2) {}
       setOnline(true);
-      await refresh(true, true);
+      var bootOk = await refresh(true, true);
+      if (!bootOk) return false; // bootError/API DOWN already shown
       if (window.startSession) startSession();
+      if (window.render) render(false);
       authBroadcast({ type: "login", username: username });
       if (window.toast) toast("Welcome back, " + (r.user.full_name || r.user.username));
       location.hash = "#/" + (window.firstPermittedRoute ? firstPermittedRoute() : "home");
@@ -1851,7 +1901,7 @@
         return false;
       }
       setOnline(false);
-      apiDownError(); // no demo login — safe exit / retry only
+      apiDownError(); // no local login — safe exit / retry only
       return false;
     } finally {
       loginBusy = false;
@@ -3450,7 +3500,7 @@
 
   /* ---------- API DOWN guard: block every work/mutation action ----------
      Wrapped last, outside all sync wrappers, so when the API is down the
-     original demo action never runs and local/demo data never changes.
+     original action never runs and local data never changes.
      Read-only stays open: navigation, search, filters, view, print,
      export, theme, branch switch (view context). */
   var MUTATIONS = [
@@ -3793,7 +3843,10 @@
     var up = await checkHealth(false);
     if (!up) return;
     if (!token) await tryRefresh();
-    if (token) { await syncQueue(); refresh(true, true); }
+    if (token) { await syncQueue();
+      if (await refresh(true, true)) {
+        if (window.startSession) startSession();
+        if (window.render) render(false); } }
   }
   window.addEventListener("online", reconnectSync);
   window.addEventListener("focus", function () {
@@ -3815,9 +3868,11 @@
     if (up && !token) await tryRefresh(); // httpOnly cookie session restore
     if (up && token) {
       try { sessionStorage.removeItem("ad360-logged-out"); } catch (e) {}
-      if (window.startSession) startSession();
-      queueLoad().then(function () { return syncQueue(); })
-        .then(function () { refresh(true, true); });
+      await queueLoad(); await syncQueue();
+      if (await refresh(true, true)) {
+        if (window.startSession) startSession();
+        if (window.render) render(false);
+      } else if (!(await snapshotRestore())) bootError();
     }
     else if (!up && csrfFromCookie() && !bootLoaded) {
       if (!(await snapshotRestore())) bootError();

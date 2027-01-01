@@ -44,16 +44,28 @@ sync_dir "$SRC/backend/scripts" "$DEST/scripts"
 sync_dir "$SRC/database"        "$DEST/database"
 sync_dir "$SRC/frontend/public" "$DEST/public"
 
-# Frontend entry: repo-root index.html is the approved demo UI source of
-# truth; inject the API layer like frontend/scripts/sync-demo.mjs does.
+# Frontend entry: repo-root index.html is the approved UI source of
+# truth; inject the API layer like frontend/scripts/sync-ui.mjs does.
 # Fall back to the prebuilt frontend/public/app.html when absent.
 if [ -f "$SRC/index.html" ] && grep -q 'AmarDokan360' "$SRC/index.html"; then
   sed "s/connect-src 'self'/connect-src 'self' https: http:/" \
     "$SRC/index.html" > "$DEST/public/index.html"
-  if ! grep -q 'api-client.js' "$DEST/public/index.html"; then
-    # Insert config + api-client before the last </body>
+  # Inject only missing ACTUAL script tags. A comment mentioning
+  # api-client.js/config.js must never count as injection (that
+  # silently broke a deploy: config check failed, no log shown).
+  HAS_CONFIG=0; HAS_API=0
+  grep -Eq '<script[^>]+src="/config\.js' "$DEST/public/index.html" && HAS_CONFIG=1
+  grep -Eq '<script[^>]+src="/api-client\.js' "$DEST/public/index.html" && HAS_API=1
+  if [ "$HAS_CONFIG" = "0" ] || [ "$HAS_API" = "0" ]; then
     VER=$( (cat "$DEST/public/api-client.js" "$DEST/public/config.js" 2>/dev/null; date +%s) | sha1sum 2>/dev/null | cut -c1-10); [ -n "$VER" ] || VER=$(date +%s)
-    awk -v v="$VER" '/<\/body>/ && !done {print "<script src=\"/config.js?v=" v "\"></script>"; print "<script src=\"/api-client.js?v=" v "\"></script>"; done=1} {print}' \
+    awk -v v="$VER" -v hc="$HAS_CONFIG" -v ha="$HAS_API" '
+      hc=="0" && ha=="1" && /<script[^>]+src="\/api-client\.js/ && !done {
+        print "<script src=\"/config.js?v=" v "\"></script>"; done=1 }
+      /<\/body>/ && !done {
+        if (hc=="0") print "<script src=\"/config.js?v=" v "\"></script>";
+        if (ha=="0") print "<script src=\"/api-client.js?v=" v "\"></script>";
+        done=1 }
+      {print}' \
       "$DEST/public/index.html" > "$DEST/public/.index.tmp"
     mv "$DEST/public/.index.tmp" "$DEST/public/index.html"
   fi
@@ -64,8 +76,16 @@ elif [ -f "$DEST/public/app.html" ]; then
 fi
 rm -f "$DEST/public/app.html"
 
+# Fail closed: without the API layer the login page cannot authenticate
+# (there is no local/demo login). Verify before restart.
+[ -s "$DEST/public/config.js" ] || { echo "DEPLOY FAILED: public/config.js missing/empty" >&2; exit 1; }
+[ -s "$DEST/public/api-client.js" ] || { echo "DEPLOY FAILED: public/api-client.js missing/empty" >&2; exit 1; }
+grep -Eq '<script[^>]+src="/config\.js' "$DEST/public/index.html" || { echo "DEPLOY FAILED: config.js script tag not injected into public/index.html" >&2; exit 1; }
+grep -Eq '<script[^>]+src="/api-client\.js' "$DEST/public/index.html" || { echo "DEPLOY FAILED: api-client.js script tag not injected into public/index.html" >&2; exit 1; }
+echo "  API layer verified: config.js + api-client.js present and injected"
+
 # App-root startup + dependencies (templates live in deploy/ so a root
-# package.json never disturbs the Vercel demo deployment of this repo).
+# package.json never disturbs other deployments of this repo).
 cp "$SRC/deploy/app.js"       "$DEST/app.js"
 cp "$SRC/deploy/package.json" "$DEST/package.json"
 [ -f "$SRC/deploy/package-lock.json" ] && cp "$SRC/deploy/package-lock.json" "$DEST/package-lock.json"

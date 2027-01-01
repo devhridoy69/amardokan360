@@ -6,23 +6,18 @@ const path = require('node:path');
 const root = path.join(__dirname, '../..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const h = require('../src/helpers');
-const { demoSeedAllowed } = require('../src/migrate');
 const system = require('../src/routes/system')._test;
 test.after(async () => { await require('../src/db').pool.end().catch(() => {}); });
 
-test('B4 demo seed: explicit opt-in only, never production, no credential in log', () => {
-  assert.equal(demoSeedAllowed({ SEED_DEMO: '1' }), true);
-  assert.equal(demoSeedAllowed({ SEED_DEMO: '1', NODE_ENV: 'development' }), true);
-  assert.equal(demoSeedAllowed({ SEED_DEMO: '1', NODE_ENV: 'production' }), false);
-  assert.equal(demoSeedAllowed({ NODE_ENV: 'production' }), false);
-  assert.equal(demoSeedAllowed({}), false);
+test('no demo seed anywhere in shipped code', () => {
   const mig = read('backend/src/migrate.js');
-  assert.match(mig, /SEED_DEMO=1 ignored in production/);
-  assert.doesNotMatch(mig, /log\.(warn|info|error)\([^)]*(admin123|manager123|staff123)/);
-  // stale demo dist (with demo credential + ?api= override) removed
+  assert.match(mig, /SEED_DEMO=1 ignored/);
+  assert.doesNotMatch(mig, /seed\.sql|admin123|manager123|staff123|Demo Manager|Demo Staff/);
+  assert.equal(fs.existsSync(path.join(root, 'database/seed.sql')), false);
+  assert.equal(fs.existsSync(path.join(root, 'backend/scripts/seed-users.js')), false);
+  assert.equal(fs.existsSync(path.join(root, 'frontend/src/preview.js')), false);
   assert.equal(fs.existsSync(path.join(root, 'frontend/dist')), false);
 });
-
 test('numeric/date/array validation helpers reject coercion traps', () => {
   assert.equal(h.id(5), 5);
   assert.equal(h.id('5'), 5);

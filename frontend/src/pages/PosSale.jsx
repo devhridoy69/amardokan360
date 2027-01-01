@@ -401,7 +401,7 @@ export default function PosSale({ user, branchId, branches }) {
                   ))}
                   {!cart.length && (
                     <tr><td colSpan="7" style={{ color: 'var(--muted)' }}>
-                      Scan a barcode to start. Demo barcode: 1006</td></tr>
+                      Scan a barcode to start.</td></tr>
                   )}
                 </tbody>
               </table>

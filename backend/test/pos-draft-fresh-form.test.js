@@ -33,7 +33,7 @@ test('Save as Draft keeps draft record then resets form and rerenders',()=>{
  assert.ok(start>0&&end>start);
  const block=html.slice(start,end);
  // draft record saved into Draft Sales before reset
- assert.match(block,/S\.drafts\.unshift\(_rec\);persistDemo\(\);/);
+ assert.match(block,/S\.drafts\.unshift\(_rec\);persistState\(\);/);
  // form replaced with fresh draft on same branch, old DOM values cannot restore
  assert.match(block,/var _draftShop=d\.shopId;DRAFT=newDraft\(kind\);if\(_draftShop\)DRAFT\.shopId=_draftShop;/);
  assert.match(block,/FORM_RESET_PENDING=true;FOCUS_SCAN=true;render\(false\);/);

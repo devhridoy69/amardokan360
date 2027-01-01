@@ -1004,7 +1004,8 @@
   }
   function mapInvoice(r, kind) {
     return { id: sid(r.id), shopId: sid(r.branch_id), no: r.invoice_no || r.purchase_no,
-      date: String(r.sale_date || r.purchase_date || "").slice(0, 10),
+      date: String(r.sale_date || r.purchase_date || r.created_at || "").slice(0, 10),
+      time: fmtDhakaTime12(r.created_at),
       customer: r.customer_name || r.supplier_name || "Walk-in Customer",
       customerId: r.customer_id != null ? sid(r.customer_id) : "",
       supplier: r.supplier_name || r.customer_name || "",

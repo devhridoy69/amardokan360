@@ -3802,7 +3802,156 @@
     } catch (e) { return null; }
   }
 
-  window.AD360 = { api: api, dhakaToday: dhakaToday,
+
+  /* Server-side report rows: fetch one page (or full export) plus
+     full-filtered aggregates, mapped into the same store shapes the
+     report configs already render. Browser never loads all history. */
+  var reportRowsCache = {};
+  async function reportRows(key, params) {
+    params = params || {};
+    var qs = [];
+    if (params.page) qs.push("page=" + encodeURIComponent(params.page));
+    if (params.limit) qs.push("limit=" + encodeURIComponent(params.limit));
+    if (params.q) qs.push("q=" + encodeURIComponent(params.q));
+    if (params.branch_id) qs.push("branch_id=" + encodeURIComponent(params.branch_id));
+    if (params.export) qs.push("export=1");
+    if (params.view_all) qs.push("view_all=1");
+    if (params.f && Object.keys(params.f).length)
+      qs.push("f=" + encodeURIComponent(JSON.stringify(params.f)));
+    var url = "/api/report-rows/" + encodeURIComponent(key) +
+      (qs.length ? "?" + qs.join("&") : "");
+    if (!params.export && reportRowsCache[url]) return reportRowsCache[url];
+    var r = await api(url, { timeout: 20000 });
+    var d = r.datasets || {}, stores = {};
+    if (d.invoices) {
+      stores.invoices = d.invoices.filter(function (x) { return x.status === "completed"; })
+        .map(function (x) { return mapInvoice(x, "sale"); });
+      stores.returns = d.invoices.filter(function (x) { return x.status === "returned"; })
+        .map(function (x) { var m = mapInvoice(x, "sale");
+          if (!m.returnDate) m.returnDate = m.date; return m; });
+      stores.recycle = d.invoices.filter(function (x) { return x.status === "deleted"; })
+        .map(function (x) { return mapInvoice(x, "sale"); });
+    }
+    if (d.purchases) stores.purchases = d.purchases.map(function (x) {
+      return mapInvoice(x, "purchase"); });
+    if (d.expenses) stores.expenses = d.expenses.map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id),
+        date: String(x.expense_date || "").slice(0, 10),
+        account: x.account_name || "Cash", accountId: sid(x.account_id),
+        desc: x.title || x.note || "", amount: num(x.amount),
+        category: x.category || "Business Expense",
+        subcategory: x.subcategory || "" }; });
+    if (d.collections) stores.collections = d.collections.map(function (c) {
+      return { id: sid(c.id), shopId: sid(c.branch_id),
+        customer: c.customer_name || "", customerId: sid(c.customer_id),
+        accountId: sid(c.account_id), mobile: c.customer_mobile || "",
+        date: String(c.collection_date || "").slice(0, 10),
+        category: c.category || "Due Collection",
+        account: c.account_name || "Cash", amount: num(c.amount),
+        desc: c.note || "", user: c.created_by_name || "",
+        _appliedParts: [{ invoiceId: "", amount: num(c.amount), server: true }] }; });
+    if (d.products) stores.products = d.products.map(function (p) {
+      var shops = {}, total = 0;
+      (p.stock || []).forEach(function (st) {
+        shops[sid(st.branch_id)] = { qty: num(st.qty),
+          reserved: num(st.reserved_qty), discount: num(st.discount),
+          discountUnit: "\u09F3" };
+        total += num(st.qty); });
+      return { id: sid(p.id), name: p.name, code: p.barcode,
+        group: p.group_name || "General", supplier: p.supplier_name || "",
+        unit: p.unit || "Pcs", alert: num(p.alert_qty), qty: total,
+        purchaseQty: 0, saleQty: 0, damageQty: 0, returnQty: 0,
+        buy: num(p.buy_price), sell: num(p.sell_price),
+        desc: p.description || "", discountAmount: 0, variant: "",
+        shops: shops }; });
+    if (d.customers) stores.customers = d.customers.map(function (c) {
+      return { id: sid(c.id), shopId: sid(c.branch_id), name: c.name,
+        group: c.group_name || "General", type: "Retail",
+        email: c.email || "", mobile: c.mobile || "",
+        address: c.address || "", opening: num(c.opening_due),
+        previousDue: num(c.previous_due != null ? c.previous_due : c.opening_due),
+        point: 0 }; });
+    if (d.accounts) stores.accounts = d.accounts.map(function (a) {
+      return { id: sid(a.id), name: a.name, number: a.number || "",
+        shopId: sid(a.branch_id), balance: num(a.balance),
+        desc: a.type || "", opening: num(a.opening_balance),
+        icon: a.icon || "" }; });
+    if (d.employees) {
+      stores.staff = d.employees.map(function (e) {
+        return { id: sid(e.id), shopId: sid(e.branch_id), name: e.name,
+          desig: e.designation || "", dept: e.department || "",
+          salary: num(e.salary), mobile: e.phone || "",
+          join: String(e.join_date || "").slice(0, 10),
+          status: cap(e.status || "active") }; });
+      stores.salaries = stores.staff.map(function (e) {
+        return { id: e.id, shopId: e.shopId, staff: e.name,
+          month: "", year: "", salary: e.salary }; });
+    }
+    if (d.attendance) stores.attendance = d.attendance.map(function (a) {
+      return { id: sid(a.id), shopId: sid(a.branch_id),
+        employeeId: sid(a.employee_id), staff: a.employee_name || "",
+        date: String(a.att_date || "").slice(0, 10),
+        status: cap(String(a.status || "present").replace(/_/g, " ")) }; });
+    if (d.salary_payments) stores.staffPayments = d.salary_payments.map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id),
+        staff: x.employee_name || "", employeeId: sid(x.employee_id),
+        date: String(x.payment_date || "").slice(0, 10),
+        month: x.month_label || "", year: String(x.payment_date || "").slice(0, 4),
+        category: "Salary", account: "", amount: num(x.amount),
+        desc: x.note || "Monthly salary", desig: "" }; });
+    if (d.deleted_reports) stores.deletedReports = d.deleted_reports.map(function (x) {
+      return { id: sid(x.id), shopId: sid(x.branch_id),
+        type: x.record_type || "", recordId: x.record_id,
+        recordNo: x.record_no || "", party: x.party_name || "",
+        amount: num(x.amount), due: num(x.due_amount),
+        detail: x.detail || "", cause: x.cause || "",
+        userName: x.deleted_by_name || "",
+        userId: x.deleted_by_username || "",
+        ts: Date.parse(x.deleted_at) || Date.now() }; });
+    if (d.stock_transfers) stores.stockTransfers = d.stock_transfers.map(function (t) {
+      return { id: sid(t.id), no: t.transfer_no || "",
+        fromShopId: sid(t.from_branch_id), toShopId: sid(t.to_branch_id),
+        fromWarehouseName: "", toWarehouseName: "",
+        deliveryMan: t.driver_name || "", deliveryManPhone: "",
+        status: t.status || "", createdBy: "",
+        date: String(t.transfer_date || t.created_at || "").slice(0, 10),
+        items: (d.stock_transfer_items || [])
+          .filter(function (i) { return String(i.transfer_id) === String(t.id); })
+          .map(function (i) { return { id: sid(i.id),
+            productId: sid(i.product_id), name: i.product_name,
+            qty: num(i.qty), receivedQty: i.received_qty == null ? null : num(i.received_qty),
+            damageQty: num(i.damage_qty),
+            buyPrice: num(i.buy_price), sellPrice: num(i.sell_price) }; }) }; });
+    if (d.logs) stores.logs = d.logs.map(function (x) {
+      var meta = x.meta;
+      if (typeof meta === "string") { try { meta = JSON.parse(meta); } catch (e) { meta = null; } }
+      meta = meta && typeof meta === "object" ? meta : {};
+      return { id: sid(x.id), shopId: sid(x.branch_id),
+        branchName: x.branch_name || "",
+        ts: Date.parse(x.created_at) || Date.now(),
+        userId: x.username || "", userName: x.user_name || "",
+        role: meta.role || "", module: meta.module || "",
+        action: x.action || "", details: x.details || "",
+        record: meta.record || meta.invoice_no || meta.purchase_no || "",
+        amount: meta.amount != null ? num(meta.amount) : null,
+        before: meta.before != null ? meta.before : null,
+        after: meta.after != null ? meta.after : null,
+        ip: x.ip || "", device: meta.device || "", meta: meta }; });
+    var out = { report: r.report, from: r.from, to: r.to,
+      page: r.page, limit: r.limit, total: r.total,
+      total_pages: r.total_pages, grouped: !!r.grouped,
+      truncated: !!r.truncated, stores: stores,
+      totals: r.totals || {}, sums: r.sums || null,
+      balanceRows: d.balance_rows || null };
+    if (!params.export) {
+      var keys = Object.keys(reportRowsCache);
+      if (keys.length > 40) delete reportRowsCache[keys[0]];
+      reportRowsCache[url] = out;
+    }
+    return out;
+  }
+
+  window.AD360 = { api: api, dhakaToday: dhakaToday, reportRows: reportRows,
     syncFailed: {
       list: function () { return scopedQueue(); },
       count: function () { return queueCount(); },

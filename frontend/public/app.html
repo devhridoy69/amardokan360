@@ -4467,6 +4467,95 @@ function colSelHtml(route,allCols,hidden){
      +' onchange="App.toggleReportCol('+jsArg(route)+','+jsArg(cl)+',this.checked)">'+esc(cl)+'</label>'}).join("")
   +'<button type="button" class="colsel-all" onclick="App.showAllReportCols('+jsArg(route)+')">Show All Columns</button>'
   +'</div></details>'}
+
+/* ===== Server-side report search/filter/pagination =====
+   Sales Report, Invoice List and every Reports-category module fetch
+   only the requested page (grouped reports: the grouped set) plus
+   full-filtered server aggregates from /api/report-rows/:key.
+   Existing report configs render unchanged from swapped-in server
+   datasets, so hisab/footer/summary formulas stay identical.
+   Print/Excel/Copy/View All fetch the full filtered export first. */
+var SR_CACHE={},SR_PENDING={},SR_FAILED={},SR_EXPORT={},SR_EXPORTING=null;
+var SR_GROUPED={monthlysales:1,salesreportnew:1,productreport:1,productwisesale:1,groupwisesales:1,supplierwisesales:1,paychannelreport:1,branchsales:1,dailyclosing:1,expensecatreport:1,openingclosing:1,staffsalaryreport:1,statement:1,newstatement:1};
+var SR_ROUTES={invoicelist:1,exchangereturn:1,returnlist:1,recyclebin:1,purchaseinvoicelist:1,purchasereturnlist:1,salesreport:1,monthlysales:1,salesstatement:1,salesprofit:1,salesreportnew:1,productreport:1,productwisesale:1,groupwisesales:1,supplierwisesales:1,salesreturnreport:1,paychannelreport:1,branchsales:1,dailyclosing:1,stock:1,incomereport:1,expensereport:1,expensecatreport:1,statement:1,newstatement:1,openingclosing:1,customerdue:1,todaysdue:1,staffpaymentlist:1,staffsalaryreport:1,staffattendancereport:1,deletedreports:1,stocktransferreport:1,activitylogs:1};
+function srParams(route,u,mode){
+ var f={};Object.keys(u.f||{}).forEach(function(k){if(k!=="__quick")f[k]=u.f[k]});
+ if(f.start&&f.__start==null)f.__start=f.start;
+ if(f.end&&f.__end==null)f.__end=f.end;
+ if(f.__start==null&&f.__end==null){f.__start=today();f.__end=today()}
+ var branch=f.branch||(activeShopId()!=="all"?activeShopId():"");
+ var params={page:u.page||1,limit:u.per||10,
+  q:u.q||f.no||f.qreturn||f.psearch||"",branch_id:branch||"",f:f};
+ if(mode==="export")params.export=1;
+ else if(mode==="all"||u.viewAll||SR_GROUPED[route])params.view_all=1;
+ return params}
+function srSig(route,params){return route+"|"+JSON.stringify(params)}
+function srGet(route,u,mode){
+ if(!SR_ROUTES[route]||!window.AD360||!AD360.reportRows)return null;
+ var params=srParams(route,u,mode),sig=srSig(route,params);
+ if(SR_CACHE[sig])return SR_CACHE[sig];
+ if(SR_FAILED[sig]||SR_PENDING[sig])return null;
+ SR_PENDING[sig]=1;
+ AD360.reportRows(route,params).then(function(data){
+  SR_CACHE[sig]=data;delete SR_PENDING[sig];
+  ["invoices","returns","recycle","purchases"].forEach(function(k){
+   var add=(data.stores||{})[k];if(!add||!add.length)return;
+   var seen={};(S[k]||[]).forEach(function(r){seen[String(r.id)]=1});
+   add.forEach(function(r){if(!seen[String(r.id)])S[k].push(r)})});
+  if(data.truncated&&window.toast)toast("Report is very large — showing first 10,000 rows. Narrow the date range for the rest.");
+  if(currentRoute()===route)render(false);
+ }).catch(function(e){
+  SR_FAILED[sig]=1;delete SR_PENDING[sig];
+  if(window.toast)toast("Server report failed — showing loaded data. "+((e&&e.message)||""));
+ });
+ return null}
+function srSwap(data,fn){
+ if(!data)return fn();
+ var prevStores={},prevTotals=window.AD360_TOTALS,prevBal=window.AD360_BALANCE;
+ Object.keys(data.stores||{}).forEach(function(k){prevStores[k]=S[k];S[k]=data.stores[k]});
+ if(data.totals&&Object.keys(data.totals).length)
+  window.AD360_TOTALS=Object.assign({},prevTotals||{},data.totals);
+ if(data.balanceRows)window.AD360_BALANCE=data.balanceRows.map(function(r){
+  return{date:r.date,branchId:String(r.branch_id==null?"":r.branch_id),
+   accountId:String(r.account_id==null?"":r.account_id),type:r.type,
+   amount:+r.amount||0}});
+ try{return fn()}finally{
+  Object.keys(prevStores).forEach(function(k){S[k]=prevStores[k]});
+  window.AD360_TOTALS=prevTotals;window.AD360_BALANCE=prevBal}}
+/* Print/Excel/Copy: if only a server page is loaded, fetch the full
+   filtered export, rebuild LAST_REPORT/LAST_TABLE from it, then run
+   the original action. Returns true when it handled the action. */
+function srExport(route,done){
+ if(!SR_ROUTES[route]||!window.AD360||!AD360.reportRows)return false;
+ var u=ui(route);
+ if(u.viewAll||SR_GROUPED[route])return false; /* already full set */
+ var params=srParams(route,u,"export"),sig=srSig(route,params);
+ if(SR_EXPORT[sig])return false;
+ SR_EXPORT[sig]=1;
+ toast("Please wait");
+ AD360.reportRows(route,params).then(function(data){
+  delete SR_EXPORT[sig];
+  if(data.truncated)toast("Report is very large — first 10,000 rows only. Narrow the date range for the rest.");
+  SR_EXPORTING=route;
+  srSwap(data,function(){
+   if(REPORTS[route])renderReport(route);
+   else if(route==="invoicelist")renderInvList(route,"sale");
+   else if(route==="exchangereturn")renderInvList(route,ui(route).tab==="Return"?"returninv":"exchange");
+   else if(route==="returnlist")renderInvList(route,"return");
+   else if(route==="recyclebin")renderInvList(route,"recycle");
+   else if(route==="purchaseinvoicelist")renderInvList(route,"purchase");
+   else if(route==="activitylogs")renderLogs();
+   else if(route==="deletedreports")renderDeletedReports();
+   else if(route==="stocktransferreport")renderStockTransferReport();
+   else if(route==="purchasereturnlist")renderPurchaseReturnList();
+  });
+  SR_EXPORTING=null;
+  done();
+ }).catch(function(e){
+  delete SR_EXPORT[sig];
+  toast("Server report failed — "+((e&&e.message)||"please try again"));
+ });
+ return true}
 function renderReport(route){
  var c=REPORTS[route],u=ui(route);
  if(c.per&&!u.perTouched)u.per=c.per;
@@ -4474,7 +4563,17 @@ function renderReport(route){
   u.f.__quick=c.defaultQuick;
   var _dq={"Today":"today","Last 7 Days":"7","Last 30 Days":"30","This Month":"month","All":"all"}[c.defaultQuick];
   if(_dq){var _dr=dashRangeDates(_dq,u.f);u.f.__start=_dr[0];u.f.__end=_dr[1]}}
- var data=c.rows(u.f);var rows=data.rows;var cols=typeof c.cols==="function"?c.cols():c.cols;
+ var _sr=SR_EXPORTING===route?null:srGet(route,u);
+ var data=srSwap(_sr,function(){return c.rows(u.f)});
+ /* Sales Report footer: full-filtered server sums, not page sums */
+ if(_sr&&_sr.sums&&(route==="salesreport"||route==="salesstatement")&&data.footer){
+  var _net=(data.summary&&data.summary[0])?+data.summary[0][1]||0:+_sr.sums.total_bill||0;
+  data.footer=["","","","Total (Net)","","",num(+_sr.sums.qty||0),
+   num(+_sr.sums.returned_qty||0),"",money(+_sr.sums.buy_total||0),
+   money(+_sr.sums.discount||0),money(+_sr.sums.transport||0),
+   money(+_sr.sums.vat||0),money(_net),money(+_sr.sums.payment||0),
+   money(+_sr.sums.due||0),money(_net-(+_sr.sums.buy_total||0))]}
+ var rows=data.rows;var cols=typeof c.cols==="function"?c.cols():c.cols;
  if(!canSeeCost()){var _hide={};cols.forEach(function(cl,i){if(/^(buy price|purchase price|total buy price|total purchase price|cost|purchase cost)$/i.test(cl))_hide[i]=1});
   if(Object.keys(_hide).length){cols=cols.filter(function(cl,i){return !_hide[i]});
    rows=rows.map(function(r){return{cells:r.cells.filter(function(x,i){return !_hide[i]})}});
@@ -4490,14 +4589,15 @@ function renderReport(route){
    rows=rows.map(function(r){return Object.assign({},r,{cells:r.cells.filter(function(x,i){return !_hc[i]})})});
    if(data.raw)data.raw=data.raw.map(function(r){return r.filter(function(x,i){return !_hc[i]})});
    if(data.footer)data.footer=data.footer.filter(function(x,i){return !_hc[i]})}}
- var _totalRows=rows.length;
- if(u.q){var _q=u.q.toLowerCase();var _keep=rows.map(function(r,i){return r.cells.join(" ").replace(/<[^>]+>/g,"").toLowerCase().indexOf(_q)>=0?i:-1}).filter(function(i){return i>=0});
+ var _srDetail=!!(_sr&&!_sr.grouped&&!u.viewAll);
+ var _totalRows=_srDetail?_sr.total:rows.length;
+ if(u.q&&!_sr){var _q=u.q.toLowerCase();var _keep=rows.map(function(r,i){return r.cells.join(" ").replace(/<[^>]+>/g,"").toLowerCase().indexOf(_q)>=0?i:-1}).filter(function(i){return i>=0});
   rows=_keep.map(function(i){return rows[i]});if(data.raw)data.raw=_keep.map(function(i){return data.raw[i]})}
  var colMeta=c.colMeta?c.colMeta():null;
  regTable(route,cols,data.raw||rows.map(function(r){return r.cells.map(function(x){return String(x).replace(/<[^>]+>/g,"")})}));
  var range=c.dateRange?dateRangeLabel(u.f):"";
  LAST_REPORT[route]={cols:cols,rows:rows,footer:data.footer,summary:data.summary||[],title:c.reportTitle||c.title,range:range,raw:data.raw||[],noBanner:!!c.noBanner,sub:((c.subHead?c.subHead(u.f):"")+(c.note?" | "+c.note:"")+" | "+generatedByText()).replace(/^ \| /,""),pdfOnly:!!c.pdfOnly,fit:!!c.fit,colMeta:colMeta,carryForward:!!c.carryForward};
- var shown=pageSlice(route,rows);
+ var shown=_srDetail?rows:pageSlice(route,rows);
  if(c.carryForward&&c.paginate&&!u.viewAll&&(u.page||1)>1){
   var _prevIdx=(u.page-1)*(u.per||10)-1;
   var _prevRaw=(data.raw||[])[_prevIdx];
@@ -4518,7 +4618,7 @@ function renderReport(route){
  (c.wide?'<div class="saleswide">'+tableHtml(cols,shown,data.footer)+'</div>':c.fit?'<div class="stockfit"'+(c.tableMinWidth?' style="--stock-min:'+c.tableMinWidth()+'px"':"")+'>'+tableHtml(cols,shown,data.footer,{colMeta:colMeta})+'</div>':tableHtml(cols,shown,data.footer))+
   reportSummaryHtml(data.summary)+
   '<p class="helper no-print">Total '+_totalRows+' rows'+(u.q?' · '+rows.length+' matching search':"")+'. Footer total is the grand total of the full filtered report.</p>'+
-  pagerHtml(route,rows.length,u);
+  pagerHtml(route,_srDetail?_sr.total:rows.length,u);
  return card(c.title,c.icon||"chart",body);
 }
 function reportPdfHtml(d){var fit=d.fit;var nc=(d.cols||[]).length;
@@ -4609,7 +4709,8 @@ function renderInvList(route,kind){
  var _effStart=u.f.__start!=null?u.f.__start:_defStart;
  var _effEnd=u.f.__end!=null?u.f.__end:_defEnd;
  var store=kind==="recycle"?"recycle":kind==="return"?"returns":kind==="purchase"?"purchases":"invoices";
- var rows=scopedRows(S[store]);
+ var _sr=SR_EXPORTING===route?null:srGet(route,u);
+ var rows=_sr?((_sr.stores||{})[store]||[]).slice():scopedRows(S[store]);
  if(kind==="return")rows=rows.map(function(r){var x=Object.assign({},r);
   x.saleDate=r.date;x.date=r.returnDate||r.date;return x});
  if(kind==="test")rows=[];
@@ -4624,7 +4725,7 @@ function renderInvList(route,kind){
   kind==="purchase"?{k:"user",label:"User",type:"select",ph:"Please Select",options:function(){return S.users.map(function(u){return u.name})}}:{k:"group",label:"Category Name",type:"select",ph:"Select All",options:function(){return S.groups}},
   {k:"__start",label:"Start Date",type:"date",def:_defStart},{k:"__end",label:"End Date",type:"date",def:_defEnd}];
  if(kind==="sale"||kind==="exchange"||kind==="returninv")filters.splice(3,0,{k:"user",label:"User",type:"select",ph:"Select User",options:function(){return S.users.map(function(u){return u.name})}});
- rows=applyFilters(route,rows,filters);
+ if(!_sr)rows=applyFilters(route,rows,filters);
  var cols=kind==="purchase"?["#","Date","Invoice No","Challan No","Branch",who,"Category","Group","Previous Due","Discount","Total Buy Price","Total Sell Price","Total Bill","Payment","Due","Details"]
   :kind==="return"?["#","Return Date","Invoice Date","Invoice No","Branch",who,"Returned By","Previous Due","Discount","VAT","Transport","Line Total","Total Bill","Payment","Due","Details"]
   :["#","Date","Invoice No","Branch",who,"Previous Due","Discount","Line Total","Total Bill","Payment","Due","Details"];
@@ -4633,7 +4734,11 @@ function renderInvList(route,kind){
     filter (those dimensions are not in the aggregate); detail rows
     stay the limited list. */
  var _ft=null;
- if(!u.q&&!u.f.no&&!u.f.group&&!u.f.category&&["sale","purchase","return"].indexOf(kind)>=0){
+ if(_sr&&_sr.sums)_ft={line:+_sr.sums.line_total||0,
+  sell:kind==="purchase"?rows.reduce(function(a,r){return a+_sellTotal(r)},0):null,
+  total:+_sr.sums.total_bill||0,payment:+_sr.sums.payment||0,
+  due:+_sr.sums.due||0};
+ else if(!u.q&&!u.f.no&&!u.f.group&&!u.f.category&&["sale","purchase","return"].indexOf(kind)>=0){
   var _key=kind==="purchase"?"purchases":kind==="return"?"returns":"sales";
   var _m=function(x){return (kind==="purchase"
     ?(!u.f.supplier||x.supplier===u.f.supplier)
@@ -4669,7 +4774,7 @@ function renderInvList(route,kind){
   if(kind==="purchase"&&r.status!=="returned"&&canEditInv)b+='<button type="button" class="act wide" title="Return purchase to supplier" aria-label="Return purchase" onclick="App.purReturn('+jsArg(r.id)+')">'+ic("undo")+'Return</button>';
   if(kind!=="exchange"&&kind!=="returninv"&&can(route,"delete"))b+='<button type="button" class="act del" title="DELETE" aria-label="Delete" onclick="App.invDelete('+jsArg(store)+','+jsArg(r.id)+')">'+ic("trash")+'</button>';
   return '<div class="acts">'+b+'</div>'}
- var shown=pageSlice(route,rows);
+ var shown=(_sr&&!u.viewAll)?rows:pageSlice(route,rows);
  INV_PDF[route]={rows:rows,kind:kind,range:dateRangeLabel({__start:_effStart,__end:_effEnd})};
  var pageBtns=kind==="sale"?"":paginateBtns(route,u);
  var body=((kind==="exchange"||kind==="returninv")?'<div class="toolbar no-print"><span class="helper">Search for an invoice, then click the <b>'+(kind==="exchange"?"Exchange":"Return")+'</b> button in its row — '+(kind==="exchange"?"this processes a product exchange / partial return, with stock, due and account updated automatically. History: <a href=\"#/salesreturnreport\"><b>Sales Return Report</b></a>.":"this returns the whole invoice, with stock, refund and due updated automatically. Returned invoice list: <a href=\"#/returnlist\"><b>Return List</b></a>.")+'</span></div>':"")+
@@ -4691,7 +4796,7 @@ function renderInvList(route,kind){
     acts(r)])}}),
    _foot)
   :'<div class="empty">'+(kind==="test"?"No Invoice found!":"No data found")+'</div>'+tableHtml(cols,[],_foot))+
-  (kind==="sale"&&u.viewAll?"":pagerHtml(route,rows.length,u));
+  (kind==="sale"&&u.viewAll?"":pagerHtml(route,_sr&&!u.viewAll?_sr.total:rows.length,u));
  var titles={sale:"Invoice List",exchange:route==="exchangereturn"?"Exchange & Return — Exchange":"Exchange Product",returninv:route==="exchangereturn"?"Exchange & Return — Return":"Return Invoice",recycle:"Recycle Bin",return:"Return List",purchase:"Product Purchase Report"};
  return card(titles[kind],"file",body);
 }
@@ -7551,9 +7656,10 @@ function renderAdminPanel(){
 }
 function renderLogs(){
  var u=ui("activitylogs");
+ var _sr=SR_EXPORTING==="activitylogs"?null:srGet("activitylogs",u);
  var q=(u.q||"").toLowerCase(),fm=u.f.module||"",fa=u.f.action||"",
   fb=u.f.branch||"",fs=u.f.start==null?today():u.f.start,fe=u.f.end==null?today():u.f.end;
- var all=scopedRows(S.logs);
+ var all=_sr?((_sr.stores||{}).logs||[]):scopedRows(S.logs);
  var rows=all.filter(function(l){
   if(q){var hay=(l.userId+" "+l.userName+" "+(l.role||"")+" "+l.details+" "+
     moduleLabel(l.module)+" "+l.action+" "+(l.record||"")+" "+(l.ip||"")+" "+
@@ -7590,16 +7696,17 @@ function renderLogs(){
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearLogFilters()">Clear Filter</button></div></div>';
  var body='<p class="helper" style="margin-top:0">Monitoring / history — who did what, in which module and branch, with record, amount, IP and device. Total '+rows.length+' entries found.</p>'+
   filters+'<div class="toolbar no-print">'+(can("activitylogs","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'activitylogs\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'activitylogs\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'activitylogs\')">Download Excel</button><button type="button" onclick="App.copyTable(\'activitylogs\')">Copy</button></div>':"")+'</div>'+
-  '<div class="logwrap">'+tableHtml(["Date & Time","User","Branch","Module","Action","Record","Amount",""],pageSlice("activitylogs",rows).map(logRowCells))+"</div>"+
+  '<div class="logwrap">'+tableHtml(["Date & Time","User","Branch","Module","Action","Record","Amount",""],(_sr&&!u.viewAll?rows:pageSlice("activitylogs",rows)).map(logRowCells))+"</div>"+
   (rows.length?"":'<div class="empty">No log entry found for this filter.</div>')+
-  pagerHtml("activitylogs",rows.length,u);
+  pagerHtml("activitylogs",_sr&&!u.viewAll?_sr.total:rows.length,u);
  return card("Activity Logs","history",body);
 }
 var DEL_TYPES={invoice:"Invoice Delete",due_invoice:"Due Invoice Delete",invoice_permanent:"Invoice Permanent Delete",purchase:"Purchase Delete",expense:"Expense Delete",due_collection:"Due Collection Delete",supplier_payment:"Supplier Payment Delete",transfer:"Transfer Delete",opening_balance:"Opening Balance Delete",closing_balance:"Closing Balance Delete",sale_return:"Sales Return Delete",salary_payment:"Salary Payment Delete"};
 function renderDeletedReports(){
  var u=ui("deletedreports");
+ var _sr=SR_EXPORTING==="deletedreports"?null:srGet("deletedreports",u);
  var q=(u.q||"").toLowerCase(),ft=u.f.type||"",fs=u.f.start==null?today():u.f.start,fe=u.f.end==null?today():u.f.end;
- var _delAll=scopedRows(S.deletedReports||[]).slice();
+ var _delAll=_sr?((_sr.stores||{}).deletedReports||[]).slice():scopedRows(S.deletedReports||[]).slice();
  var _delSeen={};_delAll.forEach(function(r){if(r.type==="invoice"||r.type==="due_invoice"||r.type==="invoice_permanent"){
   if(r.recordId!=null)_delSeen[String(r.recordId)]=1;if(r.recordNo)_delSeen[String(r.recordNo)]=1}});
  scopedRows(S.recycle||[]).forEach(function(r){
@@ -7634,10 +7741,10 @@ function renderDeletedReports(){
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.clearDelFilters()">Clear Filter</button></div></div>';
  var body='<p class="helper" style="margin-top:0">Every deleted invoice, due invoice, purchase, expense, due collection and opening/closing balance — who deleted it, when, and the Cause of Delete. Total '+rows.length+' entries found. <b>Deleted Invoice Amount: ৳'+money(_delInvTotal)+'</b> ('+_delInvRows.length+' invoice'+(_delInvRows.length===1?"":"s")+').</p>'+
   filters+'<div class="toolbar no-print">'+(can("deletedreports","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'deletedreports\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'deletedreports\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'deletedreports\')">Download Excel</button><button type="button" onclick="App.copyTable(\'deletedreports\')">Copy</button></div>':"")+'</div>'+
-  '<div class="logwrap">'+tableHtml(cols,pageSlice("deletedreports",rows).map(function(r){
+  '<div class="logwrap">'+tableHtml(cols,(_sr&&!u.viewAll?rows:pageSlice("deletedreports",rows)).map(function(r){
    return{cells:[esc(fmtDateTime(r.ts)),esc(DEL_TYPES[r.type]||r.type),esc(r.recordNo||""),esc(r.party||""),"৳"+money(r.amount),"৳"+money(r.due),esc((r.userName||"")+(r.userId?" ("+r.userId+")":"")),esc(r.cause||""),esc(r.detail||"")]}}),
    ["","","","Total","৳"+money(_delTotal),"৳"+money(_delDue),"","","Deleted Invoice: ৳"+money(_delInvTotal)])+"</div>"+
-  pagerHtml("deletedreports",rows.length,u);
+  pagerHtml("deletedreports",_sr&&!u.viewAll?_sr.total:rows.length,u);
  return card("Deleted Reports","trash",body);
 }
 
@@ -8412,10 +8519,11 @@ function renderStockTransfer(){
     modStatusPill(stStatusLabel(t.status)),esc(t.date||""),esc(t.createdBy||"—"),act]})))+'</div><div class="helper" id="st-history-empty" hidden>No transfer found for this search</div>'}
 function renderStockTransferReport(){
  var u=ui("stocktransferreport");
+ var _sr=SR_EXPORTING==="stocktransferreport"?null:srGet("stocktransferreport",u);
  if(u.f.start===undefined)u.f.start=today();
  if(u.f.end===undefined)u.f.end=today();
  var rows=[];
- modArr("stockTransfers").forEach(function(t){
+ (_sr?((_sr.stores||{}).stockTransfers||[]):modArr("stockTransfers")).forEach(function(t){
   var from=shopName(t.fromShopId)+(t.fromWarehouseName?" / "+t.fromWarehouseName:"");
   var to=shopName(t.toShopId)+(t.toWarehouseName?" / "+t.toWarehouseName:"");
   (t.items||[]).forEach(function(it){
@@ -8449,9 +8557,9 @@ function renderStockTransferReport(){
   '<div class="field narrow"><label class="fl">Status</label><select class="in" onchange="App.setFilter(\'stocktransferreport\',\'status\',this.value)">'+statuses.map(function(x){return '<option value="'+x[0]+'"'+(u.f.status===x[0]?" selected":"")+'>'+x[1]+'</option>'}).join("")+'</select></div>'+
   '<div class="field narrow"><label class="fl">&nbsp;</label><button type="button" class="btn gray sm" onclick="App.setFilter(\'stocktransferreport\',\'start\',\'\');App.setFilter(\'stocktransferreport\',\'end\',\'\');App.setFilter(\'stocktransferreport\',\'status\',\'\')">Clear Filter</button></div></div>'+
   (can("stocktransferreport","print")?'<div class="exportrow no-print"><button type="button" onclick="App.reportPrint(\'stocktransferreport\',\'pdf\')">Print PDF (A4)</button><button type="button" onclick="App.reportPrint(\'stocktransferreport\',\'pos\')">POS Print (80mm)</button><button type="button" onclick="App.downloadCsv(\'stocktransferreport\')">Download Excel</button><button type="button" onclick="App.copyTable(\'stocktransferreport\')">Copy</button></div>':"")+
-  tableHtml(cols,pageSlice("stocktransferreport",shown).map(function(r,i){
+  tableHtml(cols,(_sr&&!u.viewAll?shown:pageSlice("stocktransferreport",shown)).map(function(r,i){
    return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.from),esc(r.to),esc(r.deliveryMan||"—")+(r.deliveryManPhone?"<br><small>"+esc(r.deliveryManPhone)+"</small>":""),esc(r.product),num(r.qty),num(r.received),num(r.damage),esc(r.status),esc(r.createdBy)]}}),footer)+
-  pagerHtml("stocktransferreport",shown.length,u));
+  pagerHtml("stocktransferreport",_sr&&!u.viewAll?_sr.total:shown.length,u));
 }
 function rackCapacityPill(r){
  var used=+r.assignedQty||0,cap=r.capacityQty;
@@ -9522,9 +9630,12 @@ function renderPurchaseRequisition(){
   pagerHtml("purchaserequisition",rows.length,u));
 }
 function renderPurchaseReturnList(){
+ var _u0=ui("purchasereturnlist");
+ if(_u0.f.__start==null){_u0.f.__start="2000-01-01";_u0.f.__end=today()}
+ var _sr=SR_EXPORTING==="purchasereturnlist"?null:srGet("purchasereturnlist",_u0);
  var rows=[];var seen={};
  scopedRows(S.purchaseReturns||[]).forEach(function(r){var k=String(r.purchaseId||r.purchase_id||r.no||r.id)+"|"+String(r.product||"")+"|"+String(r.date||"");seen[k]=1;rows.push({id:r.id,date:r.date,no:r.no||r.purchaseNo||r.purchase_no||"",supplier:r.supplier,branch:r.branch||r.branchName||r.branch_name||(r.shopId?shopName(r.shopId):""),product:r.product||"",qty:+r.qty||0,amount:+r.amount||+r.totalBill||0,due:+r.due||0,note:r.note||r.cause||""})});
- scopedRows(S.purchases).forEach(function(r){
+ (_sr?((_sr.stores||{}).purchases||[]):scopedRows(S.purchases)).forEach(function(r){
   var retItems=(r.items||[]).filter(function(it){return (+it.returnedQty||0)>0});
   if(retItems.length){
    var gross=retItems.reduce(function(a,it){return a+(+it.returnedQty||0)*((+it.price||+it.buy||0))},0);
@@ -9542,8 +9653,8 @@ function renderPurchaseReturnList(){
  var u=ui("purchasereturnlist");var shown=applyFilters("purchasereturnlist",rows,null);
  return card("Purchase Return List","cart",bizHead("Purchase Return List")+
   '<div class="toolbar no-print">'+exportRow("purchasereturnlist")+'<div class="sp"></div><input class="in" style="max-width:230px" placeholder="Search supplier / invoice" value="'+esc(u.q)+'" oninput="App.setQ(\'purchasereturnlist\',this.value)"></div>'+
-  tableHtml(cols,pageSlice("purchasereturnlist",shown).map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.supplier),esc(r.branch),esc(r.product),num(r.qty),money(r.amount),money(r.due),esc(r.note)]}}),
-  ["","","","","","","Total",money(sum(shown,"amount")),"",""])+pagerHtml("purchasereturnlist",shown.length,u));
+  tableHtml(cols,(_sr&&!u.viewAll?shown:pageSlice("purchasereturnlist",shown)).map(function(r,i){return{cells:[i+1,fmtDate(r.date),esc(r.no),esc(r.supplier),esc(r.branch),esc(r.product),num(r.qty),money(r.amount),money(r.due),esc(r.note)]}}),
+  ["","","","","","","Total",money(sum(shown,"amount")),"",""])+pagerHtml("purchasereturnlist",_sr&&!u.viewAll?_sr.total:shown.length,u));
 }
 function renderBackup(){
  var canB=can("backup","view");
@@ -9958,10 +10069,14 @@ var App={
  setInvPer:function(r,per){var u=ui(r);u.viewAll=false;u.per=per;u.page=1;render(false)},
  setFilterLive:function(r,k,v){clearDropdownSuppress("cust:"+r+":"+k);ui(r).f[k]=v;ui(r).page=1;clearTimeout(App._ft);App._ft=setTimeout(function(){render(false);
    var inp=document.querySelector('[data-f="'+r+':'+k+'"]');if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}},350)},
- reportPreview:function(route){if(!can(route,"print"))return denyPerm(route,"print");var d=LAST_REPORT[route];if(!d){toast("No data to print");return}
+ reportPreview:function(route){if(!can(route,"print"))return denyPerm(route,"print");
+  if(srExport(route,function(){App.reportPreview(route)}))return;
+  var d=LAST_REPORT[route];if(!d){toast("No data to print");return}
   window._printActions='<button type="button" class="btn" onclick="App.reportPrint('+jsArg(route)+',\'pdf\')">Print PDF (A4)</button>'+(d.pdfOnly?"":'<button type="button" class="btn" onclick="App.reportPrint('+jsArg(route)+',\'pos\')">POS Print (80mm)</button>');
   printHtml(reportPdfHtml(d))},
- reportPrint:function(route,mode){if(!can(route,"print"))return denyPerm(route,"print");var d=LAST_REPORT[route];if(!d){toast("No data to print");return}
+ reportPrint:function(route,mode){if(!can(route,"print"))return denyPerm(route,"print");
+  if(srExport(route,function(){App.reportPrint(route,mode)}))return;
+  var d=LAST_REPORT[route];if(!d){toast("No data to print");return}
   closeModal();printHtml(mode==="pos"?reportPosHtml(d):reportPdfHtml(d),true);
   if(mode!=="pos")toast("PDF ready — choose Save as PDF in the print dialog")},
  custPrint:function(name,mode){if(!can("customerdue","print"))return denyPerm("customerdue","print");
@@ -10841,11 +10956,15 @@ var App={
   printHtml(posHtml(r,null,null,"fluid"),true)},
  /* export */
  printPage:function(){if(!can(currentRoute(),"print"))return denyPerm(currentRoute(),"print");printHtml(document.getElementById("content").innerHTML)},
- downloadCsv:function(route){if(!can(route,"print"))return denyPerm(route,"print");var t=LAST_TABLE[route];if(!t){toast("No data to download");return}
+ downloadCsv:function(route){if(!can(route,"print"))return denyPerm(route,"print");
+  if(srExport(route,function(){App.downloadCsv(route)}))return;
+  var t=LAST_TABLE[route];if(!t){toast("No data to download");return}
   var csv=[t.cols].concat(t.raw).map(function(r){return r.map(csvCell).join(",")}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download=route+".csv";a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href)},2000);toast("Excel (CSV) downloaded")},
- copyTable:function(route){if(!can(route,"print"))return denyPerm(route,"print");var t=LAST_TABLE[route];if(!t){toast("No data to copy");return}
+ copyTable:function(route){if(!can(route,"print"))return denyPerm(route,"print");
+  if(srExport(route,function(){App.copyTable(route)}))return;
+  var t=LAST_TABLE[route];if(!t){toast("No data to copy");return}
   copyText([t.cols].concat(t.raw).map(function(r){return r.join("\t")}).join("\n"),"Table copied")},
  /* invoice form */
  partyChange:function(kind,v,id){

@@ -140,7 +140,7 @@ function buildApp(opts={}){
  app.addHook('onRequest',async(req,reply)=>{ // fail safe: no writes on broken schema
   if(migState.failed&&req.url.startsWith('/api/')&&!req.url.startsWith('/api/health'))
    return reply.code(503).send({error:{code:'API_DOWN',message:'API DOWN — no server connection.'}});});
- for(const r of['auth','branches','users','products','customers','sales','accounts','dashboard','reports','bootstrap','system','modules'])
+ for(const r of['auth','branches','users','products','customers','sales','accounts','dashboard','reports','report-rows','bootstrap','system','modules'])
   app.register(require(`./routes/${r}`),{prefix:'/api'});
 
  // Static frontend (same origin): public/ beside app root or backend/

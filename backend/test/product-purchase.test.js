@@ -10,7 +10,7 @@ test('product purchase form spec + discount floor + history/print',()=>{
  assert.strictEqual(html,appHtml);
  for(const label of ['Challan Number','Invoice Number','Search supplier',
   'App.addSupplierModal()','>Barcode Machine</label>','>Product</label>','Search product',
-  '"Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Note","Barcode"',
+  '"Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Discount","Barcode"',
   'pur-barcode-cell','pur-totalrow','aria-label="Remove item"',
   '>Discount</label>','>Select Account</label>','>Category</label>','>Group</label>','catTypeHtml("inv-group"','catTypeHtml("inv-category"','>Payment</label>',
   '>Subtotal</span>','Product Purchase Report','_defStart=today()','def:_defStart',
@@ -18,6 +18,15 @@ test('product purchase form spec + discount floor + history/print',()=>{
   '"Challan No"','Total Buy: ','Total Sell: '])
   assert.ok(html.includes(label),label);
  assert.ok(html.includes('Discount cannot take Sell Price below Purchase Price'));
+ // per-product sell discount: auto-fill existing, editable, final=sell-disc,
+ // buy total unchanged; Purchase save auto-prints after success only
+ assert.ok(html.includes('aria-label="Discount" placeholder="Discount"'));
+ assert.ok(html.includes('discAmt:disc,sell:p.sell'));
+ assert.ok(html.includes('Final Sell: '));
+ assert.ok(html.includes('kind==="purchase"&&mode==="save"'));
+ assert.ok(accounts.includes('addBranchStock(conn,branchId,l.product_id,l.qty,l.discount)'));
+ assert.ok(api.includes('discount: num(i.discAmt)'));
+ assert.ok(html.includes('route==="purchase"?"printpos":"print"'));
  assert.ok(accounts.includes('Discount cannot take Sell Price below Purchase Price'));
  assert.ok(accounts.includes('LEAST(discount'));
  assert.ok(api.includes('note: i.note || i.desc || undefined'));

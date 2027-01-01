@@ -6871,7 +6871,7 @@ function renderInvForm(kind){
   '</div>'+
   '<div class="scan-col scan-cam"><label class="fl" aria-hidden="true">&nbsp;</label><button type="button" class="btn green" onclick="App.scanAdd('+jsArg(kind)+')">'+ic("camera")+' Camera Scan</button></div>'+
   '<div class="helper scan-helper">Ready to scan — just scan, product adds automatically · F2 search · F7 hold draft · F4 resume draft · F8 last invoice reprint · F9 perform sale + print · '+esc(shopName(d.shopId))+' branch stock and discount apply automatically · Print scale 100%, margins None.</div></div>':"";
- var cols=sale?["#","Product","Price","Discount Amount","Qty","Total Amount",""]:["Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Note","Barcode",""];
+ var cols=sale?["#","Product","Price","Discount Amount","Qty","Total Amount",""]:["Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Discount","Barcode",""];
  var rows=d.items.length?d.items.map(function(it,i){
    var _p=S.products.filter(function(x){return x.name===it.name})[0];var _e=_p?shopEntry(_p,d.shopId):null;var _disc=_p?discountAmount(_p,_e):0;
    if(sale){if(it.rate==null)it.rate=+it.sell||+it.price||0;if(it.discAmt==null)it.discAmt=Math.max(0,(+it.rate||0)-(+it.price||0));it.discAmt=Math.min(maxDiscount(it.rate,it.buy),Math.max(0,+it.discAmt||0));it.price=Math.max(0,(+it.rate||0)-it.discAmt)}
@@ -6888,9 +6888,9 @@ function renderInvForm(kind){
     qtyCell+
     '<td><input class="cell" type="number" min="0" step="any" value="'+it.price+'" oninput="App.itemField('+i+',\'price\',this.value,true)" onchange="App.itemField('+i+',\'price\',this.value)" aria-label="Buy Price"></td>'+
     '<td id="line-'+i+'"><b>'+money(it.price*it.qty)+'</b></td>'+
-    '<td><input class="cell" type="number" min="0" step="any" value="'+(it.sell||0)+'" oninput="App.itemField('+i+',\'sell\',this.value,true)" onchange="App.itemField('+i+',\'sell\',this.value)" aria-label="Sell Price">'+((+it.discAmt||0)>0?'<div class="posmeta">Discount: ৳'+money(it.discAmt)+' · Final: '+money(Math.max(0,(+it.sell||0)-(+it.discAmt||0)))+'</div>':"")+'</td>'+
+    '<td><input class="cell" type="number" min="0" step="any" value="'+(it.sell||0)+'" oninput="App.itemField('+i+',\'sell\',this.value,true)" onchange="App.itemField('+i+',\'sell\',this.value)" aria-label="Sell Price">'+'<div class="posmeta" id="disc-final-'+i+'">Final Sell: '+money(Math.max(0,(+it.sell||0)-(+it.discAmt||0)))+'</div></td>'+
     '<td id="sell-line-'+i+'"><b>'+money((+it.sell||0)*it.qty)+'</b></td>'+
-    '<td><input class="cell wide" value="'+esc(it.note||"")+'" onchange="App.itemField('+i+',\'note\',this.value)" aria-label="Note" placeholder="Note"></td>'+
+    '<td><input class="cell" type="number" min="0" step="any" value="'+(+it.discAmt||0)+'" oninput="App.itemField('+i+',\'discAmt\',this.value,true)" onchange="App.itemField('+i+',\'discAmt\',this.value)" aria-label="Discount" placeholder="Discount"></td>'+
     '<td class="pur-barcode-cell">'+(_code?barsHtml(_code,8)+'<div class="posmeta" style="text-align:center">'+esc(_code)+'</div>':"—")+'</td>'+
     removeCell+'</tr>'}).join("")
   :'<tr><td>1</td><td colspan="'+(cols.length-2)+'" class="empty">Scan a barcode or search and select a product — items will appear here</td><td></td></tr>';
@@ -10966,6 +10966,9 @@ var App={
  draftBranchChange:function(id){syncDraft();
   if(!userCanBranch(currentUser(),id)||!shopById(id)){toast("You do not have access to this branch");return}
   DRAFT.shopId=id;
+  if(DRAFT.kind==="purchase")DRAFT.items.forEach(function(it){
+   var p=S.products.filter(function(x){return x.name===it.name})[0];if(!p)return;
+   it.discAmt=Math.min(maxDiscount(it.sell,it.price),discountAmount(p,shopEntry(p,id)))});
   if(DRAFT.kind==="sale")DRAFT.items.forEach(function(it){
    var p=S.products.filter(function(x){return x.name===it.name})[0];if(!p)return;
    var e=shopEntry(p,id);it.rate=+p.sell||0;it.discAmt=discountAmount(p,e);it.price=discountedPrice(p,e);it.sell=p.sell;it.code=p.code;
@@ -11019,6 +11022,12 @@ var App={
   if(DRAFT.kind==="sale"&&(k==="rate"||k==="discAmt")){render(false);return}
   if(DRAFT.kind==="sale"&&(k==="rate"||k==="discAmt")&&!_it.customBarcodeId&&!canCustomDiscount()){
    toast("Custom Discount permission required — extra discount is not allowed for your account. Product fixed discount still applies.");render(false);return}
+  if(DRAFT.kind==="purchase"&&k==="discAmt"){var _maxD2=maxDiscount(_it.sell,_it.price);
+   var _dv2=Math.max(0,parseFloat(v)||0);
+   if(_dv2>_maxD2){_dv2=_maxD2;if(!quiet)toast("Discount cannot take Sell Price below Purchase Price — maximum discount is ৳"+money(_maxD2))}
+   _it.discAmt=_dv2;
+   var _fc=document.getElementById("disc-final-"+i);if(_fc)_fc.textContent="Final Sell: "+money(Math.max(0,(+_it.sell||0)-_dv2));
+   if(!quiet)render(false);return}
   if(k==="rate"||k==="discAmt"){var _rate=k==="rate"?Math.max(0,parseFloat(v)||0):(+_it.rate||0);
    var _disc=k==="discAmt"?Math.max(0,parseFloat(v)||0):(+_it.discAmt||0);
    var _prod=S.products.filter(function(x){return x.name===_it.name})[0];
@@ -11029,10 +11038,6 @@ var App={
    _it.rate=_rate;_it.discAmt=_disc;_it.sell=_rate;_it.price=Math.max(0,_rate-_disc);
    var _cell=document.getElementById("line-"+i);if(_cell)_cell.innerHTML="<b>"+money(_it.price*_it.qty)+"</b>";App.recalc();render(false);return}
   if(k==="desc"||k==="note"){DRAFT.items[i].note=v;DRAFT.items[i].desc=v}
-  else if(DRAFT.kind==="purchase"&&k==="discAmt"){var _maxD=maxDiscount(_it.sell,_it.price);
-   var _dv=Math.max(0,parseFloat(v)||0);
-   if(_dv>_maxD){_dv=_maxD;toast("Discount cannot take Sell Price below Purchase Price — maximum discount is ৳"+money(_maxD))}
-   _it.discAmt=_dv;render(false);return}
   else if(k==="qty"){
    var qty=Math.max(1,parseFloat(v)||1);
    if(DRAFT.kind==="sale"&&!DRAFT.items[i].customBarcodeId){var p=S.products.filter(function(x){return x.name===DRAFT.items[i].name})[0];
@@ -11310,7 +11315,7 @@ var App={
   /* Print permission must never block saving (F9): the sale/purchase
      saves normally, only printing is blocked with a popup after save.
      Sale print accepts invoicelist OR newinvoice print (existing rule). */
-  var _printWanted=(mode==="print"||mode==="printpos");
+  var _printWanted=(mode==="print"||mode==="printpos"||(kind==="purchase"&&mode==="save"));
   var _canPrint=kind==="sale"?(can("invoicelist","print")||can("newinvoice","print")):can(_lr,"print");
   var _printBlocked=_printWanted&&!_canPrint;
   if(mode==="draft"){
@@ -11461,7 +11466,7 @@ var App={
   var savedId=rec.id;var wasEdit=!!d.editId;if(d.draftId&&S.drafts)S.drafts=S.drafts.filter(function(x){return x.id!==d.draftId});DRAFT=newDraft(kind);FORM_RESET_PENDING=true;
   logActivity(kind==="purchase"?"purchase":"invoice",wasEdit?"Update":"Save",
    (kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+(wasEdit?" updated":" saved")+" — "+shopName(rec.shopId)+", "+rec.customer+", Total Bill ৳"+money(rec.totalBill)+", Payment ৳"+money(rec.payment)+", Due ৳"+money(rec.totalDue!=null?rec.totalDue:rec.due));
-  if((kind==="sale"&&_canPrint)||((mode==="print"||mode==="printpos")&&_canPrint))logActivity(kind==="purchase"?"purchase":"invoice","Print",(kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+" print preview opened");
+  if((kind==="sale"&&_canPrint)||(_printWanted&&_canPrint))logActivity(kind==="purchase"?"purchase":"invoice","Print",(kind==="purchase"?"Purchase":"Invoice")+" "+rec.no+" print preview opened");
   toast((kind==="purchase"?"Purchase":"Invoice")+" saved: "+rec.no+" — "+shopName(rec.shopId));
   if(_printBlocked){
    /* Server mode: api-client shows this only after the save is
@@ -11472,7 +11477,7 @@ var App={
   }else if(kind==="sale"){
    FOCUS_SCAN=true;render(false);
    if(_canPrint)printHtml(posHtml(rec,null,null,"fluid"),true);
-  }else if(mode==="print"||mode==="printpos"){
+  }else if(mode==="print"||mode==="printpos"||mode==="save"){
    FOCUS_SCAN=true;render(false);printHtml(mode==="printpos"?purchasePosHtml(rec):invoiceHtml(rec),true);
   }else{
    /* Stay in Product Purchase with the fresh form (DRAFT already reset). */
@@ -15023,7 +15028,7 @@ document.addEventListener("keydown",function(e){
  else if(e.key==="F7"){e.preventDefault();if(DRAFT&&DRAFT.items&&DRAFT.items.length)App.saveInvoice(route==="purchase"?"purchase":"sale","draft");
   else toast("Add a product first, then press F7 to hold as draft")}
  else if(e.key==="F8"){e.preventDefault();App.lastInvoicePrint()}
- else if(e.key==="F9"){e.preventDefault();if(DRAFT&&DRAFT.items&&DRAFT.items.length)App.saveInvoice(route==="purchase"?"purchase":"sale","print");
+ else if(e.key==="F9"){e.preventDefault();if(DRAFT&&DRAFT.items&&DRAFT.items.length)App.saveInvoice(route==="purchase"?"purchase":"sale",route==="purchase"?"printpos":"print");
   else toast("Add a product first, then press F9 to perform sale and print")}
  else if(e.key==="Escape"){App.msCloseDropdown();focusScan(true)}
 });

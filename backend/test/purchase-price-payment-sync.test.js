@@ -78,6 +78,6 @@ test('purchase save/print stays in Product Purchase with fresh form',()=>{
  assert.doesNotMatch(html,/location\.hash="#\/purchaseinvoicelist";\s*\}\},/);
  assert.match(html,/Stay in Product Purchase with the fresh form/);
  assert.match(html,/if\(currentRoute\(\)!=="purchase"\)location\.hash="#\/purchase";else render\(false\)/);
- assert.match(html,/else if\(mode==="print"\|\|mode==="printpos"\)\{\s*FOCUS_SCAN=true;render\(false\);printHtml/);
+ assert.match(html,/else if\(mode==="print"\|\|mode==="printpos"\|\|mode==="save"\)\{\s*FOCUS_SCAN=true;render\(false\);printHtml/);
  assert.match(html,/DRAFT=newDraft\(kind\);/);
 });

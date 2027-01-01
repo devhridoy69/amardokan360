@@ -77,7 +77,7 @@ test('purchase buttons short, no Paper Size, print opens immediately after save'
  assert.match(html,/\(sale\?"Perform Sale \+ POS Print":"A4 Print"\)/);
  assert.match(html,/saveInvoice\('\+jsArg\(kind\)\+',\\'printpos\\'\)">POS Print<\/button>/);
  assert.doesNotMatch(html,/Paper Size <select/);
- assert.match(html,/else if\(mode==="print"\|\|mode==="printpos"\)\{\s*FOCUS_SCAN=true;render\(false\);printHtml\(mode==="printpos"\?purchasePosHtml\(rec\):invoiceHtml\(rec\),true\)/);
+ assert.match(html,/else if\(mode==="print"\|\|mode==="printpos"\|\|mode==="save"\)\{\s*FOCUS_SCAN=true;render\(false\);printHtml\(mode==="printpos"\?purchasePosHtml\(rec\):invoiceHtml\(rec\),true\)/);
  assert.match(html,/if\(auto\)\{\s*window\.print\(\);/);
 });
 

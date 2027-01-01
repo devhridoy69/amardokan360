@@ -3071,7 +3071,6 @@ html body header.top .branchswitch>.bsw-chev{display:grid!important;flex:0 0 aut
 <main id="content"></main>
 <div id="printArea"></div>
 
-<div class="calc" id="calc" role="dialog" aria-label="Calculator"></div>
 <div class="overlay" id="overlay"><div class="modal" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div id="toasts" aria-live="polite"></div>
 <script>
@@ -6872,7 +6871,7 @@ function renderInvForm(kind){
   '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-pos" hidden></div></div>'+
   '</div>'+
 
-  '<div class="helper scan-helper">Ready to scan — just scan, product adds automatically · F2 search · F7 hold draft · F4 resume draft · F8 last invoice reprint · F9 perform sale + print · '+esc(shopName(d.shopId))+' branch stock and discount apply automatically · Print scale 100%, margins None.</div></div>':"";
+  '<div class="helper scan-helper">F2 search · F7 hold draft · F4 resume draft · F8 last invoice reprint · F9 perform sale + print · Fast Sale By GolangAPI</div></div>':"";
  var cols=sale?["#","Product","Price","Discount Amount","Qty","Total Amount",""]:["Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Discount","Barcode",""];
  var rows=d.items.length?d.items.map(function(it,i){
    var _p=S.products.filter(function(x){return x.name===it.name})[0];var _e=_p?shopEntry(_p,d.shopId):null;var _disc=_p?discountAmount(_p,_e):0;
@@ -6898,8 +6897,7 @@ function renderInvForm(kind){
   :'<tr><td>1</td><td colspan="'+(cols.length-2)+'" class="empty">Scan a barcode or search and select a product — items will appear here</td><td></td></tr>';
  var purFoot=sale?"":'<tfoot><tr class="pur-totalrow"><td>Total :</td><td id="pur-total-qty">'+num(d.items.reduce(function(a,x){return a+(+x.qty||0)},0))+'</td><td></td><td id="pur-total-buy">'+money(d.items.reduce(function(a,x){return a+(+x.price||0)*(+x.qty||0)},0))+'</td><td></td><td id="pur-total-sell">'+money(d.items.reduce(function(a,x){return a+(+x.sell||0)*(+x.qty||0)},0))+'</td><td></td><td></td><td></td></tr></tfoot>';
  var items='<div class="tblwrap"><table class="tbl"><thead><tr>'+cols.map(function(c){return "<th>"+c+"</th>"}).join("")+'</tr></thead><tbody>'+rows+'</tbody>'+purFoot+'</table></div>';
- var left=sale?('<div class="field"><label class="fl">Customer Note</label><input class="in" id="inv-note" placeholder="Customer Note" value="'+esc(d.note)+'"></div>'+
-  '<div class="field"><label class="fl">Customer Due Collection Date</label><input class="in" id="inv-duedate" type="date" value="'+esc(d.dueDate)+'"></div>')
+ var left=sale?('<div class="field"><label class="fl">Customer Note</label><input class="in" id="inv-note" placeholder="Customer Note" value="'+esc(d.note)+'"></div>')
  :('<div class="field"><label class="fl">Discount</label><div class="withplus"><input class="in" id="inv-discount" type="number" min="0" step="any" value="'+(d.discount||"")+'" placeholder="Discount" oninput="App.recalc()"><select class="in" id="inv-discunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select></div><div class="helper" id="pur-disc-note" style="margin:4px 0 0"></div></div>'+
   '<div class="field"><label class="fl">Select Account</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Category</label><div class="withplus">'+catTypeHtml("inv-category",d.category,"Search category","expenseCats")+'<button type="button" class="plusbtn" aria-label="Add Category" onclick="App.addExpenseCatModal()">'+ic("plus")+'</button></div></div>'+
@@ -14957,7 +14955,6 @@ document.getElementById("scrim").addEventListener("click",function(){document.ge
   sb.addEventListener("mouseleave",function(){if(window.App)App.railScheduleClose();scheduleHide()})}
  if(f){f.addEventListener("mouseenter",function(){clearTimeout(hideT);clearTimeout(App._railTimer)});
   f.addEventListener("mouseleave",function(){App.railScheduleClose();scheduleHide()})}})();
-document.getElementById("calcBtn").addEventListener("click",function(){renderCalc();document.getElementById("calc").classList.toggle("open")});
 document.getElementById("overlay").addEventListener("click",function(e){if(e.target===this&&MODAL_DISMISSIBLE)closeModal()});
 document.addEventListener("click",function(e){if(!e.target.closest(".tnav")&&!e.target.closest("#topDrop"))App.topClose();
  if(!e.target.closest(".userswitch")){var us=document.getElementById("userSwitch");if(us)us.classList.remove("open")}

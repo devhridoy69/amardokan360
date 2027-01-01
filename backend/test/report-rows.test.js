@@ -68,6 +68,10 @@ test('DD/MM/YY date system + cross-year range regression',()=>{
  assert.ok(idx.includes('function parseDateInput'));
  assert.ok(idx.includes('class="datepick" type="date"'),'calendar picker present');
  assert.ok(idx.includes('App.datePick'),'picker syncs DD/MM/YY');
+ assert.ok(idx.includes('onclick="App.openDatePicker(this)"'),'date field click opens calendar');
+ assert.ok(idx.includes('pick.showPicker()'),'native calendar pop');
+ assert.ok(idx.includes('oninput="App.dateType(this)"'),'typed date syncs picker/search');
+ assert.ok(idx.includes('.datewrap{position:relative;display:block}'));
  assert.ok(idx.includes('App.searchFilters'),'search commits typed dates');
  const src=read('backend/src/routes/report-rows.js');
  assert.ok(src.includes('parseDateInput(f.__start'));

@@ -38,5 +38,22 @@ test('final cash formula + isolated expense notes',()=>{
    modules.indexOf("app.delete('/opening-day-sheet/expenses"))));
  assert.match(mig,/CREATE TABLE IF NOT EXISTS opening_day_expenses/);
  assert.match(html,/Final Cash = Opening Balance/);
- assert.match(html,/Print Handover Copy/);
+ assert.match(html,/Print \(A4\)/);
  assert.match(html,/type="date"/);});
+
+test('two-sided responsive layout, hisab unchanged',()=>{
+ assert.match(html,/\.oblayout\{display:grid;grid-template-columns:minmax\(300px,\.85fr\) minmax\(0,1\.15fr\)/);
+ assert.match(html,/@media\(max-width:900px\)\{\.oblayout\{grid-template-columns:1fr\}\}/);
+ const fn=html.slice(html.indexOf('function renderOpeningDaySheet()'),
+  html.indexOf('function renderClosingBalance()'));
+ const left=fn.indexOf('obpanel ob-left'),right=fn.indexOf('obpanel ob-right');
+ assert.ok(left>=0&&right>left);
+ for(const label of['"Date"','"Branch"','"Salesman"','"Shift"',
+  '"Cash in Hand"','"Received From (Owner / Manager)"','"Note"'])
+  assert.ok(fn.includes(label),label+' left');
+ assert.ok(fn.includes('leftTop+openingForm'), 'entry fields assembled left');
+ for(const label of['Day Summary','Expense Notes','Final Cash','Print (A4)','POS Print (80mm)'])
+  assert.ok(fn.includes(label),label+' right');
+ assert.ok(fn.includes('summary+expForm+expList+printBtns'),
+  'summary/expense/print assembled right');
+ assert.match(fn,/d\.final_cash/);});

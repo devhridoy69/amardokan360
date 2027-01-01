@@ -77,7 +77,8 @@ h2.sec{font-size:17px;margin:0 0 14px;color:#173a3c}
 .grow{flex:1;min-width:160px}
 label.fl{display:block;font-weight:700;color:var(--dark);margin:0 0 6px;font-size:13.5px}
 .field{margin-bottom:13px}
-input.in,select.in,textarea.datewrap{position:relative;display:block}.datewrap .in{padding-right:38px}.datepick{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;opacity:0;cursor:pointer}.datewrap:after{content:"\1F4C5";position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:15px}
+input.in,select.in,textarea.in{position:relative}.datewrap{position:relative;display:block}.datewrap .in{padding-right:38px;cursor:pointer}.datepick{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;opacity:0;cursor:pointer}.datewrap:after{content:"\1F4C5";position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:15px}
+.oblayout{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.15fr);gap:18px;align-items:start}.oblayout>*{min-width:0}.obpanel{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card,#fff)}.obpanel .formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.obpanel .formgrid .field{min-width:0}.obactions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}@media(max-width:900px){.oblayout{grid-template-columns:1fr}}@media(max-width:560px){.obpanel{padding:13px}.obpanel .formgrid{grid-template-columns:1fr}.obactions .btn{flex:1 1 auto}}
 .in{width:100%;min-height:40px;border:1px solid var(--line);border-radius:7px;padding:8px 11px;background:#fff;color:var(--ink);outline:none}
 input.in:focus,select.in:focus,textarea.in:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(31,214,193,.22)}
 textarea.in{min-height:86px;resize:vertical}
@@ -3272,7 +3273,7 @@ function parseDateInput(v){
  return y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0")}
 function dateInputHtml(value,onchange,extra){
  var iso=parseDateInput(value)||"";
- return '<span class="datewrap"><input class="in" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YY" maxlength="10" data-iso="'+esc(iso)+'" value="'+esc(iso?fmtDate(iso):"")+'" onchange="App.dateInput(this,function(v){'+onchange+'})"'+(extra||"")+'>'
+ return '<span class="datewrap"><input class="in" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YY" maxlength="10" data-iso="'+esc(iso)+'" value="'+esc(iso?fmtDate(iso):"")+'" onclick="App.openDatePicker(this)" oninput="App.dateType(this)" onchange="App.dateInput(this,function(v){'+onchange+'})"'+(extra||"")+'>'
  +'<input class="datepick" type="date" aria-label="Pick date" value="'+esc(iso)+'" onchange="App.datePick(this,function(v){'+onchange+'})"></span>'}
 function uid(p){return p+"-"+Math.random().toString(36).slice(2,8)}
 var _seq=1000;function seq(){return ++_seq}
@@ -8885,27 +8886,32 @@ async function daySheetLoad(force){
 function renderOpeningDaySheet(){
  var u=daySheetState(),d=u.data&&u.loadedKey===daySheetKey(u)?u.data:null;
  if(!d&&!u.error)setTimeout(function(){daySheetLoad(false)},0);
- var head='<p class="helper">Salesman day sheet only — this does not change '
+ var intro='<p class="helper">Salesman day sheet only — this does not change '
   +'the dashboard or main account hisab. Final Cash = Opening Balance '
-  +'+ Total Sales + Due Collection − Expense.</p>'
-  +'<div class="formgrid">'
+  +'+ Total Sales + Due Collection − Expense.</p>';
+ var filters='<div class="formgrid">'
   +modField("Date",dateInputHtml(u.date,"App.daySheetFilter('date',v)"))
   +modField("Branch",modSel("ds-shop",modShopOpts(u.shopId),
    'onchange="App.daySheetFilter(\'shopId\',this.value)"'))
   +(isBossUser()?modField("Salesman",
     '<select class="in" onchange="App.daySheetFilter(\'salesmanId\',this.value)">'
     +'<option value="">'+esc(currentUser().name)+' (Me)</option>'
-    +salesmanOpts(u.salesmanId)+'</select>'):"")
+    +salesmanOpts(u.salesmanId)+'</select>')
+   :modField("Salesman",'<input class="in" readonly value="'
+    +esc(currentUser().name||"")+'">'))
   +modField("Shift",modSel("ds-shift",shiftOpts(u.shift),
    'onchange="App.daySheetFilter(\'shift\',this.value)"'))
   +'</div>';
- if(u.error)return card("Opening Balance","wallet",head
-  +'<div class="empty">'+esc(u.error)+'</div>'
-  +'<button type="button" class="btn" onclick="App.daySheetReload()">Retry</button>');
- if(!d)return card("Opening Balance","wallet",head
-  +'<div class="empty">Please wait</div>');
+ var leftTop='<div class="obpanel ob-left"><h2 class="sec">Opening Balance</h2>'+filters;
+ if(u.error)return card("Opening Balance","wallet",intro
+  +'<div class="oblayout">'+leftTop+'</div>'
+  +'<div class="obpanel ob-right"><div class="empty">'+esc(u.error)+'</div>'
+  +'<button type="button" class="btn" onclick="App.daySheetReload()">Retry</button></div></div>');
+ if(!d)return card("Opening Balance","wallet",intro
+  +'<div class="oblayout">'+leftTop+'</div>'
+  +'<div class="obpanel ob-right"><div class="empty">Please wait</div></div></div>');
  var locked=!!d.opening_id;
- var openingForm='<h2 class="sec">Opening Balance</h2><div class="formgrid">'
+ var openingForm='<div class="formgrid">'
   +modField("Cash in Hand",modIn("ds-amount","Cash in Hand","number",
     locked?d.opening:""))
   +modField("Received From (Owner / Manager)",
@@ -8914,8 +8920,8 @@ function renderOpeningDaySheet(){
   +'</div>'
   +(locked?'<span class="chip">Locked — Admin correction only</span> '
    :can("openingdaysheet","create")
-    ?'<button type="button" class="btn" onclick="App.daySheetOpeningSave()">Save Opening Balance</button> ':"");
- var summary='<h2 class="sec" style="margin-top:18px">Day Summary — '
+    ?'<div class="obactions"><button type="button" class="btn" onclick="App.daySheetOpeningSave()">Save Opening Balance</button></div>':"");
+ var summary='<h2 class="sec">Day Summary — '
   +esc(d.salesman_name||"")+' · '+esc(d.branch_name||shopName(u.shopId))
   +' · '+fmtDate(d.date)+'</h2>'
   +modTable(["Item","Amount"],[
@@ -8933,17 +8939,20 @@ function renderOpeningDaySheet(){
   +modField("Note",modIn("ds-expnote","Note"))
   +'</div>'
   +(can("openingdaysheet","create")
-   ?'<button type="button" class="btn" onclick="App.daySheetExpenseSave()">Add Expense</button> ':"")
-  +(can("openingdaysheet","print")
-   ?'<button type="button" class="btn gray" onclick="App.daySheetPrint(\'a4\')">Print (A4)</button> '
-    +'<button type="button" class="btn gray" onclick="App.daySheetPrint(\'pos\')">POS Print (80mm)</button>':"");
+   ?'<div class="obactions"><button type="button" class="btn" onclick="App.daySheetExpenseSave()">Add Expense</button></div>':"");
  var expList=(d.expenses&&d.expenses.length)
   ?modTable(["Paid To","Amount","Note","Action"],d.expenses.map(function(r){
     return["<b>"+esc(r.paid_to)+"</b>","৳"+money(r.amount),esc(r.note||"—"),
      can("openingdaysheet","delete")
       ?'<button type="button" class="pillbtn" style="background:#dc2626" onclick="App.daySheetExpenseDelete('+jsArg(r.id)+')">Delete</button>':""]}))
   :'<div class="empty">No expense notes for this date.</div>';
- return card("Opening Balance","wallet",head+openingForm+summary+expForm+expList)}
+ var printBtns=can("openingdaysheet","print")
+  ?'<div class="obactions"><button type="button" class="btn gray" onclick="App.daySheetPrint(\'a4\')">Print (A4)</button>'
+   +'<button type="button" class="btn gray" onclick="App.daySheetPrint(\'pos\')">POS Print (80mm)</button></div>':"";
+ return card("Opening Balance","wallet",intro+'<div class="oblayout">'
+  +leftTop+openingForm+'</div>'
+  +'<div class="obpanel ob-right">'+summary+expForm+expList+printBtns+'</div>'
+  +'</div>')}
 function renderClosingBalance(){
  var u=ui("closingbalance"),rows=scopedRows(modArr("closingBalances"));
  var ed=rows.filter(function(r){return String(r.id)===String(u.editId)})[0]||{};
@@ -10230,11 +10239,19 @@ var App={
    if(!wrap.classList.contains("open")){App.catFilterOpen(inp);return}
    var vis2=App.catFilterVisible(wrap);var b=vis2[wrap._catHi||0];
    if(b)App.catFilterSelect(inp.getAttribute("data-route"),inp.getAttribute("data-key"),b.getAttribute("data-val")||"")}},
+ openDatePicker:function(el){var pick=el.parentElement&&el.parentElement.querySelector(".datepick");if(!pick)return;
+  try{if(pick.showPicker){pick.showPicker();return}}catch(e){}
+  try{pick.focus();pick.click()}catch(e){}},
+ dateType:function(el){var raw=String(el.value||"").trim(),iso=raw?parseDateInput(raw):"";
+  if(raw&&!iso)return;el.dataset.iso=iso;
+  var pick=el.parentElement&&el.parentElement.querySelector(".datepick");if(pick)pick.value=iso},
  dateInput:function(el,fn){var raw=String(el.value||"").trim();
-  if(!raw){el.dataset.iso="";fn.call(el,"");return}
+  if(!raw){el.dataset.iso="";var p0=el.parentElement&&el.parentElement.querySelector(".datepick");if(p0)p0.value="";fn.call(el,"");return}
   var iso=parseDateInput(raw);
   if(!iso){toast("Enter date as DD/MM/YY");el.value=el.dataset.iso?fmtDate(el.dataset.iso):"";return}
-  el.dataset.iso=iso;el.value=fmtDate(iso);fn.call(el,iso)},
+  el.dataset.iso=iso;el.value=fmtDate(iso);
+  var pick=el.parentElement&&el.parentElement.querySelector(".datepick");if(pick)pick.value=iso;
+  fn.call(el,iso)},
  datePick:function(el,fn){var iso=el.value||"";var txt=el.parentElement.querySelector('input[type="text"]');
   if(txt){txt.dataset.iso=iso;txt.value=iso?fmtDate(iso):""}fn.call(el,iso)},
  searchFilters:function(r){var u=ui(r),bad=false;

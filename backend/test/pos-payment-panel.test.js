@@ -16,3 +16,12 @@ test('account icon saved end to end',()=>{
  assert.match(acc,/accountIcon\(req\.body\.icon\)/);
  assert.ok(fs.existsSync(path.join(root,'database/migrations/2027-01-01-account-icon.sql')));
 });
+test('icon data URL not truncated by form sanitize, preview + fallback',()=>{
+ // Regression: formValues sanitizeText(v,500) cut the data URL to 500
+ // chars, so uploaded icons saved broken and POS tiles showed blank.
+ assert.match(html,/f\.type==="iconfile"\)\{v=String\(v\|\|""\);if\(v\.length>400000/);
+ assert.match(html,/function payIcon\(icon,size\)/);
+ assert.match(html,/payIcon\(a\.icon,44\)/); // POS tile
+ assert.match(html,/payIcon\(r\.icon,28\)/); // account list
+ assert.match(html,/payIcon\(v,48\)/); // add/edit preview
+});

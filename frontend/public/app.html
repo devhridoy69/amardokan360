@@ -3003,24 +3003,44 @@ html[data-theme="dark"] #railFly{background:#102a30;color:#e6f2f0}
 }
 @media screen and (max-width:860px),screen and (min-width:1501px){#railFly{display:none!important}}
 @media print{#railFly{display:none!important}}
+/* ===== category top bar removed: header one-line align ===== */
+html body .topnavwrap,html body #topDrop{display:none!important}
+html body header.top{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:clamp(8px,1vw,14px)!important;padding-left:14px!important;padding-right:14px!important;min-width:0!important}
+html body header.top .brandpill{flex:0 0 auto!important;min-width:0!important}
+html body header.top .globalsearch{order:1!important;flex:1 1 auto!important;min-width:110px!important;max-width:560px!important;margin-inline:auto!important}
+html body header.top .globalsearch input{width:100%!important;height:42px!important}
+html body header.top .head-tools{order:2!important;flex:0 0 auto!important;margin-left:auto!important;display:flex!important;align-items:center!important;gap:8px!important;min-width:0!important}
+html body header.top .themebtn{flex:0 0 auto!important}
+html body header.top .userbtn{max-width:220px!important}
+html body header.top .userbtn .uname{min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+html body .globalsearch .gsdrop,html body #branchSwitch .bsw-drop,html body .userswitch .userdrop{max-width:calc(100vw - 16px)!important}
+@media screen and (min-width:861px) and (max-width:1500px){
+ html body header.top .globalsearch{max-width:440px!important}
+ html body header.top .branchswitch .bsw-name{max-width:116px!important}
+}
+@media screen and (max-width:860px){
+ html body header.top{gap:6px!important;padding-left:10px!important;padding-right:10px!important}
+ html body header.top .globalsearch{flex:1 1 auto!important;min-width:64px!important;max-width:none!important;margin-inline:0!important}
+ html body header.top .head-tools{gap:5px!important}
+ html body header.top .userbtn .uname,html body header.top .userbtn>svg.ic{display:none!important}
+ html body header.top .userbtn{padding-right:6px!important;max-width:58px!important}
+}
+@media screen and (max-width:480px){
+ html body header.top .globalsearch{min-width:48px!important}
+ html body header.top .branchswitch .bsw-name{max-width:56px!important}
+}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="brandpill"><button id="hamb" aria-label="Menu"></button><span id="headerLogo"><span class="brand-logo logo-compact" aria-label="AmarDokan360 logo"><span class="logo-line logo-line1">আমার</span><span class="logo-line logo-line2">দোকান<span class="logo360">360</span></span></span></span></div>
   <div class="globalsearch no-print" id="globalSearchWrap"></div>
-  <div class="topnavwrap no-overflow" id="topnavWrap">
-    <button type="button" class="topnav-arrow" id="topNavPrev" aria-label="Scroll categories left" title="Previous categories" onclick="App.topNavScroll(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <nav class="topnav" id="topnav" aria-label="Main"></nav>
-    <button type="button" class="topnav-arrow" id="topNavNext" aria-label="Scroll categories right" title="More categories" onclick="App.topNavScroll(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-  </div>
   <div class="head-tools">
     <div id="branchSwitch"></div>
     <button type="button" class="themebtn" id="colorThemeBtn" aria-label="Color theme" title="Color theme" onclick="App.themePicker()"></button>
     <div class="userswitch" id="userSwitch"></div>
   </div>
 </header>
-<div id="topDrop" class="topdrop" role="menu" aria-label="Top menu"></div>
 <aside class="side" id="sidebar" aria-label="Sidebar"></aside>
 <div id="railFly" role="menu" aria-label="Category modules"></div>
 <div id="scrim" aria-hidden="true"></div>
@@ -3991,7 +4011,7 @@ function renderMenuLayout(){
  if(!can("menulayout","view"))
   return card("Menu Category Layout","grid",'<div class="empty">'+ic("lock")+' Menu layout permission required — ask Admin to grant it.</div>');
  var d=menuDraft(),edit=can("menulayout","edit");
- var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, tick/untick a module to show/hide it, set a category to Direct Open a module (like Dashboard, no submenu), promote any module to Direct Sidebar with its own icon, or create a new category. Unticked modules are hidden for every user and their page cannot be opened until ticked again. <b>Save Layout</b> asks for your password, then applies to the whole account — every user sees the same sidebar and top menu. Permissions still hide modules a user cannot access.</p>'+
+ var head='<p class="helper">Drag any module into another category, drag categories to reorder, rename any module, tick/untick a module to show/hide it, set a category to Direct Open a module (like Dashboard, no submenu), promote any module to Direct Sidebar with its own icon, or create a new category. Unticked modules are hidden for every user and their page cannot be opened until ticked again. <b>Save Layout</b> asks for your password, then applies to the whole account — every user sees the same sidebar. Permissions still hide modules a user cannot access.</p>'+
   '<div class="toolbar no-print menu-tools">'+
   (edit?'<input class="in" id="menu-new-cat" placeholder="New category name" style="max-width:240px">'+
    '<select class="in" id="menu-new-icon" style="max-width:150px">'+MENU_ICONS.map(function(i){return '<option value="'+i+'">'+i+'</option>'}).join("")+'</select>'+
@@ -4086,7 +4106,7 @@ function renderShell(){
   (canAccessRoute("deletedreports")?'<a href="#/deletedreports">'+ic("trash")+' Deleted Reports</a>':"")+
   '<a href="#/logout">'+ic("lock")+' Logout</a></div>';
  if(window.App&&App.topClose)App.topClose();
- document.getElementById("topnav").innerHTML=TOP.map(function(m,i){
+ var _tnEl=document.getElementById("topnav");if(_tnEl)_tnEl.innerHTML=TOP.map(function(m,i){
   var items=m.items.filter(function(it){return canAccessRoute(it[1])});
   if(m.route&&canAccessRoute(m.route))
    return '<div class="tnav" data-tnav="'+i+'"><button type="button" title="'+esc(m.label)+'" onclick="App.sideGo('+jsArg(m.route)+')">'+ic(m.icon)+esc(m.label)+'</button></div>';

@@ -13,7 +13,7 @@ test('product purchase form spec + discount floor + history/print',()=>{
   '"Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Discount","Barcode"',
   'pur-barcode-cell','pur-totalrow','aria-label="Remove item"',
   '>Discount</label>','>Select Account</label>','>Category</label>','>Group</label>','catTypeHtml("inv-group"','catTypeHtml("inv-category"','>Payment</label>',
-  '>Subtotal</span>','Product Purchase Report','_defStart=today()','def:_defStart',
+  '>MRP Total :</span>','>Item Discount :</span>','>Final Bill :</span>','>Payment Amount :</span>','>Current Due :</span>','>Total Due :</span>','Product Purchase Report','_defStart=today()','def:_defStart',
   '(sale?"Perform Sale":"Purchase")','(sale?"Perform Sale + POS Print":"A4 Print")','>POS Print</button>','>Save as Draft</button>',
   '"Challan No"','Total Buy: ','Total Sell: '])
   assert.ok(html.includes(label),label);

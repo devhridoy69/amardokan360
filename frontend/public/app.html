@@ -8702,15 +8702,32 @@ async function daySheetLoad(force){
  if(!force&&u.loadedKey===key&&u.data)return;
  if(u.loadingKey===key)return;
  u.loadingKey=key;
+ var q="/api/opening-day-sheet?date="+encodeURIComponent(u.date)
+  +"&branch_id="+encodeURIComponent(u.shopId)
+  +"&shift_name="+encodeURIComponent(u.shift)
+  +(u.salesmanId?"&salesman_user_id="+encodeURIComponent(u.salesmanId):"");
  try{
-  if(!(window.AD360&&AD360.api))throw new Error("API DOWN — no server connection.");
-  var q="/api/opening-day-sheet?date="+encodeURIComponent(u.date)
-   +"&branch_id="+encodeURIComponent(u.shopId)
-   +"&shift_name="+encodeURIComponent(u.shift)
-   +(u.salesmanId?"&salesman_user_id="+encodeURIComponent(u.salesmanId):"");
-  u.data=await AD360.api(q,{method:"GET"});
-  u.loadedKey=key;u.error="";
- }catch(e){u.error=(e&&e.message)||"Could not load Opening Balance sheet."}
+  /* Refresh race: this page renders before api-client.js (injected
+     after the main script) and session bootstrap finish, so the
+     first fetch used to fail and latch "API DOWN" until manual
+     Retry. Wait for the API layer, then one auto-retry covers a
+     token still being restored (401) or a transient network blip.
+     API DOWN shows only after that retry genuinely fails. */
+  for(var w=0;!(window.AD360&&AD360.api)&&w<100;w++)
+   await new Promise(function(r){setTimeout(r,100)});
+  if(!(window.AD360&&AD360.api))
+   throw new Error("API DOWN — no server connection.");
+  try{u.data=await AD360.api(q,{method:"GET"})}
+  catch(e1){
+   if(!(e1&&(e1.status===401||e1.isDown||!e1.status)))throw e1;
+   await new Promise(function(r){setTimeout(r,900)});
+   u.data=await AD360.api(q,{method:"GET"})}
+  if(daySheetKey(u)===key){u.loadedKey=key;u.error=""}
+ }catch(e){
+  if(daySheetKey(u)===key)
+   u.error=(e&&(e.isDown||!e.status))
+    ?"API DOWN — no server connection."
+    :(e&&e.message)||"Could not load Opening Balance sheet."}
  u.loadingKey="";
  if(currentRoute()==="openingdaysheet")render(false)}
 function renderOpeningDaySheet(){

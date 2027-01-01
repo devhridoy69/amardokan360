@@ -47,6 +47,7 @@ async function ledgerNet(conn,refType,refId,types){
 async function logInvoiceEdit(conn,req,docType,docId,docNo,branchId){
  await q(`INSERT INTO invoice_edit_log(doc_type,doc_id,doc_no,branch_id,edited_by)
   VALUES(?,?,?,?,?)`,[docType,docId,docNo,branchId,req.user.id],conn);}
+function accountIcon(v){if(v==null||v==='')return null;const s=String(v);if(s.length>400000||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s))throw bad('Payment icon must be a PNG, JPG or WebP image');return s;}
 module.exports=async app=>{
  app.addHook('preHandler',requireAuth);
  // Purchase: stock in, supplier due, ledger out — one transaction.
@@ -788,9 +789,10 @@ module.exports=async app=>{
   // silently global — a global account is Admin-managed); Admin
   // without a branch_id creates a global account.
   const branchId=newEntityBranch(req,req.body.branch_id,'Account');
-  try{const r=await q(`INSERT INTO accounts(name,type,opening_balance,branch_id) VALUES(?,?,?,?)`,
+  const icon=accountIcon(req.body.icon);
+  try{const r=await q(`INSERT INTO accounts(name,type,opening_balance,icon,branch_id) VALUES(?,?,?,?,?)`,
     [reqStr(req.body.name,'Account name',100),clean(req.body.type,40)||'cash',
-     Number(req.body.opening_balance)||0,branchId]);
+     Number(req.body.opening_balance)||0,icon,branchId]);
    await audit(req,'Account Create',req.body.name,branchId);reply.code(201);return{id:r.insertId};}
   catch(e){if(e.code==='ER_DUP_ENTRY')throw bad('Account name already exists');throw e;}});
  app.put('/accounts/:id',{preHandler:requirePerm('newaccount','edit')},async req=>{
@@ -803,9 +805,10 @@ module.exports=async app=>{
    const n=Number(req.body.opening_balance);
    if(!Number.isFinite(n))throw bad('Opening balance must be a valid amount');
    openingC=cents(n);}
-  await q(`UPDATE accounts SET name=?,type=?,status=?,opening_balance=? WHERE id=?`,
+  const icon=req.body.icon===undefined?cur.icon:accountIcon(req.body.icon);
+  await q(`UPDATE accounts SET name=?,type=?,status=?,opening_balance=?,icon=? WHERE id=?`,
    [clean(req.body.name,100)||cur.name,clean(req.body.type,40)||cur.type,
-    req.body.status||cur.status,taka(openingC),aid]);
+    req.body.status||cur.status,taka(openingC),icon,aid]);
   await audit(req,'Account Update',
    `${cur.name} opening ${cur.opening_balance} -> ${taka(openingC)}`,cur.branch_id);
   return{ok:true,id:aid,opening_balance:taka(openingC)};});

@@ -201,7 +201,7 @@ module.exports=async app=>{
         AND l.type NOT IN ('advance_booking','advance_refund')
         AND ${ledScope.sql}),0) balance
        FROM accounts a WHERE a.status='active' AND ${accScope.sql} ORDER BY a.id`
-     :`SELECT a.id,a.name,a.branch_id,a.status FROM accounts a
+     :`SELECT a.id,a.name,a.branch_id,a.status,a.icon FROM accounts a
        WHERE a.status='active' AND ${accScope.sql} ORDER BY a.id`,
      canAccountBalance?[...ledScope.params,...accScope.params]
       :accScope.params)),

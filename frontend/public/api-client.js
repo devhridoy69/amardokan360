@@ -1119,7 +1119,7 @@
     if (b.accounts) S.accounts = b.accounts.map(function (a) {
       return { id: sid(a.id), name: a.name, number: a.number || "",
         shopId: sid(a.branch_id), balance: num(a.balance),
-        desc: a.type || "", opening: num(a.opening_balance) }; });
+        desc: a.type || "", opening: num(a.opening_balance), icon: a.icon || "" }; });
     window.AD360_INVOICES_LOADED = !!b.invoices;
     window.AD360_POS_TODAY_SALES = b.pos_today_sales
       ? b.pos_today_sales.map(function (r) {
@@ -2364,7 +2364,7 @@
         ? num(r.opening) : undefined,
       adjustment_cause: r._dueAdjustmentCause || undefined,
       branch_id: /^\d+$/.test(r.shopId || "") ? Number(r.shopId) : undefined }; },
-    accounts: function (r) { return { name: r.name, opening_balance: num(r.opening),
+    accounts: function (r) { return { name: r.name, opening_balance: num(r.opening), icon: r.icon || null,
       branch_id: /^\d+$/.test(r.shopId || "") ? Number(r.shopId) : undefined }; },
     collections: function (r) { return {
       customer_id: partyIdOf(S.customers, r.customerId),

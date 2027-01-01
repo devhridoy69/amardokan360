@@ -144,6 +144,7 @@ table.tbl tr.redrow td{background:var(--red);color:#fff}
 /* invoice */
 .scanstrip{border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;grid-template-columns:230px 1fr auto;gap:12px;align-items:end;margin:6px 0 16px;background:#fbfdfd}
 .invgrid{display:grid;grid-template-columns:minmax(300px,430px) 1fr;gap:22px;align-items:start;margin-top:16px}
+.poslayout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}.poslayout>*{min-width:0}.pos-side{display:flex;flex-direction:column;gap:14px;position:sticky;top:calc(var(--header-h,64px) + 12px)}.paypanel{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--card,#fff)}.paypanel h3{margin:0 0 10px;font-size:15px}.paytiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.paytile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border:2px solid var(--line);border-radius:14px;background:var(--surface,#fff);color:inherit;cursor:pointer;font-weight:700;min-width:0}.paytile img{width:44px;height:44px;object-fit:contain;border-radius:10px}.paytile .ic{width:34px;height:34px}.paytile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.paytile.sel{border-color:var(--acc,#7c3aed);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc,#7c3aed) 22%,transparent)}.payadd{width:100%;margin-top:10px}@media(max-width:1200px){.poslayout{grid-template-columns:minmax(0,1fr) 300px}}@media(max-width:900px){.poslayout{grid-template-columns:1fr}.pos-side{position:static}.paytiles{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}}
 .pur-toprow{display:grid;grid-template-columns:1fr 1fr 1.1fr 1.6fr .8fr 1.7fr;gap:10px;align-items:end;margin-top:14px}.pur-toprow .inv-col{min-width:0}.pur-barcode-cell{min-width:92px}.pur-barcode-cell .barsvg{display:block}.pur-totalrow td{font-weight:800;background:var(--mint2,#eef7f4)}@media(max-width:1100px){.pur-toprow{grid-template-columns:1fr 1fr 1fr}}@media(max-width:640px){.pur-toprow{grid-template-columns:1fr 1fr}}
 .summary{background:#f2faf8;border:1px solid #d7ece8;border-radius:12px;padding:16px 18px}
 .sumrow{display:flex;align-items:center;gap:10px;padding:6px 0}
@@ -3069,7 +3070,7 @@ html body header.top .branchswitch>.bsw-chev{display:grid!important;flex:0 0 aut
 <div id="scrim" aria-hidden="true"></div>
 <main id="content"></main>
 <div id="printArea"></div>
-<button class="calcbtn" id="calcBtn" aria-label="Calculator"></button>
+
 <div class="calc" id="calc" role="dialog" aria-label="Calculator"></div>
 <div class="overlay" id="overlay"><div class="modal" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div id="toasts" aria-live="polite"></div>
@@ -4061,7 +4062,7 @@ function renderShell(){
  document.getElementById("hamb").innerHTML=ic("menu");
  var _gs=document.getElementById("globalSearchWrap");
  if(_gs&&!_gs.innerHTML)_gs.innerHTML=ic("search")+'<input id="globalSearch" autocomplete="off" placeholder="Search module, report, product, customer, invoice" aria-label="Universal search" autocomplete="off" oninput="App.globalSearch(this.value)" onfocus="App.globalSearch(this.value)" onkeydown="return App.globalKey(event)"><div class="gsdrop" id="gsDrop"></div>';
- document.getElementById("calcBtn").innerHTML=ic("calc");
+ var _calcBtn=document.getElementById("calcBtn");if(_calcBtn)_calcBtn.innerHTML=ic("calc");
  applyTheme();
  if(!SESSION_AUTH){var _gs2=document.getElementById("globalSearchWrap");if(_gs2)_gs2.innerHTML="";
   ["topnav","branchSwitch","userSwitch"].forEach(function(id){var el=document.getElementById(id);if(el)el.innerHTML=""});
@@ -4203,6 +4204,7 @@ function fieldHtml(f,val){
   '<button type="button" class="plusbtn" title="QR / Barcode Scan" aria-label="QR / Barcode Scan" onclick="App.scanProductCode()">'+ic("camera")+'</button></div><div class="helper">Click to see products. Type an existing code and press Enter to load it for update.</div>'}
  else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" name="'+esc(f.k)+'"'+req+'>'+opts(list,v,f.ph)+'</select>'}
  else if(f.type==="textarea"){inner='<textarea class="in" name="'+esc(f.k)+'" placeholder="'+esc(f.ph||"")+'" maxlength="2000" autocomplete="off"'+req+'>'+esc(v)+'</textarea>'}
+ else if(f.type==="iconfile"){inner='<input type="hidden" name="'+esc(f.k)+'" value="'+esc(v)+'"><input class="in" type="file" accept="image/png,image/jpeg,image/webp" onchange="App.accountIconPick(this)">'+(v?'<img src="'+esc(v)+'" alt="" style="width:48px;height:48px;object-fit:contain;margin-top:6px;border-radius:10px">':"")}
  else if(f.type==="file"){inner='<input class="in" type="file" name="'+esc(f.k)+'">'}
  else{var _ft=["text","number","date","email","tel","password","search","url"].indexOf(f.type)>=0?f.type:"text";inner='<input class="in" type="'+_ft+'" name="'+esc(f.k)+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" autocomplete="off"'+(f.step?' step="'+esc(f.step)+'"':"")+(f.min!=null?' min="'+esc(f.min)+'"':"")+(f.oninput?' oninput="'+f.oninput+'"':"")+(f.readonly?' readonly style="background:var(--mint);opacity:.75"':"")+req+'>'}
  var _plus=f.plus&&plusAllowed(f.plus)?f.plus:"",_minus=f.minus&&plusAllowed(f.minus)?f.minus:"";
@@ -5062,7 +5064,7 @@ function actCol(route){return{label:"Action",get:function(r){return actBtns(rout
 function dateCol(){return{label:"Date",get:function(r){return fmtDate(r.date)},raw:function(r){return r.date}}}
 function amtCol(label,k){return{label:label,get:function(r){return money(r[k])},raw:function(r){return r[k]}}}
 CRUD.newaccount={store:"accounts",title:"New Account",icon:"wallet",formTitle:"New Account",listTitle:"List",submit:"Save",
- fields:[{k:"name",label:"Account Name",req:1},{k:"number",label:"Account Number"},{k:"opening",label:"Opening Balance",type:"number",def:0},{k:"desc",label:"Description"}],
+ fields:[{k:"name",label:"Account Name",req:1},{k:"number",label:"Account Number"},{k:"opening",label:"Opening Balance",type:"number",def:0},{k:"icon",label:"Payment Icon",type:"iconfile"},{k:"desc",label:"Description"}],
  filters:[{k:"name",label:"Category",type:"select",ph:"Acc.title",options:accOpts}],
  cols:[{label:"#",get:function(r,i){return i+1},raw:function(r,i){return i+1}},col("Account Name","name"),col("Account Number","number"),amtCol("Balance","balance"),{label:"Action",get:function(r){return actBtns("newaccount",r.id,'<button type="button" class="act" title="View account / Statement" onclick="App.accountView('+jsArg(r.id)+')">'+ic("eye")+'</button>')},raw:function(){return""}}],
  onSave:function(r,isNew,old){if(isNew)r.balance=+r.opening||0;else r.balance=(+r.balance||0)+((+r.opening||0)-(+old.opening||0))}};
@@ -6869,7 +6871,7 @@ function renderInvForm(kind){
   'onkeydown="if(App.ddKey(event,\'ddlist-pos\'))return;if(event.key===\'Enter\'){event.preventDefault();App.addItem('+jsArg(kind)+',this.value)}if(event.key===\'Escape\')App.msCloseDropdown()">'+
   '<span class="dd-chev" aria-hidden="true">&#9662;</span><div class="ddlist" id="ddlist-pos" hidden></div></div>'+
   '</div>'+
-  '<div class="scan-col scan-cam"><label class="fl" aria-hidden="true">&nbsp;</label><button type="button" class="btn green" onclick="App.scanAdd('+jsArg(kind)+')">'+ic("camera")+' Camera Scan</button></div>'+
+
   '<div class="helper scan-helper">Ready to scan — just scan, product adds automatically · F2 search · F7 hold draft · F4 resume draft · F8 last invoice reprint · F9 perform sale + print · '+esc(shopName(d.shopId))+' branch stock and discount apply automatically · Print scale 100%, margins None.</div></div>':"";
  var cols=sale?["#","Product","Price","Discount Amount","Qty","Total Amount",""]:["Product","Qty","Buy Price","Total Buy Price","Sell Price","Total Sell Price","Discount","Barcode",""];
  var rows=d.items.length?d.items.map(function(it,i){
@@ -6896,16 +6898,14 @@ function renderInvForm(kind){
   :'<tr><td>1</td><td colspan="'+(cols.length-2)+'" class="empty">Scan a barcode or search and select a product — items will appear here</td><td></td></tr>';
  var purFoot=sale?"":'<tfoot><tr class="pur-totalrow"><td>Total :</td><td id="pur-total-qty">'+num(d.items.reduce(function(a,x){return a+(+x.qty||0)},0))+'</td><td></td><td id="pur-total-buy">'+money(d.items.reduce(function(a,x){return a+(+x.price||0)*(+x.qty||0)},0))+'</td><td></td><td id="pur-total-sell">'+money(d.items.reduce(function(a,x){return a+(+x.sell||0)*(+x.qty||0)},0))+'</td><td></td><td></td><td></td></tr></tfoot>';
  var items='<div class="tblwrap"><table class="tbl"><thead><tr>'+cols.map(function(c){return "<th>"+c+"</th>"}).join("")+'</tr></thead><tbody>'+rows+'</tbody>'+purFoot+'</table></div>';
- var left=sale?('<div class="field"><label class="fl">Payment Account</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
-  '<div class="grid2r"><div class="field"><label class="fl">Receive</label><input class="in" id="inv-receive" type="number" min="0" step="any" value="'+(d.receive||0)+'" oninput="App.receiveInput(this.value)"></div>'+
-  '<div class="field"><label class="fl">Change</label><input class="in" id="inv-change" readonly value="0"></div></div>'+
-  '<div class="field"><label class="fl">Customer Note</label><input class="in" id="inv-note" placeholder="Customer Note" value="'+esc(d.note)+'"></div>'+
+ var left=sale?('<div class="field"><label class="fl">Customer Note</label><input class="in" id="inv-note" placeholder="Customer Note" value="'+esc(d.note)+'"></div>'+
   '<div class="field"><label class="fl">Customer Due Collection Date</label><input class="in" id="inv-duedate" type="date" value="'+esc(d.dueDate)+'"></div>')
  :('<div class="field"><label class="fl">Discount</label><div class="withplus"><input class="in" id="inv-discount" type="number" min="0" step="any" value="'+(d.discount||"")+'" placeholder="Discount" oninput="App.recalc()"><select class="in" id="inv-discunit" style="width:84px;flex:0 0 84px" onchange="App.recalc()"><option'+(d.discUnit==="৳"?" selected":"")+'>৳</option><option'+(d.discUnit==="%"?" selected":"")+'>%</option></select></div><div class="helper" id="pur-disc-note" style="margin:4px 0 0"></div></div>'+
   '<div class="field"><label class="fl">Select Account</label><div class="withplus"><select class="in" id="inv-account">'+opts(S.accounts,d.account)+'</select><button type="button" class="plusbtn" aria-label="Add Account" onclick="App.addAccountModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Category</label><div class="withplus">'+catTypeHtml("inv-category",d.category,"Search category","expenseCats")+'<button type="button" class="plusbtn" aria-label="Add Category" onclick="App.addExpenseCatModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Group</label><div class="withplus">'+catTypeHtml("inv-group",d.group||"","Search group","supplierGroups")+'<button type="button" class="plusbtn" aria-label="Add Group" onclick="App.addSupplierGroupModal()">'+ic("plus")+'</button></div></div>'+
   '<div class="field"><label class="fl">Payment</label><div class="withplus"><input class="in" id="inv-payment" type="number" min="0" step="any" value="'+(d.payment===""||d.payment==null?"":d.payment)+'" placeholder="Payment" oninput="App.paymentInput(this.value)"><button type="button" class="btn gray sm" title="Auto payment = Total Bill" onclick="App.paymentAuto()">Auto</button></div></div>');
+ var paypanel=sale?('<div class="paypanel"><h3>Payment Account</h3><select class="in" id="inv-account" hidden>'+opts(S.accounts,d.account)+'</select><div class="paytiles">'+S.accounts.map(function(a){return '<button type="button" class="paytile'+(a.name===d.account?" sel":"")+'" data-account="'+esc(a.name)+'" onclick="App.posAccount(this)">'+(a.icon?'<img src="'+esc(a.icon)+'" alt="">':ic("wallet"))+'<span>'+esc(a.name)+'</span></button>'}).join("")+'</div>'+(can("newaccount","create")?'<button type="button" class="btn gray sm payadd" onclick="App.addAccountModal()">'+ic("plus")+' Add Payment Channel</button>':"")+'<div class="grid2r" style="margin-top:12px"><div class="field"><label class="fl">Receive</label><input class="in" id="inv-receive" type="number" min="0" step="any" value="'+(d.receive||0)+'" oninput="App.receiveInput(this.value)"></div><div class="field"><label class="fl">Change</label><input class="in" id="inv-change" readonly value="0"></div></div></div>'):"";
  var summary=sale?('<div class="summary">'+
   '<div class="sumrow"><span class="k">MRP Total :</span><span class="v" id="sum-line">0.00</span></div>'+
   '<div class="sumrow"><span class="k">Item Discount :</span><span class="v" id="sum-itemdisc">0.00</span></div>'+
@@ -6939,7 +6939,7 @@ function renderInvForm(kind){
   '<div class="totalbar productbar" aria-label="Total Product"><span>Total Product</span><b id="sum-productbar">'+cartProductSummary(d.items).text+'</b></div>'+
   '<div class="totalbar"><span>Total</span><b id="sum-totalbar">৳ 0.00</b></div></div>';
  return '<section class="card"><div class="card-tools"><button type="button" aria-label="Collapse" onclick="App.cardMin(this)">'+ic("minus")+'</button>'+(sale?"":'<button type="button" aria-label="Close" onclick="App.cardClose(this)">'+ic("x")+'</button>')+'</div><div class="card-body">'+
-  head+top+scan+items+'<div class="invgrid"><div>'+left+'</div><div>'+summary+'</div></div>'+bar+'</div></section>';
+  sale?head+'<div class="poslayout"><div>'+top+scan+items+left+'</div><div class="pos-side">'+paypanel+summary+'</div></div>'+bar:head+top+scan+items+'<div class="invgrid"><div>'+left+'</div><div>'+summary+'</div></div>'+bar+'</div></section>';
 }
 /* ================= barcode pages ================= */
 /* Real Code 128 barcode (subset C for even-length numeric codes, else subset B) with checksum + quiet zones — scannable by POS scanners. */
@@ -10058,6 +10058,8 @@ var App={
   if(_retCusGroup&&CUS_DRAFT._modal){var _cd=Object.assign({},CUS_DRAFT);delete _cd._modal;simpleModal("customers","New Customer",customerFields(),null,_cd)}
   return false},
  /* add-modals */
+ posAccount:function(btn){var name=btn.getAttribute("data-account");var sel=document.getElementById("inv-account");if(sel)sel.value=name;if(window.DRAFT)DRAFT.account=name;document.querySelectorAll(".paytile").forEach(function(t){t.classList.toggle("sel",t===btn)})},
+ accountIconPick:function(input){var file=input.files&&input.files[0];if(!file)return;if(!/^image\/(png|jpe?g|webp)$/i.test(file.type)){toast("Please choose a PNG, JPG or WebP icon");input.value="";return}if(file.size>2*1024*1024){toast("Icon is too large — maximum 2 MB");input.value="";return}var reader=new FileReader();reader.onload=function(){var img=new Image();img.onload=function(){var max=256,scale=Math.min(1,max/Math.max(img.naturalWidth||max,img.naturalHeight||max));var cv=document.createElement("canvas");cv.width=Math.max(1,Math.round((img.naturalWidth||max)*scale));cv.height=Math.max(1,Math.round((img.naturalHeight||max)*scale));cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);var data=cv.toDataURL("image/png");var hidden=input.parentElement.querySelector('input[type="hidden"]');if(hidden)hidden.value=data;var old=input.parentElement.querySelector("img");if(old)old.remove();var prev=document.createElement("img");prev.src=data;prev.style.cssText="width:48px;height:48px;object-fit:contain;margin-top:6px;border-radius:10px";input.parentElement.appendChild(prev)};img.onerror=function(){toast("Icon image is not valid")};img.src=reader.result};reader.readAsDataURL(file)},
  addAccountModal:function(){if(!can("newaccount","create"))return denyPerm("newaccount","create");simpleModal("accounts","Add Account",CRUD.newaccount.fields)},
  addIncomeCatModal:function(){if(!can("incomehead","create"))return denyPerm("incomehead","create");simpleModal("incomeCats","Add New Income Category",[{k:"name",label:"Name",req:1}])},
  addExpenseCatModal:function(){if(!can("expensehead","create"))return denyPerm("expensehead","create");simpleModal("expenseCats","Add New Expense Category",[{k:"name",label:"Name"}])},

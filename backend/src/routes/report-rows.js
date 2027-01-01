@@ -68,6 +68,7 @@ function parseFilters(req){
   if(!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k))continue;
   if(v==null||v==='')continue;
   if(typeof v!=='string'&&typeof v!=='number')continue;
+  if(['All Users','All Branches','Select All','Select User','Please Select','All Categories'].includes(v))continue;
   out[k]=clean(v,120);}
  return out;}
 /* Date system: DD/MM/YY input parsed by helpers.parseDateInput. */

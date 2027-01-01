@@ -66,7 +66,24 @@ test('DD/MM/YY date system + cross-year range regression',()=>{
  const idx=read('index.html');
  assert.ok(idx.includes('placeholder="DD/MM/YY"'));
  assert.ok(idx.includes('function parseDateInput'));
- assert.ok(!idx.includes('type="date"'),'no native locale date inputs');
+ assert.ok(idx.includes('class="datepick" type="date"'),'calendar picker present');
+ assert.ok(idx.includes('App.datePick'),'picker syncs DD/MM/YY');
+ assert.ok(idx.includes('App.searchFilters'),'search commits typed dates');
  const src=read('backend/src/routes/report-rows.js');
  assert.ok(src.includes('parseDateInput(f.__start'));
+});
+
+test('cross-year 01/12/26-01/01/27 rows regression',()=>{
+ const vm=require('node:vm');const idx=read('index.html');
+ const grab=n=>idx.match(new RegExp('function '+n+'[\\s\\S]*?\\n(?=function )'))[0];
+ const ctx={};vm.runInNewContext(
+  grab('fmtDate')+grab('parseDateInput')+grab('inRange')+
+  ';this.parseDateInput=parseDateInput;this.inRange=inRange;this.fmtDate=fmtDate',ctx);
+ const f={__start:'01/12/26',__end:'01/01/27'};
+ const rows=[{date:'2026-11-30'},{date:'2026-12-01'},{date:'2026-12-25'},{date:'2027-01-01'},{date:'2027-01-02'}];
+ assert.deepStrictEqual(rows.filter(r=>ctx.inRange(r,f)).map(r=>r.date),
+  ['2026-12-01','2026-12-25','2027-01-01']);
+ assert.strictEqual(ctx.fmtDate('2026-12-01'),'01/12/26');
+ const src=read('backend/src/routes/report-rows.js');
+ assert.ok(src.includes("'All Users'"),'placeholder filters dropped server-side');
 });

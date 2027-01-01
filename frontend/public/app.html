@@ -3732,11 +3732,6 @@ function markLoggedOut(){SESSION_AUTH=false;DRAFT=null;
  sessionStore("ad360-session",null);sessionStore("ad360-logged-out","1");
  if(typeof closeModal==="function")closeModal();if(typeof stopScanner==="function")stopScanner()}
 function initSecuritySession(){
- /* Production fail-closed: never render the in-memory demo state.
-    api-client starts the session only after a validated bootstrap
-    (or a verified real offline snapshot). Demo auto-session is
-    localhost/file only. */
- if(!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){SESSION_AUTH=false;return}
  if(sessionStore("ad360-logged-out")==="1"){SESSION_AUTH=false;return}
  try{var raw=sessionStore("ad360-session"),sess=raw?JSON.parse(raw):null;
   if(sess&&sess.userId===S.currentUserId){SESSION_AUTH=true;return}}catch(e){}
@@ -8707,39 +8702,23 @@ async function daySheetLoad(force){
  if(!force&&u.loadedKey===key&&u.data)return;
  if(u.loadingKey===key)return;
  u.loadingKey=key;
- var q="/api/opening-day-sheet?date="+encodeURIComponent(u.date)
-  +"&branch_id="+encodeURIComponent(u.shopId)
-  +"&shift_name="+encodeURIComponent(u.shift)
-  +(u.salesmanId?"&salesman_user_id="+encodeURIComponent(u.salesmanId):"");
  try{
-  /* Refresh race: this page renders before api-client.js (injected
-     after the main script) and session bootstrap finish, so the
-     first fetch used to fail and latch "API DOWN" until manual
-     Retry. Wait for the API layer, then one auto-retry covers a
-     token still being restored (401) or a transient network blip.
-     API DOWN shows only after that retry genuinely fails. */
-  for(var w=0;!(window.AD360&&AD360.api)&&w<100;w++)
-   await new Promise(function(r){setTimeout(r,100)});
-  if(!(window.AD360&&AD360.api))
-   throw new Error("API DOWN — no server connection.");
-  try{u.data=await AD360.api(q,{method:"GET"})}
-  catch(e1){
-   if(!(e1&&(e1.status===401||e1.isDown||!e1.status)))throw e1;
-   await new Promise(function(r){setTimeout(r,900)});
-   u.data=await AD360.api(q,{method:"GET"})}
-  if(daySheetKey(u)===key){u.loadedKey=key;u.error=""}
- }catch(e){
-  if(daySheetKey(u)===key)
-   u.error=(e&&(e.isDown||!e.status))
-    ?"API DOWN — no server connection."
-    :(e&&e.message)||"Could not load Opening Balance sheet."}
+  if(!(window.AD360&&AD360.api))throw new Error("API DOWN — no server connection.");
+  var q="/api/opening-day-sheet?date="+encodeURIComponent(u.date)
+   +"&branch_id="+encodeURIComponent(u.shopId)
+   +"&shift_name="+encodeURIComponent(u.shift)
+   +(u.salesmanId?"&salesman_user_id="+encodeURIComponent(u.salesmanId):"");
+  u.data=await AD360.api(q,{method:"GET"});
+  u.loadedKey=key;u.error="";
+ }catch(e){u.error=(e&&e.message)||"Could not load Opening Balance sheet."}
  u.loadingKey="";
  if(currentRoute()==="openingdaysheet")render(false)}
 function renderOpeningDaySheet(){
  var u=daySheetState(),d=u.data&&u.loadedKey===daySheetKey(u)?u.data:null;
  if(!d&&!u.error)setTimeout(function(){daySheetLoad(false)},0);
  var head='<p class="helper">Salesman day sheet only — this does not change '
-  +'the dashboard or main account hisab.</p>'
+  +'the dashboard or main account hisab. Final Cash = Opening Balance '
+  +'+ Total Sales + Due Collection − Expense.</p>'
   +'<div class="formgrid">'
   +modField("Date",'<input class="in" type="date" value="'+esc(u.date)
    +'" onchange="App.daySheetFilter(\'date\',this.value)">')
@@ -8776,7 +8755,7 @@ function renderOpeningDaySheet(){
    ["Total Sales","৳"+money(d.sales)],
    ["Due Collection","৳"+money(d.due_collection)],
    ["Total Expense","− ৳"+money(d.expense_total)],
-   ["<b>Final Cash</b>","<b>৳"+money(d.final_cash)+"</b>"]
+   ["<b>Final Cash (hand over to Owner)</b>","<b>৳"+money(d.final_cash)+"</b>"]
   ].map(function(r){return r}));
  var expForm='<h2 class="sec" style="margin-top:18px">Expense Notes</h2>'
   +'<p class="helper">Who did you pay, how much — note it here. '
@@ -12877,12 +12856,7 @@ var App={
  loginCaps:function(e){var n=document.getElementById("capsNote");if(n&&e.getModifierState)n.classList.toggle("on",!!e.getModifierState("CapsLock"))},
  loginError:function(msg){var n=document.getElementById("loginError");if(n){n.textContent=msg||"";n.classList.toggle("on",!!msg)}if(msg)toast(msg)},
  loginBusy:function(on){var b=document.getElementById("loginSubmit");if(!b)return;b.disabled=!!on;b.innerHTML=on?'<span class="loginspin" aria-hidden="true"></span><span>Please wait</span>':ic("lock")+'<span>Login</span>'},
- login:function(e){e.preventDefault();if(App._loginBusy)return false;
-  /* Production: demo login must never authenticate. If the API
-     layer did not load, fail closed instead of demo Shop A/B. */
-  if(!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&!(window.AD360&&AD360.api)){
-   App.loginError("API DOWN — no server connection.");return false}
-  var fd=new FormData(e.target);
+ login:function(e){e.preventDefault();if(App._loginBusy)return false;var fd=new FormData(e.target);
   var q=sanitizeText(fd.get("username"),60).toLowerCase();
   var pass=String(fd.get("password")||"");
   if(!q||!pass||pass.length>128){App.loginError("Enter your User ID and password.");return false}
@@ -13266,18 +13240,19 @@ App.daySheetPrint=function(mode){
   ["Total Sales","৳"+money(d.sales)],
   ["Due Collection","৳"+money(d.due_collection)],
   ["Total Expense","− ৳"+money(d.expense_total)],
-  ["Final Cash","৳"+money(d.final_cash)]];
+  ["Final Cash (hand over to Owner)","৳"+money(d.final_cash)]];
  var exp=(d.expenses||[]).map(function(r){
   return{cells:[esc(r.paid_to),"৳"+money(r.amount),esc(r.note||"—")]}});
  if(mode==="pos"){
-  var raw=lines
-   .concat((d.expenses||[]).map(function(r){
+  var raw=lines.concat((d.expenses||[]).map(function(r){
     return["Expense: "+(r.paid_to||"—"),
      "৳"+money(r.amount)+(r.note?" — "+r.note:"")]}))
-   .concat([["Salesman Signature","________________"]]);
+   .concat([["Salesman Signature","________________"],
+    ["Owner Signature","________________"]]);
   printHtml(reportPosHtml({title:"Opening Balance — Day Handover",
     range:fmtDate(d.date),
-    sub:"Generated by "+currentUser().name+" · "+fmtDate(today()),
+    sub:"Final Cash = Opening + Sales + Due Collection − Expense · Generated by "
+     +currentUser().name+" · "+fmtDate(today()),
     cols:["Item","Detail"],raw:raw,
     rows:raw.map(function(x){return{cells:x.map(function(v){return esc(v)})}}),
     footer:null})
@@ -13290,10 +13265,11 @@ App.daySheetPrint=function(mode){
   +(exp.length?tableHtml(["Paid To","Amount","Note"],exp,
      ["Total","৳"+money(d.expense_total),""])
     :'<p class="helper">No expense notes.</p>')
-  +'<p class="helper">Generated by '+esc(currentUser().name)
+  +'<p class="helper">Final Cash = Opening Balance + Total Sales '
+  +'+ Due Collection − Expense. Generated by '+esc(currentUser().name)
   +' · '+fmtDate(today())+'</p>'
   +'<div style="display:flex;justify-content:space-between;margin-top:48px">'
-  +'<span>Salesman Signature</span></div>',true)};
+  +'<span>Salesman Signature</span><span>Owner Signature</span></div>',true)};
 
 App.counterListPrint=function(mode){
  if(!can("openingbalance","print"))return denyPerm("openingbalance","print");

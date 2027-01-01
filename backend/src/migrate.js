@@ -128,16 +128,10 @@ async function migrate(log=console){
    const migDir=path.join(dir,'migrations');
    const migrations=fs.existsSync(migDir)
      ?fs.readdirSync(migDir).filter(f=>f.endsWith('.sql')).sort():[];
-   const coreTables=['branches','users','products','invoices','settings'];
-   const [coreRows]=await conn.query(
-     `SELECT table_name FROM information_schema.tables
-      WHERE table_schema=DATABASE() AND table_name IN (?)`,[coreTables]);
-   const existingCore=coreRows.map(r=>r.table_name);
-   const fresh=existingCore.length===0;
-   log.info(`migration: db=${cfg.db.database} host=${cfg.db.host} `+
-     `${fresh?'fresh':'existing'} (core tables: ${existingCore.join(',')||'none'}), `+
-     `demo seed ${demoSeedAllowed()?'allowed (non-production opt-in)':'blocked'}`);
-   if(fresh){ // fresh DB: no core table exists at all
+   const [[{n:tables}]]=await conn.query(
+     `SELECT COUNT(*) n FROM information_schema.tables
+      WHERE table_schema=DATABASE() AND table_name='branches'`);
+   if(!tables){ // fresh DB
      await runFile(conn,dir,'schema.sql',log);
      // Demo data only when allowed (SEED_DEMO=1, non-production);
      // otherwise essentials only.
@@ -174,5 +168,4 @@ async function migrate(log=console){
   return state;
  }finally{await conn.end().catch(()=>{});}
 }
-module.exports={migrate,state,databaseDir,seedUsersIfEmpty,seedEssential,demoSeedAllowed,
- isFreshCoreTables:(existing)=>!existing||existing.length===0};
+module.exports={migrate,state,databaseDir,seedUsersIfEmpty,seedEssential,demoSeedAllowed};

@@ -3055,6 +3055,15 @@ html body header.top .branchswitch>.bsw-chev{display:grid!important;flex:0 0 aut
  html body.rail-peek #railFly,html body.rail-pinned #railFly{display:block!important}
 }
 @media print{#railEdge{display:none!important}}
+/* POS summary Discount/Payment inputs: wider, text visible, no spin arrows, alignment preserved */
+.summary .sumrow{gap:8px}
+.summary .sumrow .k{width:112px;flex:0 1 112px;min-width:88px}
+.summary .sumrow .v{flex:0 0 auto;min-width:64px;text-align:right}
+.summary .sumrow input#inv-discount,.summary .sumrow input#inv-payment{flex:1 1 96px;width:auto;min-width:88px;padding-left:9px;padding-right:9px;text-align:right;-moz-appearance:textfield;appearance:textfield}
+.summary .sumrow input#inv-discount::-webkit-outer-spin-button,.summary .sumrow input#inv-discount::-webkit-inner-spin-button,.summary .sumrow input#inv-payment::-webkit-outer-spin-button,.summary .sumrow input#inv-payment::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.summary .sumrow select#inv-discunit{width:56px;flex:0 0 56px}
+.summary .sumrow .btn.sm{flex:0 0 auto}
+@media(max-width:480px){.summary .sumrow{flex-wrap:wrap}.summary .sumrow .k{width:96px;flex-basis:96px}.summary .sumrow input#inv-discount,.summary .sumrow input#inv-payment{min-width:80px}}
 </style>
 </head>
 <body>

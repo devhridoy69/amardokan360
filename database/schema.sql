@@ -1020,3 +1020,20 @@ CREATE TABLE IF NOT EXISTS purchase_drafts(
  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   ON UPDATE CURRENT_TIMESTAMP,
  INDEX idx_pdraft_branch(branch_id,updated_at)) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS opening_day_expenses(
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ branch_id BIGINT UNSIGNED NOT NULL,
+ salesman_user_id BIGINT UNSIGNED NOT NULL,
+ expense_date DATE NOT NULL,
+ shift_name VARCHAR(60) NOT NULL DEFAULT 'Full-Day',
+ paid_to VARCHAR(160) NOT NULL,
+ amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+ note VARCHAR(500) NULL,
+ created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ KEY idx_ode_sheet(salesman_user_id,branch_id,expense_date,shift_name),
+ CONSTRAINT fk_ode_branch FOREIGN KEY(branch_id) REFERENCES branches(id),
+ CONSTRAINT fk_ode_salesman FOREIGN KEY(salesman_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

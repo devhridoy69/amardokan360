@@ -3397,6 +3397,135 @@ module.exports=async app=>{
     WHERE ${scope.sql}
     ORDER BY a.created_at DESC,a.id DESC LIMIT 500`,scope.params);
    return{data:rows,opening_adjustments:rows};});
+
+ // Opening Balance day sheet (salesman): isolated helper sheet.
+ // Opening reuses the counter opening row (applied=0, no account /
+ // dashboard effect); expense notes live in their own table and post
+ // NOTHING to the cash ledger, so main hisab never changes. Sales and
+ // due collection are read from the existing ledger for that
+ // salesman/date/branch. Final Cash = Opening + Sales + Due
+ // Collection - Expense Notes.
+ async function daySheetParams(req,src){
+  const branchId=resolveBranch(req,src.branch_id,{required:true});
+  const date=optDate(src.date)||today();
+  const shiftName=clean(src.shift_name,60)||'Full-Day';
+  let salesmanId=await resolveSalesman(req,src.salesman_user_id,branchId);
+  if(!salesmanId)salesmanId=req.user.id;
+  return{branchId,date,shiftName,salesmanId};}
+ async function daySheetData(req,src){
+  const{branchId,date,shiftName,salesmanId}=await daySheetParams(req,src);
+  const open=await one(`SELECT o.*,COALESCE(su.full_name,su.username) salesman_name,
+    b.name branch_name FROM opening_balances o
+    JOIN branches b ON b.id=o.branch_id
+    LEFT JOIN users su ON su.id=o.salesman_user_id
+    WHERE o.salesman_user_id=? AND o.branch_id=? AND o.entry_date=?
+    AND o.shift_name<=>? AND ${counterOpeningSql('o')}
+    ORDER BY o.id DESC LIMIT 1`,[salesmanId,branchId,date,shiftName]);
+  const led=await q(`SELECT type,COALESCE(SUM(amount),0) amt
+   FROM cash_ledger WHERE branch_id=? AND created_by=? AND entry_date=?
+   AND type IN ('sale','exchange_payment','collection','due_collection')
+   GROUP BY type`,[branchId,salesmanId,date]);
+  let salesC=0,collC=0;
+  for(const r of led){const a=cents(r.amt);
+   if(['sale','exchange_payment'].includes(r.type))salesC+=a;
+   else collC+=a;}
+  const adv=await one(`SELECT COALESCE(SUM(LEAST(ab.advance,l.amount)),0) amt
+   FROM cash_ledger l JOIN advance_bookings ab ON ab.invoice_id=l.ref_id
+   WHERE l.branch_id=? AND l.created_by=? AND l.entry_date=?
+   AND l.type='sale' AND l.ref_type='invoice'
+   AND (COALESCE(ab.booking_date,DATE(ab.created_at))<l.entry_date
+    OR ab.created_by IS NULL OR ab.created_by<>?)`,
+   [branchId,salesmanId,date,salesmanId]);
+  salesC-=Math.min(cents(adv&&adv.amt),Math.max(0,salesC));
+  const expenses=await q(`SELECT * FROM opening_day_expenses
+   WHERE branch_id=? AND salesman_user_id=? AND expense_date=?
+   AND shift_name<=>? ORDER BY id`,[branchId,salesmanId,date,shiftName]);
+  const expC=expenses.reduce((a,r)=>a+cents(r.amount),0);
+  const openingC=open?cents(open.amount):0;
+  const user=open?null:await one(
+   `SELECT COALESCE(full_name,username) salesman_name FROM users WHERE id=?`,
+   [salesmanId]);
+  const branch=open?null:await one(
+   `SELECT name branch_name FROM branches WHERE id=?`,[branchId]);
+  return{date,branch_id:branchId,branch_name:(open||branch||{}).branch_name||'',
+   salesman_user_id:salesmanId,
+   salesman_name:(open||user||{}).salesman_name||'',
+   shift_name:shiftName,
+   opening_id:open?open.id:null,opening:taka(openingC),
+   received_from:open?open.received_from||'':'',
+   opening_note:open?open.note||'':'',
+   sales:taka(salesC),due_collection:taka(collC),
+   expense_total:taka(expC),
+   final_cash:taka(openingC+salesC+collC-expC),
+   expenses:expenses.map(r=>({id:r.id,paid_to:r.paid_to,
+    amount:taka(cents(r.amount)),note:r.note||'',
+    created_at:r.created_at}))};}
+ app.get('/opening-day-sheet',
+  {preHandler:requirePerm('openingdaysheet','view')},
+  async req=>daySheetData(req,req.query||{}));
+ app.post('/opening-day-sheet/opening',
+  {preHandler:requirePerm('openingdaysheet','create')},async(req,reply)=>{
+   const b=req.body||{};
+   const{branchId,date,shiftName,salesmanId}=await daySheetParams(req,b);
+   const amountC=cents(b.amount);
+   if(b.amount===''||b.amount==null||amountC<0)
+    throw bad('Opening cash in hand is required');
+   await assertNotLocked(null,branchId,date,null,salesmanId,shiftName);
+   const dup=await one(`SELECT id FROM opening_balances o
+    WHERE o.salesman_user_id=? AND o.branch_id=? AND o.entry_date=?
+    AND o.shift_name<=>? AND ${counterOpeningSql('o')}`,
+    [salesmanId,branchId,date,shiftName]);
+   if(dup)throw conflict(
+    'Opening balance already submitted — it is locked. Only Admin can correct it from the Admin panel.');
+   const accountId=await resolveAccountId(null,id(b.account_id),branchId)
+    .catch(()=>null);
+   const r=await q(`INSERT INTO opening_balances(branch_id,account_id,
+     balance_type,entry_date,amount,direction,note,applied,
+     salesman_user_id,shift_name,received_from,created_by)
+    VALUES(?,?,'cash',?,?,'receivable',?,0,?,?,?,?)`,
+    [branchId,accountId,date,taka(amountC),clean(b.note,500)||null,
+     salesmanId,shiftName,clean(b.received_from,160)||null,req.user.id]);
+   await audit(req,'Opening Balance Day Sheet Opening',
+    `${date} opening ${taka(amountC)}`,branchId);
+   reply.code(201);
+   return{ok:true,id:r.insertId,...await daySheetData(req,
+    {branch_id:branchId,date,shift_name:shiftName,
+     salesman_user_id:salesmanId})};});
+ app.post('/opening-day-sheet/expenses',
+  {preHandler:requirePerm('openingdaysheet','create')},async(req,reply)=>{
+   const b=req.body||{};
+   const{branchId,date,shiftName,salesmanId}=await daySheetParams(req,b);
+   const paidTo=clean(b.paid_to,160);
+   if(!paidTo)throw bad('Paid to (who received the expense) is required');
+   const amountC=cents(b.amount);
+   if(!(amountC>0))throw bad('Expense amount must be more than 0');
+   const r=await q(`INSERT INTO opening_day_expenses(branch_id,
+     salesman_user_id,expense_date,shift_name,paid_to,amount,note,created_by)
+    VALUES(?,?,?,?,?,?,?,?)`,
+    [branchId,salesmanId,date,shiftName,paidTo,taka(amountC),
+     clean(b.note,500)||null,req.user.id]);
+   await audit(req,'Opening Balance Day Sheet Expense',
+    `${date} ${paidTo} ${taka(amountC)}`,branchId);
+   reply.code(201);
+   return{ok:true,id:r.insertId,...await daySheetData(req,
+    {branch_id:branchId,date,shift_name:shiftName,
+     salesman_user_id:salesmanId})};});
+ app.delete('/opening-day-sheet/expenses/:id',
+  {preHandler:requirePerm('openingdaysheet','delete')},async req=>{
+   const eid=reqId(req.params.id,'Expense note');
+   const row=await one(`SELECT * FROM opening_day_expenses WHERE id=?`,[eid]);
+   if(!row)throw notFound('Expense note not found');
+   resolveBranch(req,row.branch_id);
+   if(!isBoss(req)&&Number(row.salesman_user_id)!==Number(req.user.id))
+    throw new HttpError(403,'FORBIDDEN',
+     'You can only delete your own expense notes');
+   await q(`DELETE FROM opening_day_expenses WHERE id=?`,[eid]);
+   await audit(req,'Opening Balance Day Sheet Expense Delete',
+    String(eid),row.branch_id);
+   return{ok:true,id:eid,...await daySheetData(req,
+    {branch_id:row.branch_id,
+     date:String(row.expense_date).slice(0,10),
+     shift_name:row.shift_name,salesman_user_id:row.salesman_user_id})};});
  app.post('/opening-balances',{preHandler:requirePerm('openingbalance','create'),
   schema:{body:obBody}},
   async(req,reply)=>{const v=await obValidate(req);let dueAdj=[];

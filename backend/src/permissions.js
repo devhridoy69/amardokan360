@@ -9,7 +9,7 @@ const PAGES={
  product:{newproduct:'vced',productlist:'vedp',barcode:'vcp',manualbarcode:'vcp',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vcedp',barcodecustom:'vcedp',chalanbarcode:'vp',costprice:'v'},
  stock:{stock:'vp',stocktransfer:'vcedpx',stocktransferreport:'vp',stockupdate:'vce',multishopstock:'vcep',stockwarning:'vp'},
  purchase:{purchase:'vce',purchaseinvoicelist:'vedp',supplierstatement:'vp',purchaserequisition:'vcedp',purchasereturnlist:'vp'},
- settings:{adminpanel:'v',businessinfo:'ve',serverinfo:'v',backup:'ve',branches:'vced',branchsales:'vp',users:'ved',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'ved',menulayout:'ve'},
+ settings:{openingdaysheet:'vcedp',adminpanel:'v',businessinfo:'ve',serverinfo:'v',backup:'ve',branches:'vced',branchsales:'vp',users:'ved',incomehead:'vced',expensehead:'vced',expensesubhead:'vced',syncfailed:'ved',menulayout:'ve'},
  warehouse:{warehouses:'vcedp',warehousestock:'vp',rackmanagement:'vcedp'},
  hrm:{employees:'vced',attendance:'vced',salary:'vcedp'},
  morefeatures:{stockcheck:'v',quotationbill:'vcedp'},
@@ -31,7 +31,7 @@ function preset(name){
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','print'],
   newproduct:['view'],productlist:['view'],stock:['view'],barcode:['view','create','print'],barcodecustom:['view','create','edit','print'],
   stockcheck:['view'],quotationbill:['view','create','print'],
-  cashiershift:['view','create'],openingbalance:['view','create','edit','print'],
+  cashiershift:['view','create'],openingdaysheet:['view','create','edit','delete','print'],openingbalance:['view','create','edit','print'],
   closingbalance:['view','create','edit','print'],advancebooking:['view','create'],preorderpayment:['view','print'],draftlist:['view','edit','delete'],syncfailed:['view','edit']};}
 // Validate/sanitize a permission map from Admin input. Unknown pages/actions
 // dropped; adminpanel can never be granted to a non-admin.

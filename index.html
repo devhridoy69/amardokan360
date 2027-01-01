@@ -8966,7 +8966,7 @@ function renderOpeningBalance(){
     ?modField("Adjustment Cause",modIn("ob-cadjustment-cause","Adjustment Cause")):"")
   +'</div>'
   +(counterLocked
-    ?'<span class="chip">Locked — Admin correction only</span> '
+    ?''
     :can("openingbalance",ced.id?"edit":"create")
     ?'<button type="button" class="btn" onclick="App.obCounterSave()">'
      +(ced.id?"Update Counter Opening":"Submit Counter Opening")+'</button> ':"")
@@ -9052,9 +9052,7 @@ function canDaySheet(a){return can("openingdaysheet",a)||can("openingbalance",a)
 function renderOpeningDaySheet(){
  var u=daySheetState(),d=u.data&&u.loadedKey===daySheetKey(u)?u.data:null;
  if(!d&&!u.error)setTimeout(function(){daySheetLoad(false)},0);
- var intro='<p class="helper">Salesman day sheet only — this does not change '
-  +'the dashboard or main account hisab. Final Cash = Opening Balance '
-  +'+ Total Sales + Due Collection − Expense.</p>';
+ var intro='';
  var filters='<div class="formgrid">'
   +modField("Date",dateInputHtml(u.date,"App.daySheetFilter('date',v)"))
   +modField("Branch",modSel("ds-shop",modShopOpts(u.shopId),
@@ -9084,7 +9082,7 @@ function renderOpeningDaySheet(){
     modIn("ds-from","Owner / Manager Name",null,d.received_from||""))
   +modField("Note",modIn("ds-note","Note",null,d.opening_note||""))
   +'</div>'
-  +(locked?'<span class="chip">Locked — Admin correction only</span> '
+  +(locked?''
    :canDaySheet("create")
     ?'<div class="obactions"><button type="button" class="btn" onclick="App.daySheetOpeningSave()">Save Opening Balance</button></div>':"");
  var summary='<h2 class="sec">Day Summary — '
@@ -9095,7 +9093,7 @@ function renderOpeningDaySheet(){
    ["Total Sales"+(d.manual_sales!=null?" (Manual)":""),"৳"+money(d.sales)],
    ["Due Collection","৳"+money(d.due_collection)],
    ["Total Expense","− ৳"+money(d.expense_total)],
-   ["<b>Final Cash (hand over to Owner)</b>","<b>৳"+money(d.final_cash)+"</b>"]
+   ["<b>Final Cash</b>","<b>৳"+money(d.final_cash)+"</b>"]
   ].map(function(r){return r}));
  var expForm='<h2 class="sec" style="margin-top:18px">Expense Notes</h2>'
   +'<div class="formgrid">'
@@ -13851,13 +13849,13 @@ App.daySheetPrint=function(mode){
   ["Total Sales","৳"+money(d.sales)],
   ["Due Collection","৳"+money(d.due_collection)],
   ["Total Expense","− ৳"+money(d.expense_total)],
-  ["Final Cash (hand over to Owner)","৳"+money(d.final_cash)]];
+  ["Final Cash","৳"+money(d.final_cash)]];
  var exp=(d.expenses||[]).map(function(r){
   return{cells:[esc(r.paid_to),"৳"+money(r.amount),esc(r.note||"—")]}});
  if(mode==="pos"){
   var posLines=lines.filter(function(x){
     return x[0]!=="Branch"&&x[0]!=="Shift"&&x[0]!=="Date"}).map(function(x){
-    return x[0]==="Final Cash (hand over to Owner)"?["Final Cash",x[1]]:x});
+    return x[0]==="Final Cash"?["Final Cash",x[1]]:x});
   var raw=posLines.concat((d.expenses||[]).map(function(r){
     return["Expense: "+(r.paid_to||"—"),
      "৳"+money(r.amount)+(r.note?" — "+r.note:"")]}));
@@ -13978,7 +13976,7 @@ App.posOpeningModal=function(){
   +'</div>'
   +'<div class="modalfoot"><button type="button" class="btn gray" onclick="App.closeModal()">'
   +(locked?"Close":"Cancel")+'</button>'
-  +(locked?'<span class="chip">Locked — Admin correction only</span>'
+  +(locked?''
    :'<button type="button" class="btn" onclick="App.posOpeningSave()">Submit Opening Balance</button>')
   +'</div>');
  if(locked){["pos-ob-shift","pos-ob-amount","pos-ob-from","pos-ob-note"].forEach(function(id){

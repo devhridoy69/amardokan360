@@ -48,7 +48,7 @@ test('schema + migration: adjustment audit table',()=>{
 test('frontend: POS locked, Admin panel cause + report list',()=>{
  assert.equal(html,app,'index.html = frontend/public/app.html');
  assert.match(html,/Submitted opening is locked — it cannot be increased or decreased/);
- assert.match(html,/Locked — Admin correction only/);
+ assert.doesNotMatch(html,/Locked — Admin correction only/);
  assert.doesNotMatch(html,/can only increase opening balance/);
  assert.match(html,/Admin Opening Edit Report/);
  assert.match(html,/\["Edit Date","User","Branch","Opening Date","Shift","Old Amount","New Amount","Admin","Cause"\]/);

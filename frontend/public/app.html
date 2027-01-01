@@ -3583,7 +3583,7 @@ var MODULES=[
  {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check, Quotation Bill — estimate bill, select to POS"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what and when"}];
 var ROUTE_MODULE={home:"dashboard",
- expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",openingbalance:"accounts",manualtotalsales:"accounts",dayopencash:"accounts",closingbalance:"accounts",deletedreports:"accounts",
+ expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",openingbalance:"accounts",dayopencash:"accounts",closingbalance:"accounts",deletedreports:"accounts",
  newinvoice:"invoice",invoicelist:"invoice",exchangeproduct:"invoice",returninvoice:"invoice",exchangereturn:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",salesreturnreport:"invoice",draftlist:"invoice",paychannelreport:"invoice",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",productlist:"product",barcode:"product",manualbarcode:"product",stock:"stock",multishopstock:"stock",stockupdate:"stock",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"stock",costprice:"product",
@@ -3600,7 +3600,7 @@ function currentUser(){return S.users.filter(function(u){return u.id===S.current
 var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"],["crossbranch","Cross-Branch Transfer"],["exchange","Exchange"],["return","Return"]];
 var PERM_PAGES={
  dashboard:[["home","Dashboard","v"],["selfdashboard","Self Dashboard","v"],["branchdashboard","Branch Dashboard","v"],["dashcard_sales","Dashboard Card — Sales","v"],["dashcard_profit","Dashboard Card — Profit","v"],["dashcard_purchase","Dashboard Card — Purchase","v"],["dashcard_receive","Dashboard Card — Receive","v"],["dashcard_expense","Dashboard Card — Expense","v"],["dashcard_cashflow","Dashboard Card — Cash Flow","v"],["dashcard_invoice","Dashboard Card — Invoice","v"],["dashcard_soldqty","Dashboard Card — Sold Quantity","v"],["dashcard_duecollection","Dashboard Card — Due Collection","v"],["dashcard_supplierpayment","Dashboard Card — Supplier Payment","v"],["dashcard_advance","Dashboard Card — Advance Payment","v"],["dashcard_return","Dashboard Card — Return Amount","v"],["dashcard_deleted","Dashboard Card — Deleted Invoice Amount","v"],["dashcard_opening","Dashboard Card — Opening Balance","v"],["dashcard_closing","Dashboard Card — Closing Balance","v"],["dashcard_stockqty","Dashboard Card — Total Stock Quantity","v"],["dashcard_stockvalue","Dashboard Card — Total Stock Value","v"],["dashcard_totalproduct","Dashboard Card — Total Product","v"],["dashcard_stockwarning","Dashboard Card — Stock Warning","v"]],
- accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vce"],["openingbalance","Opening Balance","vcedp"],["manualtotalsales","Manual Total Sales","vcedp"],["dayopencash","Day Open Cash Entry","v"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
+ accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vce"],["openingbalance","Opening Balance","vcedp"],["dayopencash","Day Open Cash Entry","v"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
  invoice:[["newinvoice","New Invoice","vc"],["customdiscount","Custom Discount","v"],["invoicelist","Invoice List","vedp"],["exchangereturn","Exchange & Return","vgtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Day Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"],["preorderpayment","Pre Order Payment","vp"],["bookingcash","Booking Cash Report","vp"],["paychannelreport","Pay Channel Reports","vp"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vcp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vcedp"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"],["supplierrefund","Supplier Refund / Advance","vp"],["openingdue","Opening Due","e"]],
  product:[["newproduct","Add Product","vced"],["productlist","Product List","vedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vcedp"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vp"],["costprice","Buy / Cost Price","v"]],
@@ -3630,7 +3630,7 @@ function presetPerms(name){
  /* staff preset */
  return{home:["view"],selfdashboard:["view"],dashcard_sales:["view"],dashcard_receive:["view"],dashcard_invoice:["view"],dashcard_soldqty:["view"],dashcard_duecollection:["view"],dashcard_advance:["view"],dashcard_stockqty:["view"],dashcard_stockwarning:["view"],newinvoice:["view","create"],invoicelist:["view","print"],
   newcustomer:["view","create"],customerdue:["view","create","print"],customerlist:["view","print"],newproduct:["view"],productlist:["view"],stock:["view"],
-  barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],stockcheck:["view"],quotationbill:["view","create","print"],cashiershift:["view","create"],openingdaysheet:["view","create","edit","delete","print"],openingbalance:["view","create","edit","print"],manualtotalsales:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],preorderpayment:["view","print"],draftlist:["view","edit","delete"],syncfailed:["view","edit"]}}
+  barcode:["view","create","print"],barcodecustom:["view","create","edit","print"],stockcheck:["view"],quotationbill:["view","create","print"],cashiershift:["view","create"],openingdaysheet:["view","create","edit","delete","print"],openingbalance:["view","create","edit","print"],closingbalance:["view","create","edit","print"],advancebooking:["view","create"],preorderpayment:["view","print"],draftlist:["view","edit","delete"],syncfailed:["view","edit"]}}
 function modulesFromPerms(perms){return MODULES.filter(function(m){return (PERM_PAGES[m.key]||[]).some(function(p){return perms&&perms[p[0]]&&perms[p[0]].indexOf("view")>=0})}).map(function(m){return m.key})}
 function roleList(){if(!Array.isArray(S.roles)||!S.roles.length)S.roles=[
  {id:"sys-superadmin",slug:"superadmin",name:"Super Admin",baseRole:"Super Admin",isSystem:true,permissions:null},
@@ -3819,7 +3819,7 @@ function themePickerHtml(){return '<div class="themepick">'+COLOR_THEMES.map(fun
  return '<button type="button" class="themecard'+(t.id===COLOR_THEME?" on":"")+'" onclick="App.setColorTheme('+jsArg(t.id)+')"><span class="sw" style="background:'+t.sw+'"></span>'+esc(t.name)+(t.id===COLOR_THEME?" ✓":"")+'<small>'+esc(t.desc)+'</small></button>'}).join("")+'</div><div class="helper" style="margin-top:12px">Theme applies instantly and stays saved to your account on every device. </div>'}
 /* ================= menus ================= */
 var TOP=[
- {label:"Accounts",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Manual Total Sales","manualtotalsales"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
+ {label:"Accounts",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Transfer","transfer"],["Statement","statement"],["New Statement","newstatement"],["Income Report","incomereport"],["Expense Report","expensereport"],["Expense Category Report","expensecatreport"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
  {label:"Invoice",icon:"file",items:[["New Invoice","newinvoice"],["Invoice List","invoicelist"],["Exchange & Return","exchangereturn"],["Recycle Bin","recyclebin"],["Return List","returnlist"],["Invoice Edit List","invoiceeditlist",0],["Sales Report","salesreport"],["Monthly Sales Report","monthlysales"],["Product Report","productreport"],["Product wise sale Report","productwisesale"],["Sales Report New","salesreportnew"],["Sales Statement Report","salesstatement"],["Sales Profit Report","salesprofit"],["Day Closing Report","dailyclosing"],["Sales Return Report","salesreturnreport"],["Draft List","draftlist"],["Advance Booking","advancebooking"],["Pre Order Payment","preorderpayment"],["Booking Cash Report","bookingcash"],["Pay Channel Reports","paychannelreport"]]},
  {label:"CRM",icon:"users",items:[["New Customer","newcustomer"],["Customer Due","customerdue","!"],["Today's Due","todaysdue","!"],["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"]]},
  {label:"Product",icon:"box",badge:"lowstock",items:[["Add Product","newproduct"],["Product List","productlist"],["Product Barcode","barcode"],["Custom Barcode","barcodecustom"],["Manual Barcode","manualbarcode"],["Multi Shop Discount","multishopdiscount"],["Product Category","productgroup"],["Product Unit","productunit"],["Product Damage","productdamage"]]},
@@ -3837,7 +3837,7 @@ var SIDE=[
  {label:"Stock",icon:"box",items:[["Stock","stock"],["Stock Transfer","stocktransfer"],["Stock Transfer Report","stocktransferreport"],["Stock Update","stockupdate"],["Multi Shop Stock Update","multishopstock"],["Stock Warning","stockwarning"]]},
  {label:"Supplier",icon:"truck",items:[["Add New Supplier","supplier"],["Supplier Payment","supplierpayment"],["Supplier Refund / Advance","supplierrefund"],["Supplier Wise Sales Report","supplierwisesales"]]},
  {label:"Customer",icon:"user",items:[["New Customer","newcustomer"],["Customer Due","customerdue"],["Customer List","customerlist"],["New Category","newgroup"]]},
- {label:"Account",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Day Closing Report","dailyclosing"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Manual Total Sales","manualtotalsales"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
+ {label:"Account",icon:"wallet",items:[["New Expense","expense"],["New Account","newaccount"],["Statement","statement"],["Day Closing Report","dailyclosing"],["Cashier Shift","cashiershift"],["Opening Balance","openingbalance"],["Closing Balance","closingbalance"],["Deleted Reports","deletedreports"]]},
  {label:"Warehouse",icon:"box",items:[["Warehouses","warehouses"],["Stock","warehousestock"],["Rack Management","rackmanagement"]]},
  {label:"HRM",icon:"users",items:[["Employees","employees"],["Attendance","attendance"],["Salary Payment","salary"]]},
  {label:"More Features",icon:"grid",items:[["Stock Check","stockcheck"],["Quotation Bill","quotationbill"]]},
@@ -9085,12 +9085,19 @@ function renderOpeningDaySheet(){
   +(locked?''
    :canDaySheet("create")
     ?'<div class="obactions"><button type="button" class="btn" onclick="App.daySheetOpeningSave()">Save Opening Balance</button></div>':"");
+ var tsCell=(canDaySheet("create")||canDaySheet("edit"))
+  ?'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+   +'<input class="in" id="ds-totalsales" type="number" min="0" step="any" '
+   +'placeholder="Total Sales" style="flex:1 1 120px;min-width:100px" value="'
+   +(d.manual_sales!=null?esc(d.manual_sales):"")+'">'
+   +'<button type="button" class="btn" onclick="App.daySheetTotalSalesSave()">Save</button></div>'
+  :"৳"+money(d.sales);
  var summary='<h2 class="sec">Day Summary — '
   +esc(d.salesman_name||"")+' · '+esc(d.branch_name||shopName(u.shopId))
   +' · '+fmtDate(d.date)+'</h2>'
   +modTable(["Item","Amount"],[
    ["Opening Balance","৳"+money(d.opening)],
-   ["Total Sales"+(d.manual_sales!=null?" (Manual)":""),"৳"+money(d.sales)],
+   ["Total Sales",tsCell],
    ["Due Collection","৳"+money(d.due_collection)],
    ["Total Expense","− ৳"+money(d.expense_total)],
    ["<b>Final Cash</b>","<b>৳"+money(d.final_cash)+"</b>"]
@@ -9117,56 +9124,6 @@ function renderOpeningDaySheet(){
   +'<div class="obpanel ob-right">'+summary+expForm+expList+printBtns+'</div>'
   +'</div>')}
 
-/* ===== Manual Total Sales (isolated) =====
-   User enters his total sales by hand. Separate module/table; it
-   never joins dashboard/account/report hisab. Opening Balance day
-   sheet reads the manual amount for Final Cash only. */
-function mtsState(){var u=ui("manualtotalsales");
- if(!u.date)u.date=today();if(!u.shopId)u.shopId=operatingShopId();
- if(!u.shift)u.shift="Full-Day";return u}
-async function mtsLoad(force){var u=mtsState();
- if(u.loading||(!force&&u.loaded))return;u.loading=true;
- try{if(!(window.AD360&&AD360.api))throw new Error("API DOWN — no server connection.");
-  var r=await AD360.api("/api/manual-total-sales?date="+encodeURIComponent(u.date)
-   +"&branch_id="+encodeURIComponent(u.shopId),{method:"GET"});
-  u.rows=(r&&r.data)||[];u.loaded=true;u.error="";
- }catch(e){u.error=(e&&e.message)||"Could not load Manual Total Sales."}
- u.loading=false;if(currentRoute()==="manualtotalsales")render(false)}
-function renderManualTotalSales(){var u=mtsState();
- if(!u.loaded&&!u.error)setTimeout(function(){mtsLoad(false)},0);
- var form='<div class="formgrid">'
-  +modField("Date",dateInputHtml(u.date,"App.mtsFilter('date',v)"))
-  +modField("Branch",modSel("mts-shop",modShopOpts(u.shopId),
-    'onchange="App.mtsFilter(\'shopId\',this.value)"'))
-  +(isBossUser()?modField("Salesman",
-     '<select class="in" onchange="App.mtsFilter(\'salesmanId\',this.value)">'
-     +'<option value="">'+esc(currentUser().name)+' (Me)</option>'
-     +salesmanOpts(u.salesmanId)+'</select>')
-    :modField("Salesman",'<input class="in" readonly value="'
-     +esc(currentUser().name||"")+'">'))
-  +modField("Shift",modSel("mts-shift",shiftOpts(u.shift),
-    'onchange="App.mtsFilter(\'shift\',this.value)"'))
-  +modField("Total Sales",modIn("mts-amount","Total Sales","number",""))
-  +modField("Note",modIn("mts-note","Note"))
-  +'</div>'
-  +(can("manualtotalsales","create")||can("manualtotalsales","edit")
-   ?'<div class="obactions"><button type="button" class="btn" onclick="App.mtsSave()">Save Manual Total Sales</button></div>':"");
- var rows=u.rows||[];
- var list=u.error?'<div class="empty">'+esc(u.error)+'</div>'
-  :rows.length?modTable(["Date","Branch","Salesman","Shift","Total Sales","Note","Action"],
-    rows.map(function(r){return[fmtDate(r.entry_date),esc(r.branch_name||""),
-     esc(r.salesman_name||""),esc(r.shift_name||"Full-Day"),
-     "৳"+money(r.amount),esc(r.note||"—"),
-     can("manualtotalsales","delete")
-      ?'<button type="button" class="pillbtn" style="background:#dc2626" onclick="App.mtsDelete('+jsArg(r.id)+')">Delete</button>':""]}))
-  :'<div class="empty">No manual total sales entry for this date.</div>';
- var total=rows.reduce(function(a,r){return a+(+r.amount||0)},0);
- return card("Manual Total Sales","wallet",
-  '<p class="helper">Manual entry only — this does not change the dashboard, account or any report hisab. Opening Balance Final Cash uses this amount.</p>'
-  +form+'<h2 class="sec" style="margin-top:18px">Entries — '+fmtDate(u.date)
-  +' · Total ৳'+money(total)+'</h2>'+list
-  +(can("manualtotalsales","print")
-   ?'<div class="obactions"><button type="button" class="btn gray" onclick="App.mtsPrint()">Print (A4)</button></div>':""))}
 function renderClosingBalance(){
  var u=ui("closingbalance"),rows=scopedRows(modArr("closingBalances"));
  var ed=rows.filter(function(r){return String(r.id)===String(u.editId)})[0]||{};
@@ -9928,7 +9885,7 @@ var PAGES={
  newaccount:function(){return renderCrud("newaccount")},transfer:function(){return renderCrud("transfer")},
  statement:function(){return renderReport("statement")},newstatement:function(){return renderReport("newstatement")},
  incomereport:function(){return renderReport("incomereport")},expensereport:function(){return renderReport("expensereport")},
- expensecatreport:function(){return renderReport("expensecatreport")},openingclosing:renderOpeningDaySheet,openingbalance:renderOpeningDaySheet,openingdaysheet:renderOpeningDaySheet,manualtotalsales:renderManualTotalSales,closingbalance:renderClosingBalance,
+ expensecatreport:function(){return renderReport("expensecatreport")},openingclosing:renderOpeningDaySheet,openingbalance:renderOpeningDaySheet,openingdaysheet:renderOpeningDaySheet,closingbalance:renderClosingBalance,
  customerlist:renderCustomerList,
  newinvoice:function(){return renderInvForm("sale")},invoicelist:function(){return renderInvList("invoicelist","sale")},
  exchangereturn:renderExchangeReturn,
@@ -11031,7 +10988,7 @@ var App={
    menulayout:"menu category layout rename module active inactive",users:"user permission role staff id access",
    branches:"branch shop",salary:"payroll salary payment beton",attendance:"present absent hajira",
    employees:"staff employee hrm",expense:"expense khoroch cost",statement:"ledger statement account hisab",
-   dailyclosing:"day closing cash closing",openingbalance:"opening balance cash",manualtotalsales:"manual total sales entry",openingdaysheet:"opening balance day sheet salesman final cash handover",closingbalance:"closing balance cash",
+   dailyclosing:"day closing cash closing",openingbalance:"opening balance cash",openingdaysheet:"opening balance day sheet salesman final cash handover",closingbalance:"closing balance cash",
    barcode:"barcode label print",manualbarcode:"manual barcode label",barcodecustom:"custom barcode",
    chalanbarcode:"challan barcode",stockcheck:"stock check price check",advancebooking:"advance booking pre order",
    preorderpayment:"pre order payment advance",bookingcash:"booking cash advance report",
@@ -13811,33 +13768,14 @@ App.daySheetExpenseDelete=function(id){
   }catch(e){toast((e&&e.message)||"Delete failed")}},
   "Delete")};
 
-App.mtsFilter=function(k,v){var u=mtsState();u[k]=v;u.loaded=false;u.error="";render(false)};
-App.mtsSave=async function(){
- if(modVal("mts-amount")===""||modNum("mts-amount")<0)
+App.daySheetTotalSalesSave=function(){
+ if(modVal("ds-totalsales")===""||modNum("ds-totalsales")<0)
   return toast("Total Sales amount is required (0 is allowed)");
- var u=mtsState();
- try{await AD360.api("/api/manual-total-sales",{method:"POST",body:{
-   branch_id:+u.shopId||null,date:u.date,shift_name:u.shift,
+ var u=daySheetState();
+ daySheetPost("/api/opening-day-sheet/total-sales",
+  {branch_id:+u.shopId||null,date:u.date,shift_name:u.shift,
    salesman_user_id:u.salesmanId?+u.salesmanId:null,
-   amount:modNum("mts-amount"),note:modVal("mts-note")}});
-  u.loaded=false;toast("Manual Total Sales saved");mtsLoad(true);
- }catch(e){toast((e&&e.message)||"Save failed — please try again")}};
-App.mtsDelete=function(id){
- confirmModal("Delete this Manual Total Sales entry?",async function(){
-  try{await AD360.api("/api/manual-total-sales/"+id,{method:"DELETE",body:{}});
-   mtsState().loaded=false;toast("Manual Total Sales deleted");mtsLoad(true);
-  }catch(e){toast((e&&e.message)||"Delete failed")}},"Delete")};
-App.mtsPrint=function(){if(!can("manualtotalsales","print"))
-  return denyPerm("manualtotalsales","print");
- var u=mtsState(),rows=u.rows||[];
- printHtml(bizHead("Manual Total Sales")
-  +tableHtml(["Date","Branch","Salesman","Shift","Total Sales","Note"],
-   rows.map(function(r){return{cells:[fmtDate(r.entry_date),
-    esc(r.branch_name||""),esc(r.salesman_name||""),
-    esc(r.shift_name||"Full-Day"),"৳"+money(r.amount),esc(r.note||"—")]}}),
-   ["","","","","৳"+money(rows.reduce(function(a,r){return a+(+r.amount||0)},0)),""])
-  +'<p class="helper">Manual entry only — not part of dashboard/account hisab. Generated by '
-  +esc(currentUser().name)+'</p>',true)};
+   amount:modNum("ds-totalsales")},"Total Sales saved")};
 App.daySheetPrint=function(mode){
  if(!canDaySheet("print"))return denyPerm("openingdaysheet","print");
  var u=daySheetState(),d=u.data;if(!d)return toast("Please wait");

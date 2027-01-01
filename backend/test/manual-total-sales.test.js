@@ -13,28 +13,29 @@ test('Accounts Opening Balance shows POS day sheet UI',()=>{
  assert.match(html,/openingdaysheet:renderOpeningDaySheet/);
  assert.ok(!html.includes('openingbalance:renderOpeningBalance'));});
 
-test('Manual Total Sales separate permission + menu + route',()=>{
- assert.strictEqual(perms.PAGES.accounts.manualtotalsales,'vcedp');
- assert.match(html,/\["manualtotalsales","Manual Total Sales","vcedp"\]/);
- assert.match(html,/\["Manual Total Sales","manualtotalsales"\]/);
- assert.match(html,/manualtotalsales:renderManualTotalSales/);
- const no={role:'staff',permissions:{}};
- const yes={role:'staff',permissions:{manualtotalsales:['view']}};
- assert.strictEqual(perms.can(no,'manualtotalsales','view'),false);
- assert.strictEqual(perms.can(yes,'manualtotalsales','view'),true);});
+test('no Manual Total Sales module/menu/permission/route',()=>{
+ assert.strictEqual(perms.PAGES.accounts.manualtotalsales,undefined);
+ assert.ok(!html.includes('manualtotalsales'));
+ assert.ok(!html.includes('Manual Total Sales'));
+ assert.ok(!modules.includes('manualtotalsales'));
+ assert.ok(!modules.includes("'/manual-total-sales'"));});
 
-test('isolated: manual table, no ledger/dashboard posting',()=>{
+test('Total Sales inline input + Save in Opening Balance summary',()=>{
+ assert.match(html,/id="ds-totalsales"/);
+ assert.match(html,/App\.daySheetTotalSalesSave\(\)/);
+ assert.match(html,/\/api\/opening-day-sheet\/total-sales/);
+ assert.match(modules,/app\.post\('\/opening-day-sheet\/total-sales'/);
+ assert.match(modules,/requireAnyPerm\(\[\['openingdaysheet','create'\]/);});
+
+test('isolated: manual table, no ledger/dashboard posting, auto hidden',()=>{
  assert.match(mig,/CREATE TABLE IF NOT EXISTS manual_total_sales/);
- const api=modules.slice(modules.indexOf("app.get('/manual-total-sales'"),
+ const api=modules.slice(modules.indexOf("app.post('/opening-day-sheet/total-sales'"),
   modules.indexOf("app.post('/opening-balances'"));
  assert.match(api,/INSERT INTO manual_total_sales/);
- assert.ok(!/cash_ledger|opening_balances|invoices/.test(
-  api.replace(/never posts to cash_ledger[^.]*\./,'')));
- // day sheet reads manual amount for Final Cash only
+ assert.ok(!/cash_ledger|opening_balances|invoices/.test(api));
  assert.match(modules,/FROM manual_total_sales/);
  assert.match(modules,/const salesC=manualSalesC==null\?0:manualSalesC/);
  const sheet=modules.slice(modules.indexOf('async function daySheetData'),
   modules.indexOf('// Day Open Cash Entry'));
  assert.ok(!/'sale'|'exchange_payment'|advance_bookings/.test(sheet),
-  'auto sales must never reach the day sheet');
- assert.match(html,/Manual entry only/);});
+  'auto sales must never reach the day sheet');});

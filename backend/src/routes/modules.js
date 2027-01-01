@@ -3573,59 +3573,33 @@ module.exports=async app=>{
      date:String(row.expense_date).slice(0,10),
      shift_name:row.shift_name,salesman_user_id:row.salesman_user_id})};});
 
- // Manual Total Sales: totally separate isolated module. User enters
- // his total sales by hand; it never posts to cash_ledger, dashboard,
- // account or any report hisab. Opening day sheet reads it only.
- app.get('/manual-total-sales',
-  {preHandler:requirePerm('manualtotalsales','view')},async req=>{
-   resolveBranch(req,req.query.branch_id);
-   const scope=branchScope(req,'m.branch_id');
-   const date=optDate(req.query.date);
-   const rows=await q(`SELECT m.*,b.name branch_name,
-     COALESCE(su.full_name,su.username) salesman_name
-    FROM manual_total_sales m
-    JOIN branches b ON b.id=m.branch_id
-    LEFT JOIN users su ON su.id=m.salesman_user_id
-    WHERE ${scope.sql}${date?' AND m.entry_date=?':''}
-    ${isBoss(req)?'':' AND m.salesman_user_id=?'}
-    ORDER BY m.entry_date DESC,m.id DESC LIMIT 500`,
-    [...scope.params,...(date?[date]:[]),
-     ...(isBoss(req)?[]:[req.user.id])]);
-   return{data:rows.map(r=>({...r,amount:taka(cents(r.amount)),
-     entry_date:String(r.entry_date).slice(0,10)}))};});
- app.post('/manual-total-sales',
-  {preHandler:requireAnyPerm([['manualtotalsales','create'],
-   ['manualtotalsales','edit']])},async(req,reply)=>{
+ // Inline Total Sales (Opening Balance day sheet): user types his
+ // total sales in the Total Sales row and saves. Isolated table;
+ // never posts to cash_ledger, dashboard, account or report hisab.
+ // Opening day sheet reads it for Final Cash only. No separate
+ // module/menu/permission — Opening Balance create/edit governs it.
+ app.post('/opening-day-sheet/total-sales',
+  {preHandler:requireAnyPerm([['openingdaysheet','create'],
+   ['openingdaysheet','edit'],['openingbalance','create'],
+   ['openingbalance','edit']])},async(req,reply)=>{
    const b=req.body||{};
    const{branchId,date,shiftName,salesmanId}=await daySheetParams(req,b);
    const amountC=cents(b.amount);
    if(b.amount===''||b.amount==null||amountC<0)
     throw bad('Total Sales amount is required (0 is allowed)');
-   const r=await q(`INSERT INTO manual_total_sales(branch_id,
+   await q(`INSERT INTO manual_total_sales(branch_id,
      salesman_user_id,entry_date,shift_name,amount,note,created_by)
     VALUES(?,?,?,?,?,?,?)
     ON DUPLICATE KEY UPDATE amount=VALUES(amount),note=VALUES(note),
      created_by=VALUES(created_by)`,
     [branchId,salesmanId,date,shiftName,taka(amountC),
      clean(b.note,500)||null,req.user.id]);
-   await audit(req,'Manual Total Sales',
+   await audit(req,'Opening Balance Total Sales',
     `${date} ${shiftName} ${taka(amountC)}`,branchId);
    reply.code(201);
-   return{ok:true,id:r.insertId,amount:taka(amountC),date,
-    branch_id:branchId,shift_name:shiftName,
-    salesman_user_id:salesmanId};});
- app.delete('/manual-total-sales/:id',
-  {preHandler:requirePerm('manualtotalsales','delete')},async req=>{
-   const mid=reqId(req.params.id,'Manual Total Sales');
-   const row=await one(`SELECT * FROM manual_total_sales WHERE id=?`,[mid]);
-   if(!row)throw notFound('Manual Total Sales entry not found');
-   resolveBranch(req,row.branch_id);
-   if(!isBoss(req)&&Number(row.salesman_user_id)!==Number(req.user.id))
-    throw new HttpError(403,'FORBIDDEN',
-     'You can only delete your own Manual Total Sales entries');
-   await q(`DELETE FROM manual_total_sales WHERE id=?`,[mid]);
-   await audit(req,'Manual Total Sales Delete',String(mid),row.branch_id);
-   return{ok:true,id:mid};});
+   return{ok:true,...await daySheetData(req,
+    {branch_id:branchId,date,shift_name:shiftName,
+     salesman_user_id:salesmanId})};});
  app.post('/opening-balances',{preHandler:requirePerm('openingbalance','create'),
   schema:{body:obBody}},
   async(req,reply)=>{const v=await obValidate(req);let dueAdj=[];

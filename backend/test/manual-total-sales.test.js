@@ -32,5 +32,9 @@ test('isolated: manual table, no ledger/dashboard posting',()=>{
   api.replace(/never posts to cash_ledger[^.]*\./,'')));
  // day sheet reads manual amount for Final Cash only
  assert.match(modules,/FROM manual_total_sales/);
- assert.match(modules,/if\(manualSalesC!=null\)salesC=manualSalesC/);
+ assert.match(modules,/const salesC=manualSalesC==null\?0:manualSalesC/);
+ const sheet=modules.slice(modules.indexOf('async function daySheetData'),
+  modules.indexOf('// Day Open Cash Entry'));
+ assert.ok(!/'sale'|'exchange_payment'|advance_bookings/.test(sheet),
+  'auto sales must never reach the day sheet');
  assert.match(html,/Manual entry only/);});

@@ -3401,10 +3401,10 @@ module.exports=async app=>{
  // Opening Balance day sheet (salesman): isolated helper sheet.
  // Opening reuses the counter opening row (applied=0, no account /
  // dashboard effect); expense notes live in their own table and post
- // NOTHING to the cash ledger, so main hisab never changes. Sales and
- // due collection are read from the existing ledger for that
- // salesman/date/branch. Final Cash = Opening + Sales + Due
- // Collection - Expense Notes.
+ // NOTHING to the cash ledger, so main hisab never changes. Total
+ // Sales is manual entry only (no auto fallback, absent = 0); due
+ // collection is read from the ledger. Final Cash = Opening +
+ // Manual Total Sales + Due Collection - Expense Notes.
  async function daySheetParams(req,src){
   const branchId=resolveBranch(req,src.branch_id,{required:true});
   const date=optDate(src.date)||today();
@@ -3423,29 +3423,19 @@ module.exports=async app=>{
     ORDER BY o.id DESC LIMIT 1`,[salesmanId,branchId,date,shiftName]);
   const led=await q(`SELECT type,COALESCE(SUM(amount),0) amt
    FROM cash_ledger WHERE branch_id=? AND created_by=? AND entry_date=?
-   AND type IN ('sale','exchange_payment','collection','due_collection')
+   AND type IN ('collection','due_collection')
    GROUP BY type`,[branchId,salesmanId,date]);
-  let salesC=0,collC=0;
-  for(const r of led){const a=cents(r.amt);
-   if(['sale','exchange_payment'].includes(r.type))salesC+=a;
-   else collC+=a;}
+  let collC=0;
+  for(const r of led)collC+=cents(r.amt);
   const manual=await one(`SELECT amount FROM manual_total_sales
    WHERE branch_id=? AND salesman_user_id=? AND entry_date=?
    AND shift_name<=>? ORDER BY id DESC LIMIT 1`,
    [branchId,salesmanId,date,shiftName]).catch(()=>null);
-  const adv=await one(`SELECT COALESCE(SUM(LEAST(ab.advance,l.amount)),0) amt
-   FROM cash_ledger l JOIN advance_bookings ab ON ab.invoice_id=l.ref_id
-   WHERE l.branch_id=? AND l.created_by=? AND l.entry_date=?
-   AND l.type='sale' AND l.ref_type='invoice'
-   AND (COALESCE(ab.booking_date,DATE(ab.created_at))<l.entry_date
-    OR ab.created_by IS NULL OR ab.created_by<>?)`,
-   [branchId,salesmanId,date,salesmanId]);
-  salesC-=Math.min(cents(adv&&adv.amt),Math.max(0,salesC));
-  // Manual Total Sales module is isolated: when the user entered a
-  // manual total it replaces auto sales on this sheet only; it posts
-  // nothing to ledger/dashboard/account hisab.
+  // Total Sales is MANUAL ONLY: auto sales never show or fall back
+  // on this sheet (salesman must not see his auto total). No manual
+  // entry = 0. Manual amount posts nothing to ledger/dashboard.
   const manualSalesC=manual?cents(manual.amount):null;
-  if(manualSalesC!=null)salesC=manualSalesC;
+  const salesC=manualSalesC==null?0:manualSalesC;
   const expenses=await q(`SELECT * FROM opening_day_expenses
    WHERE branch_id=? AND salesman_user_id=? AND expense_date=?
    AND shift_name<=>? ORDER BY id`,[branchId,salesmanId,date,shiftName]);

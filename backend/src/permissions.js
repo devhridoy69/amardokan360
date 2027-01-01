@@ -3,7 +3,7 @@
 // v=view c=create e=edit d=delete p=print
 const PAGES={
  dashboard:{home:'v',selfdashboard:'v',branchdashboard:'v',dashcard_sales:'v',dashcard_profit:'v',dashcard_purchase:'v',dashcard_receive:'v',dashcard_expense:'v',dashcard_cashflow:'v',dashcard_invoice:'v',dashcard_soldqty:'v',dashcard_duecollection:'v',dashcard_supplierpayment:'v',dashcard_advance:'v',dashcard_return:'v',dashcard_deleted:'v',dashcard_opening:'v',dashcard_closing:'v',dashcard_stockqty:'v',dashcard_stockvalue:'v',dashcard_totalproduct:'v',dashcard_stockwarning:'v'},
- accounts:{cashiershift:'vce',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingbalance:'vcedp',closingbalance:'vcedp',deletedreports:'vp'},
+ accounts:{cashiershift:'vce',expense:'vcedp',newaccount:'vced',transfer:'vcedp',statement:'vp',newstatement:'vp',incomereport:'vp',expensereport:'vp',expensecatreport:'vp',openingbalance:'vcedp',dayopencash:'v',closingbalance:'vcedp',deletedreports:'vp'},
  invoice:{advancebooking:'vcep',preorderpayment:'vp',bookingcash:'vp',paychannelreport:'vp',newinvoice:'vc',customdiscount:'v',invoicelist:'vedp',exchangereturn:'vgtp',recyclebin:'vdp',returnlist:'vp',invoiceeditlist:'vp',salesreport:'vp',monthlysales:'vp',productreport:'vp',productwisesale:'vp',salesreportnew:'vp',salesstatement:'vp',salesprofit:'vp',dailyclosing:'vp',groupwisesales:'vp',salesreturnreport:'vp',draftlist:'ved'},
  crm:{newcustomer:'vcedp',customerdue:'vcp',openingdue:'e',todaysdue:'vp',supplier:'vcedp',supplierpayment:'vcedp',supplierrefund:'vp',newgroup:'vcedp',customerlist:'vp',supplierwisesales:'vp'},
  product:{newproduct:'vced',productlist:'vedp',barcode:'vcp',manualbarcode:'vcp',multishopdiscount:'vcep',productgroup:'vced',productunit:'vced',productdamage:'vcedp',barcodecustom:'vcedp',chalanbarcode:'vp',costprice:'v'},
@@ -22,10 +22,10 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 function preset(name){
  if(name==='all')return clone(ALL);
  if(name==='clear')return{};
- if(name==='view'){const o={};for(const p of Object.keys(ALL))if(p!=='customdiscount'&&p!=='serverinfo'&&ALL[p].includes('view'))o[p]=['view'];return o;}
+ if(name==='view'){const o={};for(const p of Object.keys(ALL))if(p!=='customdiscount'&&p!=='dayopencash'&&p!=='serverinfo'&&ALL[p].includes('view'))o[p]=['view'];return o;}
  if(name==='manager'){const m=clone(ALL);
   for(const p of Object.keys(m))m[p]=m[p].filter(a=>a!=='delete');
-  for(const p of['adminpanel','serverinfo','backup','menulayout','invoiceedit','users','incomehead','expensehead','expensesubhead','customdiscount'])delete m[p];
+  for(const p of['adminpanel','serverinfo','backup','menulayout','invoiceedit','users','incomehead','expensehead','expensesubhead','customdiscount','dayopencash'])delete m[p];
   m.businessinfo=['view'];m.branches=['view'];return m;}
  return{home:['view'],selfdashboard:['view'],dashcard_sales:['view'],dashcard_receive:['view'],dashcard_invoice:['view'],dashcard_soldqty:['view'],dashcard_duecollection:['view'],dashcard_advance:['view'],dashcard_stockqty:['view'],dashcard_stockwarning:['view'],purchaserequisition:['view','create'],newinvoice:['view','create'],
   invoicelist:['view','print'],newcustomer:['view','create'],customerdue:['view','create','print'],customerlist:['view','print'],
@@ -110,4 +110,10 @@ function dashboardScope(user){
 // extra discount beyond the product's fixed branch discount.
 const canCustomDiscount=user=>!!user&&(user.role==='superadmin'
  ||hasTick(user,'customdiscount','view'));
-module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms,canExchangeReturn,dashboardScope,DASH_CARDS,dashCard,canCustomDiscount};
+// Day Open Cash Entry: explicit tick only. Super Admin is never
+// forced (his preset-all would otherwise pop up on the owner), and
+// no preset grants it — Admin ticks the salesman who must enter
+// opening cash (0 allowed) before working that day/branch/shift.
+const canDayOpenCash=user=>!!user&&user.role!=='superadmin'
+ &&hasTick(user,'dayopencash','view');
+module.exports={PAGES,ALL,ACTIONS,preset,sanitizePerms,can,excessPerms,canExchangeReturn,dashboardScope,DASH_CARDS,dashCard,canCustomDiscount,hasTick,canDayOpenCash};

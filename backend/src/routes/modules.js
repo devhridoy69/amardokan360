@@ -11,7 +11,7 @@ const {clean,reqStr,reqId,id,notFound,bad,conflict,forbidden,HttpError,audit,led
  customerDue,resolveAccountId,ledgerAccountId,deleteCause,logDeleted}=require('../helpers');
 const {openingDueChange,recordDueAdjustment}=require('../due-adjustment');
 const {cents,taka}=require('../money');
-const {can}=require('../permissions');
+const {can,canDayOpenCash}=require('../permissions');
 const {checkPassword}=require('../auth');
 const {idemBegin,idemComplete}=require('../idempotency');
 const {assertDatesOpen}=require('../locked');
@@ -3460,6 +3460,52 @@ module.exports=async app=>{
    expenses:expenses.map(r=>({id:r.id,paid_to:r.paid_to,
     amount:taka(cents(r.amount)),note:r.note||'',
     created_at:r.created_at}))};}
+ // Day Open Cash Entry: ticked user must save today's opening cash
+ // (0 allowed) for his branch/shift before working. Status + save
+ // are explicit-tick only (canDayOpenCash), server date only, and
+ // the entry is the same counter opening row (applied=0), so the
+ // Opening Balance day sheet shows it and hisab never double-counts.
+ const requireDayOpen=async(req,reply)=>{
+  if(!canDayOpenCash(req.user))return reply.code(403).send(
+   {error:{code:'FORBIDDEN',message:'Permission required — ask Admin'}});};
+ async function dayOpenRow(req,branchId,shiftName){
+  return one(`SELECT o.id,o.amount FROM opening_balances o
+   WHERE o.salesman_user_id=? AND o.branch_id=? AND o.entry_date=?
+   AND o.shift_name<=>? AND ${counterOpeningSql('o')}
+   ORDER BY o.id DESC LIMIT 1`,
+   [req.user.id,branchId,today(),shiftName]);}
+ app.get('/day-open-cash/status',{preHandler:requireDayOpen},async req=>{
+  const branchId=resolveBranch(req,req.query.branch_id,{required:true});
+  const shiftName=clean(req.query.shift_name,60)||'Full-Day';
+  const row=await dayOpenRow(req,branchId,shiftName);
+  return{required:true,entered:!!row,date:today(),branch_id:branchId,
+   shift_name:shiftName,opening_id:row?row.id:null,
+   amount:row?taka(cents(row.amount)):null};});
+ app.post('/day-open-cash',{preHandler:requireDayOpen},async(req,reply)=>{
+  const b=req.body||{};
+  const branchId=resolveBranch(req,b.branch_id,{required:true});
+  const shiftName=clean(b.shift_name,60)||'Full-Day';
+  const amountC=cents(b.amount);
+  if(b.amount===''||b.amount==null||amountC<0)
+   throw bad('Enter your opening cash (0 is allowed)');
+  const dup=await dayOpenRow(req,branchId,shiftName);
+  if(dup)return{ok:true,entered:true,already:true,id:dup.id,
+   date:today(),branch_id:branchId,shift_name:shiftName,
+   amount:taka(cents(dup.amount))};
+  await assertNotLocked(null,branchId,today(),null,req.user.id,shiftName);
+  const accountId=await resolveAccountId(null,id(b.account_id),branchId)
+   .catch(()=>null);
+  const r=await q(`INSERT INTO opening_balances(branch_id,account_id,
+    balance_type,entry_date,amount,direction,note,applied,
+    salesman_user_id,shift_name,received_from,created_by)
+   VALUES(?,?,'cash',?,?,'receivable',?,0,?,?,?,?)`,
+   [branchId,accountId,today(),taka(amountC),clean(b.note,500)||null,
+    req.user.id,shiftName,clean(b.received_from,160)||null,req.user.id]);
+  await audit(req,'Day Open Cash Entry',
+   `${today()} ${shiftName} opening ${taka(amountC)}`,branchId);
+  reply.code(201);
+  return{ok:true,entered:true,id:r.insertId,date:today(),
+   branch_id:branchId,shift_name:shiftName,amount:taka(amountC)};});
  app.get('/opening-day-sheet',
   {preHandler:requirePerm('openingdaysheet','view')},
   async req=>daySheetData(req,req.query||{}));

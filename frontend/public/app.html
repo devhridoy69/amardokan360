@@ -3574,7 +3574,7 @@ var MODULES=[
  {key:"morefeatures",label:"More Features",icon:"grid",home:"stockcheck",pages:"Stock Check, Quotation Bill — estimate bill, select to POS"},
  {key:"logs",label:"Logs",icon:"history",home:"activitylogs",pages:"Activity Logs — who changed what and when"}];
 var ROUTE_MODULE={home:"dashboard",
- expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",openingbalance:"accounts",closingbalance:"accounts",deletedreports:"accounts",
+ expense:"accounts",newaccount:"accounts",transfer:"accounts",statement:"accounts",newstatement:"accounts",incomereport:"accounts",expensereport:"accounts",expensecatreport:"accounts",openingclosing:"accounts",openingbalance:"accounts",dayopencash:"accounts",closingbalance:"accounts",deletedreports:"accounts",
  newinvoice:"invoice",invoicelist:"invoice",exchangeproduct:"invoice",returninvoice:"invoice",exchangereturn:"invoice",recyclebin:"invoice",returnlist:"invoice",invoiceeditlist:"invoice",salesreport:"invoice",monthlysales:"invoice",productreport:"invoice",productwisesale:"invoice",salesreportnew:"invoice",salesstatement:"invoice",salesprofit:"invoice",dailyclosing:"invoice",groupwisesales:"invoice",salesreturnreport:"invoice",draftlist:"invoice",paychannelreport:"invoice",
  newcustomer:"crm",customerdue:"crm",todaysdue:"crm",supplier:"crm",supplierpayment:"crm",newgroup:"crm",customerlist:"crm",supplierwisesales:"crm",
  newproduct:"product",productlist:"product",barcode:"product",manualbarcode:"product",stock:"stock",multishopstock:"stock",stockupdate:"stock",multishopdiscount:"product",productgroup:"product",productunit:"product",productdamage:"product",barcodecustom:"product",chalanbarcode:"product",stockwarning:"stock",costprice:"product",
@@ -3591,7 +3591,7 @@ function currentUser(){return S.users.filter(function(u){return u.id===S.current
 var PERM_ACTIONS=[["view","View"],["create","Create / Add"],["edit","Edit"],["delete","Delete"],["print","Print / Export"],["crossbranch","Cross-Branch Transfer"],["exchange","Exchange"],["return","Return"]];
 var PERM_PAGES={
  dashboard:[["home","Dashboard","v"],["selfdashboard","Self Dashboard","v"],["branchdashboard","Branch Dashboard","v"],["dashcard_sales","Dashboard Card — Sales","v"],["dashcard_profit","Dashboard Card — Profit","v"],["dashcard_purchase","Dashboard Card — Purchase","v"],["dashcard_receive","Dashboard Card — Receive","v"],["dashcard_expense","Dashboard Card — Expense","v"],["dashcard_cashflow","Dashboard Card — Cash Flow","v"],["dashcard_invoice","Dashboard Card — Invoice","v"],["dashcard_soldqty","Dashboard Card — Sold Quantity","v"],["dashcard_duecollection","Dashboard Card — Due Collection","v"],["dashcard_supplierpayment","Dashboard Card — Supplier Payment","v"],["dashcard_advance","Dashboard Card — Advance Payment","v"],["dashcard_return","Dashboard Card — Return Amount","v"],["dashcard_deleted","Dashboard Card — Deleted Invoice Amount","v"],["dashcard_opening","Dashboard Card — Opening Balance","v"],["dashcard_closing","Dashboard Card — Closing Balance","v"],["dashcard_stockqty","Dashboard Card — Total Stock Quantity","v"],["dashcard_stockvalue","Dashboard Card — Total Stock Value","v"],["dashcard_totalproduct","Dashboard Card — Total Product","v"],["dashcard_stockwarning","Dashboard Card — Stock Warning","v"]],
- accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vce"],["openingbalance","Opening Balance","vcedp"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
+ accounts:[["expense","New Expense","vcedp"],["newaccount","New Account","vced"],["transfer","Transfer","vcedp"],["statement","Statement","vp"],["newstatement","New Statement","vp"],["incomereport","Income Report","vp"],["expensereport","Expense Report","vp"],["expensecatreport","Expense Category Report","vp"],["cashiershift","Cashier Shift","vce"],["openingbalance","Opening Balance","vcedp"],["dayopencash","Day Open Cash Entry","v"],["closingbalance","Closing Balance","vcedp"],["deletedreports","Deleted Reports","vp"]],
  invoice:[["newinvoice","New Invoice","vc"],["customdiscount","Custom Discount","v"],["invoicelist","Invoice List","vedp"],["exchangereturn","Exchange & Return","vgtp"],["recyclebin","Recycle Bin","vdp"],["returnlist","Return List","vp"],["invoiceeditlist","Invoice Edit List","vp"],["salesreport","Sales Report","vp"],["monthlysales","Monthly Sales Report","vp"],["productreport","Product Report","vp"],["productwisesale","Product wise sale Report","vp"],["salesreportnew","Sales Report New","vp"],["salesstatement","Sales Statement Report","vp"],["salesprofit","Sales Profit Report","vp"],["dailyclosing","Day Closing Report","vp"],["groupwisesales","Category Wise Sales Report","vp"],["salesreturnreport","Sales Return Report","vp"],["draftlist","Draft Sales","ved"],["advancebooking","Advance Booking","vcep"],["preorderpayment","Pre Order Payment","vp"],["bookingcash","Booking Cash Report","vp"],["paychannelreport","Pay Channel Reports","vp"]],
  crm:[["newcustomer","New Customer","vcedp"],["customerdue","Customer Due","vcp"],["todaysdue","Today's Due","vp"],["supplier","Add New Supplier","vcedp"],["supplierpayment","Supplier Payment","vcedp"],["newgroup","Customer Category","vcedp"],["customerlist","Customer List","vp"],["supplierwisesales","Supplier Wise Sales Report","vp"],["supplierrefund","Supplier Refund / Advance","vp"],["openingdue","Opening Due","e"]],
  product:[["newproduct","Add Product","vced"],["productlist","Product List","vedp"],["barcode","Product Barcode","vcp"],["manualbarcode","Manual Barcode","vcp"],["multishopdiscount","Multi Shop Discount","vcep"],["productgroup","Product Category","vced"],["productunit","Product Unit","vced"],["productdamage","Product Damage","vcedp"],["barcodecustom","Custom Barcode","vcedp"],["chalanbarcode","Challan Wise Barcode","vp"],["costprice","Buy / Cost Price","v"]],
@@ -3613,10 +3613,10 @@ function allPerms(){var o={};MODULES.forEach(function(m){(PERM_PAGES[m.key]||[])
 function presetPerms(name){
  if(name==="all")return allPerms();
  if(name==="clear")return{};
- if(name==="view"){var o={},all=allPerms();Object.keys(all).forEach(function(r){if(r!=="customdiscount"&&r!=="serverinfo"&&all[r].indexOf("view")>=0)o[r]=["view"]});return o}
+ if(name==="view"){var o={},all=allPerms();Object.keys(all).forEach(function(r){if(r!=="customdiscount"&&r!=="dayopencash"&&r!=="serverinfo"&&all[r].indexOf("view")>=0)o[r]=["view"]});return o}
  if(name==="manager"){var m=allPerms();
   Object.keys(m).forEach(function(r){m[r]=m[r].filter(function(a){return a!=="delete"})});
-  ["adminpanel","serverinfo","menulayout","users","incomehead","expensehead","expensesubhead","customdiscount"].forEach(function(r){delete m[r]});
+  ["adminpanel","serverinfo","menulayout","users","incomehead","expensehead","expensesubhead","customdiscount","dayopencash"].forEach(function(r){delete m[r]});
   m.businessinfo=["view"];m.branches=["view"];return m}
  /* staff preset */
  return{home:["view"],selfdashboard:["view"],dashcard_sales:["view"],dashcard_receive:["view"],dashcard_invoice:["view"],dashcard_soldqty:["view"],dashcard_duecollection:["view"],dashcard_advance:["view"],dashcard_stockqty:["view"],dashcard_stockwarning:["view"],newinvoice:["view","create"],invoicelist:["view","print"],
@@ -3984,7 +3984,7 @@ function applyMenuLayout(layout){
    module. Inactive modules are not shown here at all; their saved
    ticks travel as hidden inputs so hiding never unticks them.
    Permission keys never change. */
-var PERM_ONLY_ROUTES={customdiscount:1,costprice:1,selfdashboard:1,branchdashboard:1,openingdue:1};
+var PERM_ONLY_ROUTES={customdiscount:1,costprice:1,selfdashboard:1,branchdashboard:1,openingdue:1,dayopencash:1};
 function permMatrixSections(){
  var layout=MENU_LAYOUT||defaultMenuLayout();
  var cats=(layout&&layout.categories)||[];
@@ -4001,7 +4001,7 @@ function permMatrixSections(){
     .map(function(x){return x[0]})),
   newinvoice:["customdiscount"],newproduct:["costprice"],
   productlist:["costprice"],newcustomer:["openingdue"],
-  supplier:["openingdue"],customerdue:["openingdue"]};
+  supplier:["openingdue"],customerdue:["openingdue"],openingbalance:["dayopencash"],openingdaysheet:["dayopencash"]};
  var hiddenRoutes=[];
  function hideRow(route){var pg=permPage(route);if(!pg||placed[route])return;
   placed[route]=1;hiddenRoutes.push(route)}
@@ -13672,6 +13672,64 @@ App.daySheetOpeningSave=function(){
    salesman_user_id:u.salesmanId?+u.salesmanId:null,
    amount:modNum("ds-amount"),received_from:modVal("ds-from"),
    note:modVal("ds-note")},"Opening balance saved")};
+/* Day Open Cash Entry: explicit tick only (Super Admin never).
+   Popup stays until today's opening cash (0 allowed) is saved for
+   this user/branch/shift on the server — refresh re-checks status,
+   X/Esc/backdrop cannot bypass it. */
+var DAY_OPEN={key:"",enteredKey:"",checking:false,open:false,shift:"Full-Day"};
+function dayOpenCashRequired(){var u=currentUser();
+ return !!(SESSION_AUTH&&u&&u.status==="Active"&&u.role!=="Super Admin"
+  &&hasTick("dayopencash","view",u))}
+function dayOpenKey(branchId,shift){return [S.currentUserId,branchId,today(),shift].join("|")}
+function dayOpenShow(branchId){
+ DAY_OPEN.open=true;
+ openModal("Enter Your Opening Cash",
+  '<p class="helper">Enter today\'s opening cash in hand before starting work. 0 is allowed.</p>'
+  +'<div class="formgrid">'
+  +modField("Shift",modSel("doc-shift",shiftOpts(DAY_OPEN.shift),
+    'onchange="App.dayOpenShiftChange(this.value)"'))
+  +modField("Opening Cash",modIn("doc-amount","Opening Cash","number",""))
+  +modField("Received From (Owner / Manager)",
+    modIn("doc-from","Owner / Manager Name"))
+  +'</div><div class="modalfoot"><button type="button" class="btn" '
+  +'onclick="App.dayOpenCashSave()">Save Opening Cash</button></div>');
+ var x=document.querySelector("#modalBox .x");if(x)x.remove();
+ setTimeout(function(){var i=document.getElementById("doc-amount");
+  if(i)i.focus()},60)}
+async function dayOpenCashCheck(){
+ if(!dayOpenCashRequired()||DAY_OPEN.checking)return;
+ var branchId=operatingShopId();if(!branchId||branchId==="all")return;
+ var key=dayOpenKey(branchId,DAY_OPEN.shift);
+ if(DAY_OPEN.enteredKey===key)return;
+ if(DAY_OPEN.open&&DAY_OPEN.key===key)return;
+ DAY_OPEN.checking=true;
+ try{
+  if(!(window.AD360&&AD360.api))throw new Error("API DOWN");
+  var st=await AD360.api("/api/day-open-cash/status?branch_id="
+   +encodeURIComponent(branchId)+"&shift_name="
+   +encodeURIComponent(DAY_OPEN.shift),{method:"GET"});
+  if(st&&st.entered){DAY_OPEN.enteredKey=key;
+   if(DAY_OPEN.open){DAY_OPEN.open=false;closeModal()}return}
+  DAY_OPEN.key=key;dayOpenShow(branchId);
+ }catch(e){/* status unknown: still block, save will surface error */
+  if(dayOpenCashRequired()&&!DAY_OPEN.open){DAY_OPEN.key=key;
+   dayOpenShow(branchId)}}
+ finally{DAY_OPEN.checking=false}}
+App.dayOpenShiftChange=function(v){DAY_OPEN.shift=v||"Full-Day";
+ DAY_OPEN.key="";dayOpenCashCheck()};
+App.dayOpenCashSave=async function(){
+ if(modVal("doc-amount")===""||modNum("doc-amount")<0)
+  return toast("Enter your opening cash (0 is allowed)");
+ var branchId=operatingShopId();
+ try{
+  var r=await AD360.api("/api/day-open-cash",{method:"POST",body:{
+   branch_id:+branchId||null,shift_name:DAY_OPEN.shift,
+   amount:modNum("doc-amount"),received_from:modVal("doc-from")}});
+  if(r&&r.entered){DAY_OPEN.enteredKey=dayOpenKey(branchId,DAY_OPEN.shift);
+   DAY_OPEN.open=false;closeModal();toast("Opening cash saved");
+   if(window.AD360&&AD360.refresh)await AD360.refresh(true,true);
+   render(false)}
+ }catch(e){toast((e&&e.message)||"Save failed — please try again")}};
 App.daySheetExpenseSave=function(){
  if(!modVal("ds-paidto"))return toast("Paid To is required");
  if(!(modNum("ds-expamount")>0))return toast("Expense amount must be more than 0");
@@ -15417,6 +15475,7 @@ function render(scroll){
  if(scroll!==false)window.scrollTo(0,0);
  secureInputs(document);
  persistState();
+ if(SESSION_AUTH)setTimeout(dayOpenCashCheck,0);
 }
 window.App=App;
 document.getElementById("hamb").addEventListener("click",function(){var sb=document.getElementById("sidebar");

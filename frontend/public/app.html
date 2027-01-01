@@ -5989,14 +5989,14 @@ function salesReportCfg(title,monthly,extra){return{title:title,icon:"chart",rep
   function buyOf(i){if(i.buy!=null&&i.buy!=="")return +i.buy||0;var p=S.products.filter(function(x){return x.code&&i.code?x.code===i.code:x.name===i.name})[0];return p?(+p.buy||0):0}
   function retQty(r,i){return Math.min(+i.qty||0,+i.returnedQty||0)} /* exchange-returned qty on the line; Qty is gross, Return shows it, Total Buy/Qty footer are net */
   function longDate(d){var p=String(d||"").split("-");if(p.length<3)return fmtDate(d);var dt=new Date(+p[0],+p[1]-1,+p[2]);return dt.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}
-  var out=[],raw=[],tQty=0,tRet=0,tBuy=0;
+  var out=[],raw=[],tQty=0,tRet=0,tBuy=0,tQtyGross=0;
   rs.forEach(function(r,ri){
    var items=(r.items&&r.items.length)?r.items:[{name:"-",code:"",price:0,qty:0,buy:0}];
    var invBuy=items.reduce(function(a,i){return a+buyOf(i)*Math.max(0,(+i.qty||0)-retQty(r,i))},0);
    var profit=(+r.totalBill||0)-invBuy;
    items.forEach(function(i,ii){
     var buy=buyOf(i),qty=+i.qty||0,ret=retQty(r,i),lineBuy=buy*Math.max(0,qty-ret);
-    tQty+=Math.max(0,qty-ret);tRet+=ret;tBuy+=lineBuy;
+    tQty+=Math.max(0,qty-ret);tQtyGross+=qty;tRet+=ret;tBuy+=lineBuy;
     var first=ii===0;
     out.push({cells:[first?ri+1:"",first?esc(r.no):"",first?fmtDate(monthly?r.date.slice(0,7)+"-01":r.date):"",
      first?esc(r.customer)+(r.contact?'<div class="meta">Contact Number: '+esc(r.contact)+"</div>":""):"",
@@ -6027,11 +6027,11 @@ function salesReportCfg(title,monthly,extra){return{title:title,icon:"chart",rep
    if(_retAdj||_excAdj)out.push({cells:["","","","<b>Net Sales (after Return / Exchange)</b>","","","","","","","","","","<b>"+money(_netTotal)+"</b>","","",""]});
    /* Footer buy/profit sync with rows: agg cost is pre-exchange gross,
       so add exchange cost diff; full-return cost leaves with its bill. */
-   var _footBuy=r2((_agg?_agg.cost:tBuy)-_retCost+(_agg?_excCost:0));
+   /* Footer must equal the visible filtered rows (and summary):
+      backend sales aggregates double-count exchange/return/payment,
+      so footer sums come from rs / row accumulators only. */
+   var _footBuy=r2(tBuy);
    var _footRet=tRet;
-   if(!f.user&&!f.group){var _rq=aggSum("sale_items","returned_qty",{start:_r.start,end:_r.end,branch:_branch,
-     match:function(x){return !f.customer||x.customer===f.customer}});
-    if(_rq!=null)_footRet=_rq}
    /* Bottom summary for the selected date range (print included):
       sales/due totals, due payment (collection) separate, expense
       total, and payment received split by account. Account split
@@ -6079,7 +6079,7 @@ function salesReportCfg(title,monthly,extra){return{title:title,icon:"chart",rep
    _summary.push(["Payment Received Total",
      r2(Object.keys(_accMap).reduce(function(a,k){return a+_accMap[k]},0))]);
    raw.push([]);_summary.forEach(function(x){raw.push(["","","","Summary: "+x[0],"","","","","","","","","",x[1],"","",""])});
-   return{rows:out,raw:raw,summary:_summary,footer:["","","","Total (Net)","","",num(_agg?_agg.qty:tQty),num(_footRet),"",money(_footBuy),money(_agg?_agg.discount:sum(rs,"discount")),money(_agg?_agg.transport:sum(rs,"transport")),money(_agg?_agg.vat:sum(rs,"vat")),money(_netTotal),money(_agg?_agg.payment:sum(rs,"payment")),money(_agg?_agg.due:sum(rs,"due")),money(_netTotal-_footBuy)]}}}}
+   return{rows:out,raw:raw,summary:_summary,footer:["","","","Total (Net)","","",num(tQtyGross),num(_footRet),"",money(_footBuy),money(sum(rs,"discount")),money(sum(rs,"transport")),money(sum(rs,"vat")),money(_netTotal),money(sum(rs,"payment")),money(sum(rs,"due")),money(_netTotal-_footBuy)]}}}}
 REPORTS.salesreport=salesReportCfg("Sales Report",false);
 REPORTS.monthlysales=salesReportCfg("Monthly Sales Report",true);
 var stmtFilters=[{k:"customer",label:"Customer",type:"select",ph:"Select Customer",options:custOpts}].concat(dateFilters()).concat([{k:"user",label:"User",type:"select",ph:"All Users",options:salesUserOpts},{k:"branch",label:"Branch",type:"select",ph:"All Branches",options:salesBranchOpts}]);

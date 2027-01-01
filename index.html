@@ -4294,6 +4294,7 @@ function lowStockCount(){return stockWarningRows("").length}
 function pagerHtml(route,total,ui){
  var per=ui.viewAll?Math.max(total,1):(ui.per||10);var pages=Math.max(1,Math.ceil(total/per));if(ui.page>pages)ui.page=pages;
  var from=total?(ui.page-1)*per+1:0,to=Math.min(total,ui.page*per);
+ if(ui.viewAll)return '<div class="pager no-print"><span class="showing">Showing '+(total?1:0)+' to '+total+' of '+total+' entries (all on one page)</span></div>';
  var btns="";var lo=Math.max(1,Math.min(ui.page-3,pages-6)),hi=Math.min(pages,lo+6);for(var i=lo;i<=hi;i++)btns+='<button type="button" class="'+(i===ui.page?"cur":"")+'" onclick="App.setPage('+jsArg(route)+','+i+')">'+i+'</button>';
  return '<div class="pager no-print"><span class="showing">Showing '+from+' to '+to+' of '+total+' entries</span>'+
   '<button type="button" aria-label="First" onclick="App.setPage('+jsArg(route)+',1)">«</button><button type="button" aria-label="Previous" onclick="App.setPage('+jsArg(route)+','+Math.max(1,ui.page-1)+')">‹</button>'+btns+
@@ -4458,7 +4459,7 @@ function saveColHidden(route,list){
  try{localStorage.setItem("ad360-colhide-"+(S.currentUserId||"")+"-"+route,JSON.stringify(list))}catch(e){}
  if(window.AD360&&AD360.syncPreferences)AD360.syncPreferences()}
 function colSelHtml(route,allCols,hidden){
- return '<details class="colsel no-print"'+(ui(route).colOpen?" open":"")+'>'
+ return '<details class="colsel no-print"'+(ui(route).colOpen?" open":"")+' ontoggle="App.setColOpen('+jsArg(route)+',this.open)">'
   +'<summary title="Show or hide columns">Columns &#9662;</summary>'
   +'<div class="colsel-panel">'
   +allCols.map(function(cl){
@@ -9908,9 +9909,10 @@ var App={
   var rg=dashRangeDates(preset,hu.f),tu=ui(route);tu.page=1;
   tu.f.__start=rg[0]==="0000-01-01"?"2000-01-01":rg[0];tu.f.__end=rg[1];tu.f.__quick="Custom";
   if(currentRoute()===route)render(false);else location.hash="#/"+route},
- setPage:function(r,p){ui(r).page=p;render(false)},
- goPage:function(r){var s=document.getElementById("pgSel-"+r);if(s){var p=parseInt(s.value,10);if(!isNaN(p))ui(r).page=Math.max(1,p)}render(false)},
- setViewAll:function(r,v){ui(r).viewAll=v;ui(r).page=1;render(false)},
+ setPage:function(r,p){ui(r).page=p;ui(r).colOpen=false;render(false)},
+ setColOpen:function(r,v){ui(r).colOpen=!!v},
+ goPage:function(r){var s=document.getElementById("pgSel-"+r);if(s){var p=parseInt(s.value,10);if(!isNaN(p))ui(r).page=Math.max(1,p)}ui(r).colOpen=false;render(false)},
+ setViewAll:function(r,v){ui(r).viewAll=v;ui(r).page=1;ui(r).colOpen=false;render(false)},
  toggleReportCol:function(r,col,show){
   var all=LAST_ALL_COLS[r]||[];
   var hidden=colHiddenList(r).filter(function(n){return all.indexOf(n)>=0});

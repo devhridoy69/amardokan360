@@ -1527,6 +1527,7 @@
     if (b.preferences) applyPreferences(b.preferences);
     if (st.business && typeof st.business === "object") Object.assign(S.business, st.business);
     if (st.logo) S.business.logo = st.logo;
+    if (st.favicon) { S.business.favicon = st.favicon; if (window.applyFavicon) applyFavicon(); }
     /* Whole-account menu layout: same sidebar/top menu for all users. */
     if (window.applyMenuLayout) applyMenuLayout(st.menu_layout || null);
     if (typeof MENU_DRAFT !== "undefined") MENU_DRAFT = null;
@@ -1798,6 +1799,12 @@
     sync("Logo", async function () {
       await api("/api/settings/logo", { method: "PUT",
         body: { value: S.business.logo || "" } }); });
+  }
+  function syncFavicon() {
+    if (!online || !token) return;
+    sync("Favicon", async function () {
+      await api("/api/settings/favicon", { method: "PUT",
+        body: { value: S.business.favicon || "" } }); });
   }
   function syncBarcodeHistory(groups) {
     if (!online || !token || !groups || !groups.length) return;
@@ -3815,7 +3822,7 @@
     downloadBackup: downloadBackup, restoreBackup: restoreBackup,
     saveMenuLayout: saveMenuLayout,
     backupStatus: backupStatus,
-    syncLogo: syncLogo, syncPreferences: syncPreferences,
+    syncLogo: syncLogo, syncFavicon: syncFavicon, syncPreferences: syncPreferences,
     syncBarcodeHistory: syncBarcodeHistory, refresh: refresh, refreshStock: refreshStock, retry: retry, safeExit: safeExit,
     closeStockPopup: closeStockPopup,
     checkHealth: checkHealth, refreshMetrics: refreshMetrics, get online() { return online; },

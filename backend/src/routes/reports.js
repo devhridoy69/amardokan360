@@ -978,6 +978,10 @@ module.exports=async app=>{
    const v=String(req.body.value);
    if(!/^data:image\/(png|jpeg|webp|gif);base64,/.test(v)||v.length>2_800_000)
     throw bad('Logo must be PNG/JPG/WebP/GIF image under 2 MB');}
+  if(key==='favicon'&&req.body?.value){
+   const v=String(req.body.value);
+   if(!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)||v.length>200_000)
+    throw bad('Favicon must be PNG/JPG/WebP image under 200 KB');}
   // Optimistic concurrency: a stale tab must not overwrite a newer
   // settings save. Client sends the version it loaded; mismatch=409.
   if(key==='menu_layout'&&req.body?.value==null){

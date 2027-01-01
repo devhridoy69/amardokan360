@@ -3126,11 +3126,37 @@ function loginLogoHtml(){if(customLogo())return logoHtml("logo-login");
 function logoMarkHtml(){var custom=customLogo();
  return custom?'<span class="logo-mark"><img class="brand-logo-img" src="'+custom+'" alt="Business logo"></span>'
   :'<span class="logo-mark">আ<small>360</small></span>'}
-function applyLogoEverywhere(){var h=document.getElementById("headerLogo");if(h)h.innerHTML=logoHtml("logo-compact");
+function applyLogoEverywhere(){applyFavicon();var h=document.getElementById("headerLogo");if(h)h.innerHTML=logoHtml("logo-compact");
  var pv=document.getElementById("logoPreviewBox");if(pv)pv.innerHTML=logoHtml("logo-preview");
  var rb=document.getElementById("logoResetBtn");if(rb)rb.disabled=!customLogo()}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function payIcon(icon,size){size=size||44;return icon&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(icon)?'<img src="'+esc(icon)+'" alt="" style="width:'+size+'px;height:'+size+'px;object-fit:contain;border-radius:10px;vertical-align:middle">':ic("wallet")}
+/* Universal icon compression: resize to max dimension, WebP quality
+   0.92 (visually same), PNG fallback if WebP unsupported, step down
+   quality/size until under maxLen. Returns data URL or "". */
+function compressIconData(img,maxDim,maxLen){
+ var dim=maxDim;
+ for(var attempt=0;attempt<5;attempt++){
+  var scale=Math.min(1,dim/Math.max(img.naturalWidth||dim,img.naturalHeight||dim));
+  var w=Math.max(1,Math.round((img.naturalWidth||dim)*scale)),h=Math.max(1,Math.round((img.naturalHeight||dim)*scale));
+  var cv=document.createElement("canvas");cv.width=w;cv.height=h;
+  var ctx=cv.getContext("2d");ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+  ctx.drawImage(img,0,0,w,h);
+  var qs=[0.92,0.85,0.75,0.65];
+  for(var i=0;i<qs.length;i++){
+   var data=cv.toDataURL("image/webp",qs[i]);
+   if(data.indexOf("data:image/webp")!==0)data=cv.toDataURL("image/png");
+   if(data.length<=maxLen&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data))return data;
+   if(data.indexOf("data:image/png")===0)break;
+  }
+  dim=Math.max(32,Math.round(dim*0.7));
+ }
+ return ""}
+function applyFavicon(){try{var f=S.business&&S.business.favicon;
+ if(f&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(f)){
+  var link=document.querySelector('link[rel="icon"]');
+  if(!link){link=document.createElement("link");link.rel="icon";document.head.appendChild(link)}
+  link.href=f}}catch(e){}}
 function jsArg(s){return esc(JSON.stringify(String(s==null?"":s)))}
 /* ===== frontend security helpers ===== */
 function sanitizeText(v,max,multiline){var t=String(v==null?"":v).replace(/\u0000/g,"");
@@ -4215,6 +4241,7 @@ function fieldHtml(f,val){
  else if(f.type==="select"){var list=typeof f.options==="function"?f.options():f.options;inner='<select class="in" name="'+esc(f.k)+'"'+req+'>'+opts(list,v,f.ph)+'</select>'}
  else if(f.type==="textarea"){inner='<textarea class="in" name="'+esc(f.k)+'" placeholder="'+esc(f.ph||"")+'" maxlength="2000" autocomplete="off"'+req+'>'+esc(v)+'</textarea>'}
  else if(f.type==="iconfile"){inner='<input type="hidden" name="'+esc(f.k)+'" value="'+esc(v)+'"><input class="in" type="file" accept="image/png,image/jpeg,image/webp" onchange="App.accountIconPick(this)">'+(v?'<div style="margin-top:6px">'+payIcon(v,48)+'</div>':"")}
+ else if(f.type==="faviconfile"){inner='<input class="in" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload favicon" onchange="App.faviconPick(this)"'+(can("businessinfo","edit")?"":" disabled")+'>'+(S.business.favicon?'<div style="margin-top:6px">'+payIcon(S.business.favicon,32)+'</div>':"")}
  else if(f.type==="file"){inner='<input class="in" type="file" name="'+esc(f.k)+'">'}
  else{var _ft=["text","number","date","email","tel","password","search","url"].indexOf(f.type)>=0?f.type:"text";inner='<input class="in" type="'+_ft+'" name="'+esc(f.k)+'" value="'+esc(v)+'" placeholder="'+esc(f.ph||"")+'" autocomplete="off"'+(f.step?' step="'+esc(f.step)+'"':"")+(f.min!=null?' min="'+esc(f.min)+'"':"")+(f.oninput?' oninput="'+f.oninput+'"':"")+(f.readonly?' readonly style="background:var(--mint);opacity:.75"':"")+req+'>'}
  var _plus=f.plus&&plusAllowed(f.plus)?f.plus:"",_minus=f.minus&&plusAllowed(f.minus)?f.minus:"";
@@ -7346,7 +7373,7 @@ function renderBusiness(){
   '<input class="in" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Upload logo" onchange="App.logoPick(this)"'+(can("businessinfo","edit")?"":" disabled")+'>'+
   '<button type="button" class="btn sm gray" id="logoResetBtn" onclick="App.logoReset()"'+(customLogo()&&can("businessinfo","edit")?"":" disabled")+'>Reset Default Logo</button></div>'+
   '<div class="helper">Upload PNG/JPG/WebP/GIF logo (max 2 MB). It is resized automatically and shown in header, sidebar, login, reports and receipt.</div></div>'+
-  fieldHtml({k:"favicon",label:"Fav Icon",type:"file"})+'</div>'+
+  fieldHtml({k:"favicon",label:"Fav Icon",type:"faviconfile"})+'</div>'+
   (can("businessinfo","edit")?'<button type="submit" class="btn wide">Save</button>':'<div class="empty">'+ic("lock")+' Edit permission required — view only.</div>')+'</form>';
  return card("Business Information","gear",body)+
   (can("serverinfo","view")?card("Server Info","shield",'<p class="helper" style="margin:0">Live API, database and cPanel statistics moved to Settings → Server Info.</p><p style="margin:10px 0 0"><button type="button" class="btn sm" onclick="location.hash=&quot;#/serverinfo&quot;">Open Server Info</button></p>'):"")+
@@ -10104,7 +10131,7 @@ var App={
   return false},
  /* add-modals */
  posAccount:function(btn){var name=btn.getAttribute("data-account");var sel=document.getElementById("inv-account");if(sel)sel.value=name;if(window.DRAFT)DRAFT.account=name;document.querySelectorAll(".paytile").forEach(function(t){t.classList.toggle("sel",t===btn)})},
- accountIconPick:function(input){var file=input.files&&input.files[0];if(!file)return;if(!/^image\/(png|jpe?g|webp)$/i.test(file.type)){toast("Please choose a PNG, JPG or WebP icon");input.value="";return}if(file.size>2*1024*1024){toast("Icon is too large — maximum 2 MB");input.value="";return}var reader=new FileReader();reader.onload=function(){var img=new Image();img.onload=function(){var max=256,scale=Math.min(1,max/Math.max(img.naturalWidth||max,img.naturalHeight||max));var cv=document.createElement("canvas");cv.width=Math.max(1,Math.round((img.naturalWidth||max)*scale));cv.height=Math.max(1,Math.round((img.naturalHeight||max)*scale));cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);var data=cv.toDataURL("image/png");var hidden=input.parentElement.querySelector('input[type="hidden"]');if(hidden)hidden.value=data;var old=input.parentElement.querySelector("img");if(old)old.remove();var prev=document.createElement("img");prev.src=data;prev.style.cssText="width:48px;height:48px;object-fit:contain;margin-top:6px;border-radius:10px";input.parentElement.appendChild(prev)};img.onerror=function(){toast("Icon image is not valid")};img.src=reader.result};reader.readAsDataURL(file)},
+ accountIconPick:function(input){var file=input.files&&input.files[0];if(!file)return;if(!/^image\/(png|jpe?g|webp)$/i.test(file.type)){toast("Please choose a PNG, JPG or WebP icon");input.value="";return}if(file.size>2*1024*1024){toast("Icon is too large — maximum 2 MB");input.value="";return}var reader=new FileReader();reader.onload=function(){var img=new Image();img.onload=function(){var data=compressIconData(img,256,400000);if(!data){toast("Icon is still too large after compression — use a simpler image");input.value="";return}var hidden=input.parentElement.querySelector('input[type="hidden"]');if(hidden)hidden.value=data;var old=input.parentElement.querySelector("img");if(old)old.remove();var prev=document.createElement("img");prev.src=data;prev.style.cssText="width:48px;height:48px;object-fit:contain;margin-top:6px;border-radius:10px";input.parentElement.appendChild(prev)};img.onerror=function(){toast("Icon image is not valid")};img.src=reader.result};reader.readAsDataURL(file)},
  addAccountModal:function(){if(!can("newaccount","create"))return denyPerm("newaccount","create");simpleModal("accounts","Add Account",CRUD.newaccount.fields)},
  addIncomeCatModal:function(){if(!can("incomehead","create"))return denyPerm("incomehead","create");simpleModal("incomeCats","Add New Income Category",[{k:"name",label:"Name",req:1}])},
  addExpenseCatModal:function(){if(!can("expensehead","create"))return denyPerm("expensehead","create");simpleModal("expenseCats","Add New Expense Category",[{k:"name",label:"Name"}])},
@@ -12826,14 +12853,8 @@ var App={
    img.onerror=function(){toast("Logo image is not valid — try another image");input.value=""};
    img.onload=function(){try{
      if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth>4096||img.naturalHeight>4096||img.naturalWidth*img.naturalHeight>16000000){toast("Logo image dimensions are too large — maximum 4096 x 4096");input.value="";return}
-     var max=512,scale=Math.min(1,max/Math.max(img.naturalWidth||max,img.naturalHeight||max));
-     var w=Math.max(1,Math.round((img.naturalWidth||max)*scale)),h=Math.max(1,Math.round((img.naturalHeight||max)*scale));
-     var cv=document.createElement("canvas");cv.width=w;cv.height=h;
-     cv.getContext("2d").drawImage(img,0,0,w,h);
-     var keepAlpha=/png|webp|gif/i.test(file.type);
-     var data=cv.toDataURL(keepAlpha?"image/png":"image/jpeg",0.88);
-     if(data.length>850000)data=cv.toDataURL("image/jpeg",0.75);
-     if(data.length>850000||!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data)){toast("Logo is still too large after resizing — use a simpler image");input.value="";return}
+     var data=compressIconData(img,512,850000);
+     if(!data){toast("Logo is still too large after compression — use a simpler image");input.value="";return}
      S.business.logo=data;
      if(!persistState()){S.business.logo="";toast("Logo could not be saved — browser storage is full");input.value="";return}
      applyLogoEverywhere();renderShell();if(window.AD360&&AD360.syncLogo)AD360.syncLogo();
@@ -12847,6 +12868,22 @@ var App={
   S.business.logo="";persistState();applyLogoEverywhere();renderShell();if(window.AD360&&AD360.syncLogo)AD360.syncLogo();
   logActivity("settings","Settings","Business logo reset to default");persistState();
   toast("Default logo restored")},
+ faviconPick:function(input){if(!can("businessinfo","edit"))return denyPerm("businessinfo","edit");
+  var file=input&&input.files&&input.files[0];if(!file)return;
+  if(!/^image\/(png|jpe?g|webp)$/i.test(file.type)){toast("Please choose a PNG, JPG or WebP favicon");input.value="";return}
+  if(file.size>2*1024*1024){toast("Favicon is too large — maximum 2 MB");input.value="";return}
+  var reader=new FileReader();
+  reader.onerror=function(){toast("Favicon could not be read — try another image");input.value=""};
+  reader.onload=function(){var img=new Image();
+   img.onerror=function(){toast("Favicon image is not valid — try another image");input.value=""};
+   img.onload=function(){var data=compressIconData(img,64,100000);
+    if(!data){toast("Favicon is still too large after compression — use a simpler image");input.value="";return}
+    S.business.favicon=data;persistState();applyFavicon();
+    if(window.AD360&&AD360.syncFavicon)AD360.syncFavicon();
+    logActivity("settings","Settings","Favicon updated");persistState();
+    toast("Favicon updated");render(false);input.value=""};
+   img.src=reader.result};
+  reader.readAsDataURL(file)},
  saveBusiness:function(e){e.preventDefault();if(!can("businessinfo","edit"))return denyPerm("businessinfo","edit"),false;var fd=new FormData(e.target);
   var _biz={};["name","subtitle","email","mobile","address","currency","stockWarn","backDate","access","posTheme","invTextShow","invText","invNote"].forEach(function(k){_biz[k]=sanitizeText(fd.get(k),k==="address"||k==="invNote"?1000:300,k==="address"||k==="invNote")});
   if(_biz.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(_biz.email)){toast("Enter a valid business email");return false}
